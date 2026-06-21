@@ -38,7 +38,7 @@
 
 ### 开发命令
 - `pnpm dev` — 启动前端开发服务器 (port 3000)
-- `pnpm dev:server` — 启动后端 (port 3004)
+- `pnpm dev:server` — 启动后端 (port 3001)
 - `pnpm dev:all` — 前后端同时启动
 - `pnpm build` — 构建全部
 - `pnpm typecheck` — 类型检查
