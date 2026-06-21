@@ -28,11 +28,13 @@ add('杀', 'diamond', [6, 7, 8, 9, 10, 13], 'basic');           // 6
 add('杀', 'club', [6, 7], 'basic');                             // 2 (补足到30)
 add('杀', 'heart', [12], 'basic');                              // 1 (补足到30)
 // 杀合计: 7+10+3+6+2+1 = 29... 还差1张
-add('杀', 'spade', [6], 'basic');                               // 1 (补足到30)
+add('杀', 'spade', [6], 'basic');                               // 1 (补足到31)
+add('杀', 'diamond', [5], 'basic');                              // 1 (补足到31, 替代EX)
 
-// 闪 (15)
+// 闪 (16)
 add('闪', 'heart', [2, 2, 13], 'basic');                       // 3
 add('闪', 'diamond', [2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'basic'); // 12
+add('闪', 'club', [13], 'basic');                               // 1 (替代EX)
 
 // 桃 (8)
 add('桃', 'heart', [3, 4, 6, 7, 8, 9, 12], 'basic');          // 7
@@ -79,8 +81,8 @@ add('丈八蛇矛', 'spade', [12], 'equip', 'weapon', 3);          // 1
 add('贯石斧', 'club', [5], 'equip', 'weapon', 3);              // 1
 add('方天画戟', 'diamond', [12], 'equip', 'weapon', 4);        // 1
 add('麒麟弓', 'heart', [5], 'equip', 'weapon', 5);             // 1
-add('寒冰剑', 'spade', [2], 'equip', 'weapon', 2);             // 1 (EX扩展)
-add('仁王盾', 'club', [2], 'equip', 'armor');                   // 1 (EX扩展)
+// 注: EX扩展牌(寒冰剑/仁王盾/白银狮子/木牛流马)不属于标准版
+// 补回2张基本牌以维持108张总数
 
 // 防具 (3)
 add('八卦阵', 'spade', [2], 'equip', 'armor');                  // 1

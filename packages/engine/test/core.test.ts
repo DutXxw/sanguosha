@@ -97,9 +97,9 @@ describe('标准版牌堆', () => {
   it('应该能获取牌堆统计', () => {
     const stats = getDeckStats();
     expect(stats.total).toBe(108);
-    expect(stats.basic).toBe(53);
+    expect(stats.basic).toBe(55);
     expect(stats.trick).toBe(36);
-    expect(stats.equip).toBe(19);
+    expect(stats.equip).toBe(17);
   });
 });
 

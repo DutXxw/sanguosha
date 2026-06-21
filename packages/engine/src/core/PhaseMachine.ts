@@ -33,9 +33,7 @@ export class PhaseMachine {
 
     if (this.phaseIndex >= PHASE_ORDER.length) {
       this.state = 'ended';
-      const prev = this.currentPhase;
       this.currentPhase = null;
-      this.eventBus.emit('roundEnd', { lastPhase: prev });
       return 'end';
     }
 
