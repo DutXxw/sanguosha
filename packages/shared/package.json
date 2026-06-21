@@ -1,0 +1,15 @@
+{
+  "name": "@sanguosha/shared",
+  "version": "0.1.0",
+  "description": "三国杀 Online 共享类型和通信协议",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}

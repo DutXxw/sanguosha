@@ -1,0 +1,21 @@
+{
+  "name": "@sanguosha/engine",
+  "version": "0.1.0",
+  "description": "三国杀规则引擎 - 核心逻辑（前后端共享）",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "test": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sanguosha/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}

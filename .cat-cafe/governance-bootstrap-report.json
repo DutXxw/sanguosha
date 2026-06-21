@@ -1,0 +1,143 @@
+{
+  "projectPath": "D:\\AI\\CatCafe\\sanguosha",
+  "timestamp": 1782049888100,
+  "packVersion": "1.4.1",
+  "actions": [
+    {
+      "file": "CLAUDE.md",
+      "action": "skipped",
+      "reason": "managed block already up to date"
+    },
+    {
+      "file": "AGENTS.md",
+      "action": "skipped",
+      "reason": "managed block already up to date"
+    },
+    {
+      "file": "GEMINI.md",
+      "action": "skipped",
+      "reason": "managed block already up to date"
+    },
+    {
+      "file": "KIMI.md",
+      "action": "skipped",
+      "reason": "managed block already up to date"
+    },
+    {
+      "file": ".claude\\skills/anime-forge",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".claude\\skills/code-as-harness",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".claude\\skills/context-self-management",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".claude\\skills/source-audit",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".codex\\skills/anime-forge",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".codex\\skills/code-as-harness",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".codex\\skills/context-self-management",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".codex\\skills/source-audit",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".gemini\\skills/anime-forge",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".gemini\\skills/code-as-harness",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".gemini\\skills/context-self-management",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".gemini\\skills/source-audit",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".kimi\\skills/anime-forge",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".kimi\\skills/code-as-harness",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".kimi\\skills/context-self-management",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".kimi\\skills/source-audit",
+      "action": "skipped",
+      "reason": "symlink already correct"
+    },
+    {
+      "file": ".claude/hooks",
+      "action": "skipped",
+      "reason": "hooks symlink already correct"
+    },
+    {
+      "file": "BACKLOG.md",
+      "action": "skipped",
+      "reason": "file already exists"
+    },
+    {
+      "file": "docs/SOP.md",
+      "action": "skipped",
+      "reason": "file already exists"
+    },
+    {
+      "file": "docs/features/.gitkeep",
+      "action": "skipped",
+      "reason": "file already exists"
+    },
+    {
+      "file": "docs/decisions/.gitkeep",
+      "action": "skipped",
+      "reason": "file already exists"
+    },
+    {
+      "file": "docs/discussions/.gitkeep",
+      "action": "skipped",
+      "reason": "file already exists"
+    },
+    {
+      "file": "docs/features/TEMPLATE.md",
+      "action": "skipped",
+      "reason": "file already exists"
+    }
+  ],
+  "dryRun": false
+}
