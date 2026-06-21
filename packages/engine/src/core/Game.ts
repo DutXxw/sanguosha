@@ -1,0 +1,309 @@
+import type { Identity } from '@sanguosha/shared';
+import { EventBus } from '../events/EventBus.js';
+import { PhaseMachine } from '../core/PhaseMachine.js';
+import { CardPile } from '../core/CardPile.js';
+import type { Card, Player, GameState, DamageInfo, HealInfo } from '../core/types.js';
+import { createStandardDeck } from '../cards/standardDeck.js';
+
+const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
+
+export type GameStatus = 'waiting' | 'running' | 'paused' | 'finished';
+
+interface GameConfig {
+  players: Omit<Player, 'identity' | 'hand' | 'equipment' | 'judgeCards' | 'isDead' | 'isChained' | 'isTurnedOver'>[];
+  mode: 'identity-5';
+  shuffleIdentities?: boolean;
+}
+
+export class Game {
+  private eventBus: EventBus;
+  private phaseMachine: PhaseMachine;
+  private cardPile: CardPile;
+  private players: Player[];
+  private currentTurnIndex = 0;
+  private roundNumber = 1;
+  private status: GameStatus = 'waiting';
+  private winner: Identity | null = null;
+  private extraState: Record<string, unknown> = {};
+
+  constructor(config: GameConfig) {
+    this.eventBus = new EventBus();
+    this.phaseMachine = new PhaseMachine(this.eventBus);
+    this.cardPile = new CardPile(createStandardDeck());
+
+    const identities = config.shuffleIdentities
+      ? shuffleArray([...IDENTITY_5])
+      : [...IDENTITY_5];
+
+    const lordIndex = identities.indexOf('lord');
+    this.currentTurnIndex = lordIndex;
+
+    this.players = config.players.map((p, index) => ({
+      ...p,
+      identity: identities[index],
+      hand: [],
+      equipment: {},
+      judgeCards: [],
+      isDead: false,
+      isChained: false,
+      isTurnedOver: false,
+    }));
+  }
+
+  start(): void {
+    if (this.status !== 'waiting') return;
+
+    this.status = 'running';
+    this.eventBus.emit('gameStart', {
+      players: this.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        heroId: p.heroId,
+        identity: p.identity === 'lord' ? 'lord' : 'unknown',
+      })),
+    });
+
+    const lord = this.getCurrentPlayer();
+    lord.hp = lord.maxHp + 1;
+    lord.maxHp += 1;
+
+    this.drawCards(lord.id, 4);
+
+    for (const player of this.players) {
+      if (player.identity !== 'lord') {
+        this.drawCards(player.id, 4);
+      }
+    }
+
+    this.eventBus.emit('roundStart', { round: 1, player: this.getCurrentPlayer().id });
+    this.phaseMachine.start();
+  }
+
+  nextTurn(): void {
+    if (this.status !== 'running') return;
+
+    const prevPlayer = this.getCurrentPlayer();
+    this.eventBus.emit('roundEnd', { player: prevPlayer.id, round: this.roundNumber });
+
+    const nextIndex = this.findNextAlivePlayer(this.currentTurnIndex);
+    if (nextIndex === this.currentTurnIndex) {
+      this.endGame('lord');
+      return;
+    }
+
+    this.currentTurnIndex = nextIndex;
+    if (this.currentTurnIndex === this.players.findIndex((p) => p.identity === 'lord')) {
+      this.roundNumber++;
+    }
+
+    this.phaseMachine.reset();
+    const currentPlayer = this.getCurrentPlayer();
+    this.eventBus.emit('roundStart', { round: this.roundNumber, player: currentPlayer.id });
+    this.phaseMachine.start();
+  }
+
+  drawCards(playerId: string, count: number): Card[] {
+    const player = this.getPlayer(playerId);
+    if (!player || player.isDead) return [];
+
+    this.eventBus.emit('drawBefore', { player: playerId, count });
+    const cards = this.cardPile.draw(count);
+    player.hand.push(...cards);
+    this.eventBus.emit('drawAfter', { player: playerId, cards });
+
+    return cards;
+  }
+
+  discardCards(playerId: string, cardIds: string[]): Card[] {
+    const player = this.getPlayer(playerId);
+    if (!player) return [];
+
+    this.eventBus.emit('discardBefore', { player: playerId, cards: cardIds });
+    const discarded: Card[] = [];
+    for (const cardId of cardIds) {
+      const idx = player.hand.findIndex((c) => c.id === cardId);
+      if (idx !== -1) {
+        const [card] = player.hand.splice(idx, 1);
+        discarded.push(card);
+      }
+    }
+    this.cardPile.discard(discarded);
+    this.eventBus.emit('discardAfter', { player: playerId, cards: discarded });
+    return discarded;
+  }
+
+  damage(info: DamageInfo): boolean {
+    const target = this.getPlayer(info.target);
+    const source = this.getPlayer(info.source);
+    if (!target || target.isDead) return false;
+
+    const event = this.eventBus.emit('damageBefore', {
+      source: info.source,
+      target: info.target,
+      amount: info.amount,
+      element: info.element,
+    });
+    if (event.cancelled) return false;
+
+    target.hp -= info.amount;
+    this.eventBus.emit('damageTaken', { ...info });
+
+    if (target.hp <= 0) {
+      this.enterDyingState(target.id);
+    }
+
+    this.eventBus.emit('damageAfter', { ...info });
+    return true;
+  }
+
+  heal(info: HealInfo): boolean {
+    const target = this.getPlayer(info.target);
+    if (!target || target.isDead || target.hp >= target.maxHp) return false;
+
+    const event = this.eventBus.emit('healBefore', { ...info });
+    if (event.cancelled) return false;
+
+    const actualAmount = Math.min(info.amount, target.maxHp - target.hp);
+    target.hp += actualAmount;
+    this.eventBus.emit('healAfter', { ...info, amount: actualAmount });
+    return true;
+  }
+
+  killPlayer(playerId: string): void {
+    const player = this.getPlayer(playerId);
+    if (!player) return;
+
+    this.eventBus.emit('dieBefore', { player: playerId });
+    player.isDead = true;
+    this.eventBus.emit('dieAfter', { player: playerId });
+
+    this.discardCards(playerId, player.hand.map((c) => c.id));
+
+    for (const key of Object.keys(player.equipment)) {
+      const equip = player.equipment[key as keyof typeof player.equipment];
+      if (equip) {
+        this.cardPile.discardOne(equip);
+      }
+    }
+    player.equipment = {};
+
+    this.cardPile.discard(player.judgeCards);
+    player.judgeCards = [];
+
+    this.checkVictory();
+  }
+
+  getState(): GameState {
+    return {
+      players: this.players.map((p) => ({ ...p })),
+      currentTurnIndex: this.currentTurnIndex,
+      currentPhase: this.phaseMachine.getCurrentPhase() || 'end',
+      cardPile: this.cardPile.getDrawPile() as Card[],
+      discardPile: this.cardPile.getDiscardPile() as Card[],
+      roundNumber: this.roundNumber,
+      extraState: this.extraState,
+    };
+  }
+
+  getCurrentPlayer(): Player {
+    return this.players[this.currentTurnIndex];
+  }
+
+  getPlayer(playerId: string): Player | undefined {
+    return this.players.find((p) => p.id === playerId);
+  }
+
+  getAlivePlayers(): Player[] {
+    return this.players.filter((p) => !p.isDead);
+  }
+
+  getPlayersByIdentity(identity: Identity): Player[] {
+    return this.players.filter((p) => p.identity === identity && !p.isDead);
+  }
+
+  getStatus(): GameStatus {
+    return this.status;
+  }
+
+  getWinner(): Identity | null {
+    return this.winner;
+  }
+
+  getEventBus(): EventBus {
+    return this.eventBus;
+  }
+
+  getPhaseMachine(): PhaseMachine {
+    return this.phaseMachine;
+  }
+
+  private enterDyingState(playerId: string): void {
+    const player = this.getPlayer(playerId);
+    if (!player) return;
+
+    while (player.hp <= 0) {
+      const saved = this.askForPeach(playerId);
+      if (!saved) {
+        this.killPlayer(playerId);
+        return;
+      }
+    }
+  }
+
+  private askForPeach(playerId: string): boolean {
+    const player = this.getPlayer(playerId);
+    if (!player) return false;
+
+    const peachIndex = player.hand.findIndex((c) => c.name === '桃');
+    if (peachIndex !== -1) {
+      const [peach] = player.hand.splice(peachIndex, 1);
+      this.cardPile.discardOne(peach);
+      this.heal({ source: playerId, target: playerId, amount: 1 });
+      return true;
+    }
+
+    return false;
+  }
+
+  private checkVictory(): void {
+    const lordAlive = this.players.some((p) => p.identity === 'lord' && !p.isDead);
+    const rebelsAlive = this.players.some((p) => p.identity === 'rebel' && !p.isDead);
+    const spyAlive = this.players.some((p) => p.identity === 'spy' && !p.isDead);
+    const loyalistsAlive = this.players.some((p) => p.identity === 'loyalist' && !p.isDead);
+
+    if (!lordAlive) {
+      if (spyAlive && !rebelsAlive && !loyalistsAlive) {
+        this.endGame('spy');
+      } else {
+        this.endGame('rebel');
+      }
+      return;
+    }
+
+    if (!rebelsAlive && !spyAlive) {
+      this.endGame('lord');
+    }
+  }
+
+  private endGame(winner: Identity): void {
+    this.status = 'finished';
+    this.winner = winner;
+    this.eventBus.emit('gameOver', { winner });
+  }
+
+  private findNextAlivePlayer(currentIndex: number): number {
+    let nextIndex = (currentIndex + 1) % this.players.length;
+    while (this.players[nextIndex].isDead && nextIndex !== currentIndex) {
+      nextIndex = (nextIndex + 1) % this.players.length;
+    }
+    return nextIndex;
+  }
+}
+
+function shuffleArray<T>(array: T[]): T[] {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}

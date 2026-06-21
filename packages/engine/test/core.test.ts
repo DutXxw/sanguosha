@@ -1,0 +1,123 @@
+import { describe, it, expect } from 'vitest';
+import { Game } from '../src/core/Game.js';
+import { EventBus } from '../src/events/EventBus.js';
+import { createStandardDeck, getDeckStats } from '../src/cards/standardDeck.js';
+import { getHeroById } from '../src/heroes/standardHeroes.js';
+
+describe('EventBus 事件总线', () => {
+  it('应该能注册和触发事件', () => {
+    const bus = new EventBus();
+    let called = false;
+
+    bus.on('gameStart', () => {
+      called = true;
+    });
+
+    bus.emit('gameStart', {});
+    expect(called).toBe(true);
+  });
+
+  it('应该能取消事件', () => {
+    const bus = new EventBus();
+    let called = false;
+
+    bus.on('damageBefore', () => {
+      called = true;
+      return false;
+    });
+
+    const event = bus.emit('damageBefore', { amount: 1 });
+    expect(called).toBe(true);
+    expect(event.cancelled).toBe(true);
+  });
+
+  it('once 应该只触发一次', () => {
+    const bus = new EventBus();
+    let count = 0;
+
+    bus.once('roundStart', () => {
+      count++;
+    });
+
+    bus.emit('roundStart', {});
+    bus.emit('roundStart', {});
+    expect(count).toBe(1);
+  });
+});
+
+describe('Game — 5人身份局初始化', () => {
+  it('应该成功初始化游戏', () => {
+    const game = new Game({
+      players: [
+        { id: 'p1', name: '玩家1', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '玩家2', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: '玩家3', heroId: 'sunquan', faction: 'wu' },
+        { id: 'p4', name: '玩家4', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p5', name: '玩家5', heroId: 'huatuo', faction: 'qun' },
+      ],
+      mode: 'identity-5',
+    });
+
+    expect(game.getStatus()).toBe('waiting');
+    const state = game.getState();
+    expect(state.players.length).toBe(5);
+  });
+
+  it('游戏开始后应该触发 gameStart 事件', () => {
+    const game = new Game({
+      players: [
+        { id: 'p1', name: '玩家1', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '玩家2', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: '玩家3', heroId: 'sunquan', faction: 'wu' },
+        { id: 'p4', name: '玩家4', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p5', name: '玩家5', heroId: 'huatuo', faction: 'qun' },
+      ],
+      mode: 'identity-5',
+    });
+
+    const eventBus = game.getEventBus();
+    let gameStarted = false;
+
+    eventBus.on('gameStart', () => {
+      gameStarted = true;
+    });
+
+    game.start();
+    expect(gameStarted).toBe(true);
+    expect(game.getStatus()).toBe('running');
+  });
+});
+
+describe('标准版牌堆', () => {
+  it('应该有108张牌', () => {
+    const deck = createStandardDeck();
+    expect(deck.length).toBe(108);
+  });
+
+  it('应该能获取牌堆统计', () => {
+    const stats = getDeckStats();
+    expect(stats.total).toBe(108);
+    expect(stats.basic).toBe(53);
+    expect(stats.trick).toBe(36);
+    expect(stats.equip).toBe(19);
+  });
+});
+
+describe('标准武将', () => {
+  it('应该能获取武将定义', () => {
+    const liubei = getHeroById('liubei');
+    expect(liubei).toBeDefined();
+    expect(liubei!.name).toBe('刘备');
+    expect(liubei!.faction).toBe('shu');
+    expect(liubei!.skills.length).toBe(2);
+  });
+
+  it('5个标准武将都应该存在', () => {
+    const ids = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
+    for (const id of ids) {
+      const hero = getHeroById(id);
+      expect(hero).toBeDefined();
+      expect(hero!.skills.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+});

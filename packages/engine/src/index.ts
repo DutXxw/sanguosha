@@ -1,81 +1,15 @@
-import type {
-  CardSuit,
-  CardType,
-  Faction,
-  Identity,
-  Phase,
-  SkillType,
-  Element,
-  HeroDefinition,
-  SkillDefinition,
-  CardDefinition,
-} from '@sanguosha/shared';
-
 export const VERSION = '0.1.0';
 
-export type { CardSuit, CardType, Faction, Identity, Phase, SkillType, Element };
-export type { HeroDefinition, SkillDefinition, CardDefinition };
+export * from './core/types.js';
+export * from './core/Game.js';
+export * from './core/PhaseMachine.js';
+export * from './core/CardPile.js';
 
-export interface Card {
-  id: string;
-  name: string;
-  suit: CardSuit;
-  number: number;
-  type: CardType;
-  subType?: string;
-}
+export { EventBus } from './events/EventBus.js';
+export type { TimingEvent, GameEvent, EventHandler } from './events/EventBus.js';
 
-export interface Player {
-  id: string;
-  name: string;
-  heroId: string;
-  faction: Faction;
-  identity: Identity;
-  hp: number;
-  maxHp: number;
-  hand: Card[];
-  equipment: {
-    weapon?: Card;
-    armor?: Card;
-    horsePlus?: Card;
-    horseMinus?: Card;
-  };
-  judgeCards: Card[];
-  isDead: boolean;
-  isChained: boolean;
-  isTurnedOver: boolean;
-}
+export { SkillResolver } from './skills/SkillResolver.js';
+export type { SkillHandler, SkillResult } from './skills/SkillResolver.js';
 
-export interface GameState {
-  players: Player[];
-  currentTurnIndex: number;
-  currentPhase: Phase | 'end';
-  cardPile: Card[];
-  discardPile: Card[];
-  roundNumber: number;
-  extraState: Record<string, unknown>;
-}
-
-export class Game {
-  private state: GameState;
-
-  constructor(players: Player[]) {
-    this.state = {
-      players,
-      currentTurnIndex: 0,
-      currentPhase: 'prepare',
-      cardPile: [],
-      discardPile: [],
-      roundNumber: 1,
-      extraState: {},
-    };
-  }
-
-  getState(): Readonly<GameState> {
-    return this.state;
-  }
-
-  getCurrentPlayer(): Player {
-    return this.state.players[this.state.currentTurnIndex];
-  }
-}
+export { createStandardDeck, getDeckStats } from './cards/standardDeck.js';
+export { STANDARD_HEROES, getHeroById } from './heroes/standardHeroes.js';
