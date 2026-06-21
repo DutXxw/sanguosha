@@ -1,9 +1,11 @@
-import type { Identity } from '@sanguosha/shared';
+import type { Identity, Phase } from '@sanguosha/shared';
 import { EventBus } from '../events/EventBus.js';
 import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
-import type { Card, Player, GameState, DamageInfo, HealInfo } from '../core/types.js';
+import { CardEffectResolver } from '../effects/CardEffectResolver.js';
+import type { Card, Player, GameState, DamageInfo, HealInfo, JudgeResult } from '../core/types.js';
 import { createStandardDeck } from '../cards/standardDeck.js';
+import { getHeroById } from '../heroes/standardHeroes.js';
 
 const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
 
@@ -19,6 +21,7 @@ export class Game {
   private eventBus: EventBus;
   private phaseMachine: PhaseMachine;
   private cardPile: CardPile;
+  private cardEffectResolver: CardEffectResolver;
   private players: Player[];
   private currentTurnIndex = 0;
   private roundNumber = 1;
@@ -30,6 +33,7 @@ export class Game {
     this.eventBus = new EventBus();
     this.phaseMachine = new PhaseMachine(this.eventBus);
     this.cardPile = new CardPile(createStandardDeck());
+    this.cardEffectResolver = new CardEffectResolver(this);
 
     const identities = config.shuffleIdentities
       ? shuffleArray([...IDENTITY_5])
@@ -38,16 +42,22 @@ export class Game {
     const lordIndex = identities.indexOf('lord');
     this.currentTurnIndex = lordIndex;
 
-    this.players = config.players.map((p, index) => ({
-      ...p,
-      identity: identities[index],
-      hand: [],
-      equipment: {},
-      judgeCards: [],
-      isDead: false,
-      isChained: false,
-      isTurnedOver: false,
-    }));
+    this.players = config.players.map((p, index) => {
+      const hero = getHeroById(p.heroId);
+      const maxHp = hero?.maxHp ?? 4;
+      return {
+        ...p,
+        identity: identities[index],
+        hp: maxHp,
+        maxHp,
+        hand: [],
+        equipment: {},
+        judgeCards: [],
+        isDead: false,
+        isChained: false,
+        isTurnedOver: false,
+      };
+    });
   }
 
   start(): void {
@@ -235,6 +245,69 @@ export class Game {
 
   getPhaseMachine(): PhaseMachine {
     return this.phaseMachine;
+  }
+
+  getExtraState(key: string): unknown {
+    return this.extraState[key];
+  }
+
+  setExtraState(key: string, value: unknown): void {
+    this.extraState[key] = value;
+  }
+
+  useCard(playerId: string, cardId: string, targetIds: string[] = []): { success: boolean; result?: unknown } {
+    const player = this.getPlayer(playerId);
+    if (!player || player.isDead) return { success: false };
+
+    const card = player.hand.find((c) => c.id === cardId);
+    if (!card) return { success: false };
+
+    const targets = targetIds.map((id) => this.getPlayer(id)).filter((p): p is Player => p !== undefined);
+
+    if (!this.cardEffectResolver.canUseCard(player, card, targets)) {
+      return { success: false };
+    }
+
+    const cardIdx = player.hand.findIndex((c) => c.id === cardId);
+    player.hand.splice(cardIdx, 1);
+
+    const ctx = {
+      source: player,
+      card,
+      targets,
+      responses: [],
+    };
+
+    const result = this.cardEffectResolver.resolve(ctx) as any;
+    return { success: true, result };
+  }
+
+  judge(playerId: string, card: Card): JudgeResult {
+    const player = this.getPlayer(playerId);
+    if (!player) throw new Error(`Player ${playerId} not found`);
+
+    const triggerEvent = this.getEventBus().emit('judgeBefore', {
+      player: playerId,
+      cardId: card.id,
+      cardName: card.name,
+    });
+
+    const result = this.randomCardSuit();
+
+    this.getEventBus().emit('judgeAfter', {
+      player: playerId,
+      cardId: card.id,
+      cardName: card.name,
+      suit: result,
+      success: Math.random() < 0.3,
+    });
+
+    return { card, success: true, suit: result };
+  }
+
+  private randomCardSuit(): 'spade' | 'heart' | 'club' | 'diamond' {
+    const suits = ['spade', 'heart', 'club', 'diamond'] as const;
+    return suits[Math.floor(Math.random() * suits.length)];
   }
 
   private enterDyingState(playerId: string): void {

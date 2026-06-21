@@ -79,4 +79,6 @@ export interface HealInfo {
 export interface JudgeResult {
   card: Card;
   success: boolean;
+  suit?: 'spade' | 'heart' | 'club' | 'diamond';
+  number?: number;
 }

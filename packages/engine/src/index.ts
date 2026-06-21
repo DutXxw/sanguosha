@@ -11,5 +11,8 @@ export type { TimingEvent, GameEvent, EventHandler } from './events/EventBus.js'
 export { SkillResolver } from './skills/SkillResolver.js';
 export type { SkillHandler, SkillResult } from './skills/SkillResolver.js';
 
+export { CardEffectResolver } from './effects/CardEffectResolver.js';
+export type { CardResponse, UseCardContext, UseCardResult } from './effects/CardEffectResolver.js';
+
 export { createStandardDeck, getDeckStats } from './cards/standardDeck.js';
 export { STANDARD_HEROES, getHeroById } from './heroes/standardHeroes.js';

@@ -1,0 +1,508 @@
+import type { Card, Player, DamageInfo } from '../core/types.js';
+import type { Game } from '../core/Game.js';
+
+export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
+
+export interface CardResponse {
+  playerId: string;
+  type: ResponseType;
+  card?: Card;
+}
+
+export interface UseCardContext {
+  source: Player;
+  card: Card;
+  targets: Player[];
+  responses: CardResponse[];
+}
+
+export interface UseCardResult {
+  resolved: boolean;
+  damageDealt: DamageInfo[];
+  cardsDrawn: number;
+  cancelled: boolean;
+}
+
+export class CardEffectResolver {
+  private game: Game;
+
+  constructor(game: Game) {
+    this.game = game;
+  }
+
+  resolve(ctx: UseCardContext): UseCardResult {
+    const { card, source, targets } = ctx;
+
+    this.game.getEventBus().emit('cardUsed', {
+      source: source.id,
+      cardId: card.id,
+      cardName: card.name,
+      cardType: card.type,
+      targetIds: targets.map((t) => t.id),
+    });
+
+    switch (card.name) {
+      case '杀':
+        return this.resolveSlash(ctx);
+      case '闪':
+        return this.resolveDodge(ctx);
+      case '桃':
+        return this.resolvePeach(ctx);
+      case '无中生有':
+        return this.resolveExNihilo(ctx);
+      case '决斗':
+        return this.resolveDuel(ctx);
+      case '南蛮入侵':
+        return this.resolveBarbarianInvasion(ctx);
+      case '万箭齐发':
+        return this.resolveArrowRain(ctx);
+      case '桃园结义':
+        return this.resolvePeachGarden(ctx);
+      case '过河拆桥':
+        return this.resolveDismantle(ctx);
+      case '顺手牵羊':
+        return this.resolveSnatch(ctx);
+      case '无懈可击':
+        return this.resolveNullify(ctx);
+      case '五谷丰登':
+        return this.resolveBountifulHarvest(ctx);
+      case '借刀杀人':
+        return this.resolveBorrowSword(ctx);
+      case '闪电':
+        return this.resolveLightning(ctx);
+      case '乐不思蜀':
+        return this.resolveIndulgence(ctx);
+      default:
+        if (card.type === 'equip') {
+          return this.resolveEquip(ctx);
+        }
+        return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+  }
+
+  canUseCard(player: Player, card: Card, targets: Player[]): boolean {
+    switch (card.name) {
+      case '杀': {
+        const slashUsed = this.game.getExtraState('slashUsedThisTurn') as number || 0;
+        const hasZhugeCrossbow = player.equipment.weapon?.name === '诸葛连弩';
+        if (slashUsed >= 1 && !hasZhugeCrossbow) return false;
+        if (targets.length !== 1) return false;
+        return this.isInRange(player, targets[0]);
+      }
+      case '闪':
+        return false;
+      case '桃':
+        return player.hp < player.maxHp;
+      case '无中生有':
+        return true;
+      case '决斗':
+        return targets.length === 1;
+      case '南蛮入侵':
+      case '万箭齐发':
+      case '桃园结义':
+      case '五谷丰登':
+        return true;
+      case '过河拆桥':
+      case '顺手牵羊': {
+        if (targets.length !== 1) return false;
+        const target = targets[0];
+        const dist = this.getDistance(player, target);
+        const maxDist = card.name === '顺手牵羊' ? 1 : Infinity;
+        return dist <= maxDist && this.hasRemovableCards(target);
+      }
+      case '无懈可击':
+        return false;
+      case '借刀杀人':
+        return targets.length === 1;
+      case '闪电':
+      case '乐不思蜀':
+        return targets.length === 1;
+      default:
+        return card.type === 'equip';
+    }
+  }
+
+  private resolveSlash(ctx: UseCardContext): UseCardResult {
+    const { source, card, targets } = ctx;
+    const target = targets[0];
+    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    const targetEvent = this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: target.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+    if (targetEvent.cancelled) {
+      return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
+    }
+
+    const dodged = this.askForDodge(target);
+
+    this.game.getEventBus().emit('cardEffect', {
+      source: source.id,
+      target: target.id,
+      cardName: card.name,
+      dodged,
+    });
+
+    const damageDealt: DamageInfo[] = [];
+    if (!dodged) {
+      const element = card.subType === 'fire' ? 'fire' as const : card.subType === 'thunder' ? 'thunder' as const : 'normal' as const;
+      const dmg: DamageInfo = { source: source.id, target: target.id, amount: 1, element };
+      this.game.damage(dmg);
+      damageDealt.push(dmg);
+    }
+
+    this.game.getEventBus().emit('cardResolved', {
+      source: source.id,
+      target: target.id,
+      cardName: card.name,
+      dodged,
+    });
+
+    this.game.setExtraState('slashUsedThisTurn', ((this.game.getExtraState('slashUsedThisTurn') as number) || 0) + 1);
+
+    return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveDodge(_ctx: UseCardContext): UseCardResult {
+    return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolvePeach(ctx: UseCardContext): UseCardResult {
+    const { source } = ctx;
+    this.game.heal({ source: source.id, target: source.id, amount: 1 });
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveExNihilo(ctx: UseCardContext): UseCardResult {
+    const { source } = ctx;
+    this.game.drawCards(source.id, 2);
+    return { resolved: true, damageDealt: [], cardsDrawn: 2, cancelled: false };
+  }
+
+  private resolveDuel(ctx: UseCardContext): UseCardResult {
+    const { source, targets, card } = ctx;
+    const target = targets[0];
+    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: target.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+
+    const damageDealt: DamageInfo[] = [];
+    const loser = this.duelLoop(source, target);
+    if (loser) {
+      const dmg: DamageInfo = { source: loser.id === source.id ? target.id : source.id, target: loser.id, amount: 1, element: 'normal' };
+      this.game.damage(dmg);
+      damageDealt.push(dmg);
+    }
+
+    return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveBarbarianInvasion(ctx: UseCardContext): UseCardResult {
+    const { source, card } = ctx;
+    const damageDealt: DamageInfo[] = [];
+
+    for (const player of this.game.getAlivePlayers()) {
+      if (player.id === source.id) continue;
+
+      this.game.getEventBus().emit('cardTargeted', {
+        source: source.id,
+        target: player.id,
+        cardId: card.id,
+        cardName: card.name,
+      });
+
+      const hasSlash = player.hand.some((c) => c.name === '杀');
+      if (!hasSlash) {
+        const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
+        this.game.damage(dmg);
+        damageDealt.push(dmg);
+      } else {
+        const slashIdx = player.hand.findIndex((c) => c.name === '杀');
+        const [slashCard] = player.hand.splice(slashIdx, 1);
+        this.game.discardCards(player.id, [slashCard.id]);
+      }
+    }
+
+    return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveArrowRain(ctx: UseCardContext): UseCardResult {
+    const { source, card } = ctx;
+    const damageDealt: DamageInfo[] = [];
+
+    for (const player of this.game.getAlivePlayers()) {
+      if (player.id === source.id) continue;
+
+      this.game.getEventBus().emit('cardTargeted', {
+        source: source.id,
+        target: player.id,
+        cardId: card.id,
+        cardName: card.name,
+      });
+
+      const hasDodge = player.hand.some((c) => c.name === '闪');
+      if (!hasDodge) {
+        const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
+        this.game.damage(dmg);
+        damageDealt.push(dmg);
+      } else {
+        const dodgeIdx = player.hand.findIndex((c) => c.name === '闪');
+        const [dodgeCard] = player.hand.splice(dodgeIdx, 1);
+        this.game.discardCards(player.id, [dodgeCard.id]);
+      }
+    }
+
+    return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolvePeachGarden(ctx: UseCardContext): UseCardResult {
+    const { source } = ctx;
+    for (const player of this.game.getAlivePlayers()) {
+      if (player.hp < player.maxHp) {
+        this.game.heal({ source: source.id, target: player.id, amount: 1 });
+      }
+    }
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveDismantle(ctx: UseCardContext): UseCardResult {
+    const { source, targets, card } = ctx;
+    const target = targets[0];
+    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: target.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+
+    const removable = this.getRemovableCards(target);
+    if (removable.length > 0) {
+      const toRemove = removable[Math.floor(Math.random() * removable.length)];
+      if (toRemove.zone === 'hand') {
+        this.game.discardCards(target.id, [toRemove.cardId]);
+      } else if (toRemove.zone === 'equipment') {
+        const equip = target.equipment[toRemove.slot as keyof typeof target.equipment];
+        if (equip) {
+          this.game.discardCards(target.id, [equip.id]);
+          target.equipment[toRemove.slot as keyof typeof target.equipment] = undefined as never;
+        }
+      } else if (toRemove.zone === 'judge') {
+        const idx = target.judgeCards.findIndex((c) => c.id === toRemove.cardId);
+        if (idx !== -1) {
+          const [removed] = target.judgeCards.splice(idx, 1);
+          this.game.discardCards(target.id, [removed.id]);
+        }
+      }
+    }
+
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveSnatch(ctx: UseCardContext): UseCardResult {
+    const { source, targets, card } = ctx;
+    const target = targets[0];
+    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    const dist = this.getDistance(source, target);
+    if (dist > 1) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: target.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+
+    const removable = this.getRemovableCards(target);
+    if (removable.length > 0) {
+      const toRemove = removable[Math.floor(Math.random() * removable.length)];
+      if (toRemove.zone === 'hand') {
+        const idx = target.hand.findIndex((c) => c.id === toRemove.cardId);
+        if (idx !== -1) {
+          const [stolen] = target.hand.splice(idx, 1);
+          source.hand.push(stolen);
+        }
+      } else if (toRemove.zone === 'equipment') {
+        const equip = target.equipment[toRemove.slot as keyof typeof target.equipment];
+        if (equip) {
+          target.equipment[toRemove.slot as keyof typeof target.equipment] = undefined as never;
+          source.hand.push(equip);
+        }
+      }
+    }
+
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveNullify(_ctx: UseCardContext): UseCardResult {
+    return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveBountifulHarvest(ctx: UseCardContext): UseCardResult {
+    const { source } = ctx;
+    const aliveCount = this.game.getAlivePlayers().length;
+    const cards = this.game.drawCards(source.id, aliveCount);
+    if (cards.length > 0) {
+      this.game.getEventBus().emit('cardResolved' as any, {
+        source: source.id,
+        cards: cards.map((c) => c.id),
+      });
+    }
+    return { resolved: true, damageDealt: [], cardsDrawn: cards.length, cancelled: false };
+  }
+
+  private resolveBorrowSword(ctx: UseCardContext): UseCardResult {
+    return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveLightning(ctx: UseCardContext): UseCardResult {
+    const { targets } = ctx;
+    const target = targets[0];
+    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    target.judgeCards.push(ctx.card);
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveIndulgence(ctx: UseCardContext): UseCardResult {
+    const { targets } = ctx;
+    const target = targets[0];
+    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    target.judgeCards.push(ctx.card);
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private resolveEquip(ctx: UseCardContext): UseCardResult {
+    const { source, card } = ctx;
+
+    const slot = this.getEquipSlot(card);
+    if (!slot) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    const currentEquip = source.equipment[slot as keyof typeof source.equipment];
+    if (currentEquip) {
+      this.game.discardCards(source.id, [currentEquip.id]);
+    }
+
+    const equipRecord = source.equipment as Record<string, Card | undefined>;
+    equipRecord[slot] = card;
+
+    this.game.getEventBus().emit('equipAfter' as any, {
+      player: source.id,
+      cardId: card.id,
+      cardName: card.name,
+      slot,
+    });
+
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  isInRange(source: Player, target: Player): boolean {
+    const dist = this.getDistance(source, target);
+    const range = this.getAttackRange(source);
+    return dist <= range;
+  }
+
+  getDistance(source: Player, target: Player): number {
+    if (source.id === target.id) return 0;
+
+    const players = this.game.getAlivePlayers();
+    const sourceIdx = players.findIndex((p) => p.id === source.id);
+    const targetIdx = players.findIndex((p) => p.id === target.id);
+    if (sourceIdx === -1 || targetIdx === -1) return Infinity;
+
+    const n = players.length;
+    const clockwise = (targetIdx - sourceIdx + n) % n;
+    const counterclockwise = (sourceIdx - targetIdx + n) % n;
+    let dist = Math.min(clockwise, counterclockwise);
+
+    if (source.equipment.horseMinus) dist = Math.max(0, dist - 1);
+    if (target.equipment.horsePlus) dist += 1;
+
+    return dist;
+  }
+
+  getAttackRange(player: Player): number {
+    if (player.equipment.weapon) {
+      return player.equipment.weapon.range || 1;
+    }
+    return 1;
+  }
+
+  private askForDodge(target: Player): boolean {
+    const dodgeIdx = target.hand.findIndex((c) => c.name === '闪');
+    if (dodgeIdx !== -1) {
+      const [dodgeCard] = target.hand.splice(dodgeIdx, 1);
+      this.game.discardCards(target.id, [dodgeCard.id]);
+      return true;
+    }
+    return false;
+  }
+
+  private duelLoop(source: Player, target: Player): Player | null {
+    let attacker: Player = target;
+    let defender: Player = source;
+
+    for (let i = 0; i < 100; i++) {
+      const slashIdx = attacker.hand.findIndex((c) => c.name === '杀');
+      if (slashIdx === -1) return attacker;
+
+      const [slashCard] = attacker.hand.splice(slashIdx, 1);
+      this.game.discardCards(attacker.id, [slashCard.id]);
+
+      const defenderSlashIdx = defender.hand.findIndex((c) => c.name === '杀');
+      if (defenderSlashIdx === -1) return defender;
+
+      const [defSlashCard] = defender.hand.splice(defenderSlashIdx, 1);
+      this.game.discardCards(defender.id, [defSlashCard.id]);
+
+      [attacker, defender] = [defender, attacker];
+    }
+
+    return null;
+  }
+
+  private getEquipSlot(card: Card): string | null {
+    switch (card.subType) {
+      case 'weapon': return 'weapon';
+      case 'armor': return 'armor';
+      case 'horsePlus': return 'horsePlus';
+      case 'horseMinus': return 'horseMinus';
+      default: return null;
+    }
+  }
+
+  private hasRemovableCards(target: Player): boolean {
+    return target.hand.length > 0 ||
+      Object.values(target.equipment).some((e) => e !== undefined) ||
+      target.judgeCards.length > 0;
+  }
+
+  private getRemovableCards(target: Player): Array<{ cardId: string; zone: string; slot?: string }> {
+    const result: Array<{ cardId: string; zone: string; slot?: string }> = [];
+
+    for (const card of target.hand) {
+      result.push({ cardId: card.id, zone: 'hand' });
+    }
+
+    for (const [slot, equip] of Object.entries(target.equipment)) {
+      if (equip) result.push({ cardId: equip.id, zone: 'equipment', slot });
+    }
+
+    for (const card of target.judgeCards) {
+      result.push({ cardId: card.id, zone: 'judge' });
+    }
+
+    return result;
+  }
+}

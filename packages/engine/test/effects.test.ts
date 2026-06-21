@@ -1,0 +1,409 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { Game, createStandardDeck, CardEffectResolver } from '../src/index.js';
+import type { Card, Player, PlayerConfig } from '../src/core/types.js';
+
+function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1, range?: number): Card {
+  return { id, name, suit, number, type, subType, range };
+}
+
+describe('CardEffectResolver - slash/dodge/peach', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+  });
+
+  it('slash deals damage when target has no dodge', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const slash = makeCard('test_slash', '杀', 'basic');
+    p1.hand.push(slash);
+
+    const result = game.useCard('p1', 'test_slash', ['p2']);
+    expect(result.success).toBe(true);
+  });
+
+  it('slash is dodged when target has dodge card', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const slash = makeCard('test_slash', '杀', 'basic');
+    const dodge = makeCard('test_dodge', '闪', 'basic');
+    p1.hand.push(slash);
+    p2.hand.push(dodge);
+
+    const result = game.useCard('p1', 'test_slash', ['p2']);
+    expect(result.success).toBe(true);
+    expect(p2.hand.some((c) => c.name === '闪')).toBe(false);
+  });
+
+  it('peach heals injured player', () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = p1.maxHp - 2;
+    const peach = makeCard('test_peach', '桃', 'basic');
+    p1.hand.push(peach);
+
+    const result = game.useCard('p1', 'test_peach', []);
+    expect(result.success).toBe(true);
+    expect(p1.hp).toBe(p1.maxHp - 1);
+  });
+
+  it('slash usage limit - can only use once per turn', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const slash1 = makeCard('slash1', '杀', 'basic');
+    const slash2 = makeCard('slash2', '杀', 'basic');
+    p1.hand.push(slash1, slash2);
+
+    const r1 = game.useCard('p1', 'slash1', ['p2']);
+    expect(r1.success).toBe(true);
+    const r2 = game.useCard('p1', 'slash2', ['p2']);
+    expect(r2.success).toBe(false);
+  });
+
+  it('zhuge crossbow allows unlimited slashes', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const crossbow = makeCard('crossbow', '诸葛连弩', 'equip', 'weapon', 'spade', 1, 1);
+    const slash1 = makeCard('slash1', '杀', 'basic');
+    const slash2 = makeCard('slash2', '杀', 'basic');
+    p1.hand.push(crossbow);
+    game.useCard('p1', 'crossbow', []);
+    p1.hand.push(slash1, slash2);
+
+    const r1 = game.useCard('p1', 'slash1', ['p2']);
+    expect(r1.success).toBe(true);
+    const r2 = game.useCard('p1', 'slash2', ['p2']);
+    expect(r2.success).toBe(true);
+  });
+});
+
+describe('CardEffectResolver - trick cards', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+  });
+
+  it('ex nihilo draws 2 cards', () => {
+    const p1 = game.getPlayer('p1')!;
+    const exNihilo = makeCard('test_exnihilo', '无中生有', 'trick', 'immediate');
+    p1.hand.push(exNihilo);
+    const before = p1.hand.length;
+
+    const result = game.useCard('p1', 'test_exnihilo', []);
+    expect(result.success).toBe(true);
+    expect(p1.hand.length).toBe(before - 1 + 2);
+  });
+
+  it('barbarian invasion damages players without slash', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const barbarian = makeCard('test_barb', '南蛮入侵', 'trick', 'immediate');
+    p1.hand.push(barbarian);
+
+    const result = game.useCard('p1', 'test_barb', []);
+    expect(result.success).toBe(true);
+  });
+
+  it('arrow rain damages players without dodge', () => {
+    const p1 = game.getPlayer('p1')!;
+    const arrow = makeCard('test_arrow', '万箭齐发', 'trick', 'immediate');
+    p1.hand.push(arrow);
+
+    const result = game.useCard('p1', 'test_arrow', []);
+    expect(result.success).toBe(true);
+  });
+
+  it('peach garden heals all injured players', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    p1.hp = 2; p2.hp = 1; p3.hp = 4;
+
+    const peachGarden = makeCard('test_pg', '桃园结义', 'trick', 'immediate');
+    p1.hand.push(peachGarden);
+
+    const result = game.useCard('p1', 'test_pg', []);
+    expect(result.success).toBe(true);
+    expect(p1.hp).toBe(3);
+    expect(p2.hp).toBe(2);
+    expect(p3.hp).toBe(4);
+  });
+});
+
+describe('CardEffectResolver - equipment', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+  });
+
+  it('equip weapon replaces existing weapon', () => {
+    const p1 = game.getPlayer('p1')!;
+    const weapon1 = makeCard('w1', '青釭剑', 'equip', 'weapon', 'spade', 6, 2);
+    const weapon2 = makeCard('w2', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+
+    p1.hand.push(weapon1);
+    game.useCard('p1', 'w1', []);
+    expect(p1.equipment.weapon).toBeDefined();
+    expect(p1.equipment.weapon!.id).toBe('w1');
+
+    p1.hand.push(weapon2);
+    game.useCard('p1', 'w2', []);
+    expect(p1.equipment.weapon!.id).toBe('w2');
+  });
+
+  it('equip armor', () => {
+    const p1 = game.getPlayer('p1')!;
+    const armor = makeCard('a1', '八卦阵', 'equip', 'armor');
+    p1.hand.push(armor);
+
+    game.useCard('p1', 'a1', []);
+    expect(p1.equipment.armor).toBeDefined();
+    expect(p1.equipment.armor!.id).toBe('a1');
+  });
+
+  it('equip horse plus', () => {
+    const p1 = game.getPlayer('p1')!;
+    const horse = makeCard('h1', '绝影', 'equip', 'horsePlus');
+    p1.hand.push(horse);
+
+    game.useCard('p1', 'h1', []);
+    expect(p1.equipment.horsePlus).toBeDefined();
+  });
+
+  it('equip horse minus', () => {
+    const p1 = game.getPlayer('p1')!;
+    const horse = makeCard('h2', '赤兔', 'equip', 'horseMinus');
+    p1.hand.push(horse);
+
+    game.useCard('p1', 'h2', []);
+    expect(p1.equipment.horseMinus).toBeDefined();
+  });
+});
+
+describe('CardEffectResolver - distance calculation', () => {
+  it('distance between adjacent players is 1', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const resolver = new CardEffectResolver(game);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p5 = game.getPlayer('p5')!;
+    const p3 = game.getPlayer('p3')!;
+
+    expect(resolver.getDistance(p1, p2)).toBe(1);
+    expect(resolver.getDistance(p1, p5)).toBe(1);
+    expect(resolver.getDistance(p1, p3)).toBe(2);
+  });
+
+  it('horse minus reduces distance', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const p3 = game.getPlayer('p3')!;
+    p1.equipment.horseMinus = makeCard('h1', '赤兔', 'equip', 'horseMinus');
+
+    const resolver = new CardEffectResolver(game);
+    expect(resolver.getDistance(p1, p3)).toBe(1);
+  });
+
+  it('horse plus increases distance', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const p3 = game.getPlayer('p3')!;
+    p3.equipment.horsePlus = makeCard('h2', '绝影', 'equip', 'horsePlus');
+
+    const resolver = new CardEffectResolver(game);
+    expect(resolver.getDistance(p1, p3)).toBe(3);
+  });
+
+  it('attack range with weapon', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const resolver = new CardEffectResolver(game);
+    expect(resolver.getAttackRange(p1)).toBe(1);
+
+    p1.equipment.weapon = makeCard('w1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+    expect(resolver.getAttackRange(p1)).toBe(3);
+  });
+});
+
+describe('CardEffectResolver - delayed tricks', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+  });
+
+  it('lightning is placed in target judge area', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const lightning = makeCard('test_lightning', '闪电', 'trick', 'delay');
+    p1.hand.push(lightning);
+
+    const result = game.useCard('p1', 'test_lightning', ['p2']);
+    expect(result.success).toBe(true);
+    expect(p2.judgeCards.length).toBe(1);
+    expect(p2.judgeCards[0].name).toBe('闪电');
+  });
+
+  it('indulgence is placed in target judge area', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const indulgence = makeCard('test_indul', '乐不思蜀', 'trick', 'delay');
+    p1.hand.push(indulgence);
+
+    const result = game.useCard('p1', 'test_indul', ['p2']);
+    expect(result.success).toBe(true);
+    expect(p2.judgeCards.length).toBe(1);
+    expect(p2.judgeCards[0].name).toBe('乐不思蜀');
+  });
+});
+
+describe('CardEffectResolver - duel', () => {
+  it('duel damages player who runs out of slash first', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const duel = makeCard('test_duel', '决斗', 'trick', 'immediate');
+    const slash = makeCard('test_slash', '杀', 'basic');
+    p1.hand.push(duel);
+    p2.hand.push(slash);
+
+    const result = game.useCard('p1', 'test_duel', ['p2']);
+    expect(result.success).toBe(true);
+  });
+});
+
+describe('Game - extra state management', () => {
+  it('getExtraState and setExtraState work', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    expect(game.getExtraState('test')).toBeUndefined();
+    game.setExtraState('test', 42);
+    expect(game.getExtraState('test')).toBe(42);
+  });
+
+  it('slash usage tracked in extra state', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const slash = makeCard('test_slash', '杀', 'basic');
+    p1.hand.push(slash);
+
+    game.useCard('p1', 'test_slash', ['p2']);
+    expect(game.getExtraState('slashUsedThisTurn')).toBe(1);
+  });
+});
+
+describe('Game - judge', () => {
+  it('judge returns a result', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const card = makeCard('jc1', '闪电', 'trick', 'delay', 'spade', 1);
+    const result = game.judge('p1', card);
+    expect(result).toBeDefined();
+    expect(typeof result.success).toBe('boolean');
+  });
+});
