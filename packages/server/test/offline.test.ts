@@ -137,4 +137,56 @@ describe('OfflineGameMode 集成', () => {
     expect(state.players[1].id).toBe('ai_1');
     expect(game.getGame().getStatus()).toBe('running');
   });
+
+  it('1v1 离线模式主公不加分', () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+      mode: '1v1',
+    });
+
+    game.start();
+
+    const human = game.getGame().getPlayer('human')!;
+    expect(human.maxHp).toBe(4);
+    expect(human.hp).toBe(4);
+  });
+
+  it('drainEvents 应该返回并清空事件队列', () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+    });
+
+    game.start();
+
+    const events = game.drainEvents();
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.some((e) => e.event === 'game:start')).toBe(true);
+
+    const events2 = game.drainEvents();
+    expect(events2.length).toBe(0);
+  });
+
+  it('getHumanState 应该隐藏对手手牌', () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+    });
+
+    game.start();
+
+    const state = game.getHumanState() as any;
+    const human = state.players.find((p: any) => p.id === 'human');
+    const ai = state.players.find((p: any) => p.id === 'ai_1');
+
+    expect(human.hand[0].name).not.toBe('card_back');
+    expect(ai.hand[0].name).toBe('card_back');
+  });
 });
