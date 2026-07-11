@@ -5,6 +5,7 @@ const liubei: HeroDefinition = {
   name: '刘备',
   faction: 'shu',
   maxHp: 4,
+  gender: 'male',
   isLord: true,
   skills: [
     {
@@ -39,6 +40,7 @@ const caocao: HeroDefinition = {
   name: '曹操',
   faction: 'wei',
   maxHp: 4,
+  gender: 'male',
   isLord: true,
   skills: [
     {
@@ -66,6 +68,7 @@ const sunquan: HeroDefinition = {
   name: '孙权',
   faction: 'wu',
   maxHp: 4,
+  gender: 'male',
   isLord: true,
   skills: [
     {
@@ -94,6 +97,7 @@ const zhangjiao: HeroDefinition = {
   name: '张角',
   faction: 'qun',
   maxHp: 3,
+  gender: 'male',
   skills: [
     {
       id: 'leiji',
@@ -136,6 +140,7 @@ const huatuo: HeroDefinition = {
   name: '华佗',
   faction: 'qun',
   maxHp: 3,
+  gender: 'male',
   skills: [
     {
       id: 'qingnang',
@@ -164,6 +169,7 @@ const guanyu: HeroDefinition = {
   name: '关羽',
   faction: 'shu',
   maxHp: 4,
+  gender: 'male',
   skills: [
     {
       id: 'wusheng',
@@ -182,6 +188,7 @@ const zhangfei: HeroDefinition = {
   name: '张飞',
   faction: 'shu',
   maxHp: 4,
+  gender: 'male',
   skills: [
     {
       id: 'paoxiao',
@@ -198,6 +205,7 @@ const zhaoyun: HeroDefinition = {
   name: '赵云',
   faction: 'shu',
   maxHp: 4,
+  gender: 'male',
   skills: [
     {
       id: 'longdan',
@@ -216,6 +224,7 @@ const zhugeLiang: HeroDefinition = {
   name: '诸葛亮',
   faction: 'shu',
   maxHp: 3,
+  gender: 'male',
   skills: [
     {
       id: 'guanxing',
@@ -239,6 +248,7 @@ const huangzhong: HeroDefinition = {
   name: '黄忠',
   faction: 'shu',
   maxHp: 4,
+  gender: 'male',
   skills: [
     {
       id: 'liegong',
@@ -256,6 +266,7 @@ const simayi: HeroDefinition = {
   name: '司马懿',
   faction: 'wei',
   maxHp: 3,
+  gender: 'male',
   skills: [
     {
       id: 'guicai',
@@ -282,6 +293,7 @@ const xiahoudun: HeroDefinition = {
   name: '夏侯惇',
   faction: 'wei',
   maxHp: 4,
+  gender: 'male',
   skills: [
     {
       id: 'ganglie',
@@ -304,6 +316,7 @@ const guojia: HeroDefinition = {
   name: '郭嘉',
   faction: 'wei',
   maxHp: 3,
+  gender: 'male',
   skills: [
     {
       id: 'tiandu',
@@ -328,6 +341,7 @@ const zhouyu: HeroDefinition = {
   name: '周瑜',
   faction: 'wu',
   maxHp: 3,
+  gender: 'male',
   skills: [
     {
       id: 'yingzi',
@@ -353,6 +367,7 @@ const lusu: HeroDefinition = {
   name: '鲁肃',
   faction: 'wu',
   maxHp: 3,
+  gender: 'male',
   skills: [
     {
       id: 'haoshi',
@@ -378,6 +393,7 @@ const ganning: HeroDefinition = {
   name: '甘宁',
   faction: 'wu',
   maxHp: 4,
+  gender: 'male',
   skills: [
     {
       id: 'qixi',
@@ -396,6 +412,7 @@ const lvbu: HeroDefinition = {
   name: '吕布',
   faction: 'qun',
   maxHp: 4,
+  gender: 'male',
   skills: [
     {
       id: 'wushuang',
@@ -413,6 +430,7 @@ const diaochan: HeroDefinition = {
   name: '貂蝉',
   faction: 'qun',
   maxHp: 3,
+  gender: 'female',
   skills: [
     {
       id: 'lijian',

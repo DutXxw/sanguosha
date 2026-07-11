@@ -2,6 +2,7 @@ import type {
   CardSuit,
   CardType,
   Faction,
+  Gender,
   Identity,
   Phase,
   SkillType,
@@ -15,6 +16,7 @@ export type {
   CardSuit,
   CardType,
   Faction,
+  Gender,
   Identity,
   Phase,
   SkillType,
@@ -37,6 +39,7 @@ export interface Player {
   name: string;
   heroId: string;
   faction: Faction;
+  gender?: Gender;
   identity: Identity;
   hp: number;
   maxHp: number;

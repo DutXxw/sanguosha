@@ -12,11 +12,14 @@ export type Phase = 'prepare' | 'judge' | 'draw' | 'play' | 'discard';
 
 export type Element = 'normal' | 'fire' | 'thunder';
 
+export type Gender = 'male' | 'female';
+
 export interface HeroDefinition {
   id: string;
   name: string;
   faction: Faction;
   maxHp: number;
+  gender?: Gender;
   isLord?: boolean;
   skills: SkillDefinition[];
 }

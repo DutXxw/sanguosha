@@ -89,6 +89,7 @@ export class Game {
       return {
         ...p,
         identity: identities[index],
+        gender: hero?.gender ?? 'male',
         hp: maxHp,
         maxHp,
         hand: [],
