@@ -248,6 +248,24 @@ describe('CardEffectResolver - equipment', () => {
     await game.useCard('p1', 'h2', []);
     expect(p1.equipment.horseMinus).toBeDefined();
   });
+
+  it('qinggang sword bypasses armor on slash', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+
+    const slash = makeCard('test_slash', '杀', 'basic');
+    const qinggang = makeCard('qg', '青釭剑', 'equip', 'weapon', 'spade', 6, 2);
+    const baGua = makeCard('bg', '八卦阵', 'equip', 'armor', 'spade', 2);
+
+    p1.hand.push(slash);
+    p1.equipment.weapon = qinggang;
+    p2.equipment.armor = baGua;
+    p2.hand = [];
+
+    const result = await game.useCard('p1', 'test_slash', ['p2']);
+    expect(result.success).toBe(true);
+    expect(p2.hp).toBe(3);
+  });
 });
 
 describe('CardEffectResolver - distance calculation', () => {

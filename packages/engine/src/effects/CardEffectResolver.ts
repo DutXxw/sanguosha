@@ -145,14 +145,46 @@ export class CardEffectResolver {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
     }
 
-    const response = await this.responseManager.askForDodge(target, this.game);
-    const dodged = response.type === 'dodge' && response.card !== undefined;
+    const hasQinggang = source.equipment.weapon?.name === '青釭剑';
+    let dodged = false;
 
-    if (dodged && response.card) {
-      const idx = target.hand.findIndex((c) => c.id === response.card!.id);
-      if (idx !== -1) {
-        target.hand.splice(idx, 1);
-        this.game.discardCards(target.id, [response.card.id]);
+    if (!hasQinggang && target.equipment.armor?.name === '八卦阵') {
+      const judgeCard = this.game.drawCards(target.id, 1)[0];
+      if (judgeCard) {
+        const idx = target.hand.findIndex((c) => c.id === judgeCard.id);
+        if (idx !== -1) target.hand.splice(idx, 1);
+        this.game.discardCards(target.id, [judgeCard.id]);
+        const isRed = judgeCard.suit === 'heart' || judgeCard.suit === 'diamond';
+        if (isRed) {
+          dodged = true;
+          this.game.getEventBus().emit('cardEffect', {
+            source: source.id,
+            target: target.id,
+            cardName: card.name,
+            dodged: true,
+            armor: '八卦阵',
+          });
+        }
+      }
+    }
+
+    if (!dodged) {
+      const response = await this.responseManager.askForDodge(target, this.game);
+      dodged = response.type === 'dodge' && response.card !== undefined;
+
+      if (dodged && response.card) {
+        const idx = target.hand.findIndex((c) => c.id === response.card!.id);
+        if (idx !== -1) {
+          target.hand.splice(idx, 1);
+          this.game.discardCards(target.id, [response.card.id]);
+        }
+      }
+
+      if (dodged && source.equipment.weapon?.name === '贯石斧') {
+        const forcedHit = await this.tryGuanshiAxeForce(source, target);
+        if (forcedHit) {
+          dodged = false;
+        }
       }
     }
 
@@ -169,6 +201,10 @@ export class CardEffectResolver {
       const dmg: DamageInfo = { source: source.id, target: target.id, amount: 1, element };
       this.game.damage(dmg);
       damageDealt.push(dmg);
+
+      if (source.equipment.weapon?.name === '麒麟弓') {
+        this.tryQilinBowDisarm(source, target);
+      }
     }
 
     this.game.getEventBus().emit('cardResolved', {
@@ -514,6 +550,53 @@ export class CardEffectResolver {
 
     target.judgeCards.push(ctx.card);
     return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  private async tryGuanshiAxeForce(source: Player, target: Player): Promise<boolean> {
+    if (source.hand.length < 2) return false;
+
+    const prompt: import('@sanguosha/shared').GamePrompt = {
+      type: 'respondCard',
+      message: `${source.name} 的贯石斧触发，是否弃2张牌强制命中？`,
+      cardFilter: { types: ['all'] as any },
+      minCards: 2,
+      maxCards: 2,
+      timeout: 15,
+    };
+
+    const response = await this.responseManager.getProvider().askForResponse(prompt, source, this.game);
+
+    if (response.type === 'none' || !source.hand.length) return false;
+
+    if (source.hand.length >= 2) {
+      const toDiscard = source.hand.slice(0, 2);
+      this.game.discardCards(source.id, toDiscard.map((c) => c.id));
+      return true;
+    }
+
+    return false;
+  }
+
+  private tryQilinBowDisarm(source: Player, target: Player): void {
+    if (!target.equipment.horsePlus && !target.equipment.horseMinus) return;
+
+    const toRemove = target.equipment.horsePlus ?? target.equipment.horseMinus;
+    if (!toRemove) return;
+
+    this.game.discardCards(target.id, [toRemove.id]);
+
+    if (toRemove === target.equipment.horsePlus) {
+      target.equipment.horsePlus = undefined as never;
+    } else {
+      target.equipment.horseMinus = undefined as never;
+    }
+
+    this.game.getEventBus().emit('cardResolved', {
+      source: source.id,
+      target: target.id,
+      cardName: '麒麟弓',
+      disarmed: toRemove.id,
+    });
   }
 
   private resolveEquip(ctx: UseCardContext): UseCardResult {
