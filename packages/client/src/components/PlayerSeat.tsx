@@ -23,6 +23,13 @@ const FACTION_COLORS: Record<string, string> = {
   god: '#f1c40f',
 };
 
+const HERO_NAMES: Record<string, string> = {
+  liubei: '刘备', caocao: '曹操', sunquan: '孙权', zhangjiao: '张角', huatuo: '华佗',
+  guanyu: '关羽', zhangfei: '张飞', zhaoyun: '赵云', zhugeliang: '诸葛亮', huangzhong: '黄忠',
+  simayi: '司马懿', xiahoudun: '夏侯惇', guojia: '郭嘉', zhouyu: '周瑜', lusu: '鲁肃',
+  ganning: '甘宁', lvbu: '吕布', diaochan: '貂蝉',
+};
+
 export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   player,
   isSelf,
@@ -66,7 +73,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
           </div>
           <div>
             <div style={{ fontWeight: 'bold', fontSize: '14px' }}>{player.name}</div>
-            <div style={{ fontSize: '12px', color: '#666' }}>{player.heroId}</div>
+            <div style={{ fontSize: '12px', color: '#666' }}>{HERO_NAMES[player.heroId] ?? player.heroId}</div>
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
