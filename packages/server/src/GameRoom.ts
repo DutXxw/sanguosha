@@ -327,6 +327,8 @@ export class GameRoom {
     const state = this.game.getState();
 
     for (const player of this.players) {
+      if (player.disconnected) continue;
+
       const playerState = {
         ...state,
         players: state.players.map((p) => ({
