@@ -134,7 +134,7 @@ export class ResponseManager {
   ): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${player.name} 使用锦囊牌${targetPlayer.name}对${sourcePlayer.name}（${targetPlayer.name}），是否使用无懈可击？`,
+      message: `${sourcePlayer.name} 对 ${targetPlayer.name} 使用了锦囊牌，${player.name} 是否使用无懈可击？`,
       cardFilter: { types: ['nullify'] },
       timeout: 30,
     };
