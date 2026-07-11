@@ -295,6 +295,10 @@ export class Game {
     return this.skillResolver;
   }
 
+  getCardEffectResolver(): CardEffectResolver {
+    return this.cardEffectResolver;
+  }
+
   getPhaseMachine(): PhaseMachine {
     return this.phaseMachine;
   }

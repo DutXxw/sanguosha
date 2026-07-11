@@ -18,3 +18,6 @@ export { ResponseManager, AutoResponseProvider } from './effects/ResponseManager
 export type { ResponseProvider, CardResponse } from './effects/ResponseManager.js';
 export { createStandardDeck, getDeckStats } from './cards/standardDeck.js';
 export { STANDARD_HEROES, getHeroById } from './heroes/standardHeroes.js';
+export { HeroRegistry, validateHeroDefinition, validateSkillDefinition } from './heroes/HeroRegistry.js';
+
+export * from './ai/index.js';

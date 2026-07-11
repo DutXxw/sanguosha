@@ -1,0 +1,44 @@
+import type { ResponseProvider, CardResponse } from '../effects/ResponseManager.js';
+import type { Player } from '../core/types.js';
+import type { GamePrompt } from '@sanguosha/shared';
+import type { Game } from '../core/Game.js';
+
+export class AIResponseProvider implements ResponseProvider {
+  async askForResponse(prompt: GamePrompt, player: Player, _game: Game): Promise<CardResponse> {
+    switch (prompt.type) {
+      case 'respondCard':
+        return this.chooseResponse(prompt, player);
+      default:
+        return { playerId: player.id, type: 'none' };
+    }
+  }
+
+  private async chooseResponse(prompt: GamePrompt, player: Player): Promise<CardResponse> {
+    const { cardFilter } = prompt;
+
+    if (!cardFilter?.types?.length) {
+      return { playerId: player.id, type: 'none' };
+    }
+
+    const hand = player.hand;
+
+    for (const requestedType of cardFilter.types) {
+      const cardName = this.typeToCardName(requestedType);
+      const card = hand.find((c) => c.name === cardName);
+      if (card) {
+        return { playerId: player.id, type: requestedType as any, card };
+      }
+    }
+
+    return { playerId: player.id, type: 'none' };
+  }
+
+  private typeToCardName(type: string): string {
+    switch (type) {
+      case 'dodge': return '闪';
+      case 'peach': return '桃';
+      case 'slash': return '杀';
+      default: return type;
+    }
+  }
+}

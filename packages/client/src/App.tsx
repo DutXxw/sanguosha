@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { GameBoard } from './components/GameBoard';
+import { HeroEditor } from './components/HeroEditor';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 
 function App() {
+  const [appMode, setAppMode] = useState<'game' | 'editor'>('game');
   const [socketClient, setSocketClient] = useState<SocketClient | null>(null);
   const [playerId, setPlayerId] = useState<string>('');
   const [name, setName] = useState<string>(`玩家${Math.floor(Math.random() * 1000)}`);
@@ -176,6 +178,8 @@ function App() {
   return (
     <div style={{ fontFamily: 'sans-serif' }}>
       <div style={{ display: 'flex', gap: '8px', padding: '8px', background: '#fff', borderBottom: '1px solid #ddd' }}>
+        <button onClick={() => setAppMode('game')}>Game</button>
+        <button onClick={() => setAppMode('editor')}>Hero Editor</button>
         <button onClick={handleReady}>准备</button>
         <button onClick={handlePlayCard} disabled={!selectedCardId}>
           出牌
@@ -188,10 +192,14 @@ function App() {
           房间: {roomId} | 玩家: {playerId || '...'}
         </span>
       </div>
-      <GameBoard
-        onCardClick={handleCardClick}
-        onPlayerSelect={handlePlayerSelect}
-      />
+      {appMode === 'game' ? (
+        <GameBoard
+          onCardClick={handleCardClick}
+          onPlayerSelect={handlePlayerSelect}
+        />
+      ) : (
+        <HeroEditor />
+      )}
     </div>
   );
 }
