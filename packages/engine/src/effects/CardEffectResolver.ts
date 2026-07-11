@@ -269,22 +269,16 @@ export class CardEffectResolver {
     let dodged = false;
 
     if (!hasQinggang && target.equipment.armor?.name === '八卦阵') {
-      const judgeCard = this.game.drawCards(target.id, 1)[0];
-      if (judgeCard) {
-        const idx = target.hand.findIndex((c) => c.id === judgeCard.id);
-        if (idx !== -1) target.hand.splice(idx, 1);
-        this.game.discardCards(target.id, [judgeCard.id]);
-        const isRed = judgeCard.suit === 'heart' || judgeCard.suit === 'diamond';
-        if (isRed) {
-          dodged = true;
-          this.game.getEventBus().emit('cardEffect', {
-            source: source.id,
-            target: target.id,
-            cardName: card.name,
-            dodged: true,
-            armor: '八卦阵',
-          });
-        }
+      const judgeResult = await this.askForBaguaJudge(target);
+      if (judgeResult) {
+        dodged = true;
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: target.id,
+          cardName: card.name,
+          dodged: true,
+          armor: '八卦阵',
+        });
       }
     }
 
@@ -903,5 +897,55 @@ export class CardEffectResolver {
     }
 
     return result;
+  }
+
+  private async askForBaguaJudge(target: Player): Promise<boolean> {
+    const judgeCard = this.game.drawCards(target.id, 1)[0];
+    if (!judgeCard) return false;
+
+    const idx = target.hand.findIndex((c) => c.id === judgeCard.id);
+    if (idx !== -1) target.hand.splice(idx, 1);
+
+    this.game.getEventBus().emit('judgeBefore', {
+      player: target.id,
+      cardName: '八卦阵',
+      judgeCardId: judgeCard.id,
+      judgeSuit: judgeCard.suit,
+      judgeNumber: judgeCard.number,
+    });
+
+    this.game.discardCards(target.id, [judgeCard.id]);
+
+    const isRed = judgeCard.suit === 'heart' || judgeCard.suit === 'diamond';
+
+    this.game.getEventBus().emit('judgeAfter', {
+      player: target.id,
+      cardName: '八卦阵',
+      judgeCardId: judgeCard.id,
+      judgeSuit: judgeCard.suit,
+      judgeNumber: judgeCard.number,
+      success: isRed,
+    });
+
+    if (!isRed) {
+      const prompt: import('@sanguosha/shared').GamePrompt = {
+        type: 'respondCard',
+        message: `${target.name} 的八卦阵判定为黑色，是否使用闪？`,
+        cardFilter: { types: ['dodge'] },
+        timeout: 30,
+      };
+      const response = await this.responseManager.getProvider().askForResponse(prompt, target, this.game);
+      if (response.type === 'dodge' && response.card) {
+        const dodgeIdx = target.hand.findIndex((c) => c.id === response.card!.id);
+        if (dodgeIdx !== -1) {
+          target.hand.splice(dodgeIdx, 1);
+          this.game.discardCards(target.id, [response.card.id]);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    return true;
   }
 }
