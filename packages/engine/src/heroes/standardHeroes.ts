@@ -159,12 +159,299 @@ const huatuo: HeroDefinition = {
   ],
 };
 
+const guanyu: HeroDefinition = {
+  id: 'guanyu',
+  name: '关羽',
+  faction: 'shu',
+  maxHp: 4,
+  skills: [
+    {
+      id: 'wusheng',
+      name: '武圣',
+      description: '你可以将一张红色牌当杀使用或打出',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'playCard', filter: { color: 'red' } }],
+      effect: [{ type: 'playAs', cardName: '杀' }],
+    },
+  ],
+};
+
+const zhangfei: HeroDefinition = {
+  id: 'zhangfei',
+  name: '张飞',
+  faction: 'shu',
+  maxHp: 4,
+  skills: [
+    {
+      id: 'paoxiao',
+      name: '咆哮',
+      description: '出牌阶段，你可以使用任意数量的杀',
+      type: 'locked',
+      trigger: 'phaseStart:play',
+    },
+  ],
+};
+
+const zhaoyun: HeroDefinition = {
+  id: 'zhaoyun',
+  name: '赵云',
+  faction: 'shu',
+  maxHp: 4,
+  skills: [
+    {
+      id: 'longdan',
+      name: '龙胆',
+      description: '你可以将杀当闪，或闪当杀使用或打出',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'playCard' }],
+      effect: [{ type: 'playAs', cardName: '杀' }],
+    },
+  ],
+};
+
+const zhugeLiang: HeroDefinition = {
+  id: 'zhugeliang',
+  name: '诸葛亮',
+  faction: 'shu',
+  maxHp: 3,
+  skills: [
+    {
+      id: 'guanxing',
+      name: '观星',
+      description: '回合开始时，你可以观看牌堆顶的X张牌（X为存活角色数且最多为5），将其中任意数量的牌以任意顺序放回牌堆顶，其余以任意顺序放回牌堆底',
+      type: 'active',
+      trigger: 'roundStart',
+      effect: [{ type: 'drawCards', count: 1 }],
+    },
+    {
+      id: 'kongcheng',
+      name: '空城',
+      description: '锁定技，若你没有手牌，你不能成为杀或决斗的目标',
+      type: 'locked',
+    },
+  ],
+};
+
+const huangzhong: HeroDefinition = {
+  id: 'huangzhong',
+  name: '黄忠',
+  faction: 'shu',
+  maxHp: 4,
+  skills: [
+    {
+      id: 'liegong',
+      name: '烈弓',
+      description: '出牌阶段，当你使用杀指定一名目标角色后，你可以根据以下条件判断是否可以强制命中：若你的手牌数不小于该角色的手牌数，该角色不能使用闪',
+      type: 'passive',
+      trigger: 'cardTargeted',
+      filter: { cardName: '杀' },
+    },
+  ],
+};
+
+const simayi: HeroDefinition = {
+  id: 'simayi',
+  name: '司马懿',
+  faction: 'wei',
+  maxHp: 3,
+  skills: [
+    {
+      id: 'guicai',
+      name: '鬼才',
+      description: '当一名角色的判定牌生效前，你可以打出一张手牌代替之',
+      type: 'passive',
+      trigger: 'judgeBefore',
+      cost: [{ type: 'playCard' }],
+      effect: [{ type: 'replaceJudgeCard' }],
+    },
+    {
+      id: 'fankui',
+      name: '反馈',
+      description: '当你受到伤害后，你可以获得伤害来源的一张牌',
+      type: 'passive',
+      trigger: 'damageAfter',
+      effect: [{ type: 'gainDamageCard' }],
+    },
+  ],
+};
+
+const xiahoudun: HeroDefinition = {
+  id: 'xiahoudun',
+  name: '夏侯惇',
+  faction: 'wei',
+  maxHp: 4,
+  skills: [
+    {
+      id: 'ganglie',
+      name: '刚烈',
+      description: '当你受到伤害后，你可以判定：若结果不为红桃，伤害来源选择弃置两张手牌或受到1点伤害',
+      type: 'passive',
+      trigger: 'damageAfter',
+      effect: [
+        {
+          type: 'judge',
+          then: { suit: 'heart', effect: { type: 'damage', value: 1, element: 'normal' } },
+        },
+      ],
+    },
+  ],
+};
+
+const guojia: HeroDefinition = {
+  id: 'guojia',
+  name: '郭嘉',
+  faction: 'wei',
+  maxHp: 3,
+  skills: [
+    {
+      id: 'tiandu',
+      name: '天妒',
+      description: '当你的判定牌生效后，你可以获得之',
+      type: 'passive',
+      trigger: 'judgeAfter',
+    },
+    {
+      id: 'yiji',
+      name: '遗计',
+      description: '当你受到1点伤害后，你可以摸两张牌，然后交给任意角色',
+      type: 'passive',
+      trigger: 'damageAfter',
+      effect: [{ type: 'drawCards', count: 2 }],
+    },
+  ],
+};
+
+const zhouyu: HeroDefinition = {
+  id: 'zhouyu',
+  name: '周瑜',
+  faction: 'wu',
+  maxHp: 3,
+  skills: [
+    {
+      id: 'yingzi',
+      name: '英姿',
+      description: '摸牌阶段，你可以额外摸一张牌',
+      type: 'locked',
+      trigger: 'phaseStart:draw',
+      effect: [{ type: 'drawCards', count: 1 }],
+    },
+    {
+      id: 'fanjian',
+      name: '反间',
+      description: '出牌阶段限一次，你可以令一名其他角色选择一种花色后展示手牌，然后弃置该花色的所有牌，若无该花色的牌则受到1点伤害',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'chooseTarget', count: 1 }],
+    },
+  ],
+};
+
+const lusu: HeroDefinition = {
+  id: 'lusu',
+  name: '鲁肃',
+  faction: 'wu',
+  maxHp: 3,
+  skills: [
+    {
+      id: 'haoshi',
+      name: '好施',
+      description: '摸牌阶段，你可以额外摸两张牌，然后若你的手牌数大于5，将一半的手牌交给手牌最少的角色',
+      type: 'active',
+      trigger: 'phaseStart:draw',
+      effect: [{ type: 'drawCards', count: 2 }],
+    },
+    {
+      id: 'dimeng',
+      name: '缔盟',
+      description: '出牌阶段限一次，你可以令两名其他角色交换手牌',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'chooseTarget', count: 2 }],
+    },
+  ],
+};
+
+const ganning: HeroDefinition = {
+  id: 'ganning',
+  name: '甘宁',
+  faction: 'wu',
+  maxHp: 4,
+  skills: [
+    {
+      id: 'qixi',
+      name: '奇袭',
+      description: '你可以将一张黑色牌当过河拆桥使用',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'playCard', filter: { color: 'black' } }],
+      effect: [{ type: 'playAs', cardName: '过河拆桥' }],
+    },
+  ],
+};
+
+const lvbu: HeroDefinition = {
+  id: 'lvbu',
+  name: '吕布',
+  faction: 'qun',
+  maxHp: 4,
+  skills: [
+    {
+      id: 'wushuang',
+      name: '无双',
+      description: '锁定技，你使用杀需要目标使用两张闪才能抵消；你使用决斗需要目标每次打出两张杀',
+      type: 'locked',
+      trigger: 'cardTargeted',
+      filter: { cardName: '杀' },
+    },
+  ],
+};
+
+const diaochan: HeroDefinition = {
+  id: 'diaochan',
+  name: '貂蝉',
+  faction: 'qun',
+  maxHp: 3,
+  skills: [
+    {
+      id: 'lijian',
+      name: '离间',
+      description: '出牌阶段限一次，你可以弃置一张牌并选择两名男性角色，令其中一名对另一名使用杀',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'discardCards', min: 1, max: 1 }, { type: 'chooseTarget', count: 2 }],
+    },
+    {
+      id: 'biyue',
+      name: '闭月',
+      description: '弃牌阶段结束时，你可以摸一张牌',
+      type: 'active',
+      trigger: 'phaseEnd:discard',
+      effect: [{ type: 'drawCards', count: 1 }],
+    },
+  ],
+};
+
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
   sunquan,
   zhangjiao,
   huatuo,
+  guanyu,
+  zhangfei,
+  zhaoyun,
+  zhugeLiang,
+  huangzhong,
+  simayi,
+  xiahoudun,
+  guojia,
+  zhouyu,
+  lusu,
+  ganning,
+  lvbu,
+  diaochan,
 ];
 
 export function getHeroById(id: string): HeroDefinition | undefined {
