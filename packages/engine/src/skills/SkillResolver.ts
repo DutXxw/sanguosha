@@ -92,7 +92,7 @@ export class SkillResolver {
     switch (type) {
       case 'heal': {
         const value = (effect.value as number) || 1;
-        const targetId = (effect.targetId as string) || player.id;
+        const targetId = (effect.targetId as string) || (event.data.targetIds as string[] | undefined)?.[0] || player.id;
         game.heal({ source: player.id, target: targetId, amount: value });
         break;
       }
