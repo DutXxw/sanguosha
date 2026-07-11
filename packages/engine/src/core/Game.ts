@@ -182,7 +182,8 @@ export class Game {
 
     const nextIndex = this.findNextAlivePlayer(this.currentTurnIndex);
     if (nextIndex === this.currentTurnIndex) {
-      this.endGame('lord');
+      const survivor = this.getCurrentPlayer();
+      this.endGame(survivor.identity);
       return;
     }
 
