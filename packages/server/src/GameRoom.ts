@@ -1,5 +1,6 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
+import { getHeroById } from '@sanguosha/engine';
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
 
@@ -44,15 +45,10 @@ export class GameRoom {
       'simayi', 'xiahoudun', 'guojia', 'zhouyu', 'lusu', 'ganning',
       'lvbu', 'diaochan',
     ];
-    const factions = [
-      'shu', 'wei', 'wu', 'qun', 'qun',
-      'shu', 'shu', 'shu', 'shu', 'shu',
-      'wei', 'wei', 'wei', 'wu', 'wu', 'wu',
-      'qun', 'qun',
-    ];
     const idx = this.players.length;
     const heroId = heroPool[idx % heroPool.length];
-    const faction = factions[idx % factions.length];
+    const hero = getHeroById(heroId);
+    const faction = hero?.faction ?? 'qun';
 
     this.players.push({
       socketId,
