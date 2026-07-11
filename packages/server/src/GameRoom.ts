@@ -284,8 +284,35 @@ export class GameRoom {
 
     this.game.getEventBus().on('phaseStart', (event) => {
       this.emitToRoom('game:phaseStart', event.data);
+
+      const currentPlayer = this.game!.getCurrentPlayer();
+      const roomPlayer = this.players.find((p) => p.playerId === currentPlayer.id);
+
+      if (roomPlayer?.disconnected) {
+        if (event.data.phase === 'play') {
+          setTimeout(() => {
+            if (this.game && this.game.getStatus() === 'running') {
+              this.game.endPlayPhase();
+              this.broadcastGameState();
+            }
+          }, 1000);
+        } else if (event.data.phase === 'discard') {
+          const req = this.game!.getDiscardRequirement(currentPlayer.id);
+          if (req > 0) {
+            const toDiscard = currentPlayer.hand.slice(0, req).map((c) => c.id);
+            this.game!.discardCards(currentPlayer.id, toDiscard);
+          }
+          setTimeout(() => {
+            if (this.game && this.game.getStatus() === 'running') {
+              this.game.endDiscardPhase();
+              this.broadcastGameState();
+            }
+          }, 1000);
+        }
+        return;
+      }
+
       if (event.data.phase === 'discard') {
-        const currentPlayer = this.game!.getCurrentPlayer();
         const req = this.game!.getDiscardRequirement(currentPlayer.id);
         if (req > 0) {
           const discardPrompt = {
