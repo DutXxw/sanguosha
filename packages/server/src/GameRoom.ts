@@ -348,6 +348,14 @@ export class GameRoom {
       this.emitToRoom('game:damage', event.data);
     });
 
+    this.game.getEventBus().on('healAfter', (event) => {
+      this.emitToRoom('game:heal', event.data);
+    });
+
+    this.game.getEventBus().on('drawAfter', (event) => {
+      this.emitToRoom('game:draw', event.data);
+    });
+
     this.game.getEventBus().on('dieAfter', (event) => {
       this.emitToRoom('game:playerDied', event.data);
     });

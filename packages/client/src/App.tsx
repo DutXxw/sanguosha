@@ -109,6 +109,12 @@ function App() {
             } else if (ev.event === 'game:damage') {
               const d = ev.data as { source?: string; target?: string; amount?: number };
               addLogEntry(`⚔️ ${d.source || ''} → ${d.target || ''} 造成 ${d.amount || 0} 点伤害`);
+            } else if (ev.event === 'game:heal') {
+              const d = ev.data as { target?: string; amount?: number };
+              addLogEntry(`💚 ${d.target || ''} 回复 ${d.amount || 0} 点体力`);
+            } else if (ev.event === 'game:draw') {
+              const d = ev.data as { player?: string; count?: number };
+              addLogEntry(`🃏 ${d.player || ''} 摸了 ${d.count ?? 1} 张牌`);
             } else if (ev.event === 'game:playerDied') {
               const d = ev.data as { player?: string };
               addLogEntry(`💀 ${d.player || ''} 阵亡`);
@@ -177,6 +183,14 @@ function App() {
       addLogEntry(`⚔️ ${data.source} → ${data.target} 造成 ${data.amount} 点伤害`);
     };
 
+    const handleHeal = (data: { source: string; target: string; amount: number }) => {
+      addLogEntry(`💚 ${data.target} 回复 ${data.amount} 点体力`);
+    };
+
+    const handleDraw = (data: { player: string; count?: number }) => {
+      addLogEntry(`🃏 ${data.player} 摸了 ${data.count ?? 1} 张牌`);
+    };
+
     const handlePlayerDied = (data: { player: string }) => {
       addLogEntry(`💀 ${data.player} 阵亡`);
     };
@@ -195,6 +209,8 @@ function App() {
     socket.on('game:error', handleError);
     socket.on('game:cardUsed', handleCardUsed);
     socket.on('game:damage', handleDamage);
+    socket.on('game:heal', handleHeal);
+    socket.on('game:draw', handleDraw);
     socket.on('game:playerDied', handlePlayerDied);
     socket.on('game:over', handleGameOver);
 
