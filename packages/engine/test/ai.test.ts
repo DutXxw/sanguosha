@@ -3,11 +3,11 @@ import { HeroRegistry, validateHeroDefinition } from '../src/heroes/HeroRegistry
 import { parseHeroDSL, serializeGameState } from '@sanguosha/shared';
 import { Game } from '../src/core/Game.js';
 import { createStandardDeck } from '../src/cards/standardDeck.js';
-import { OfflineDecisionEngine } from '../src/ai/OfflineDecisionEngine.js';
+import { AIDecisionEngine } from '../src/ai/AIDecisionEngine.js';
 import type { PlayerConfig } from '../src/core/Game.js';
 
 describe('AI 离线决策', () => {
-  it('OfflineDecisionEngine 应该能决策出牌阶段', () => {
+  it('AIDecisionEngine 应该能决策出牌阶段', () => {
     const players: PlayerConfig[] = [
       { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
       { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
@@ -15,7 +15,7 @@ describe('AI 离线决策', () => {
 
     const game = new Game({ players, mode: 'identity-5' });
     const player = game.getCurrentPlayer();
-    const engine = new OfflineDecisionEngine(game);
+    const engine = new AIDecisionEngine(game);
 
     const action = engine.decidePlayPhase(player);
     expect(['playCard', 'endPhase']).toContain(action.type);
@@ -105,7 +105,7 @@ describe('AI 离线决策', () => {
     ];
 
     const game = new Game({ players, mode: 'identity-5' });
-    const engine = new OfflineDecisionEngine(game);
+    const engine = new AIDecisionEngine(game);
     const player = game.getCurrentPlayer();
 
     const weaponCard = {
@@ -130,7 +130,7 @@ describe('AI 离线决策', () => {
     ];
 
     const game = new Game({ players, mode: 'identity-5' });
-    const engine = new OfflineDecisionEngine(game);
+    const engine = new AIDecisionEngine(game);
 
     const player0 = game.getPlayer('p0');
     const player1 = game.getPlayer('p1');
@@ -162,7 +162,7 @@ describe('AI 离线决策', () => {
     ];
 
     const game = new Game({ players, mode: 'identity-5' });
-    const engine = new OfflineDecisionEngine(game);
+    const engine = new AIDecisionEngine(game);
 
     const action = engine.runTurn('p0');
     expect(['playCard', 'endPhase', 'discard']).toContain(action.type);

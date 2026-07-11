@@ -1,12 +1,14 @@
 import type { Game } from '../core/Game.js';
 import type { Player, Card } from '../core/types.js';
 import type { CardEffectResolver } from '../effects/CardEffectResolver.js';
+import { getHeroById } from '../heroes/standardHeroes.js';
 
 export interface AIAction {
-  type: 'playCard' | 'endPhase' | 'discard';
+  type: 'playCard' | 'endPhase' | 'discard' | 'useSkill';
   cardId?: string;
   targetIds?: string[];
   discardCardIds?: string[];
+  skillId?: string;
 }
 
 export class AIDecisionEngine {
@@ -18,16 +20,67 @@ export class AIDecisionEngine {
     this.cardEffectResolver = game.getCardEffectResolver();
   }
 
+  decideSkillUsage(player: Player): AIAction {
+    const hero = getHeroById(player.heroId) ?? this.game.getHeroRegistry()?.getHero(player.heroId);
+    if (!hero) return { type: 'endPhase' };
+
+    for (const skill of hero.skills) {
+      if (skill.type !== 'active' && skill.type !== 'limited') continue;
+      if (!skill.cost || skill.cost.length === 0) continue;
+
+      const canUse = this.canUseSkill(player, skill);
+      if (canUse) {
+        const targets = this.findSkillTargets(player, skill);
+        return { type: 'useSkill', skillId: skill.id, targetIds: targets };
+      }
+    }
+
+    return { type: 'endPhase' };
+  }
+
+  private canUseSkill(player: Player, skill: import('@sanguosha/shared').SkillDefinition): boolean {
+    if (!skill.cost || skill.cost.length === 0) return false;
+    for (const cost of skill.cost) {
+      if (cost.type === 'giveCards') {
+        if (player.hand.length < (cost.min as number ?? 1)) return false;
+      }
+      if (cost.type === 'discard') {
+        if (player.hand.length < (cost.count as number ?? 1)) return false;
+      }
+    }
+    return true;
+  }
+
+  private findSkillTargets(player: Player, skill: import('@sanguosha/shared').SkillDefinition): string[] {
+    if (skill.id === 'rende') {
+      const allies = this.game.getAlivePlayers().filter((p) => {
+        if (p.id === player.id || p.isDead) return false;
+        if (player.identity === 'lord' || player.identity === 'loyalist') {
+          return p.identity === 'lord' || p.identity === 'loyalist';
+        }
+        return false;
+      });
+      return allies.length > 0 ? [allies[0].id] : [];
+    }
+    return [];
+  }
+
   decidePlayPhase(player: Player): AIAction {
     const hand = player.hand;
-    if (hand.length === 0) {
-      return { type: 'endPhase' };
-    }
 
     const sorted = this.sortByPriority(hand, player);
     for (const card of sorted) {
       const action = this.tryPlayCard(player, card);
       if (action) return action;
+    }
+
+    const skillAction = this.decideSkillUsage(player);
+    if (skillAction.type === 'useSkill') {
+      return skillAction;
+    }
+
+    if (hand.length === 0) {
+      return { type: 'endPhase' };
     }
 
     return { type: 'endPhase' };
@@ -44,6 +97,18 @@ export class AIDecisionEngine {
     const discardIds = sorted.slice(0, discardCount).map((c) => c.id);
 
     return { type: 'discard', discardCardIds: discardIds };
+  }
+
+  runTurn(playerId: string): AIAction {
+    const player = this.game.getPlayer(playerId);
+    if (!player || player.isDead) return { type: 'endPhase' };
+
+    const playAction = this.decidePlayPhase(player);
+    if (playAction.type === 'playCard' || playAction.type === 'useSkill') {
+      return playAction;
+    }
+
+    return this.decideDiscardPhase(player);
   }
 
   private sortByPriority(hand: Card[], player: Player): Card[] {
@@ -146,7 +211,11 @@ export class AIDecisionEngine {
 
   private findMostDangerousEnemy(player: Player, others: Player[]): Player | undefined {
     const enemies = this.filterEnemies(player, others);
-    return enemies.sort((a, b) => b.hp - a.hp)[0];
+    return enemies.sort((a, b) => {
+      const threatA = a.hand.length * 2 + a.hp;
+      const threatB = b.hand.length * 2 + b.hp;
+      return threatB - threatA;
+    })[0];
   }
 
   private filterEnemies(player: Player, others: Player[]): Player[] {

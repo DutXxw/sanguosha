@@ -9,6 +9,7 @@ import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
 import type { Card, Player, GameState, DamageInfo, HealInfo, JudgeResult, PlayerConfig } from '../core/types.js';
 import { createStandardDeck } from '../cards/standardDeck.js';
+import type { HeroRegistry } from '../heroes/HeroRegistry.js';
 
 const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
 
@@ -18,6 +19,7 @@ interface GameConfig {
   players: PlayerConfig[];
   mode: 'identity-5';
   shuffleIdentities?: boolean;
+  heroRegistry?: import('../heroes/HeroRegistry.js').HeroRegistry;
 }
 
 export class Game {
@@ -33,8 +35,10 @@ export class Game {
   private status: GameStatus = 'waiting';
   private winner: Identity | null = null;
   private extraState: Record<string, unknown> = {};
+  private heroRegistry?: HeroRegistry;
 
-  constructor(config: GameConfig) {
+  constructor(config: GameConfig, heroRegistry?: HeroRegistry) {
+    this.heroRegistry = heroRegistry;
     this.eventBus = new EventBus();
     this.phaseMachine = new PhaseMachine(this.eventBus);
     this.cardPile = new CardPile(createStandardDeck());
@@ -45,6 +49,14 @@ export class Game {
     for (const hero of STANDARD_HEROES) {
       for (const skill of hero.skills) {
         this.skillResolver.register(skill);
+      }
+    }
+
+    if (heroRegistry) {
+      for (const hero of heroRegistry.getAll()) {
+        for (const skill of hero.skills) {
+          this.skillResolver.register(skill);
+        }
       }
     }
 
@@ -72,7 +84,7 @@ export class Game {
     this.currentTurnIndex = lordIndex;
 
     this.players = config.players.map((p, index) => {
-      const hero = getHeroById(p.heroId);
+      const hero = getHeroById(p.heroId) ?? this.heroRegistry?.getHero(p.heroId);
       const maxHp = hero?.maxHp ?? 4;
       return {
         ...p,
@@ -295,6 +307,10 @@ export class Game {
     return this.skillResolver;
   }
 
+  getHeroRegistry(): HeroRegistry | undefined {
+    return this.heroRegistry;
+  }
+
   getCardEffectResolver(): CardEffectResolver {
     return this.cardEffectResolver;
   }
@@ -431,7 +447,7 @@ export class Game {
   private triggerSkills(event: import('../events/EventBus.js').GameEvent): void {
     for (const player of this.players) {
       if (player.isDead) continue;
-      const hero = getHeroById(player.heroId);
+      const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
       if (!hero) continue;
       for (const skill of hero.skills) {
         if (this.skillResolver.canTrigger(skill.id, event)) {
