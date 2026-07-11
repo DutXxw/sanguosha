@@ -49,7 +49,23 @@ export class SocketResponseProvider implements ResponseProvider {
 
     this.pending.delete(playerId);
 
-    if (action.type === 'pass' || !action.cardId) {
+    if (action.type === 'pass' || (!action.cardId && !action.cardIds?.length)) {
+      pending.resolve({ playerId, type: 'none' });
+      return true;
+    }
+
+    if (action.cardIds?.length && !action.cardId) {
+      // Discard prompt response — discard the specified cards
+      for (const cardId of action.cardIds) {
+        const player = pending.game.getPlayer(playerId);
+        if (player) {
+          const idx = player.hand.findIndex((c) => c.id === cardId);
+          if (idx !== -1) {
+            player.hand.splice(idx, 1);
+          }
+        }
+      }
+      pending.game.discardCards(playerId, action.cardIds);
       pending.resolve({ playerId, type: 'none' });
       return true;
     }
