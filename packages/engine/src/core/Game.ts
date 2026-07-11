@@ -146,8 +146,21 @@ export class Game {
     if (this.status !== 'running') return;
     if (this.phaseMachine.getCurrentPhase() !== 'discard') return;
 
+    const currentPlayer = this.getCurrentPlayer();
+    const excess = currentPlayer.hand.length - currentPlayer.hp;
+    if (excess > 0) {
+      const toDiscard = currentPlayer.hand.slice(0, excess);
+      this.discardCards(currentPlayer.id, toDiscard.map((c) => c.id));
+    }
+
     this.phaseMachine.nextPhase();
     this.nextTurn();
+  }
+
+  getDiscardRequirement(playerId: string): number {
+    const player = this.getPlayer(playerId);
+    if (!player) return 0;
+    return Math.max(0, player.hand.length - player.hp);
   }
 
   nextTurn(): void {

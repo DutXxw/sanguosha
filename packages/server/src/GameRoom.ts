@@ -146,6 +146,8 @@ export class GameRoom {
         if (currentPhase === 'play') {
           this.game.endPlayPhase();
         } else if (currentPhase === 'discard') {
+          const req = this.game.getDiscardRequirement(this.game.getCurrentPlayer().id);
+          if (req > 0) return false;
           this.game.endDiscardPhase();
         } else {
           return false;
@@ -199,6 +201,19 @@ export class GameRoom {
 
     this.game.getEventBus().on('phaseStart', (event) => {
       this.emitToRoom('game:phaseStart', event.data);
+      if (event.data.phase === 'discard') {
+        const req = this.game!.getDiscardRequirement(event.data.player);
+        if (req > 0) {
+          const discardPrompt = {
+            type: 'discard' as const,
+            message: `${event.data.player} 进入弃牌阶段，需要弃 ${req} 张牌`,
+            minCards: req,
+            maxCards: req,
+            timeout: 30,
+          };
+          this.responseProvider?.askForResponse(discardPrompt, this.game!.getCurrentPlayer(), this.game!);
+        }
+      }
     });
 
     this.game.getEventBus().on('cardUsed', (event) => {
