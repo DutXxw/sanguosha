@@ -716,4 +716,56 @@ describe('Game - discard phase logic', () => {
    });
  });
 
+describe('Game - dying state and peach', () => {
+   it('damage triggers dying state when hp drops to 0 or below', async () => {
+     const players: PlayerConfig[] = [
+       { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+       { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+       { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+       { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+       { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+     ];
+     const game = new Game({ players, mode: 'identity-5' });
+     game.start();
+
+     const p1 = game.getPlayer('p1')!;
+     p1.hp = 1;
+     const peach = makeCard('peach1', '桃', 'basic');
+     p1.hand = [peach];
+
+     expect(p1.hp).toBe(1);
+     expect(p1.hand.length).toBe(1);
+
+     await game.damage({ source: 'p2', target: 'p1', amount: 1, element: 'normal' });
+
+     expect(p1.hp).toBe(1);
+     expect(p1.hand.length).toBe(0);
+     expect(p1.isDead).toBe(false);
+   });
+
+   it('player dies when no peach available', async () => {
+     const players: PlayerConfig[] = [
+       { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+       { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+       { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+       { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+       { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+     ];
+     const game = new Game({ players, mode: 'identity-5' });
+     game.start();
+
+     const p1 = game.getPlayer('p1')!;
+     p1.hp = 1;
+     const slash = makeCard('s0', '杀', 'basic');
+     p1.hand = [slash];
+
+     expect(p1.hp).toBe(1);
+     expect(p1.hand.some((c) => c.name === '桃')).toBe(false);
+
+     await game.damage({ source: 'p2', target: 'p1', amount: 5, element: 'normal' });
+
+     expect(p1.isDead).toBe(true);
+   });
+ });
+
 

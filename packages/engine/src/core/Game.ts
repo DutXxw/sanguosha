@@ -238,7 +238,7 @@ export class Game {
     return discarded;
   }
 
-  damage(info: DamageInfo): boolean {
+  async damage(info: DamageInfo): Promise<boolean> {
     const target = this.getPlayer(info.target);
     const source = this.getPlayer(info.source);
     if (!target || target.isDead) return false;
@@ -255,7 +255,7 @@ export class Game {
     this.eventBus.emit('damageTaken', { ...info });
 
     if (target.hp <= 0) {
-      this.enterDyingState(target.id);
+      await this.enterDyingState(target.id);
     }
 
     this.eventBus.emit('damageAfter', { ...info });
@@ -418,12 +418,12 @@ export class Game {
     return suits[Math.floor(Math.random() * suits.length)];
   }
 
-  private enterDyingState(playerId: string): void {
+  private async enterDyingState(playerId: string): Promise<void> {
     const player = this.getPlayer(playerId);
     if (!player) return;
 
     while (player.hp <= 0) {
-      const saved = this.askForPeach(playerId);
+      const saved = await this.askForPeach(playerId);
       if (!saved) {
         this.killPlayer(playerId);
         return;
@@ -431,14 +431,17 @@ export class Game {
     }
   }
 
-  private askForPeach(playerId: string): boolean {
+  private async askForPeach(playerId: string): Promise<boolean> {
     const player = this.getPlayer(playerId);
     if (!player) return false;
 
-    const peachIndex = player.hand.findIndex((c) => c.name === '桃');
-    if (peachIndex !== -1) {
-      const [peach] = player.hand.splice(peachIndex, 1);
-      this.cardPile.discardOne(peach);
+    const response = await this.responseManager.askForPeachInDying(player, this);
+    if (response.type === 'peach' && response.card) {
+      const idx = player.hand.findIndex((c) => c.id === response.card!.id);
+      if (idx !== -1) {
+        player.hand.splice(idx, 1);
+        this.cardPile.discardOne(response.card);
+      }
       this.heal({ source: playerId, target: playerId, amount: 1 });
       return true;
     }
@@ -516,7 +519,11 @@ export class Game {
       if (card.name === '闪电') {
         const isLightningHit = judgeCard.suit === 'spade' && judgeCard.number >= 2 && judgeCard.number <= 9;
         if (isLightningHit) {
-          this.damage({ source: player.id, target: player.id, amount: 3, element: 'thunder' });
+          player.hp -= 3;
+          this.eventBus.emit('damageTaken', { source: player.id, target: player.id, amount: 3, element: 'thunder' });
+          if (player.hp <= 0) {
+            this.killPlayer(player.id);
+          }
           player.judgeCards.splice(i, 1);
           this.discardCards(player.id, [card.id]);
         } else {
