@@ -13,6 +13,7 @@ interface PlayerSeatProps {
   disabled?: boolean;
   onClick?: () => void;
   currentPrompt?: GamePrompt | null;
+  disconnected?: boolean;
 }
 
 const FACTION_COLORS: Record<string, string> = {
@@ -38,6 +39,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   disabled,
   onClick,
   currentPrompt,
+  disconnected,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
 
@@ -47,9 +49,10 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
         border: player.isCurrentPlayer ? '2px solid #f39c12' : '1px solid #ddd',
         borderRadius: '8px',
         padding: '12px',
-        background: isSelf ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.85)',
+        background: disconnected ? 'rgba(200, 200, 200, 0.5)' : isSelf ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.85)',
         cursor: onClick ? 'pointer' : 'default',
         transition: 'all 0.2s',
+        opacity: disconnected ? 0.6 : 1,
       }}
       onClick={onClick}
     >
@@ -80,7 +83,10 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
           <div style={{ fontSize: '16px', fontWeight: 'bold' }}>
             HP: {player.hp}/{player.maxHp}
           </div>
-          {player.isCurrentPlayer && (
+          {disconnected && (
+            <div style={{ fontSize: '12px', color: '#e74c3c', fontWeight: 'bold' }}>断线</div>
+          )}
+          {player.isCurrentPlayer && !disconnected && (
             <div style={{ fontSize: '12px', color: '#f39c12', fontWeight: 'bold' }}>当前回合</div>
           )}
         </div>
