@@ -69,6 +69,9 @@ export class Game {
     this.eventBus.on('healAfter', (event) => {
       this.triggerSkills(event);
     });
+    this.eventBus.on('judgeBefore', (event) => {
+      this.triggerSkills(event);
+    });
 
     this.eventBus.on('phaseStart', (event) => {
       if (event.data.phase === 'judge') {

@@ -964,4 +964,40 @@ describe('Game - dying state and peach', () => {
     });
   });
 
+describe('judgeBefore triggers skills (鬼才/鬼道)', () => {
+  it('should trigger skills on judgeBefore event', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '司马懿', heroId: 'simayi', faction: 'wei' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    let skillTriggered = false;
+    game.getEventBus().on('skillTriggered', (event) => {
+      if (event.data.skillId === 'guicai' || event.data.skillId === 'guidao') {
+        skillTriggered = true;
+      }
+    });
+
+    // 司马懿有黑牌可以替换判定
+    const simayi = game.getPlayer('p1')!;
+    const blackCard = makeCard('black1', '杀', 'basic', undefined, 'spade', 7);
+    simayi.hand.push(blackCard);
+
+    // 发出 judgeBefore 事件
+    game.getEventBus().emit('judgeBefore', {
+      player: 'p2',
+      cardName: '闪电',
+      cardId: 'test_card',
+    });
+
+    expect(skillTriggered).toBe(true);
+  });
+});
+
 
