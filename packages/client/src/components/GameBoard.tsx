@@ -97,6 +97,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
             currentPrompt={currentPrompt}
+            disconnected={(player as any).disconnected}
             onClick={() => onPlayerSelect?.(player.id)}
           />
         ))}

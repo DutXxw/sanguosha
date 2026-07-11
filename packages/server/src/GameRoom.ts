@@ -379,10 +379,14 @@ export class GameRoom {
 
       const playerState = {
         ...state,
-        players: state.players.map((p) => ({
-          ...p,
-          hand: p.id === player.playerId ? p.hand : p.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const })),
-        })),
+        players: state.players.map((p) => {
+          const roomPlayer = this.players.find((rp) => rp.playerId === p.id);
+          return {
+            ...p,
+            hand: p.id === player.playerId ? p.hand : p.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const })),
+            disconnected: roomPlayer?.disconnected ?? false,
+          };
+        }),
         currentPlayerId: this.game!.getCurrentPlayer().id,
         winner: this.game!.getWinner(),
       };
