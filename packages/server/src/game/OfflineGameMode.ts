@@ -207,6 +207,14 @@ export class OfflineGameMode {
       this.emitToHuman('game:damage', event.data);
     });
 
+    bus.on('healAfter', (event) => {
+      this.emitToHuman('game:heal', event.data);
+    });
+
+    bus.on('drawAfter', (event) => {
+      this.emitToHuman('game:draw', event.data);
+    });
+
     bus.on('dieAfter', (event) => {
       this.emitToHuman('game:playerDied', event.data);
     });
