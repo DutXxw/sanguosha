@@ -58,6 +58,12 @@ export class Game {
       this.triggerSkills(event);
     });
 
+    this.eventBus.on('phaseStart', (event) => {
+      if (event.data.phase === 'judge') {
+        this.handleDelayedTricks();
+      }
+    });
+
     const identities = config.shuffleIdentities
       ? shuffleArray([...IDENTITY_5])
       : [...IDENTITY_5];
@@ -427,6 +433,49 @@ export class Game {
         if (this.skillResolver.canTrigger(skill.id, event)) {
           this.skillResolver.resolve(skill.id, this, player, event);
         }
+      }
+    }
+  }
+
+  private handleDelayedTricks(): void {
+    const player = this.getCurrentPlayer();
+
+    for (let i = player.judgeCards.length - 1; i >= 0; i--) {
+      const card = player.judgeCards[i];
+
+      const judgeCard = this.cardPile.draw(1)[0];
+      if (!judgeCard) continue;
+
+      this.getEventBus().emit('judgeBefore', {
+        player: player.id,
+        cardId: card.id,
+        cardName: card.name,
+        judgeCardId: judgeCard.id,
+        judgeSuit: judgeCard.suit,
+        judgeNumber: judgeCard.number,
+      });
+
+      this.cardPile.discard([judgeCard]);
+
+      if (card.name === '闪电') {
+        const isLightningHit = judgeCard.suit === 'spade' && judgeCard.number >= 2 && judgeCard.number <= 9;
+        if (isLightningHit) {
+          this.damage({ source: player.id, target: player.id, amount: 3, element: 'thunder' });
+          player.judgeCards.splice(i, 1);
+          this.discardCards(player.id, [card.id]);
+        } else {
+          player.judgeCards.splice(i, 1);
+          const nextPlayerIdx = this.findNextAlivePlayer(this.players.indexOf(player));
+          const nextPlayer = this.players[nextPlayerIdx];
+          nextPlayer.judgeCards.push(card);
+        }
+      } else if (card.name === '乐不思蜀') {
+        const isNotHeart = judgeCard.suit !== 'heart';
+        if (isNotHeart) {
+          this.phaseMachine.jumpTo('discard');
+        }
+        player.judgeCards.splice(i, 1);
+        this.discardCards(player.id, [card.id]);
       }
     }
   }

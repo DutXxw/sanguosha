@@ -485,3 +485,49 @@ describe('Game - judge', () => {
     expect(typeof result.success).toBe('boolean');
   });
 });
+
+describe('Game - delayed tricks judge', () => {
+  it('lightning placed in judge area can be removed by discardCards', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const lightning = makeCard('l1', '闪电', 'trick', 'delay', 'spade', 2);
+    p1.hand.push(lightning);
+
+    await game.useCard('p1', 'l1', ['p1']);
+
+    expect(p1.judgeCards.length).toBe(1);
+    expect(p1.judgeCards[0].name).toBe('闪电');
+  });
+
+  it('indulgence placed in judge area can be removed by discardCards', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const indulgence = makeCard('i1', '乐不思蜀', 'trick', 'delay', 'spade', 6);
+    p1.hand.push(indulgence);
+
+    await game.useCard('p1', 'i1', ['p1']);
+
+    expect(p1.judgeCards.length).toBe(1);
+    expect(p1.judgeCards[0].name).toBe('乐不思蜀');
+  });
+});
+
+
