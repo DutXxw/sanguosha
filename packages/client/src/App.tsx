@@ -33,6 +33,8 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [heroes, setHeroes] = useState<HeroInfo[]>([]);
   const [selectedHero, setSelectedHero] = useState<string>('liubei');
+  const [heroChoices, setHeroChoices] = useState<string[]>([]);
+  const [heroConfirmed, setHeroConfirmed] = useState(false);
   const [gameLog, setGameLog] = useState<string[]>([]);
   const playerIdRef = useRef<string>('');
 
@@ -196,6 +198,19 @@ function App() {
     socket.on('game:playerDied', handlePlayerDied);
     socket.on('game:over', handleGameOver);
 
+    socket.on('room:heroChoices', (data: { heroChoices: string[] }) => {
+      setHeroChoices(data.heroChoices);
+      setHeroConfirmed(false);
+      setSelectedHero('');
+    });
+
+    socket.on('room:heroSelected', (data: { playerId: string; heroId: string }) => {
+      if (data.playerId === playerIdRef.current) {
+        setHeroConfirmed(true);
+      }
+      addLogEntry(`📝 ${data.playerId} 选择了武将`);
+    });
+
     return () => {
       socket.removeAllListeners();
     };
@@ -288,6 +303,11 @@ function App() {
     pass();
     addLogEntry('⏭️ 跳过');
   }, [socketClient, pass, appMode, handleOfflineAction, addLogEntry]);
+
+  const handleSelectHero = useCallback((heroId: string) => {
+    setSelectedHero(heroId);
+    socketClient?.selectHero(heroId);
+  }, [socketClient]);
 
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
@@ -475,8 +495,42 @@ function App() {
   return (
     <div style={{ fontFamily: 'sans-serif', display: 'flex', height: '100vh' }}>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        {appMode === 'online' && heroChoices.length > 0 && !heroConfirmed && (
+          <div style={{
+            position: 'absolute', top: 0, left: 0, right: '300px', bottom: 0,
+            background: 'rgba(0,0,0,0.85)', zIndex: 100,
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            color: '#eee',
+          }}>
+            <h2 style={{ marginBottom: '1rem' }}>选择武将</h2>
+            <div style={{ display: 'flex', gap: '1rem' }}>
+              {heroChoices.map((hid) => {
+                const hero = heroes.find((h) => h.id === hid);
+                return (
+                  <div
+                    key={hid}
+                    onClick={() => handleSelectHero(hid)}
+                    style={{
+                      width: '180px', padding: '1rem', borderRadius: '12px',
+                      border: selectedHero === hid ? '3px solid #e94560' : '2px solid #333',
+                      background: selectedHero === hid ? '#1a1a3e' : '#16213e',
+                      cursor: 'pointer', textAlign: 'center',
+                    }}
+                  >
+                    <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{hero?.name ?? hid}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#888' }}>{FACTION_NAMES[hero?.faction ?? ''] ?? hero?.faction} · {hero?.maxHp}HP</div>
+                    <div style={{ fontSize: '0.75rem', color: '#aaa', marginTop: '0.5rem' }}>
+                      {hero?.skills.map((s) => s.name).join(' / ')}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <p style={{ marginTop: '1rem', color: '#888' }}>点击武将确认选择</p>
+          </div>
+        )}
         <div style={{ display: 'flex', gap: '8px', padding: '8px', background: '#fff', borderBottom: '1px solid #ddd' }}>
-          <button onClick={handleReady} disabled={appMode !== 'online'}>
+          <button onClick={handleReady} disabled={appMode !== 'online' || (heroChoices.length > 0 && !heroConfirmed)}>
             准备
           </button>
           <button onClick={handlePlayCard} disabled={!selectedCardId}>
