@@ -7,6 +7,7 @@ export type TimingEvent =
   | 'roundEnd'
   | 'phaseStart'
   | 'phaseEnd'
+  | 'playPhaseEnd'
   | 'cardUsed'
   | 'cardTargeted'
   | 'cardEffect'

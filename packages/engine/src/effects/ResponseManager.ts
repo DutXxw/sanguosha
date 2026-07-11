@@ -205,7 +205,7 @@ export class ResponseManager {
 
     const response = await this.provider.askForResponse(prompt, player, game);
     
-    if (response.type === 'respondCard' && response.card) {
+    if (response.card) {
       return { card: response.card };
     }
 
