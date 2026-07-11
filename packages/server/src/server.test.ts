@@ -1,0 +1,456 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { GameRoom } from './GameRoom.js';
+import { SocketResponseProvider } from './SocketResponseProvider.js';
+
+describe('GameRoom', () => {
+  let emitToPlayer: ReturnType<typeof vi.fn>;
+  let emitToRoom: ReturnType<typeof vi.fn>;
+  let room: GameRoom;
+
+  beforeEach(() => {
+    emitToPlayer = vi.fn();
+    emitToRoom = vi.fn();
+    room = new GameRoom(
+      'room1',
+      { mode: 'identity-5' },
+      (socketId, event, data) => emitToPlayer(socketId, event, data),
+      (event, data) => emitToRoom(event, data),
+    );
+  });
+
+  it('should create a room with correct config', () => {
+    expect(room.id).toBe('room1');
+    expect(room.getPlayerCount()).toBe(0);
+  });
+
+  it('should add player and emit room:playerJoined', () => {
+    room.addPlayer('socket1', 'Player1');
+
+    expect(room.getPlayerCount()).toBe(1);
+    expect(emitToRoom).toHaveBeenCalledWith('room:playerJoined', {
+      playerId: 'player_0',
+      name: 'Player1',
+      heroId: 'liubei',
+      playerCount: 1,
+      maxPlayers: 5,
+    });
+  });
+
+  it('should not add player when room is full', () => {
+    for (let i = 0; i < 5; i++) {
+      room.addPlayer(`socket${i}`, `Player${i}`);
+    }
+
+    const result = room.addPlayer('socket5', 'Player6');
+    expect(result).toBe(false);
+    expect(room.getPlayerCount()).toBe(5);
+  });
+
+  it('should remove player and emit room:playerLeft', () => {
+    room.addPlayer('socket1', 'Player1');
+    room.removePlayer('socket1');
+
+    expect(room.getPlayerCount()).toBe(0);
+    expect(emitToRoom).toHaveBeenCalledWith('room:playerLeft', {
+      playerId: 'player_0',
+      playerCount: 0,
+    });
+  });
+
+  it('should emit room:playerReady when player sets ready', () => {
+    room.addPlayer('socket1', 'Player1');
+    room.setReady('socket1', true);
+
+    expect(emitToRoom).toHaveBeenCalledWith('room:playerReady', {
+      playerId: 'player_0',
+      ready: true,
+    });
+  });
+
+  it('should select hero and emit room:heroSelected', () => {
+    room.addPlayer('socket1', 'Player1');
+    room.selectHero('socket1', 'zhaoyun');
+
+    expect(emitToRoom).toHaveBeenCalledWith('room:heroSelected', {
+      playerId: 'player_0',
+      heroId: 'zhaoyun',
+    });
+  });
+
+  it('should not select hero when game started', async () => {
+    for (let i = 0; i < 5; i++) {
+      room.addPlayer(`socket${i}`, `Player${i}`);
+      room.setReady(`socket${i}`, true);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    room.selectHero('socket0', 'zhaoyun');
+
+    const calls = emitToRoom.mock.calls.filter((c) => c[0] === 'room:heroSelected');
+    expect(calls.length).toBe(0);
+  });
+
+  it('should return false for unknown actions', () => {
+    room.addPlayer('socket1', 'Player1');
+
+    const action = {
+      type: 'unknownAction',
+      cardId: 'card_1',
+    };
+    const result = room.handleAction('socket1', action);
+
+    expect(result).toBe(false);
+  });
+
+  it('should return false when player not found', () => {
+    const action = {
+      type: 'playCard',
+      cardId: 'card_1',
+    };
+    const result = room.handleAction('nonexistent_socket', action);
+
+    expect(result).toBe(false);
+  });
+
+  it('should return false when game is null', () => {
+    room.addPlayer('socket1', 'Player1');
+
+    const action = {
+      type: 'playCard',
+      cardId: 'card_1',
+    };
+    const result = room.handleAction('socket1', action);
+
+    expect(result).toBe(false);
+  });
+
+  it('should get socket ID by player ID', () => {
+    room.addPlayer('socket1', 'Player1');
+
+    expect(room.getSocketId('player_0')).toBe('socket1');
+    expect(room.getSocketId('nonexistent')).toBeUndefined();
+  });
+
+  it('should start game when 5 players ready', async () => {
+    for (let i = 0; i < 5; i++) {
+      room.addPlayer(`socket${i}`, `Player${i}`);
+      room.setReady(`socket${i}`, true);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(emitToRoom).toHaveBeenCalledWith('game:start', expect.any(Object));
+  });
+});
+
+describe('SocketResponseProvider', () => {
+  let emitSpy: ReturnType<typeof vi.fn>;
+  let provider: SocketResponseProvider;
+
+  beforeEach(() => {
+    emitSpy = vi.fn();
+    provider = new SocketResponseProvider(emitSpy);
+  });
+
+  it('should emit prompt on askForResponse', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [],
+      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      judgeCards: [],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    const promise = provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['dodge'] },
+        timeout: 30,
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    expect(emitSpy).toHaveBeenCalledWith('player_0', {
+      type: 'respondCard',
+      message: 'Test prompt',
+      cardFilter: { types: ['dodge'] },
+      timeout: 30,
+    });
+
+    provider.handleResponse('player_0', { type: 'pass' });
+    await promise;
+  });
+
+  it('should return false when no pending response for player', () => {
+    const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
+    expect(result).toBe(false);
+  });
+
+  it('should handle response with pass', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [],
+      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      judgeCards: [],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    const promise = provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['dodge'] },
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    const result = provider.handleResponse('player_0', { type: 'pass' });
+    expect(result).toBe(true);
+
+    const response = await promise;
+    expect(response.type).toBe('none');
+  });
+
+  it('should handle response with card ID from hand', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [{ id: 'card_1', name: '闪', suit: 'diamond' as const, number: 12, type: 'basic' as const }],
+      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      judgeCards: [],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    const promise = provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['dodge'] },
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
+    expect(result).toBe(true);
+
+    const response = await promise;
+    expect(response.type).toBe('dodge');
+    expect(response.card?.id).toBe('card_1');
+    expect(response.card?.name).toBe('闪');
+  });
+
+  it('should handle response with card ID from equipment', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [],
+      equipment: {
+        weapon: { id: 'card_1', name: '青龙偃月刀', suit: 'diamond' as const, number: 12, type: 'equip_weapon' as const },
+        armor: null,
+        defensive_horse: null,
+        offensive_horse: null,
+      },
+      judgeCards: [],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    const promise = provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['dodge'] },
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
+    expect(result).toBe(true);
+
+    const response = await promise;
+    expect(response.type).toBe('dodge');
+    expect(response.card?.id).toBe('card_1');
+    expect(response.card?.name).toBe('青龙偃月刀');
+  });
+
+  it('should handle response with card ID from judge cards', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [],
+      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      judgeCards: [{ id: 'card_1', name: '闪电', suit: 'spade' as const, number: 2, type: 'delayed_trick' as const }],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    const promise = provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['nullify'] },
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
+    expect(result).toBe(true);
+
+    const response = await promise;
+    expect(response.type).toBe('nullify');
+    expect(response.card?.id).toBe('card_1');
+    expect(response.card?.name).toBe('闪电');
+  });
+
+  it('should return none when card not found', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [],
+      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      judgeCards: [],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    const promise = provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['dodge'] },
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_999' });
+    expect(result).toBe(true);
+
+    const response = await promise;
+    expect(response.type).toBe('dodge');
+    expect(response.card).toBeUndefined();
+  });
+
+  it('should cancel all pending responses', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [],
+      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      judgeCards: [],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['dodge'] },
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    expect(provider.hasPending('player_0')).toBe(true);
+
+    provider.cancelAll();
+
+    expect(provider.hasPending('player_0')).toBe(false);
+  });
+
+  it('should return correct response type based on cardFilter', async () => {
+    const mockPlayer = {
+      id: 'player_0',
+      name: 'Player',
+      heroId: 'liubei',
+      faction: 'shu',
+      hp: 3,
+      maxHp: 3,
+      hand: [{ id: 'card_1', name: '闪', suit: 'diamond' as const, number: 12, type: 'basic' as const }],
+      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      judgeCards: [],
+      isDead: false,
+      identity: 'loyalist',
+    };
+    const mockGame = {
+      getPlayer: vi.fn().mockReturnValue(mockPlayer),
+    } as any;
+
+    const promise = provider.askForResponse(
+      {
+        type: 'respondCard',
+        message: 'Test prompt',
+        cardFilter: { types: ['slash', 'peach'] },
+      },
+      mockPlayer,
+      mockGame,
+    );
+
+    provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
+
+    const response = await promise;
+    expect(response.type).toBe('slash');
+  });
+});
