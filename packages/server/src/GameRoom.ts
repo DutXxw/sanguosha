@@ -223,7 +223,8 @@ export class GameRoom {
       }
     });
 
-    this.game = new Game({ players: playerConfigs, mode: 'identity-5' });
+    const gameMode = this.config.mode === '1v1' ? '1v1' : 'identity-5';
+    this.game = new Game({ players: playerConfigs, mode: gameMode });
     this.game.setResponseProvider(this.responseProvider);
 
     this.game.getEventBus().on('gameStart', (event) => {

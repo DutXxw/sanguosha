@@ -12,12 +12,13 @@ import { createStandardDeck } from '../cards/standardDeck.js';
 import type { HeroRegistry } from '../heroes/HeroRegistry.js';
 
 const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
+const IDENTITY_1V1: Identity[] = ['lord', 'rebel'];
 
 export type GameStatus = 'waiting' | 'running' | 'paused' | 'finished';
 
 interface GameConfig {
   players: PlayerConfig[];
-  mode: 'identity-5';
+  mode: 'identity-5' | '1v1';
   shuffleIdentities?: boolean;
   heroRegistry?: import('../heroes/HeroRegistry.js').HeroRegistry;
 }
@@ -36,9 +37,11 @@ export class Game {
   private winner: Identity | null = null;
   private extraState: Record<string, unknown> = {};
   private heroRegistry?: HeroRegistry;
+  private mode: 'identity-5' | '1v1';
 
   constructor(config: GameConfig, heroRegistry?: HeroRegistry) {
     this.heroRegistry = heroRegistry;
+    this.mode = config.mode;
     this.eventBus = new EventBus();
     this.phaseMachine = new PhaseMachine(this.eventBus);
     this.cardPile = new CardPile(createStandardDeck());
@@ -80,8 +83,8 @@ export class Game {
     });
 
     const identities = config.shuffleIdentities
-      ? shuffleArray([...IDENTITY_5])
-      : [...IDENTITY_5];
+      ? shuffleArray([...(config.mode === '1v1' ? IDENTITY_1V1 : IDENTITY_5)])
+      : [...(config.mode === '1v1' ? IDENTITY_1V1 : IDENTITY_5)];
 
     const lordIndex = identities.indexOf('lord');
     this.currentTurnIndex = lordIndex;
@@ -123,8 +126,10 @@ export class Game {
     });
 
     const lord = this.getCurrentPlayer();
-    lord.hp = lord.maxHp + 1;
-    lord.maxHp += 1;
+    if (this.mode === 'identity-5') {
+      lord.hp = lord.maxHp + 1;
+      lord.maxHp += 1;
+    }
 
     this.drawCards(lord.id, 4);
 
@@ -456,6 +461,19 @@ export class Game {
   private checkVictory(): void {
     const lordAlive = this.players.some((p) => p.identity === 'lord' && !p.isDead);
     const rebelsAlive = this.players.some((p) => p.identity === 'rebel' && !p.isDead);
+
+    if (this.mode === '1v1') {
+      if (!lordAlive) {
+        this.endGame('rebel');
+        return;
+      }
+      if (!rebelsAlive) {
+        this.endGame('lord');
+        return;
+      }
+      return;
+    }
+
     const spyAlive = this.players.some((p) => p.identity === 'spy' && !p.isDead);
     const loyalistsAlive = this.players.some((p) => p.identity === 'loyalist' && !p.isDead);
 

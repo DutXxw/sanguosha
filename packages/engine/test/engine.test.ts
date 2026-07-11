@@ -3,6 +3,8 @@ import { EventBus } from '../src/events/EventBus.js';
 import { PhaseMachine } from '../src/core/PhaseMachine.js';
 import { CardPile } from '../src/core/CardPile.js';
 import { createStandardDeck } from '../src/cards/standardDeck.js';
+import { Game } from '../src/core/Game.js';
+import type { PlayerConfig } from '../src/core/Game.js';
 
 describe('PhaseMachine 阶段状态机', () => {
   it('应该按顺序推进阶段', () => {
@@ -129,5 +131,74 @@ describe('EventBus 事件优先级', () => {
     unsub();
     bus.emit('roundStart', {});
     expect(count).toBe(1);
+  });
+});
+
+describe('1v1 模式', () => {
+  it('应该正确初始化 1v1 游戏', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: '玩家0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: '玩家1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: '1v1' });
+    game.start();
+
+    const state = game.getState();
+    expect(state.players.length).toBe(2);
+
+    const identities = state.players.map((p) => p.identity);
+    expect(identities).toContain('lord');
+    expect(identities).toContain('rebel');
+    expect(identities).not.toContain('loyalist');
+    expect(identities).not.toContain('spy');
+  });
+
+  it('1v1 中主公死亡时反贼胜', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: '玩家0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: '玩家1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: '1v1' });
+    game.start();
+
+    const lord = game.getPlayersByIdentity('lord')[0];
+    game.killPlayer(lord.id);
+
+    expect(game.getStatus()).toBe('finished');
+    expect(game.getWinner()).toBe('rebel');
+  });
+
+  it('1v1 中反贼死亡时主公胜', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: '玩家0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: '玩家1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: '1v1' });
+    game.start();
+
+    const rebels = game.getPlayersByIdentity('rebel');
+    game.killPlayer(rebels[0].id);
+
+    expect(game.getStatus()).toBe('finished');
+    expect(game.getWinner()).toBe('lord');
+  });
+
+  it('1v1 主公不额外加血', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: '玩家0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: '玩家1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: '1v1' });
+    game.start();
+
+    const lord = game.getPlayersByIdentity('lord')[0];
+    const hero = lord.heroId;
+    // liubei maxHp=4, 1v1 不加血
+    expect(lord.maxHp).toBe(4);
+    expect(lord.hp).toBe(4);
   });
 });
