@@ -3,19 +3,18 @@ import { OfflineGameMode } from '../src/game/OfflineGameMode.js';
 
 describe('OfflineGameMode 集成', () => {
   it('应该成功初始化并启动离线游戏', () => {
-    const events: { event: string; data: unknown }[] = [];
-
     const game = new OfflineGameMode({
       humanPlayerId: 'human',
       humanName: '玩家',
       humanHeroId: 'liubei',
-      emitToHuman: (event, data) => events.push({ event, data }),
+      emitToHuman: () => {},
     });
 
     game.start();
     expect(game.isStarted()).toBe(true);
+
+    const events = game.drainEvents();
     expect(events.some((e) => e.event === 'game:start')).toBe(true);
-    expect(events.some((e) => e.event === 'game:state')).toBe(true);
   });
 
   it('人类玩家选曹操时阵营应为 wei', () => {

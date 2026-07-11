@@ -39,8 +39,7 @@ app.post('/api/offline/start', async (req, res) => {
     humanPlayerId: playerId,
     humanName: name,
     humanHeroId: heroId,
-    emitToHuman: (event, data) => {
-    },
+    emitToHuman: () => {},
   });
 
   offlineGames.set(playerId, offlineGame);
@@ -58,6 +57,18 @@ app.post('/api/offline/action', async (req, res) => {
   }
   const success = game.handleHumanAction(action);
   res.json({ success });
+});
+
+app.get('/api/offline/state/:playerId', (req, res) => {
+  const game = offlineGames.get(req.params.playerId);
+  if (!game) {
+    res.status(404).json({ error: 'Offline game not found' });
+    return;
+  }
+  res.json({
+    state: game.getHumanState(),
+    events: game.drainEvents(),
+  });
 });
 
 const httpServer = createServer(app);

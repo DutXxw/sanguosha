@@ -17,11 +17,14 @@ export class OfflineGameMode {
   private responseProvider: SocketResponseProvider;
   private aiPlayers: Map<string, OfflineAIPlayer> = new Map();
   private emitToHuman: (event: string, data: unknown) => void;
+  private eventQueue: { event: string; data: unknown }[] = [];
   private started = false;
 
   constructor(config: OfflineGameConfig) {
     this.humanPlayerId = config.humanPlayerId;
-    this.emitToHuman = config.emitToHuman;
+    this.emitToHuman = (event, data) => {
+      this.eventQueue.push({ event, data });
+    };
 
     const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
     const factions = ['shu', 'wei', 'wu', 'qun', 'qun'];
@@ -118,6 +121,31 @@ export class OfflineGameMode {
 
   getGame(): Game {
     return this.game;
+  }
+
+  drainEvents(): { event: string; data: unknown }[] {
+    const events = this.eventQueue;
+    this.eventQueue = [];
+    return events;
+  }
+
+  getHumanState(): unknown {
+    const state = this.game.getState();
+    return {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        hand: p.id === this.humanPlayerId ? p.hand : p.hand.map((c) => ({
+          ...c,
+          suit: 'spade' as const,
+          number: 0,
+          name: 'card_back',
+          type: 'basic' as const,
+        })),
+      })),
+      currentPlayerId: this.game.getCurrentPlayer().id,
+      winner: this.game.getWinner(),
+    };
   }
 
   private setupEventListeners(): void {

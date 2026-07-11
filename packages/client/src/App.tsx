@@ -66,6 +66,68 @@ function App() {
   }, [appMode]);
 
   useEffect(() => {
+    if (appMode !== 'offline' || !playerIdRef.current) return;
+
+    const poll = setInterval(async () => {
+      try {
+        const res = await fetch(`http://localhost:3001/api/offline/state/${playerIdRef.current}`);
+        if (!res.ok) return;
+        const data = await res.json();
+
+        if (data.state) {
+          const state = data.state as any;
+          const players: PlayerState[] = state.players.map((p: any) => ({
+            id: p.id,
+            name: p.name,
+            heroId: p.heroId,
+            faction: p.faction,
+            hp: p.hp,
+            maxHp: p.maxHp,
+            hand: p.hand as CardType[],
+            handCount: p.hand.length,
+            judgeCards: p.judgeCards as CardType[],
+            isCurrentPlayer: p.id === state.currentPlayerId,
+          }));
+          setPlayers(players);
+          if (state.currentPhase) setPhase(state.currentPhase);
+          if (state.currentPlayerId) setCurrentPlayerId(state.currentPlayerId);
+        }
+
+        if (data.events && Array.isArray(data.events)) {
+          for (const ev of data.events) {
+            if (ev.event === 'game:prompt') {
+              enqueuePrompt(ev.data as GamePrompt);
+            } else if (ev.event === 'game:phaseStart') {
+              const d = ev.data as { phase?: string; player?: string };
+              if (d.phase) addLogEntry(`📖 ${d.player || ''} 进入 ${d.phase} 阶段`);
+            } else if (ev.event === 'game:cardUsed') {
+              const d = ev.data as { source?: string; cardName?: string };
+              addLogEntry(`🃏 ${d.source || ''} 使用 ${d.cardName || ''}`);
+            } else if (ev.event === 'game:damage') {
+              const d = ev.data as { source?: string; target?: string; amount?: number };
+              addLogEntry(`⚔️ ${d.source || ''} → ${d.target || ''} 造成 ${d.amount || 0} 点伤害`);
+            } else if (ev.event === 'game:playerDied') {
+              const d = ev.data as { player?: string };
+              addLogEntry(`💀 ${d.player || ''} 阵亡`);
+            } else if (ev.event === 'game:over') {
+              const d = ev.data as { winner?: string };
+              clearPrompts();
+              addLogEntry(`🏆 游戏结束！胜方: ${d.winner || '?'}`);
+            } else if (ev.event === 'game:actionResult') {
+              const d = ev.data as { success?: boolean };
+              if (!d.success) addLogEntry('❌ 操作失败');
+            }
+          }
+        }
+      } catch {
+        // ignore poll errors
+      }
+    }, 1000);
+
+    return () => clearInterval(poll);
+  }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, addLogEntry]);
+
+  useEffect(() => {
     if (!socketClient) return;
 
     const socket = socketClient.getSocket();
