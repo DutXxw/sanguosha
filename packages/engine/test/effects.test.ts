@@ -874,5 +874,94 @@ describe('Game - dying state and peach', () => {
     });
   });
 
+  describe('nullify chain', () => {
+    it('nullify cancels trick card', async () => {
+      const players: PlayerConfig[] = [
+        { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+        { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+      ];
+      const game = new Game({ players, mode: 'identity-5' });
+      game.start();
+
+      const p1 = game.getPlayer('p1')!;
+      const p2 = game.getPlayer('p2')!;
+
+      p1.hand = [];
+      p2.hand = [];
+
+      const exNihilo = makeCard('test_ex', '无中生有', 'trick');
+      p1.hand.push(exNihilo);
+
+      const nullify = makeCard('test_null', '无懈可击', 'trick');
+      p2.hand.push(nullify);
+
+      game.setResponseProvider({
+        askForResponse: async (_prompt, player, _game) => {
+          if (_prompt.cardFilter?.types?.includes('nullify') && player.id === 'p2') {
+            return { playerId: player.id, type: 'nullify', card: nullify };
+          }
+          return { playerId: player.id, type: 'none' };
+        },
+      });
+
+      const before = p1.hand.length;
+      await game.useCard('p1', 'test_ex', []);
+
+      expect(p2.hand.length).toBe(0);
+      expect(p1.hand.length).toBe(before - 1);
+    });
+
+    it('counter-nullify allows trick to resolve', async () => {
+      const players: PlayerConfig[] = [
+        { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+        { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+      ];
+      const game = new Game({ players, mode: 'identity-5' });
+      game.start();
+
+      const p1 = game.getPlayer('p1')!;
+      const p2 = game.getPlayer('p2')!;
+      const p3 = game.getPlayer('p3')!;
+
+      p1.hand = [];
+      p2.hand = [];
+      p3.hand = [];
+
+      const exNihilo = makeCard('test_ex', '无中生有', 'trick');
+      p1.hand.push(exNihilo);
+
+      const nullify1 = makeCard('n1', '无懈可击', 'trick');
+      const nullify2 = makeCard('n2', '无懈可击', 'trick');
+      p2.hand.push(nullify1);
+      p3.hand.push(nullify2);
+
+      game.setResponseProvider({
+        askForResponse: async (_prompt, player, _game) => {
+          if (_prompt.cardFilter?.types?.includes('nullify')) {
+            if (player.id === 'p2') {
+              return { playerId: player.id, type: 'nullify', card: nullify1 };
+            }
+            if (player.id === 'p3' && _prompt.message.includes('曹操')) {
+              return { playerId: player.id, type: 'nullify', card: nullify2 };
+            }
+          }
+          return { playerId: player.id, type: 'none' };
+        },
+      });
+
+      const before = p1.hand.length;
+      await game.useCard('p1', 'test_ex', []);
+
+      expect(p2.hand.length).toBe(0);
+      expect(p3.hand.length).toBe(0);
+      expect(p1.hand.length).toBe(before - 1 + 2);
+    });
+  });
 
 

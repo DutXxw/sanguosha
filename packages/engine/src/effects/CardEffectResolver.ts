@@ -106,6 +106,18 @@ export class CardEffectResolver {
       targetIds: targets.map((t) => t.id),
     });
 
+    if (card.type === 'trick' && card.name !== '无懈可击') {
+      const nullified = await this.checkNullify(source, targets);
+      if (nullified) {
+        this.game.getEventBus().emit('cardResolved', {
+          source: source.id,
+          cardName: card.name,
+          nullified: true,
+        });
+        return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
+      }
+    }
+
     switch (card.name) {
       case '杀':
         return this.resolveSlash(ctx);
@@ -143,6 +155,37 @@ export class CardEffectResolver {
         }
         return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
+  }
+
+  private async checkNullify(source: Player, targets: Player[]): Promise<boolean> {
+    const alivePlayers = this.game.getAlivePlayers();
+
+    for (const player of alivePlayers) {
+      if (player.id === source.id) continue;
+      if (player.hand.findIndex((c) => c.name === '无懈可击') === -1) continue;
+
+      const target = targets.length > 0 ? targets[0] : source;
+      const response = await this.responseManager.askForNullify(player, this.game, target, source);
+
+      if (response.type === 'nullify' && response.card) {
+        const idx = player.hand.findIndex((c) => c.id === response.card!.id);
+        if (idx !== -1) {
+          player.hand.splice(idx, 1);
+          this.game.discardCards(player.id, [response.card!.id]);
+
+          this.game.getEventBus().emit('cardResolved', {
+            source: player.id,
+            cardName: '无懈可击',
+            nullifyTarget: source.id,
+          });
+
+          const counterNullified = await this.checkNullify(player, [source]);
+          return !counterNullified;
+        }
+      }
+    }
+
+    return false;
   }
 
   canUseCard(player: Player, card: Card, targets: Player[]): boolean {

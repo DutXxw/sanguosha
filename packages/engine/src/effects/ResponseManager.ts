@@ -26,10 +26,6 @@ export class AutoResponseProvider implements ResponseProvider {
     switch (prompt.type) {
       case 'respondCard': {
         if (prompt.cardFilter?.types?.includes('nullify')) {
-          const nullifyIdx = player.hand.findIndex((c) => c.name === '无懈可击');
-          if (nullifyIdx !== -1) {
-            return { playerId: player.id, type: 'nullify', card: player.hand[nullifyIdx] };
-          }
           return { playerId: player.id, type: 'none' };
         }
         if (prompt.cardFilter?.types?.includes('dodge')) {
