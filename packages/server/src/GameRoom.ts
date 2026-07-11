@@ -304,7 +304,7 @@ export class GameRoom {
       if (roomPlayer?.disconnected) {
         if (event.data.phase === 'play') {
           setTimeout(() => {
-            if (this.game && this.game.getStatus() === 'running') {
+            if (roomPlayer.disconnected && this.game && this.game.getStatus() === 'running') {
               this.game.endPlayPhase();
               this.broadcastGameState();
             }
@@ -316,7 +316,7 @@ export class GameRoom {
             this.game!.discardCards(currentPlayer.id, toDiscard);
           }
           setTimeout(() => {
-            if (this.game && this.game.getStatus() === 'running') {
+            if (roomPlayer.disconnected && this.game && this.game.getStatus() === 'running') {
               this.game.endDiscardPhase();
               this.broadcastGameState();
             }
