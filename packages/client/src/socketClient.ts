@@ -1,0 +1,124 @@
+import { io, Socket } from 'socket.io-client';
+
+export interface Card {
+  id: string;
+  suit: 'spade' | 'heart' | 'club' | 'diamond';
+  number: number;
+  name: string;
+  type: 'basic' | 'trick' | 'equip';
+}
+
+export interface RoomPlayer {
+  id: string;
+  playerId: string;
+  name: string;
+  heroId: string;
+  faction: string;
+  hp: number;
+  maxHp: number;
+  hand: Card[];
+  equip?: Card[];
+  judgeCards: Card[];
+}
+
+export interface GamePrompt {
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget';
+  message: string;
+  cardFilter?: { types?: string[]; suits?: string[] };
+  minTargets?: number;
+  maxTargets?: number;
+  minCards?: number;
+  maxCards?: number;
+  timeout?: number;
+}
+
+export interface GameState {
+  players: RoomPlayer[];
+  phase: string;
+  currentPlayerId: string;
+  winner?: string;
+}
+
+export interface GameAction {
+  type: 'playCard' | 'useSkill' | 'respond' | 'discard' | 'pass';
+  cardId?: string;
+  skillId?: string;
+  targetIds?: string[];
+  cardIds?: string[];
+}
+
+export class SocketClient {
+  private socket: Socket | null = null;
+  private playerId: string = '';
+  private onPlayerIdAssigned?: (playerId: string) => void;
+
+  constructor(
+    roomId: string,
+    name: string,
+    serverUrl: string = 'http://localhost:3001',
+    onPlayerIdAssigned?: (playerId: string) => void,
+  ) {
+    this.onPlayerIdAssigned = onPlayerIdAssigned;
+    this.connect(roomId, name, serverUrl);
+  }
+
+  private connect(roomId: string, name: string, serverUrl: string): void {
+    this.socket = io(serverUrl, {
+      path: '/socket.io/',
+    });
+
+    this.socket.on('connect', () => {
+      console.log('[SocketClient] Connected', this.socket!.id);
+      this.socket!.emit('room:join', { roomId, name });
+    });
+
+    this.socket.on('room:joined', (data: { roomId: string; playerId: number }) => {
+      this.playerId = `player_${data.playerId}`;
+      console.log('[SocketClient] Joined room', data.roomId, 'as', this.playerId);
+      this.onPlayerIdAssigned?.(this.playerId);
+    });
+
+    this.socket.on('room:joinFailed', (data: { reason: string }) => {
+      console.error('[SocketClient] Join failed:', data.reason);
+    });
+
+    this.socket.on('connect_error', (error) => {
+      console.error('[SocketClient] Connection error:', error);
+    });
+
+    this.socket.on('disconnect', (reason) => {
+      console.log('[SocketClient] Disconnected:', reason);
+    });
+  }
+
+  getSocket(): Socket | null {
+    return this.socket;
+  }
+
+  getPlayerId(): string {
+    return this.playerId;
+  }
+
+  setReady(ready: boolean = true): void {
+    this.socket?.emit('room:ready');
+  }
+
+  selectHero(heroId: string): void {
+    this.socket?.emit('room:selectHero', { heroId });
+  }
+
+  emit(action: GameAction): void {
+    if (!this.socket) {
+      console.error('[SocketClient] Socket not connected');
+      return;
+    }
+    this.socket.emit('game:action', action);
+  }
+
+  disconnect(): void {
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket = null;
+    }
+  }
+}

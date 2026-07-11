@@ -1,0 +1,108 @@
+import React from 'react';
+import { HandArea } from './HandArea';
+import { JudgeArea } from './JudgeArea';
+import { EquipArea } from './EquipArea';
+import { PlayerState } from '../gameStore';
+import { Card as CardType } from '../socketClient';
+
+interface PlayerSeatProps {
+  player: PlayerState;
+  isSelf: boolean;
+  onCardClick?: (cardId: string) => void;
+  selectedCardId?: string | null;
+  disabled?: boolean;
+  onClick?: () => void;
+}
+
+const FACTION_COLORS: Record<string, string> = {
+  wei: '#3498db',
+  shu: '#e74c3c',
+  wu: '#2ecc71',
+  qun: '#95a5a6',
+  god: '#f1c40f',
+};
+
+export const PlayerSeat: React.FC<PlayerSeatProps> = ({
+  player,
+  isSelf,
+  onCardClick,
+  selectedCardId,
+  disabled,
+  onClick,
+}) => {
+  const factionColor = FACTION_COLORS[player.faction] || '#999';
+
+  const displayHand = isSelf
+    ? player.hand
+    : player.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const }));
+
+  return (
+    <div
+      style={{
+        border: player.isCurrentPlayer ? '2px solid #f39c12' : '1px solid #ddd',
+        borderRadius: '8px',
+        padding: '12px',
+        background: isSelf ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.85)',
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'all 0.2s',
+      }}
+      onClick={onClick}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '50%',
+              background: factionColor,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#fff',
+              fontWeight: 'bold',
+              fontSize: '12px',
+            }}
+          >
+            {player.faction.charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <div style={{ fontWeight: 'bold', fontSize: '14px' }}>{player.name}</div>
+            <div style={{ fontSize: '12px', color: '#666' }}>{player.heroId}</div>
+          </div>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontSize: '16px', fontWeight: 'bold' }}>
+            HP: {player.hp}/{player.maxHp}
+          </div>
+          {player.isCurrentPlayer && (
+            <div style={{ fontSize: '12px', color: '#f39c12', fontWeight: 'bold' }}>当前回合</div>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+        <div style={{ flex: '1' }}>
+          <div style={{ fontSize: '10px', color: '#999', marginBottom: '4px' }}>装备</div>
+          <EquipArea equip={player.equip} />
+        </div>
+        <div style={{ flex: '1' }}>
+          <div style={{ fontSize: '10px', color: '#999', marginBottom: '4px' }}>判定</div>
+          <JudgeArea cards={player.judgeCards} />
+        </div>
+      </div>
+
+      <div>
+        <div style={{ fontSize: '10px', color: '#999', marginBottom: '4px' }}>
+          手牌 ({player.hand.length})
+        </div>
+        <HandArea
+          cards={displayHand as CardType[]}
+          onCardClick={onCardClick}
+          selectedCardId={selectedCardId}
+          disabled={!isSelf || disabled}
+        />
+      </div>
+    </div>
+  );
+};
