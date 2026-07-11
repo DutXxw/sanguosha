@@ -1,5 +1,6 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
+import { AutoResponseProvider } from '@sanguosha/engine';
 import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from '../SocketResponseProvider.js';
 import { OfflineAIPlayer } from './OfflineAIPlayer.js';
@@ -72,6 +73,19 @@ export class OfflineGameMode {
     this.responseProvider = new SocketResponseProvider((playerId, prompt) => {
       if (playerId === this.humanPlayerId) {
         this.emitToHuman('game:prompt', prompt);
+      } else {
+        // AI players auto-respond
+        const aiPlayer = this.game.getPlayer(playerId);
+        if (aiPlayer) {
+          const auto = new AutoResponseProvider();
+          const timeout = setTimeout(async () => {
+            const response = await auto.askForResponse(prompt, aiPlayer, this.game);
+            this.responseProvider.handleResponse(playerId, {
+              type: response.type === 'none' ? 'pass' : 'playCard',
+              cardId: response.card?.id,
+            });
+          }, 500);
+        }
       }
     });
 
