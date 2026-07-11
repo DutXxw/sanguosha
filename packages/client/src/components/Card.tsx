@@ -25,13 +25,25 @@ const SUIT_COLORS = {
   diamond: '#e74c3c',
 };
 
+const CARD_NAME_ALIASES: Record<string, string> = {
+  slash: '杀',
+  dodge: '闪',
+  peach: '桃',
+  Equip: 'equip',
+  Trick: 'trick',
+  Basic: 'basic',
+};
+
 export const isCardAllowed = (
   card: CardType,
   filterCard?: { types?: string[]; suits?: string[] }
 ): boolean => {
   if (!filterCard) return true;
   if (filterCard.types && filterCard.types.length > 0) {
-    if (!filterCard.types.includes(card.type)) return false;
+    const matched = filterCard.types.some(
+      (t) => card.type === t || card.name === t || card.name === CARD_NAME_ALIASES[t]
+    );
+    if (!matched) return false;
   }
   if (filterCard.suits && filterCard.suits.length > 0) {
     if (!filterCard.suits.includes(card.suit)) return false;
