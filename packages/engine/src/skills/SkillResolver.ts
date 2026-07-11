@@ -131,9 +131,59 @@ export class SkillResolver {
         break;
       }
       case 'chooseTarget': {
+        const count = (effect.count as number) || 1;
+        const filter = effect.filter as Record<string, unknown> | undefined;
+
+        const candidates = game.getAlivePlayers().filter((p) => {
+          if (p.id === player.id) return false;
+          if (filter?.injured && p.hp >= p.maxHp) return false;
+          return true;
+        });
+
+        const targetIds: string[] = [];
+        for (let i = 0; i < count && i < candidates.length; i++) {
+          targetIds.push(candidates[i].id);
+        }
+
+        event.data.targetIds = targetIds;
         break;
       }
       case 'playAs': {
+        const cardName = effect.cardName as string;
+        const costFilter = effect.costFilter as Record<string, unknown> | undefined;
+
+        let candidates = player.hand;
+        if (costFilter?.color === 'red') {
+          candidates = candidates.filter((c) => c.suit === 'heart' || c.suit === 'diamond');
+        } else if (costFilter?.color === 'black') {
+          candidates = candidates.filter((c) => c.suit === 'spade' || c.suit === 'club');
+        }
+
+        const sourceCard = candidates[0];
+        let dyingPlayer: Player | undefined;
+        if (sourceCard) {
+          const virtualCard: Card = {
+            ...sourceCard,
+            name: cardName,
+            type: 'basic',
+          };
+
+          const idx = player.hand.indexOf(sourceCard);
+          player.hand.splice(idx, 1);
+
+          dyingPlayer = game.getAlivePlayers().find((p) => p.hp <= 0);
+          if (dyingPlayer && cardName === '桃') {
+            game.heal({ source: player.id, target: dyingPlayer.id, amount: 1 });
+          }
+
+          game.getEventBus().emit('cardUsed', {
+            source: player.id,
+            cardId: virtualCard.id,
+            cardName: virtualCard.name,
+            cardType: virtualCard.type,
+            target: dyingPlayer?.id,
+          });
+        }
         break;
       }
       case 'gainDamageCard': {
