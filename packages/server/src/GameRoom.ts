@@ -234,16 +234,17 @@ export class GameRoom {
     this.game.getEventBus().on('phaseStart', (event) => {
       this.emitToRoom('game:phaseStart', event.data);
       if (event.data.phase === 'discard') {
-        const req = this.game!.getDiscardRequirement(event.data.player as string);
+        const currentPlayer = this.game!.getCurrentPlayer();
+        const req = this.game!.getDiscardRequirement(currentPlayer.id);
         if (req > 0) {
           const discardPrompt = {
             type: 'discard' as const,
-            message: `${event.data.player} 进入弃牌阶段，需要弃 ${req} 张牌`,
+            message: `${currentPlayer.name} 进入弃牌阶段，需要弃 ${req} 张牌`,
             minCards: req,
             maxCards: req,
             timeout: 30,
           };
-          this.responseProvider?.askForResponse(discardPrompt, this.game!.getCurrentPlayer(), this.game!);
+          this.responseProvider?.askForResponse(discardPrompt, currentPlayer, this.game!);
         }
       }
     });
