@@ -50,6 +50,7 @@ export interface GameAction {
 export class SocketClient {
   private socket: Socket | null = null;
   private playerId: string = '';
+  private reconnected: boolean = false;
   private onPlayerIdAssigned?: (playerId: string) => void;
 
   constructor(
@@ -72,9 +73,10 @@ export class SocketClient {
       this.socket!.emit('room:join', { roomId, name });
     });
 
-    this.socket.on('room:joined', (data: { roomId: string; playerId: number }) => {
+    this.socket.on('room:joined', (data: { roomId: string; playerId: number; reconnected?: boolean }) => {
       this.playerId = `player_${data.playerId}`;
-      console.log('[SocketClient] Joined room', data.roomId, 'as', this.playerId);
+      this.reconnected = data.reconnected ?? false;
+      console.log('[SocketClient] Joined room', data.roomId, 'as', this.playerId, data.reconnected ? '(reconnected)' : '');
       this.onPlayerIdAssigned?.(this.playerId);
     });
 
@@ -97,6 +99,10 @@ export class SocketClient {
 
   getPlayerId(): string {
     return this.playerId;
+  }
+
+  isReconnected(): boolean {
+    return this.reconnected;
   }
 
   setReady(ready: boolean = true): void {
