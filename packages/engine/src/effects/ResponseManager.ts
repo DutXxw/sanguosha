@@ -8,6 +8,13 @@ export interface CardResponse {
   playerId: string;
   type: ResponseType;
   card?: Card;
+  targetId?: string;
+  cancelled?: boolean;
+}
+
+export interface BorrowSwordTargetResponse {
+  targetId?: string;
+  cancelled: boolean;
 }
 
 export interface ResponseProvider {
@@ -18,6 +25,13 @@ export class AutoResponseProvider implements ResponseProvider {
   async askForResponse(prompt: GamePrompt, player: Player, _game: Game): Promise<CardResponse> {
     switch (prompt.type) {
       case 'respondCard': {
+        if (prompt.cardFilter?.types?.includes('nullify')) {
+          const nullifyIdx = player.hand.findIndex((c) => c.name === '无懈可击');
+          if (nullifyIdx !== -1) {
+            return { playerId: player.id, type: 'nullify', card: player.hand[nullifyIdx] };
+          }
+          return { playerId: player.id, type: 'none' };
+        }
         if (prompt.cardFilter?.types?.includes('dodge')) {
           const dodgeIdx = player.hand.findIndex((c) => c.name === '闪');
           if (dodgeIdx !== -1) {
@@ -36,6 +50,9 @@ export class AutoResponseProvider implements ResponseProvider {
             return { playerId: player.id, type: 'peach', card: player.hand[peachIdx] };
           }
         }
+        return { playerId: player.id, type: 'none' };
+      }
+      case 'chooseTarget': {
         return { playerId: player.id, type: 'none' };
       }
       default:
@@ -107,5 +124,74 @@ export class ResponseManager {
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);
+  }
+
+  async askForNullify(
+    player: Player,
+    game: Game,
+    targetPlayer: Player,
+    sourcePlayer: Player
+  ): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'respondCard',
+      message: `${player.name} 使用锦囊牌${targetPlayer.name}对${sourcePlayer.name}（${targetPlayer.name}），是否使用无懈可击？`,
+      cardFilter: { types: ['nullify'] },
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
+  async askForBorrowSwordTarget(player: Player, game: Game): Promise<BorrowSwordTargetResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseTarget',
+      message: `${player.name} 被使用了借刀杀人，需攻击某一名其他玩家或交出武器`,
+      minTargets: 1,
+      maxTargets: 1,
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, player, game);
+    return {
+      targetId: response.card?.name === '杀' ? undefined : response.targetId,
+      cancelled: response.type === 'none',
+    };
+  }
+
+  async askForSlashForBorrowSword(player: Player, game: Game): Promise<CardResponse> {
+    if (!player.equipment.weapon) {
+      return { playerId: player.id, type: 'none' };
+    }
+    const prompt: GamePrompt = {
+      type: 'respondCard',
+      message: `${player.name} 需要出杀回应${player.equipment.weapon.name}（借刀杀人）`,
+      cardFilter: { types: ['slash'] },
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
+  async askForBountifulHarvestChoice(
+    player: Player,
+    game: Game,
+    revealedCards: Card[]
+  ): Promise<{ card?: Card }> {
+    if (revealedCards.length === 0) {
+      return { card: undefined };
+    }
+
+    const prompt: GamePrompt = {
+      type: 'respondCard',
+      message: `${player.name}, 请从以下${revealedCards.length}张牌中选择一张：\n${revealedCards.map((c, idx) => `${idx + 1}. ${c.suit[0].toUpperCase()}${c.number} ${c.name}`).join('\n')}`,
+      cardFilter: { types: ['all'] as any },
+      timeout: 30,
+    };
+
+    const response = await this.provider.askForResponse(prompt, player, game);
+    
+    if (response.type === 'respondCard' && response.card) {
+      return { card: response.card };
+    }
+
+    const randomCard = revealedCards[Math.floor(Math.random() * revealedCards.length)];
+    return { card: randomCard };
   }
 }

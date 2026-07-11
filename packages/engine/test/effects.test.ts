@@ -145,6 +145,50 @@ describe('CardEffectResolver - trick cards', () => {
     expect(p2.hp).toBe(2);
     expect(p3.hp).toBe(4);
   });
+
+  it('bountiful harvest reveals cards from deck', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+
+    const bountiful = makeCard('test_bh', '五谷丰登', 'trick', 'immediate');
+    p1.hand = [bountiful];
+
+    const result = await game.useCard('p1', 'test_bh', []);
+    expect(result.success).toBe(true);
+
+    expect(p1.hand.length).toBeGreaterThan(0);
+    expect(p2.hand.length).toBeGreaterThan(0);
+    expect(p3.hand.length).toBeGreaterThan(0);
+  });
+
+  it('borrow sword fails when target has no weapon', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+
+    const borrowSword = makeCard('test_bs', '借刀杀人', 'trick', 'immediate');
+    p1.hand.push(borrowSword);
+
+    const result = await game.useCard('p1', 'test_bs', ['p2']);
+    expect(result.success).toBe(false);
+  });
+
+  it('borrow sword takes weapon when target cannot slash', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+
+    const weapon = makeCard('w1', '诸葛连弩', 'equip', 'weapon', 'spade', 1, 1);
+    p2.equipment.weapon = weapon;
+
+    const borrowSword = makeCard('test_bs', '借刀杀人', 'trick', 'immediate');
+    p1.hand.push(borrowSword);
+
+    const result = await game.useCard('p1', 'test_bs', ['p2']);
+    expect(result.success).toBe(true);
+
+    expect(p2.equipment.weapon).toBeUndefined();
+    expect(p1.hand.some((c) => c.id === 'w1')).toBe(true);
+  });
 });
 
 describe('CardEffectResolver - equipment', () => {

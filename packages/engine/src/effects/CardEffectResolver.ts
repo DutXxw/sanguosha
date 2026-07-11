@@ -118,8 +118,10 @@ export class CardEffectResolver {
       }
       case '无懈可击':
         return false;
-      case '借刀杀人':
-        return targets.length === 1;
+      case '借刀杀人': {
+        if (targets.length !== 1) return false;
+        return !!targets[0].equipment.weapon;
+      }
       case '闪电':
       case '乐不思蜀':
         return targets.length === 1;
@@ -367,21 +369,133 @@ export class CardEffectResolver {
     return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
   }
 
-  private resolveBountifulHarvest(ctx: UseCardContext): UseCardResult {
-    const { source } = ctx;
-    const aliveCount = this.game.getAlivePlayers().length;
-    const cards = this.game.drawCards(source.id, aliveCount);
-    if (cards.length > 0) {
-      this.game.getEventBus().emit('cardResolved' as any, {
-        source: source.id,
-        cards: cards.map((c) => c.id),
-      });
+  private async resolveBountifulHarvest(ctx: UseCardContext): Promise<UseCardResult> {
+    const { source, card } = ctx;
+    const alivePlayers = this.game.getAlivePlayers();
+    const count = alivePlayers.length;
+
+    this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: source.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+
+    const revealedCards: Card[] = this.game.drawCards(source.id, count);
+    for (const c of revealedCards) {
+      const idx = source.hand.findIndex((h) => h.id === c.id);
+      if (idx !== -1) source.hand.splice(idx, 1);
     }
-    return { resolved: true, damageDealt: [], cardsDrawn: cards.length, cancelled: false };
+
+    const sourceIdx = alivePlayers.findIndex((p) => p.id === source.id);
+
+    for (let i = 0; i < count; i++) {
+      const playerIdx = (sourceIdx + i) % alivePlayers.length;
+      const player = alivePlayers[playerIdx];
+
+      if (revealedCards.length === 0) break;
+
+      const choice = await this.responseManager.askForBountifulHarvestChoice(
+        player,
+        this.game,
+        revealedCards
+      );
+
+      const chosenCard = choice.card;
+      if (chosenCard) {
+        const cardIdx = revealedCards.findIndex((c) => c.id === chosenCard.id);
+        if (cardIdx !== -1) {
+          const [picked] = revealedCards.splice(cardIdx, 1);
+          player.hand.push(picked);
+          this.game.getEventBus().emit('cardResolved', {
+            source: source.id,
+            player: player.id,
+            cardId: picked.id,
+            cardName: card.name,
+            phase: 'bountifulHarvest',
+          });
+        }
+      }
+    }
+
+    for (const remaining of revealedCards) {
+      this.game.discardCards(source.id, [remaining.id]);
+    }
+
+    return { resolved: true, damageDealt: [], cardsDrawn: count, cancelled: false };
   }
 
-  private resolveBorrowSword(ctx: UseCardContext): UseCardResult {
-    return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  private async resolveBorrowSword(ctx: UseCardContext): Promise<UseCardResult> {
+    const { source, card, targets } = ctx;
+    const target = targets[0];
+    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+
+    if (!target.equipment.weapon) {
+      return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+
+    this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: target.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+
+    const attackTarget = await this.responseManager.askForBorrowSwordTarget(target, this.game);
+    
+    if (attackTarget.cancelled || !attackTarget.targetId) {
+      const weapon = target.equipment.weapon;
+      target.equipment.weapon = undefined as never;
+      source.hand.push(weapon);
+      this.game.getEventBus().emit('cardResolved', {
+        source: source.id,
+        target: target.id,
+        cardName: card.name,
+        weaponTaken: true,
+      });
+      return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+
+    const slashResponse = await this.responseManager.askForSlashForBorrowSword(target, this.game);
+    if (slashResponse.type !== 'slash' || !slashResponse.card) {
+      const weapon = target.equipment.weapon;
+      target.equipment.weapon = undefined as never;
+      source.hand.push(weapon);
+      this.game.getEventBus().emit('cardResolved', {
+        source: source.id,
+        target: target.id,
+        cardName: card.name,
+        weaponTaken: true,
+      });
+      return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+
+    const idx = target.hand.findIndex((c) => c.id === slashResponse.card!.id);
+    if (idx !== -1) {
+      target.hand.splice(idx, 1);
+      this.game.discardCards(target.id, [slashResponse.card.id]);
+    }
+
+    const actualTarget = this.game.getPlayer(attackTarget.targetId);
+    if (actualTarget) {
+      const slashCtx: UseCardContext = {
+        source: target,
+        card: slashResponse.card,
+        targets: [actualTarget],
+        responses: [],
+      };
+      const slashResult = await this.resolveSlash(slashCtx);
+      this.game.getEventBus().emit('cardResolved', {
+        source: source.id,
+        target: target.id,
+        cardName: card.name,
+        slashUsed: true,
+        slashTarget: attackTarget.targetId,
+      });
+      return slashResult;
+    }
+
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
   }
 
   private resolveLightning(ctx: UseCardContext): UseCardResult {
