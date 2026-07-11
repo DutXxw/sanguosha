@@ -12,8 +12,8 @@ created: 2026-06-21
 | ID | Name | Status | Owner | Link |
 |----|------|--------|-------|------|
 | F001 | 规则引擎 MVP | in-progress (Phase 2 - 18 heroes, 1v1 mode, judgeBefore skills, 138 engine tests) | @宪宪 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| F002 | 多人对战 (Socket.io) | in-progress (offline polling + AI, useSkill online, 1v1 mode, 163 total tests) | @宪宪 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| F002 | 多人对战 (Socket.io) | in-progress (hero selection, disconnect/reconnect, auto-skip, 1v1 mode, 169 total tests) | @宪宪 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | F003 | 自定义武将 (技能 DSL + 编辑器) | idea | — | — |
-| F004 | AI 对战 | in-progress (AIDecisionEngine + OfflineAIPlayer, skill targeting for 5 skills) | @宪宪 | — |
+| F004 | AI 对战 | in-progress (AIDecisionEngine + OfflineAIPlayer, skill targeting for 5 skills, auto-respond) | @宪宪 | — |
 | F005 | 账号系统 (用户名+密码) | idea | — | — |
 | F006 | 匹配系统 | idea | — | — |
