@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { Game, createStandardDeck, CardEffectResolver } from '../src/index.js';
+import { Game, createStandardDeck, CardEffectResolver, ResponseManager } from '../src/index.js';
 import type { Card, Player, PlayerConfig } from '../src/core/types.js';
+import type { AutoResponseProvider } from '../src/effects/ResponseManager.js';
 
 function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1, range?: number): Card {
   return { id, name, suit, number, type, subType, range };
@@ -826,8 +827,52 @@ describe('Game - dying state and peach', () => {
 
      await game.damage({ source: 'p2', target: 'p1', amount: 5, element: 'normal' });
 
-     expect(p1.isDead).toBe(true);
-   });
- });
+      expect(p1.isDead).toBe(true);
+    });
+  });
+
+  describe('playPhaseLoop', () => {
+    it('AI plays slash automatically when available', async () => {
+      const players: PlayerConfig[] = [
+        { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+        { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+      ];
+      const game = new Game({ players, mode: 'identity-5' });
+      game.start();
+
+      const p1 = game.getPlayer('p1')!;
+      const slash = makeCard('slash1', '杀', 'basic');
+      p1.hand = [slash];
+
+      const resolver = game.getCardEffectResolver();
+      await resolver.playPhaseLoop(p1);
+
+      expect(p1.hand.length).toBe(0);
+    });
+
+    it('loop ends when player has no cards', async () => {
+      const players: PlayerConfig[] = [
+        { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+        { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+      ];
+      const game = new Game({ players, mode: 'identity-5' });
+      game.start();
+
+      const p1 = game.getPlayer('p1')!;
+      p1.hand = [];
+
+      const resolver = game.getCardEffectResolver();
+      await resolver.playPhaseLoop(p1);
+
+      expect(p1.hand.length).toBe(0);
+    });
+  });
+
 
 

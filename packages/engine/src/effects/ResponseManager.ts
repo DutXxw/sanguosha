@@ -55,6 +55,28 @@ export class AutoResponseProvider implements ResponseProvider {
       case 'chooseTarget': {
         return { playerId: player.id, type: 'none' };
       }
+      case 'playCard': {
+        const hand = player.hand;
+        if (hand.length === 0) {
+          return { playerId: player.id, type: 'none' };
+        }
+
+        const slashIdx = hand.findIndex((c) => c.name === '杀');
+        if (slashIdx !== -1) {
+          const slash = hand[slashIdx];
+          const aliveOpponents = _game.getAlivePlayers().filter((p) => p.id !== player.id);
+          if (aliveOpponents.length > 0) {
+            return { playerId: player.id, type: 'slash', card: slash, targetId: aliveOpponents[0].id };
+          }
+        }
+
+        const equipIdx = hand.findIndex((c) => c.type === 'equip');
+        if (equipIdx !== -1) {
+          return { playerId: player.id, type: 'none', card: hand[equipIdx] };
+        }
+
+        return { playerId: player.id, type: 'none' };
+      }
       default:
         return { playerId: player.id, type: 'none' };
     }

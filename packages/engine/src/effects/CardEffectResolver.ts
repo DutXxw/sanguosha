@@ -2,6 +2,7 @@ import type { Card, Player, DamageInfo } from '../core/types.js';
 import type { Game } from '../core/Game.js';
 import { ResponseManager, AutoResponseProvider } from './ResponseManager.js';
 import type { CardResponse } from './ResponseManager.js';
+import type { GamePrompt } from '@sanguosha/shared';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
 
@@ -34,6 +35,64 @@ export class CardEffectResolver {
 
   setResponseManager(rm: ResponseManager): void {
     this.responseManager = rm;
+  }
+
+  async playPhaseLoop(player: Player): Promise<void> {
+    const prompt: GamePrompt = {
+      type: 'playCard',
+      message: `${player.name} 的出牌阶段，请出牌或结束阶段`,
+      timeout: 60,
+    };
+
+    while (!player.isDead) {
+      const hasCards = player.hand.length > 0;
+      if (!hasCards) {
+        this.game.getEventBus().emit('playPhaseEnd', { player: player.id });
+        break;
+      }
+
+      const response = await this.responseManager.getProvider().askForResponse(prompt, player, this.game);
+
+      if (response.type === 'none' && !response.card) {
+        this.game.getEventBus().emit('playPhaseEnd', { player: player.id });
+        break;
+      }
+
+      if (!response.card) {
+        this.game.getEventBus().emit('playPhaseEnd', { player: player.id });
+        break;
+      }
+
+      const card = response.card;
+      const cardIdx = player.hand.findIndex((c) => c.id === card.id);
+      if (cardIdx === -1) {
+        this.game.getEventBus().emit('playPhaseEnd', { player: player.id });
+        break;
+      }
+
+      const targetIds = response.targetId ? [response.targetId] : [];
+      const targets = targetIds
+        .map((id) => this.game.getPlayer(id))
+        .filter((p): p is Player => p !== undefined);
+
+      if (!this.canUseCard(player, card, targets)) {
+        this.game.getEventBus().emit('playPhaseEnd', { player: player.id });
+        break;
+      }
+
+      player.hand.splice(cardIdx, 1);
+
+      const ctx: UseCardContext = {
+        source: player,
+        card,
+        targets,
+        responses: [],
+      };
+
+      await this.resolve(ctx);
+    }
+
+    this.game.endPlayPhase();
   }
 
   async resolve(ctx: UseCardContext): Promise<UseCardResult> {
