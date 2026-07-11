@@ -1,0 +1,229 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { Game } from '../src/index.js';
+import type { Card, PlayerConfig } from '../src/core/types.js';
+
+function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1, range?: number): Card {
+  return { id, name, suit, number, type, subType, range };
+}
+
+function makeGame(): Game {
+  const players: PlayerConfig[] = [
+    { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+    { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+    { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+  const game = new Game({ players, mode: 'identity-5' });
+  game.start();
+  return game;
+}
+
+describe('SkillResolver - registration and triggering', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('standard heroes are registered in SkillResolver', () => {
+    const resolver = game.getSkillResolver();
+    expect(resolver.getSkill('rende')).toBeDefined();
+    expect(resolver.getSkill('jianxiong')).toBeDefined();
+    expect(resolver.getSkill('zhiheng')).toBeDefined();
+    expect(resolver.getSkill('leiji')).toBeDefined();
+    expect(resolver.getSkill('qingnang')).toBeDefined();
+  });
+
+  it('canTrigger returns false for non-existent skill', () => {
+    const resolver = game.getSkillResolver();
+    expect(resolver.canTrigger('nonexistent', { type: 'damageAfter', data: {}, timestamp: 0, cancelled: false })).toBe(false);
+  });
+
+  it('jianxiong triggers on damageAfter event', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'damageAfter' as const,
+      data: { source: 'p2', target: 'p2', amount: 1, element: 'normal', cardId: 'slash_001' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('jianxiong', event)).toBe(true);
+  });
+
+  it('jianxiong gains the damage card when caocao takes damage', () => {
+    const p2 = game.getPlayer('p2')!;
+    const before = p2.hand.length;
+
+    game.getEventBus().emit('damageAfter', {
+      source: 'p1',
+      target: 'p2',
+      amount: 1,
+      element: 'normal',
+      cardId: 'dmg_slash',
+    });
+
+    expect(p2.hand.length).toBe(before + 1);
+    expect(p2.hand.some((c) => c.id === 'dmg_slash')).toBe(true);
+  });
+});
+
+describe('SkillResolver - zhiheng (制衡)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('zhiheng skill is registered', () => {
+    const resolver = game.getSkillResolver();
+    const skill = resolver.getSkill('zhiheng');
+    expect(skill).toBeDefined();
+    expect(skill!.name).toBe('制衡');
+  });
+
+  it('zhiheng trigger matches phaseStart:play', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('zhiheng', event)).toBe(true);
+  });
+
+  it('zhiheng does not trigger on wrong phase', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'draw' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('zhiheng', event)).toBe(false);
+  });
+});
+
+describe('SkillResolver - leiji (雷击)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('leiji skill is registered', () => {
+    const resolver = game.getSkillResolver();
+    const skill = resolver.getSkill('leiji');
+    expect(skill).toBeDefined();
+    expect(skill!.name).toBe('雷击');
+  });
+
+  it('leiji triggers on cardResolved with 闪', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'cardResolved' as const,
+      data: { cardName: '闪', source: 'p4', target: 'p2' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('leiji', event)).toBe(true);
+  });
+
+  it('leiji does not trigger on non-闪 cards', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'cardResolved' as const,
+      data: { cardName: '杀', source: 'p4', target: 'p2' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('leiji', event)).toBe(false);
+  });
+});
+
+describe('SkillResolver - jiuyuan (救援)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('jiuyuan skill is registered', () => {
+    const resolver = game.getSkillResolver();
+    const skill = resolver.getSkill('jiuyuan');
+    expect(skill).toBeDefined();
+    expect(skill!.name).toBe('救援');
+  });
+
+  it('jiuyuan triggers on healAfter from wu faction to sunquan', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'healAfter' as const,
+      data: { source: 'p3', target: 'p3_other', amount: 1, sourceFaction: 'wu' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('jiuyuan', event)).toBe(true);
+  });
+
+  it('jiuyuan does not trigger from non-wu faction', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'healAfter' as const,
+      data: { source: 'p2', target: 'p3', amount: 1, sourceFaction: 'wei' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('jiuyuan', event)).toBe(false);
+  });
+});
+
+describe('SkillResolver - evaluateCondition', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('injured condition checks hp < maxHp', () => {
+    const p1 = game.getPlayer('p1')!;
+    expect(p1.hp).toBe(p1.maxHp);
+
+    p1.hp = p1.maxHp - 2;
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('qingnang', event)).toBe(true);
+  });
+});
+
+describe('SkillResolver - custom handler registration', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('can register custom handler for skill', () => {
+    const resolver = game.getSkillResolver();
+    let called = false;
+    resolver.registerHandler('rende', () => {
+      called = true;
+      return { executed: true };
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('rende', game, game.getPlayer('p1')!, event);
+    expect(called).toBe(true);
+  });
+});

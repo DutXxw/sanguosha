@@ -1,13 +1,9 @@
 import type { Card, Player, DamageInfo } from '../core/types.js';
 import type { Game } from '../core/Game.js';
+import { ResponseManager, AutoResponseProvider } from './ResponseManager.js';
+import type { CardResponse } from './ResponseManager.js';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
-
-export interface CardResponse {
-  playerId: string;
-  type: ResponseType;
-  card?: Card;
-}
 
 export interface UseCardContext {
   source: Player;
@@ -25,12 +21,22 @@ export interface UseCardResult {
 
 export class CardEffectResolver {
   private game: Game;
+  private responseManager: ResponseManager;
 
-  constructor(game: Game) {
+  constructor(game: Game, responseManager?: ResponseManager) {
     this.game = game;
+    this.responseManager = responseManager ?? new ResponseManager(new AutoResponseProvider());
   }
 
-  resolve(ctx: UseCardContext): UseCardResult {
+  getResponseManager(): ResponseManager {
+    return this.responseManager;
+  }
+
+  setResponseManager(rm: ResponseManager): void {
+    this.responseManager = rm;
+  }
+
+  async resolve(ctx: UseCardContext): Promise<UseCardResult> {
     const { card, source, targets } = ctx;
 
     this.game.getEventBus().emit('cardUsed', {
@@ -122,7 +128,7 @@ export class CardEffectResolver {
     }
   }
 
-  private resolveSlash(ctx: UseCardContext): UseCardResult {
+  private async resolveSlash(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, card, targets } = ctx;
     const target = targets[0];
     if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
@@ -137,7 +143,16 @@ export class CardEffectResolver {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
     }
 
-    const dodged = this.askForDodge(target);
+    const response = await this.responseManager.askForDodge(target, this.game);
+    const dodged = response.type === 'dodge' && response.card !== undefined;
+
+    if (dodged && response.card) {
+      const idx = target.hand.findIndex((c) => c.id === response.card!.id);
+      if (idx !== -1) {
+        target.hand.splice(idx, 1);
+        this.game.discardCards(target.id, [response.card.id]);
+      }
+    }
 
     this.game.getEventBus().emit('cardEffect', {
       source: source.id,
@@ -182,7 +197,7 @@ export class CardEffectResolver {
     return { resolved: true, damageDealt: [], cardsDrawn: 2, cancelled: false };
   }
 
-  private resolveDuel(ctx: UseCardContext): UseCardResult {
+  private async resolveDuel(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, targets, card } = ctx;
     const target = targets[0];
     if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
@@ -195,7 +210,7 @@ export class CardEffectResolver {
     });
 
     const damageDealt: DamageInfo[] = [];
-    const loser = this.duelLoop(source, target);
+    const loser = await this.duelLoop(source, target);
     if (loser) {
       const dmg: DamageInfo = { source: loser.id === source.id ? target.id : source.id, target: loser.id, amount: 1, element: 'normal' };
       this.game.damage(dmg);
@@ -205,7 +220,7 @@ export class CardEffectResolver {
     return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
   }
 
-  private resolveBarbarianInvasion(ctx: UseCardContext): UseCardResult {
+  private async resolveBarbarianInvasion(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, card } = ctx;
     const damageDealt: DamageInfo[] = [];
 
@@ -219,22 +234,24 @@ export class CardEffectResolver {
         cardName: card.name,
       });
 
-      const hasSlash = player.hand.some((c) => c.name === '杀');
-      if (!hasSlash) {
+      const response = await this.responseManager.askForSlashForBarbarian(player, this.game);
+      if (response.type === 'slash' && response.card) {
+        const idx = player.hand.findIndex((c) => c.id === response.card!.id);
+        if (idx !== -1) {
+          player.hand.splice(idx, 1);
+          this.game.discardCards(player.id, [response.card.id]);
+        }
+      } else {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
         this.game.damage(dmg);
         damageDealt.push(dmg);
-      } else {
-        const slashIdx = player.hand.findIndex((c) => c.name === '杀');
-        const [slashCard] = player.hand.splice(slashIdx, 1);
-        this.game.discardCards(player.id, [slashCard.id]);
       }
     }
 
     return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
   }
 
-  private resolveArrowRain(ctx: UseCardContext): UseCardResult {
+  private async resolveArrowRain(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, card } = ctx;
     const damageDealt: DamageInfo[] = [];
 
@@ -248,15 +265,17 @@ export class CardEffectResolver {
         cardName: card.name,
       });
 
-      const hasDodge = player.hand.some((c) => c.name === '闪');
-      if (!hasDodge) {
+      const response = await this.responseManager.askForDodgeForArrowRain(player, this.game);
+      if (response.type === 'dodge' && response.card) {
+        const idx = player.hand.findIndex((c) => c.id === response.card!.id);
+        if (idx !== -1) {
+          player.hand.splice(idx, 1);
+          this.game.discardCards(player.id, [response.card.id]);
+        }
+      } else {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
         this.game.damage(dmg);
         damageDealt.push(dmg);
-      } else {
-        const dodgeIdx = player.hand.findIndex((c) => c.name === '闪');
-        const [dodgeCard] = player.hand.splice(dodgeIdx, 1);
-        this.game.discardCards(player.id, [dodgeCard.id]);
       }
     }
 
@@ -439,32 +458,30 @@ export class CardEffectResolver {
     return 1;
   }
 
-  private askForDodge(target: Player): boolean {
-    const dodgeIdx = target.hand.findIndex((c) => c.name === '闪');
-    if (dodgeIdx !== -1) {
-      const [dodgeCard] = target.hand.splice(dodgeIdx, 1);
-      this.game.discardCards(target.id, [dodgeCard.id]);
-      return true;
-    }
-    return false;
-  }
-
-  private duelLoop(source: Player, target: Player): Player | null {
+  private async duelLoop(source: Player, target: Player): Promise<Player | null> {
     let attacker: Player = target;
     let defender: Player = source;
 
     for (let i = 0; i < 100; i++) {
-      const slashIdx = attacker.hand.findIndex((c) => c.name === '杀');
-      if (slashIdx === -1) return attacker;
+      const attackResponse = await this.responseManager.askForSlashInDuel(attacker, this.game);
+      if (attackResponse.type !== 'slash' || !attackResponse.card) {
+        return attacker;
+      }
+      const aIdx = attacker.hand.findIndex((c) => c.id === attackResponse.card!.id);
+      if (aIdx !== -1) {
+        attacker.hand.splice(aIdx, 1);
+        this.game.discardCards(attacker.id, [attackResponse.card.id]);
+      }
 
-      const [slashCard] = attacker.hand.splice(slashIdx, 1);
-      this.game.discardCards(attacker.id, [slashCard.id]);
-
-      const defenderSlashIdx = defender.hand.findIndex((c) => c.name === '杀');
-      if (defenderSlashIdx === -1) return defender;
-
-      const [defSlashCard] = defender.hand.splice(defenderSlashIdx, 1);
-      this.game.discardCards(defender.id, [defSlashCard.id]);
+      const defendResponse = await this.responseManager.askForSlashInDuel(defender, this.game);
+      if (defendResponse.type !== 'slash' || !defendResponse.card) {
+        return defender;
+      }
+      const dIdx = defender.hand.findIndex((c) => c.id === defendResponse.card!.id);
+      if (dIdx !== -1) {
+        defender.hand.splice(dIdx, 1);
+        this.game.discardCards(defender.id, [defendResponse.card.id]);
+      }
 
       [attacker, defender] = [defender, attacker];
     }

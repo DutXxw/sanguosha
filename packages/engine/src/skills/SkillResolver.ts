@@ -92,13 +92,14 @@ export class SkillResolver {
     switch (type) {
       case 'heal': {
         const value = (effect.value as number) || 1;
-        game.heal({ source: player.id, target: player.id, amount: value });
+        const targetId = (effect.targetId as string) || player.id;
+        game.heal({ source: player.id, target: targetId, amount: value });
         break;
       }
       case 'damage': {
         const value = (effect.value as number) || 1;
         const element = (effect.element as string) || 'normal';
-        const targetId = (event.data.targetIds as string[])?.[0] || player.id;
+        const targetId = (effect.targetId as string) || (event.data.targetIds as string[])?.[0] || player.id;
         game.damage({
           source: player.id,
           target: targetId,
@@ -112,6 +113,35 @@ export class SkillResolver {
           ? ((event.data.discardedCount as number) || 0)
           : ((effect.count as number) || 1);
         game.drawCards(player.id, count);
+        break;
+      }
+      case 'judge': {
+        const targetId = (effect.targetId as string) || player.id;
+        const card = player.hand[0];
+        if (card) {
+          const result = game.judge(targetId, card);
+          if (effect.then) {
+            const then = effect.then as Record<string, unknown>;
+            const suitMatch = !then.suit || result.suit === then.suit;
+            if (suitMatch && then.effect) {
+              this.applyEffect(then.effect as Record<string, unknown>, game, player, event);
+            }
+          }
+        }
+        break;
+      }
+      case 'chooseTarget': {
+        break;
+      }
+      case 'playAs': {
+        break;
+      }
+      case 'gainDamageCard': {
+        const damageCard = event.data.cardId as string;
+        if (damageCard) {
+          const card = { id: damageCard, name: '', suit: 'spade' as const, number: 1, type: 'basic' as const };
+          player.hand.push(card);
+        }
         break;
       }
       case 'conditional': {
@@ -141,6 +171,15 @@ export class SkillResolver {
     }
     if (condition === 'injured') {
       return player.hp < player.maxHp;
+    }
+    if (condition === 'hp <= 0') {
+      return player.hp <= 0;
+    }
+    if (condition === 'hasWeapon') {
+      return player.equipment.weapon !== undefined;
+    }
+    if (condition === 'hasArmor') {
+      return player.equipment.armor !== undefined;
     }
     return false;
   }

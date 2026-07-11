@@ -3,16 +3,19 @@ import { EventBus } from '../events/EventBus.js';
 import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
 import { CardEffectResolver } from '../effects/CardEffectResolver.js';
-import type { Card, Player, GameState, DamageInfo, HealInfo, JudgeResult } from '../core/types.js';
+import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManager.js';
+import type { ResponseProvider } from '../effects/ResponseManager.js';
+import { SkillResolver } from '../skills/SkillResolver.js';
+import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
+import type { Card, Player, GameState, DamageInfo, HealInfo, JudgeResult, PlayerConfig } from '../core/types.js';
 import { createStandardDeck } from '../cards/standardDeck.js';
-import { getHeroById } from '../heroes/standardHeroes.js';
 
 const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
 
 export type GameStatus = 'waiting' | 'running' | 'paused' | 'finished';
 
 interface GameConfig {
-  players: Omit<Player, 'identity' | 'hand' | 'equipment' | 'judgeCards' | 'isDead' | 'isChained' | 'isTurnedOver'>[];
+  players: PlayerConfig[];
   mode: 'identity-5';
   shuffleIdentities?: boolean;
 }
@@ -22,6 +25,8 @@ export class Game {
   private phaseMachine: PhaseMachine;
   private cardPile: CardPile;
   private cardEffectResolver: CardEffectResolver;
+  private responseManager: ResponseManager;
+  private skillResolver: SkillResolver;
   private players: Player[];
   private currentTurnIndex = 0;
   private roundNumber = 1;
@@ -33,7 +38,25 @@ export class Game {
     this.eventBus = new EventBus();
     this.phaseMachine = new PhaseMachine(this.eventBus);
     this.cardPile = new CardPile(createStandardDeck());
-    this.cardEffectResolver = new CardEffectResolver(this);
+    this.responseManager = new ResponseManager(new AutoResponseProvider());
+    this.cardEffectResolver = new CardEffectResolver(this, this.responseManager);
+    this.skillResolver = new SkillResolver();
+
+    for (const hero of STANDARD_HEROES) {
+      for (const skill of hero.skills) {
+        this.skillResolver.register(skill);
+      }
+    }
+
+    this.eventBus.on('damageAfter', (event) => {
+      this.triggerSkills(event);
+    });
+    this.eventBus.on('cardResolved', (event) => {
+      this.triggerSkills(event);
+    });
+    this.eventBus.on('healAfter', (event) => {
+      this.triggerSkills(event);
+    });
 
     const identities = config.shuffleIdentities
       ? shuffleArray([...IDENTITY_5])
@@ -58,6 +81,10 @@ export class Game {
         isTurnedOver: false,
       };
     });
+  }
+
+  setResponseProvider(provider: ResponseProvider): void {
+    this.responseManager.setProvider(provider);
   }
 
   start(): void {
@@ -95,6 +122,8 @@ export class Game {
     const prevPlayer = this.getCurrentPlayer();
     this.eventBus.emit('roundEnd', { player: prevPlayer.id, round: this.roundNumber });
 
+    this.setExtraState('slashUsedThisTurn', 0);
+
     const nextIndex = this.findNextAlivePlayer(this.currentTurnIndex);
     if (nextIndex === this.currentTurnIndex) {
       this.endGame('lord');
@@ -131,9 +160,22 @@ export class Game {
     this.eventBus.emit('discardBefore', { player: playerId, cards: cardIds });
     const discarded: Card[] = [];
     for (const cardId of cardIds) {
-      const idx = player.hand.findIndex((c) => c.id === cardId);
-      if (idx !== -1) {
-        const [card] = player.hand.splice(idx, 1);
+      const handIdx = player.hand.findIndex((c) => c.id === cardId);
+      if (handIdx !== -1) {
+        const [card] = player.hand.splice(handIdx, 1);
+        discarded.push(card);
+        continue;
+      }
+      for (const [slot, equip] of Object.entries(player.equipment)) {
+        if (equip && equip.id === cardId) {
+          discarded.push(equip);
+          (player.equipment as Record<string, Card | undefined>)[slot] = undefined;
+          break;
+        }
+      }
+      const judgeIdx = player.judgeCards.findIndex((c) => c.id === cardId);
+      if (judgeIdx !== -1) {
+        const [card] = player.judgeCards.splice(judgeIdx, 1);
         discarded.push(card);
       }
     }
@@ -243,6 +285,10 @@ export class Game {
     return this.eventBus;
   }
 
+  getSkillResolver(): SkillResolver {
+    return this.skillResolver;
+  }
+
   getPhaseMachine(): PhaseMachine {
     return this.phaseMachine;
   }
@@ -255,7 +301,7 @@ export class Game {
     this.extraState[key] = value;
   }
 
-  useCard(playerId: string, cardId: string, targetIds: string[] = []): { success: boolean; result?: unknown } {
+  async useCard(playerId: string, cardId: string, targetIds: string[] = []): Promise<{ success: boolean; result?: unknown }> {
     const player = this.getPlayer(playerId);
     if (!player || player.isDead) return { success: false };
 
@@ -278,7 +324,7 @@ export class Game {
       responses: [],
     };
 
-    const result = this.cardEffectResolver.resolve(ctx) as any;
+    const result = await this.cardEffectResolver.resolve(ctx) as any;
     return { success: true, result };
   }
 
@@ -370,6 +416,19 @@ export class Game {
       nextIndex = (nextIndex + 1) % this.players.length;
     }
     return nextIndex;
+  }
+
+  private triggerSkills(event: import('../events/EventBus.js').GameEvent): void {
+    for (const player of this.players) {
+      if (player.isDead) continue;
+      const hero = getHeroById(player.heroId);
+      if (!hero) continue;
+      for (const skill of hero.skills) {
+        if (this.skillResolver.canTrigger(skill.id, event)) {
+          this.skillResolver.resolve(skill.id, this, player, event);
+        }
+      }
+    }
   }
 }
 

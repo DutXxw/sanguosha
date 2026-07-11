@@ -12,7 +12,9 @@ export { SkillResolver } from './skills/SkillResolver.js';
 export type { SkillHandler, SkillResult } from './skills/SkillResolver.js';
 
 export { CardEffectResolver } from './effects/CardEffectResolver.js';
-export type { CardResponse, UseCardContext, UseCardResult } from './effects/CardEffectResolver.js';
+export type { UseCardContext, UseCardResult } from './effects/CardEffectResolver.js';
 
+export { ResponseManager, AutoResponseProvider } from './effects/ResponseManager.js';
+export type { ResponseProvider, CardResponse } from './effects/ResponseManager.js';
 export { createStandardDeck, getDeckStats } from './cards/standardDeck.js';
 export { STANDARD_HEROES, getHeroById } from './heroes/standardHeroes.js';

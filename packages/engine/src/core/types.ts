@@ -82,3 +82,5 @@ export interface JudgeResult {
   suit?: 'spade' | 'heart' | 'club' | 'diamond';
   number?: number;
 }
+
+export type PlayerConfig = Pick<Player, 'id' | 'name' | 'heroId' | 'faction'>;

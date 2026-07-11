@@ -1,0 +1,227 @@
+import { Game } from '@sanguosha/engine';
+import type { PlayerConfig } from '@sanguosha/engine';
+import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
+import { SocketResponseProvider } from './SocketResponseProvider.js';
+
+interface RoomPlayer {
+  socketId: string;
+  playerId: string;
+  name: string;
+  heroId: string;
+  faction: string;
+  ready: boolean;
+}
+
+export class GameRoom {
+  id: string;
+  private config: RoomConfig;
+  private players: RoomPlayer[] = [];
+  private game: Game | null = null;
+  private responseProvider: SocketResponseProvider | null = null;
+  private emitToPlayer: (socketId: string, event: string, data: unknown) => void;
+  private emitToRoom: (event: string, data: unknown) => void;
+
+  constructor(
+    id: string,
+    config: RoomConfig,
+    emitToPlayer: (socketId: string, event: string, data: unknown) => void,
+    emitToRoom: (event: string, data: unknown) => void,
+  ) {
+    this.id = id;
+    this.config = config;
+    this.emitToPlayer = emitToPlayer;
+    this.emitToRoom = emitToRoom;
+  }
+
+  addPlayer(socketId: string, name: string): boolean {
+    const maxPlayers = this.config.mode === 'identity-5' ? 5 : this.config.mode === 'identity-8' ? 8 : 2;
+    if (this.players.length >= maxPlayers) return false;
+    if (this.game) return false;
+
+    const heroPool = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo', 'guanyu', 'zhangfei', 'zhaoyun'];
+    const factions = ['shu', 'wei', 'wu', 'qun', 'qun', 'shu', 'shu', 'shu'];
+    const idx = this.players.length;
+    const heroId = heroPool[idx % heroPool.length];
+    const faction = factions[idx % factions.length];
+
+    this.players.push({
+      socketId,
+      playerId: `player_${idx}`,
+      name,
+      heroId,
+      faction,
+      ready: false,
+    });
+
+    this.emitToRoom('room:playerJoined', {
+      playerId: `player_${idx}`,
+      name,
+      heroId,
+      playerCount: this.players.length,
+      maxPlayers,
+    });
+
+    return true;
+  }
+
+  removePlayer(socketId: string): void {
+    const idx = this.players.findIndex((p) => p.socketId === socketId);
+    if (idx === -1) return;
+
+    const removed = this.players.splice(idx, 1)[0];
+    this.emitToRoom('room:playerLeft', {
+      playerId: removed.playerId,
+      playerCount: this.players.length,
+    });
+
+    if (this.game && this.players.length === 0) {
+      this.destroy();
+    }
+  }
+
+  setReady(socketId: string, ready: boolean): void {
+    const player = this.players.find((p) => p.socketId === socketId);
+    if (!player) return;
+    player.ready = ready;
+
+    this.emitToRoom('room:playerReady', {
+      playerId: player.playerId,
+      ready,
+    });
+
+    if (this.players.length >= this.getMinPlayers() && this.players.every((p) => p.ready)) {
+      this.startGame();
+    }
+  }
+
+  selectHero(socketId: string, heroId: string): void {
+    const player = this.players.find((p) => p.socketId === socketId);
+    if (!player || this.game) return;
+    player.heroId = heroId;
+
+    this.emitToRoom('room:heroSelected', {
+      playerId: player.playerId,
+      heroId,
+    });
+  }
+
+  handleAction(socketId: string, action: GameAction): boolean {
+    const player = this.players.find((p) => p.socketId === socketId);
+    if (!player || !this.game) return false;
+
+    if (this.responseProvider?.hasPending(player.playerId)) {
+      return this.responseProvider.handleResponse(player.playerId, action);
+    }
+
+    switch (action.type) {
+      case 'playCard': {
+        if (!action.cardId) return false;
+        this.game.useCard(player.playerId, action.cardId, action.targetIds ?? []).then((result) => {
+          this.emitToPlayer(socketId, 'game:actionResult', {
+            action,
+            success: result.success,
+            result: result.result,
+          });
+          this.broadcastGameState();
+        });
+        return true;
+      }
+      case 'discard': {
+        if (!action.cardIds?.length) return false;
+        this.game.discardCards(player.playerId, action.cardIds);
+        this.broadcastGameState();
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  getPlayerCount(): number {
+    return this.players.length;
+  }
+
+  getSocketId(playerId: string): string | undefined {
+    return this.players.find((p) => p.playerId === playerId)?.socketId;
+  }
+
+  private getMinPlayers(): number {
+    return this.config.mode === 'identity-5' ? 5 : this.config.mode === 'identity-8' ? 8 : 2;
+  }
+
+  private startGame(): void {
+    const playerConfigs: PlayerConfig[] = this.players.map((p) => ({
+      id: p.playerId,
+      name: p.name,
+      heroId: p.heroId,
+      faction: p.faction as any,
+    }));
+
+    this.responseProvider = new SocketResponseProvider((playerId, prompt) => {
+      const socketId = this.getSocketId(playerId);
+      if (socketId) {
+        this.emitToPlayer(socketId, 'game:prompt', prompt);
+      }
+    });
+
+    this.game = new Game({ players: playerConfigs, mode: 'identity-5' });
+    this.game.setResponseProvider(this.responseProvider);
+
+    this.game.getEventBus().on('gameStart', (event) => {
+      this.emitToRoom('game:start', event.data);
+    });
+
+    this.game.getEventBus().on('roundStart', (event) => {
+      this.emitToRoom('game:roundStart', event.data);
+    });
+
+    this.game.getEventBus().on('phaseStart', (event) => {
+      this.emitToRoom('game:phaseStart', event.data);
+    });
+
+    this.game.getEventBus().on('cardUsed', (event) => {
+      this.emitToRoom('game:cardUsed', event.data);
+    });
+
+    this.game.getEventBus().on('damageTaken', (event) => {
+      this.emitToRoom('game:damage', event.data);
+    });
+
+    this.game.getEventBus().on('dieAfter', (event) => {
+      this.emitToRoom('game:playerDied', event.data);
+    });
+
+    this.game.getEventBus().on('gameOver', (event) => {
+      this.emitToRoom('game:over', event.data);
+      this.responseProvider?.cancelAll();
+    });
+
+    this.game.start();
+    this.broadcastGameState();
+  }
+
+  private broadcastGameState(): void {
+    if (!this.game) return;
+
+    const state = this.game.getState();
+
+    for (const player of this.players) {
+      const playerState = {
+        ...state,
+        players: state.players.map((p) => ({
+          ...p,
+          hand: p.id === player.playerId ? p.hand : p.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const })),
+        })),
+        currentPlayerId: this.game!.getCurrentPlayer().id,
+        winner: this.game!.getWinner(),
+      };
+
+      this.emitToPlayer(player.socketId, 'game:state', playerState);
+    }
+  }
+
+  private destroy(): void {
+    this.responseProvider?.cancelAll();
+    this.game = null;
+  }
+}
