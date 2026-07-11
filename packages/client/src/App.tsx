@@ -211,6 +211,14 @@ function App() {
       addLogEntry(`📝 ${data.playerId} 选择了武将`);
     });
 
+    socket.on('room:playerDisconnected', (data: { playerId: string }) => {
+      addLogEntry(`⚠️ ${data.playerId} 断线`);
+    });
+
+    socket.on('room:playerReconnected', (data: { playerId: string; name: string }) => {
+      addLogEntry(`✅ ${data.name} 重连`);
+    });
+
     return () => {
       socket.removeAllListeners();
     };
