@@ -12,6 +12,7 @@ interface RoomPlayer {
   faction: string;
   ready: boolean;
   heroChoices: string[];
+  disconnected: boolean;
 }
 
 export class GameRoom {
@@ -51,6 +52,7 @@ export class GameRoom {
       faction: 'qun',
       ready: false,
       heroChoices,
+      disconnected: false,
     });
 
     this.emitToPlayer(socketId, 'room:heroChoices', { heroChoices });
@@ -73,18 +75,55 @@ export class GameRoom {
   }
 
   removePlayer(socketId: string): void {
-    const idx = this.players.findIndex((p) => p.socketId === socketId);
-    if (idx === -1) return;
+    const player = this.players.find((p) => p.socketId === socketId);
+    if (!player) return;
 
-    const removed = this.players.splice(idx, 1)[0];
-    this.emitToRoom('room:playerLeft', {
-      playerId: removed.playerId,
-      playerCount: this.players.length,
-    });
+    if (this.game) {
+      // Game is running — mark as disconnected, don't remove
+      player.disconnected = true;
+      player.socketId = '';
+      this.emitToRoom('room:playerDisconnected', {
+        playerId: player.playerId,
+        playerCount: this.players.filter((p) => !p.disconnected).length,
+      });
+    } else {
+      // Game not started — remove entirely
+      const idx = this.players.indexOf(player);
+      this.players.splice(idx, 1);
+      this.emitToRoom('room:playerLeft', {
+        playerId: player.playerId,
+        playerCount: this.players.length,
+      });
+    }
 
-    if (this.game && this.players.length === 0) {
+    if (this.game && this.players.every((p) => p.disconnected)) {
       this.destroy();
     }
+  }
+
+  reconnectPlayer(socketId: string, name: string): boolean {
+    const player = this.players.find((p) => p.disconnected && p.name === name);
+    if (!player) return false;
+
+    player.socketId = socketId;
+    player.disconnected = false;
+
+    this.emitToRoom('room:playerReconnected', {
+      playerId: player.playerId,
+      name: player.name,
+      playerCount: this.players.filter((p) => !p.disconnected).length,
+    });
+
+    // Send current game state to reconnected player
+    this.broadcastGameState();
+
+    return true;
+  }
+
+  getReconnectablePlayers(): { playerId: string; name: string }[] {
+    return this.players
+      .filter((p) => p.disconnected)
+      .map((p) => ({ playerId: p.playerId, name: p.name }));
   }
 
   setReady(socketId: string, ready: boolean): void {
@@ -201,7 +240,11 @@ export class GameRoom {
   }
 
   getPlayerCount(): number {
-    return this.players.length;
+    return this.players.filter((p) => !p.disconnected).length;
+  }
+
+  getPlayers(): RoomPlayer[] {
+    return this.players;
   }
 
   getSocketId(playerId: string): string | undefined {

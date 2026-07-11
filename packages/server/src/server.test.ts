@@ -173,6 +173,57 @@ describe('GameRoom', () => {
 
     expect(emitToRoom).toHaveBeenCalledWith('game:start', expect.any(Object));
   });
+
+  it('should mark player disconnected when game is running', async () => {
+    const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
+    for (let i = 0; i < 5; i++) {
+      addPlayerWithHero(room, `socket${i}`, `Player${i}`, heroes[i]);
+      room.setReady(`socket${i}`, true);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    room.removePlayer('socket0');
+
+    expect(emitToRoom).toHaveBeenCalledWith('room:playerDisconnected', expect.any(Object));
+    expect(room.getPlayerCount()).toBe(4);
+    expect(room.getPlayers().length).toBe(5); // still in array, marked disconnected
+  });
+
+  it('should allow reconnection by name', async () => {
+    const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
+    for (let i = 0; i < 5; i++) {
+      addPlayerWithHero(room, `socket${i}`, `Player${i}`, heroes[i]);
+      room.setReady(`socket${i}`, true);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    room.removePlayer('socket0');
+    expect(room.getPlayerCount()).toBe(4);
+
+    const reconnected = room.reconnectPlayer('new_socket', 'Player0');
+    expect(reconnected).toBe(true);
+    expect(room.getPlayerCount()).toBe(5);
+    expect(room.getSocketId('player_0')).toBe('new_socket');
+
+    expect(emitToRoom).toHaveBeenCalledWith('room:playerReconnected', expect.any(Object));
+  });
+
+  it('should not reconnect with wrong name', async () => {
+    const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
+    for (let i = 0; i < 5; i++) {
+      addPlayerWithHero(room, `socket${i}`, `Player${i}`, heroes[i]);
+      room.setReady(`socket${i}`, true);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    room.removePlayer('socket0');
+
+    const reconnected = room.reconnectPlayer('new_socket', 'WrongName');
+    expect(reconnected).toBe(false);
+  });
 });
 
 describe('SocketResponseProvider', () => {

@@ -103,6 +103,20 @@ io.on('connection', (socket) => {
 
   socket.on('room:join', (data: { roomId: string; name: string }) => {
     const room = getOrCreateRoom(data.roomId);
+
+    // Try reconnection first
+    if (room.reconnectPlayer(socket.id, data.name)) {
+      socket.join(data.roomId);
+      socket.data.roomId = data.roomId;
+      const playerIdx = room.getPlayers().findIndex((p: any) => p.socketId === socket.id);
+      socket.emit('room:joined', {
+        roomId: data.roomId,
+        playerId: playerIdx,
+        reconnected: true,
+      });
+      return;
+    }
+
     const joined = room.addPlayer(socket.id, data.name);
     if (joined) {
       socket.join(data.roomId);
