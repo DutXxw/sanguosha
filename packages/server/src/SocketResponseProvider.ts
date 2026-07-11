@@ -5,6 +5,7 @@ import type { GamePrompt, GameAction } from '@sanguosha/shared';
 interface PendingResponse {
   resolve: (response: CardResponse) => void;
   prompt: GamePrompt;
+  game: Game;
   playerId: string;
   timeout: NodeJS.Timeout | null;
 }
@@ -17,7 +18,7 @@ export class SocketResponseProvider implements ResponseProvider {
     this.emitPrompt = emitPrompt;
   }
 
-  async askForResponse(prompt: GamePrompt, player: Player, _game: Game): Promise<CardResponse> {
+  async askForResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
     return new Promise<CardResponse>((resolve) => {
       const timeoutMs = (prompt.timeout ?? 30) * 1000;
 
@@ -29,6 +30,7 @@ export class SocketResponseProvider implements ResponseProvider {
       this.pending.set(player.id, {
         resolve,
         prompt,
+        game,
         playerId: player.id,
         timeout: timeoutHandle,
       });
@@ -52,20 +54,36 @@ export class SocketResponseProvider implements ResponseProvider {
       return true;
     }
 
-    const player = pending.prompt;
+    const prompt = pending.prompt;
     let responseType: CardResponse['type'] = 'none';
 
-    if (player.cardFilter?.types?.includes('dodge')) {
+    if (prompt.cardFilter?.types?.includes('dodge')) {
       responseType = 'dodge';
-    } else if (player.cardFilter?.types?.includes('slash')) {
+    } else if (prompt.cardFilter?.types?.includes('slash')) {
       responseType = 'slash';
-    } else if (player.cardFilter?.types?.includes('peach')) {
+    } else if (prompt.cardFilter?.types?.includes('peach')) {
       responseType = 'peach';
-    } else if (player.cardFilter?.types?.includes('nullify')) {
+    } else if (prompt.cardFilter?.types?.includes('nullify')) {
       responseType = 'nullify';
     }
 
-    const card: Card | undefined = action.cardId ? { id: action.cardId, name: '', suit: 'spade', number: 1, type: 'basic' } : undefined;
+    const player = pending.game.getPlayer(playerId);
+    let card: Card | undefined = undefined;
+    if (player) {
+      card = player.hand.find((c) => c.id === action.cardId);
+      if (!card) {
+        const equipSlots = Object.values(player.equipment);
+        for (const equip of equipSlots) {
+          if (equip && equip.id === action.cardId) {
+            card = equip;
+            break;
+          }
+        }
+      }
+      if (!card) {
+        card = player.judgeCards.find((c) => c.id === action.cardId);
+      }
+    }
 
     pending.resolve({
       playerId,

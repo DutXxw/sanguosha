@@ -123,6 +123,13 @@ export class GameRoom {
             result: result.result,
           });
           this.broadcastGameState();
+        }).catch((err) => {
+          console.error(`[GameRoom] useCard failed for player ${player.playerId}:`, err);
+          this.emitToPlayer(socketId, 'game:error', {
+            action,
+            error: 'unknown',
+            message: err instanceof Error ? err.message : 'Internal server error',
+          });
         });
         return true;
       }
