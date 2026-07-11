@@ -70,16 +70,16 @@ export class OfflineGameMode {
       faction: factions[i] as 'shu' | 'wei' | 'wu' | 'qun',
     }));
 
+    const autoProvider = new AutoResponseProvider();
+
     this.responseProvider = new SocketResponseProvider((playerId, prompt) => {
       if (playerId === this.humanPlayerId) {
         this.emitToHuman('game:prompt', prompt);
       } else {
-        // AI players auto-respond
         const aiPlayer = this.game.getPlayer(playerId);
         if (aiPlayer) {
-          const auto = new AutoResponseProvider();
-          const timeout = setTimeout(async () => {
-            const response = await auto.askForResponse(prompt, aiPlayer, this.game);
+          setTimeout(async () => {
+            const response = await autoProvider.askForResponse(prompt, aiPlayer, this.game);
             this.responseProvider.handleResponse(playerId, {
               type: response.type === 'none' ? 'pass' : 'playCard',
               cardId: response.card?.id,
