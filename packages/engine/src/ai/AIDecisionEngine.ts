@@ -24,9 +24,22 @@ export class AIDecisionEngine {
     const hero = getHeroById(player.heroId) ?? this.game.getHeroRegistry()?.getHero(player.heroId);
     if (!hero) return { type: 'endPhase' };
 
+    const zhihengUsed = this.game.getExtraState(`zhihengUsed_${player.id}`) as boolean;
+    const qingnangUsed = this.game.getExtraState(`qingnangUsed_${player.id}`) as boolean;
+
     for (const skill of hero.skills) {
       if (skill.type !== 'active' && skill.type !== 'limited') continue;
       if (!skill.cost || skill.cost.length === 0) continue;
+
+      if (skill.id === 'zhiheng' && zhihengUsed) continue;
+      if (skill.id === 'qingnang' && qingnangUsed) continue;
+
+      if (skill.id === 'qingnang') {
+        const injuredAlly = this.findInjuredAlly(player);
+        if (!injuredAlly) continue;
+      }
+
+      if (skill.id === 'zhiheng' && player.hand.length <= 2) continue;
 
       const canUse = this.canUseSkill(player, skill);
       if (canUse) {
@@ -38,17 +51,58 @@ export class AIDecisionEngine {
     return { type: 'endPhase' };
   }
 
+  private findInjuredAlly(player: Player): Player | undefined {
+    return this.game.getAlivePlayers().find((p) => {
+      if (p.id === player.id) return player.hp < player.maxHp;
+      return this.areAllies(player, p) && p.hp < p.maxHp;
+    });
+  }
+
+  private areAllies(p1: Player, p2: Player): boolean {
+    if (p1.identity === 'lord' || p1.identity === 'loyalist') {
+      return p2.identity === 'lord' || p2.identity === 'loyalist';
+    }
+    if (p1.identity === 'rebel') {
+      return p2.identity === 'rebel';
+    }
+    return false;
+  }
+
   private canUseSkill(player: Player, skill: import('@sanguosha/shared').SkillDefinition): boolean {
     if (!skill.cost || skill.cost.length === 0) return false;
     for (const cost of skill.cost) {
       if (cost.type === 'giveCards') {
         if (player.hand.length < (cost.min as number ?? 1)) return false;
+        const allies = this.findAllies(player);
+        if (allies.length === 0) return false;
       }
-      if (cost.type === 'discard') {
-        if (player.hand.length < (cost.count as number ?? 1)) return false;
+      if (cost.type === 'discardCards' || cost.type === 'discard') {
+        const min = cost.min as number ?? (cost.count as number ?? 1);
+        if (player.hand.length < min) return false;
+      }
+      if (cost.type === 'playCard') {
+        const filter = cost.filter as Record<string, unknown> | undefined;
+        const hasCard = player.hand.some((c) => {
+          if (filter?.color === 'red') return c.suit === 'heart' || c.suit === 'diamond';
+          if (filter?.color === 'black') return c.suit === 'spade' || c.suit === 'club';
+          return true;
+        });
+        if (!hasCard) return false;
+      }
+      if (cost.type === 'chooseTarget') {
+        const count = (cost.count as number) || 1;
+        const candidates = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+        if (candidates.length < count) return false;
       }
     }
     return true;
+  }
+
+  private findAllies(player: Player): Player[] {
+    return this.game.getAlivePlayers().filter((p) => {
+      if (p.id === player.id) return false;
+      return this.areAllies(player, p);
+    });
   }
 
   private findSkillTargets(player: Player, skill: import('@sanguosha/shared').SkillDefinition): string[] {
