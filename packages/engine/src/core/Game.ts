@@ -132,6 +132,22 @@ export class Game {
 
     this.eventBus.emit('roundStart', { round: 1, player: this.getCurrentPlayer().id });
     this.phaseMachine.start();
+    this.beginPlayerTurn();
+  }
+
+  endPlayPhase(): void {
+    if (this.status !== 'running') return;
+    if (this.phaseMachine.getCurrentPhase() !== 'play') return;
+
+    this.phaseMachine.nextPhase();
+  }
+
+  endDiscardPhase(): void {
+    if (this.status !== 'running') return;
+    if (this.phaseMachine.getCurrentPhase() !== 'discard') return;
+
+    this.phaseMachine.nextPhase();
+    this.nextTurn();
   }
 
   nextTurn(): void {
@@ -153,10 +169,17 @@ export class Game {
       this.roundNumber++;
     }
 
-    this.phaseMachine.reset();
     const currentPlayer = this.getCurrentPlayer();
     this.eventBus.emit('roundStart', { round: this.roundNumber, player: currentPlayer.id });
+    this.phaseMachine.reset();
     this.phaseMachine.start();
+    this.beginPlayerTurn();
+  }
+
+  private beginPlayerTurn(): void {
+    const currentPlayer = this.getCurrentPlayer();
+    this.drawCards(currentPlayer.id, 2);
+    this.phaseMachine.jumpTo('play');
   }
 
   drawCards(playerId: string, count: number): Card[] {

@@ -530,4 +530,101 @@ describe('Game - delayed tricks judge', () => {
   });
 });
 
+describe('Game - play phase cycle', () => {
+  it('start() automatically advances to play phase after draw', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const state = game.getState();
+    expect(state.currentPhase).toBe('play');
+
+    const p1Drawn = state.players.find((p) => p.id === 'p1')!;
+    expect(p1Drawn.hand.length).toBe(6);
+  });
+
+  it('can end play phase by calling endPlayPhase', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('play');
+    game.endPlayPhase();
+
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('discard');
+    expect(game.getPhaseMachine().isRunning()).toBe(true);
+  });
+
+  it('endDiscardPhase auto-advances to next turn', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const peach = makeCard('peach', '桃', 'basic');
+    p1.hand.push(peach);
+
+    game.endPlayPhase();
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('discard');
+
+    game.endDiscardPhase();
+
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('play');
+    expect(game.getCurrentPlayer().id).toBe('p2');
+    expect(game.getState().roundNumber).toBe(1);
+  });
+
+  it('full turn cycle: play → discard → next turn play', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('play');
+    expect(game.getCurrentPlayer().id).toBe('p1');
+
+    const slash = makeCard('s1', '杀', 'basic');
+    const p1 = game.getPlayer('p1')!;
+    p1.hand.push(slash);
+    await game.useCard('p1', 's1', ['p2']);
+
+    game.endPlayPhase();
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('discard');
+
+    game.endDiscardPhase();
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('play');
+    expect(game.getCurrentPlayer().id).toBe('p2');
+    expect(game.getState().roundNumber).toBe(1);
+
+    game.endPlayPhase();
+    game.endDiscardPhase();
+
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('play');
+    expect(game.getCurrentPlayer().id).toBe('p3');
+  });
+});
+
 

@@ -139,6 +139,21 @@ export class GameRoom {
         this.broadcastGameState();
         return true;
       }
+      case 'pass': {
+        if (!this.game) return false;
+        const currentPhase = this.game.getPhaseMachine().getCurrentPhase();
+
+        if (currentPhase === 'play') {
+          this.game.endPlayPhase();
+        } else if (currentPhase === 'discard') {
+          this.game.endDiscardPhase();
+        } else {
+          return false;
+        }
+
+        this.broadcastGameState();
+        return true;
+      }
       default:
         return false;
     }
