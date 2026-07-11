@@ -36,6 +36,7 @@ function App() {
   const [heroChoices, setHeroChoices] = useState<string[]>([]);
   const [heroConfirmed, setHeroConfirmed] = useState(false);
   const [gameLog, setGameLog] = useState<string[]>([]);
+  const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
 
   const setMyPlayerId = useGameStore((state) => state.setMyPlayerId);
@@ -333,6 +334,19 @@ function App() {
     socketClient?.selectHero(heroId);
   }, [socketClient]);
 
+  const handleUseSkill = useCallback(() => {
+    if (!selectedSkill) return;
+    const targetIds = selectedPlayerId ? [selectedPlayerId] : [];
+
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit({ type: 'useSkill', skillId: selectedSkill, targetIds });
+    } else if (appMode === 'offline') {
+      handleOfflineAction({ type: 'useSkill', skillId: selectedSkill, targetIds });
+    }
+    addLogEntry(`✨ 使用技能: ${selectedSkill}`);
+    setSelectedSkill('');
+  }, [selectedSkill, selectedPlayerId, appMode, socketClient, handleOfflineAction, addLogEntry]);
+
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
     addLogEntry('✅ 已准备');
@@ -562,6 +576,21 @@ function App() {
           </button>
           <button onClick={handleDiscard} disabled={!selectedCardId}>
             弃牌
+          </button>
+          <select
+            value={selectedSkill}
+            onChange={(e) => setSelectedSkill(e.target.value)}
+            style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
+          >
+            <option value="">技能...</option>
+            {heroes.find((h) => h.id === selectedHero)?.skills
+              .filter((s) => s.type === 'active' || s.type === 'limited')
+              .map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+          </select>
+          <button onClick={handleUseSkill} disabled={!selectedSkill}>
+            使用技能
           </button>
           <button onClick={handlePass}>跳过</button>
           <button onClick={handleBackToMenu} style={{ marginLeft: 'auto' }}>
