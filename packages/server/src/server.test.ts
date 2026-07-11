@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GameRoom } from './GameRoom.js';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
+import type { GameAction } from '@sanguosha/shared';
 
 describe('GameRoom', () => {
   let emitToPlayer: ReturnType<typeof vi.fn>;
@@ -94,8 +95,8 @@ describe('GameRoom', () => {
   it('should return false for unknown actions', () => {
     room.addPlayer('socket1', 'Player1');
 
-    const action = {
-      type: 'unknownAction',
+    const action: GameAction = {
+      type: 'unknownAction' as any,
       cardId: 'card_1',
     };
     const result = room.handleAction('socket1', action);
@@ -104,7 +105,7 @@ describe('GameRoom', () => {
   });
 
   it('should return false when player not found', () => {
-    const action = {
+    const action: GameAction = {
       type: 'playCard',
       cardId: 'card_1',
     };
@@ -116,7 +117,7 @@ describe('GameRoom', () => {
   it('should return false when game is null', () => {
     room.addPlayer('socket1', 'Player1');
 
-    const action = {
+    const action: GameAction = {
       type: 'playCard',
       cardId: 'card_1',
     };
@@ -158,14 +159,16 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [],
-      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      equipment: { weapon: undefined, armor: undefined, horsePlus: undefined, horseMinus: undefined },
       judgeCards: [],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),
@@ -203,14 +206,16 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [],
-      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      equipment: { weapon: undefined, armor: undefined, horsePlus: undefined, horseMinus: undefined },
       judgeCards: [],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),
@@ -238,14 +243,16 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [{ id: 'card_1', name: '闪', suit: 'diamond' as const, number: 12, type: 'basic' as const }],
-      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      equipment: { weapon: undefined, armor: undefined, horsePlus: undefined, horseMinus: undefined },
       judgeCards: [],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),
@@ -275,19 +282,21 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [],
       equipment: {
-        weapon: { id: 'card_1', name: '青龙偃月刀', suit: 'diamond' as const, number: 12, type: 'equip_weapon' as const },
-        armor: null,
-        defensive_horse: null,
-        offensive_horse: null,
+        weapon: { id: 'card_1', name: '青龙偃月刀', suit: 'diamond' as const, number: 12, type: 'equip' as const },
+        armor: undefined,
+        horsePlus: undefined,
+        horseMinus: undefined,
       },
       judgeCards: [],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),
@@ -317,14 +326,16 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [],
-      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
-      judgeCards: [{ id: 'card_1', name: '闪电', suit: 'spade' as const, number: 2, type: 'delayed_trick' as const }],
+      equipment: { weapon: undefined, armor: undefined, horsePlus: undefined, horseMinus: undefined },
+      judgeCards: [{ id: 'card_1', name: '闪电', suit: 'spade' as const, number: 2, type: 'trick' as const }],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),
@@ -354,14 +365,16 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [],
-      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      equipment: { weapon: undefined, armor: undefined, horsePlus: undefined, horseMinus: undefined },
       judgeCards: [],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),
@@ -390,14 +403,16 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [],
-      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      equipment: { weapon: undefined, armor: undefined, horsePlus: undefined, horseMinus: undefined },
       judgeCards: [],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),
@@ -425,14 +440,16 @@ describe('SocketResponseProvider', () => {
       id: 'player_0',
       name: 'Player',
       heroId: 'liubei',
-      faction: 'shu',
+      faction: 'shu' as const,
       hp: 3,
       maxHp: 3,
       hand: [{ id: 'card_1', name: '闪', suit: 'diamond' as const, number: 12, type: 'basic' as const }],
-      equipment: { weapon: null, armor: null, defensive_horse: null, offensive_horse: null },
+      equipment: { weapon: undefined, armor: undefined, horsePlus: undefined, horseMinus: undefined },
       judgeCards: [],
       isDead: false,
-      identity: 'loyalist',
+      identity: 'loyalist' as const,
+      isChained: false,
+      isTurnedOver: false,
     };
     const mockGame = {
       getPlayer: vi.fn().mockReturnValue(mockPlayer),

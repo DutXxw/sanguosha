@@ -94,6 +94,7 @@ io.on('connection', (socket) => {
     const joined = room.addPlayer(socket.id, data.name);
     if (joined) {
       socket.join(data.roomId);
+      socket.data.roomId = data.roomId;
       socket.emit('room:joined', {
         roomId: data.roomId,
         playerId: room.getPlayerCount() - 1,
@@ -104,28 +105,33 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:ready', () => {
-    for (const room of rooms.values()) {
-      room.setReady(socket.id, true);
-    }
+    const roomId = socket.data.roomId;
+    if (!roomId) return;
+    const room = rooms.get(roomId);
+    room?.setReady(socket.id, true);
   });
 
   socket.on('room:selectHero', (data: { heroId: string }) => {
-    for (const room of rooms.values()) {
-      room.selectHero(socket.id, data.heroId);
-    }
+    const roomId = socket.data.roomId;
+    if (!roomId) return;
+    const room = rooms.get(roomId);
+    room?.selectHero(socket.id, data.heroId);
   });
 
   socket.on('game:action', (action: any) => {
-    for (const room of rooms.values()) {
-      room.handleAction(socket.id, action);
-    }
+    const roomId = socket.data.roomId;
+    if (!roomId) return;
+    const room = rooms.get(roomId);
+    room?.handleAction(socket.id, action);
   });
 
   socket.on('disconnect', () => {
     console.log('Player disconnected:', socket.id);
-    for (const [roomId, room] of rooms) {
-      room.removePlayer(socket.id);
-      if (room.getPlayerCount() === 0) {
+    const roomId = socket.data.roomId;
+    if (roomId) {
+      const room = rooms.get(roomId);
+      room?.removePlayer(socket.id);
+      if (room && room.getPlayerCount() === 0) {
         rooms.delete(roomId);
       }
     }
