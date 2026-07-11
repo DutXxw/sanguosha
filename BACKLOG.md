@@ -11,8 +11,8 @@ created: 2026-06-21
 
 | ID | Name | Status | Owner | Link |
 |----|------|--------|-------|------|
-| F001 | 规则引擎 MVP | in-progress (core done) | @宪宪 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| F002 | 多人对战 (Socket.io) | idea | — | — |
+| F001 | 规则引擎 MVP | in-progress (verge of Phase 2) | @宪宪 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| F002 | 多人对战 (Socket.io) | in-progress (core received) | @宪宪 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | F003 | 自定义武将 (技能 DSL + 编辑器) | idea | — | — |
 | F004 | AI 对战 | idea | — | — |
 | F005 | 账号系统 (用户名+密码) | idea | — | — |
