@@ -133,6 +133,28 @@ export class OfflineGameMode {
         this.broadcastGameState();
         return true;
       }
+      case 'useSkill': {
+        if (!action.skillId) return false;
+        const resolver = this.game.getSkillResolver();
+        const def = resolver.getSkill(action.skillId);
+        if (!def) return false;
+        const playerObj = this.game.getPlayer(this.humanPlayerId);
+        if (!playerObj) return false;
+        const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
+        const event = {
+          type: triggerType as any,
+          data: { phase: 'play', targetIds: action.targetIds },
+          timestamp: Date.now(),
+          cancelled: false,
+        };
+        if (resolver.canTrigger(action.skillId, event)) {
+          resolver.resolve(action.skillId, this.game, playerObj, event);
+          this.emitToHuman('game:actionResult', { action, success: true });
+          this.broadcastGameState();
+          return true;
+        }
+        return false;
+      }
       case 'pass': {
         const phase = this.game.getPhaseMachine().getCurrentPhase();
         if (phase === 'play') {
