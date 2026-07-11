@@ -438,7 +438,7 @@ const diaochan: HeroDefinition = {
       description: '出牌阶段限一次，你可以弃置一张牌并选择两名男性角色，令其中一名对另一名使用杀',
       type: 'active',
       trigger: 'phaseStart:play',
-      cost: [{ type: 'discardCards', min: 1, max: 1 }, { type: 'chooseTarget', count: 2 }],
+      cost: [{ type: 'discardCards', min: 1, max: 1 }, { type: 'chooseTarget', count: 2, filter: { gender: 'male' } }],
     },
     {
       id: 'biyue',

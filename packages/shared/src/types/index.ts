@@ -8,7 +8,7 @@ export type CardType = 'basic' | 'trick' | 'equip';
 
 export type SkillType = 'active' | 'passive' | 'locked' | 'limited' | 'awakening' | 'zhuanhuan' | 'zhu';
 
-export type Phase = 'prepare' | 'judge' | 'draw' | 'play' | 'discard';
+export type Phase = 'prepare' | 'judge' | 'draw' | 'play' | 'discard' | 'end';
 
 export type Element = 'normal' | 'fire' | 'thunder';
 

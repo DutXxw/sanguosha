@@ -308,6 +308,39 @@ describe('CardEffectResolver - new weapon effects', () => {
     const result = await game.useCard('p1', 'test_slash', ['p2']);
     expect(result.success).toBe(true);
   });
+
+  it('cixiong sword triggers on opposite gender, not on same gender', async () => {
+    const p1 = game.getPlayer('p1')!; // 刘备 male
+    const p2 = game.getPlayer('p2')!; // 曹操 male
+    p1.gender = 'male';
+    p2.gender = 'male';
+    p1.hand = [];
+    p2.hand = [];
+
+    const slash = makeCard('test_slash', '杀', 'basic');
+    const cixiong = makeCard('cx', '雌雄双股剑', 'equip', 'weapon', 'spade', 2, 2);
+    p1.hand.push(slash);
+    p1.equipment.weapon = cixiong;
+
+    let drawCount = 0;
+    game.getEventBus().on('drawBefore', (e) => {
+      if (e.data.player === 'p1') drawCount++;
+    });
+
+    // 同性：不触发
+    await game.useCard('p1', 'test_slash', ['p2']);
+    const afterSame = drawCount;
+    expect(afterSame).toBe(0);
+
+    // 异性：触发（source 摸牌）
+    p2.gender = 'female';
+    game.setExtraState('slashUsedThisTurn', 0);
+    const slash2 = makeCard('test_slash2', '杀', 'basic');
+    p1.hand.push(slash2);
+    const r2 = await game.useCard('p1', 'test_slash2', ['p2']);
+    expect(r2.success).toBe(true);
+    expect(drawCount).toBeGreaterThan(afterSame);
+  });
 });
 
 describe('CardEffectResolver - zhaba shemao (丈八蛇矛)', () => {

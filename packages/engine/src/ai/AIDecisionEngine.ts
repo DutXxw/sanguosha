@@ -91,7 +91,11 @@ export class AIDecisionEngine {
       }
       if (cost.type === 'chooseTarget') {
         const count = (cost.count as number) || 1;
-        const candidates = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+        const filter = cost.filter as Record<string, unknown> | undefined;
+        let candidates = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+        if (filter?.gender) {
+          candidates = candidates.filter((p) => p.gender === filter.gender);
+        }
         if (candidates.length < count) return false;
       }
     }
@@ -107,15 +111,39 @@ export class AIDecisionEngine {
 
   private findSkillTargets(player: Player, skill: import('@sanguosha/shared').SkillDefinition): string[] {
     if (skill.id === 'rende') {
-      const allies = this.game.getAlivePlayers().filter((p) => {
-        if (p.id === player.id || p.isDead) return false;
-        if (player.identity === 'lord' || player.identity === 'loyalist') {
-          return p.identity === 'lord' || p.identity === 'loyalist';
-        }
-        return false;
-      });
+      const allies = this.findAllies(player);
       return allies.length > 0 ? [allies[0].id] : [];
     }
+
+    if (skill.id === 'qingnang') {
+      const injured = this.game.getAlivePlayers().find((p) => {
+        if (p.isDead) return false;
+        if (p.id === player.id) return player.hp < player.maxHp;
+        return this.areAllies(player, p) && p.hp < p.maxHp;
+      });
+      return injured ? [injured.id] : [];
+    }
+
+    if (skill.id === 'lijian') {
+      const males = this.game.getAlivePlayers().filter((p) =>
+        p.id !== player.id && !p.isDead && p.gender === 'male'
+      );
+      if (males.length < 2) return [];
+      return [males[0].id, males[1].id];
+    }
+
+    if (skill.id === 'fanjian') {
+      const others = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+      const target = this.findWeakestEnemy(player, others) ?? others[0];
+      return target ? [target.id] : [];
+    }
+
+    if (skill.id === 'dimeng') {
+      const others = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+      if (others.length < 2) return [];
+      return [others[0].id, others[1].id];
+    }
+
     return [];
   }
 

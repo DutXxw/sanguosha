@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import type { Phase } from '@sanguosha/shared';
 import { Game } from '../src/core/Game.js';
 import { EventBus } from '../src/events/EventBus.js';
+import { PhaseMachine } from '../src/core/PhaseMachine.js';
 import { createStandardDeck, getDeckStats } from '../src/cards/standardDeck.js';
 import { getHeroById } from '../src/heroes/standardHeroes.js';
 
@@ -119,5 +121,49 @@ describe('标准武将', () => {
       expect(hero).toBeDefined();
       expect(hero!.skills.length).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe('PhaseMachine end 阶段', () => {
+  it('应该经过 end 阶段后结束', () => {
+    const bus = new EventBus();
+    const pm = new PhaseMachine(bus);
+
+    const phases: string[] = [];
+    bus.on('phaseStart', (e) => phases.push(`start:${e.data.phase}`));
+    bus.on('phaseEnd', (e) => phases.push(`end:${e.data.phase}`));
+
+    pm.start();
+    let result: Phase | 'end';
+    do {
+      result = pm.nextPhase();
+    } while (result !== 'end');
+
+    expect(phases).toContain('start:prepare');
+    expect(phases).toContain('start:play');
+    expect(phases).toContain('start:discard');
+    expect(phases).toContain('start:end');
+    expect(phases).toContain('end:end');
+  });
+
+  it('end 阶段应触发 phaseStart:end 事件', () => {
+    const bus = new EventBus();
+    const pm = new PhaseMachine(bus);
+
+    let endPhaseStarted = false;
+    let endPhaseEnded = false;
+
+    bus.on('phaseStart', (e) => {
+      if (e.data.phase === 'end') endPhaseStarted = true;
+    });
+    bus.on('phaseEnd', (e) => {
+      if (e.data.phase === 'end') endPhaseEnded = true;
+    });
+
+    pm.start();
+    while (pm.nextPhase() !== 'end') { /* drain */ }
+
+    expect(endPhaseStarted).toBe(true);
+    expect(endPhaseEnded).toBe(true);
   });
 });

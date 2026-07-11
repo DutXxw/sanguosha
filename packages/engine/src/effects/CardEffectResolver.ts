@@ -309,7 +309,7 @@ export class CardEffectResolver {
       }
     }
 
-    if (!dodged && source.equipment.weapon?.name === '雌雄双股剑' && source.gender === 'male' && target.gender === 'male') {
+    if (!dodged && source.equipment.weapon?.name === '雌雄双股剑' && source.gender !== target.gender) {
       await this.tryCixiongEffect(source, target);
     }
 

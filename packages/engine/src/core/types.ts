@@ -59,7 +59,7 @@ export interface Player {
 export interface GameState {
   players: Player[];
   currentTurnIndex: number;
-  currentPhase: Phase | 'end';
+  currentPhase: Phase;
   cardPile: Card[];
   discardPile: Card[];
   roundNumber: number;

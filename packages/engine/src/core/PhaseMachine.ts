@@ -1,7 +1,7 @@
 import type { Phase } from '@sanguosha/shared';
 import { EventBus } from '../events/EventBus.js';
 
-const PHASE_ORDER: Phase[] = ['prepare', 'judge', 'draw', 'play', 'discard'];
+const PHASE_ORDER: Phase[] = ['prepare', 'judge', 'draw', 'play', 'discard', 'end'];
 
 type PhaseState = 'idle' | 'running' | 'paused' | 'ended';
 
@@ -31,13 +31,22 @@ export class PhaseMachine {
     this.exitPhase(this.currentPhase);
     this.phaseIndex++;
 
+    const next = PHASE_ORDER[this.phaseIndex];
+
+    if (next === 'end') {
+      this.enterPhase(next);
+      this.exitPhase(next);
+      this.state = 'ended';
+      this.currentPhase = null;
+      return 'end';
+    }
+
     if (this.phaseIndex >= PHASE_ORDER.length) {
       this.state = 'ended';
       this.currentPhase = null;
       return 'end';
     }
 
-    const next = PHASE_ORDER[this.phaseIndex];
     this.enterPhase(next);
     return next;
   }
