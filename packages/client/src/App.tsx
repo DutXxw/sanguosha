@@ -1,16 +1,38 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { GameBoard } from './components/GameBoard';
 import { HeroEditor } from './components/HeroEditor';
+import { GameLog } from './components/GameLog';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 
+type GameMode = 'menu' | 'online' | 'offline' | 'editor';
+
+interface HeroInfo {
+  id: string;
+  name: string;
+  faction: string;
+  maxHp: number;
+  skills: { id: string; name: string; description: string; type: string }[];
+}
+
+const FACTION_NAMES: Record<string, string> = {
+  wei: '魏',
+  shu: '蜀',
+  wu: '吴',
+  qun: '群',
+  god: '神',
+};
+
 function App() {
-  const [appMode, setAppMode] = useState<'game' | 'editor'>('game');
+  const [appMode, setAppMode] = useState<GameMode>('menu');
   const [socketClient, setSocketClient] = useState<SocketClient | null>(null);
   const [playerId, setPlayerId] = useState<string>('');
   const [name, setName] = useState<string>(`玩家${Math.floor(Math.random() * 1000)}`);
   const [roomId, setRoomId] = useState<string>('');
   const [connected, setConnected] = useState(false);
+  const [heroes, setHeroes] = useState<HeroInfo[]>([]);
+  const [selectedHero, setSelectedHero] = useState<string>('liubei');
+  const [gameLog, setGameLog] = useState<string[]>([]);
   const playerIdRef = useRef<string>('');
 
   const setMyPlayerId = useGameStore((state) => state.setMyPlayerId);
@@ -28,6 +50,20 @@ function App() {
   const selectedCardId = useGameStore((state) => state.selectedCardId);
   const selectedPlayerId = useGameStore((state) => state.selectedPlayerId);
   const promptQueue = useGameStore((state) => state.promptQueue);
+
+  const addLogEntry = useCallback((entry: string) => {
+    setGameLog((prev) => [...prev.slice(-50), entry]);
+  }, []);
+
+  useEffect(() => {
+    if (appMode !== 'offline') return;
+    fetch('http://localhost:3001/api/heroes')
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) setHeroes(data);
+      })
+      .catch(() => {});
+  }, [appMode]);
 
   useEffect(() => {
     if (!socketClient) return;
@@ -54,8 +90,9 @@ function App() {
       if (state.currentPlayerId) setCurrentPlayerId(state.currentPlayerId);
     };
 
-    const handlePhaseStart = (data: { phase: string }) => {
+    const handlePhaseStart = (data: { phase: string; player?: string }) => {
       if (data.phase) setPhase(data.phase);
+      if (data.player) addLogEntry(`📖 ${data.player} 进入 ${data.phase} 阶段`);
     };
 
     const handlePrompt = (prompt: GamePrompt) => {
@@ -64,12 +101,25 @@ function App() {
 
     const handleError = (error: { error: string; message: string }) => {
       setError(error.message);
+      addLogEntry(`❌ ${error.message}`);
+    };
+
+    const handleCardUsed = (data: { source: string; cardName: string; targetIds?: string[] }) => {
+      addLogEntry(`🃏 ${data.source} 使用 ${data.cardName}${data.targetIds?.length ? ` → ${data.targetIds.join(', ')}` : ''}`);
+    };
+
+    const handleDamage = (data: { source: string; target: string; amount: number }) => {
+      addLogEntry(`⚔️ ${data.source} → ${data.target} 造成 ${data.amount} 点伤害`);
+    };
+
+    const handlePlayerDied = (data: { player: string }) => {
+      addLogEntry(`💀 ${data.player} 阵亡`);
     };
 
     const handleGameOver = (data: { winner?: string }) => {
       clearPrompts();
-      resetGame();
       if (data?.winner) {
+        addLogEntry(`🏆 游戏结束！胜方: ${data.winner}`);
         setError(`游戏结束！胜方: ${data.winner}`);
       }
     };
@@ -78,12 +128,15 @@ function App() {
     socket.on('game:phaseStart', handlePhaseStart);
     socket.on('game:prompt', handlePrompt);
     socket.on('game:error', handleError);
+    socket.on('game:cardUsed', handleCardUsed);
+    socket.on('game:damage', handleDamage);
+    socket.on('game:playerDied', handlePlayerDied);
     socket.on('game:over', handleGameOver);
 
     return () => {
       socket.removeAllListeners();
     };
-  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError]);
+  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, addLogEntry]);
 
   const handleConnect = useCallback(() => {
     if (!roomId || !name) return;
@@ -94,112 +147,277 @@ function App() {
     });
     setSocketClient(client);
     setConnected(true);
-  }, [roomId, name, setMyPlayerId]);
+    setAppMode('online');
+    addLogEntry(`🔗 已连接到房间 ${roomId}`);
+  }, [roomId, name, setMyPlayerId, addLogEntry]);
+
+  const handleStartOffline = useCallback(async () => {
+    if (!name || !selectedHero) return;
+    const offlinePlayerId = `human_${Date.now()}`;
+    playerIdRef.current = offlinePlayerId;
+    setPlayerId(offlinePlayerId);
+    setMyPlayerId(offlinePlayerId);
+    setConnected(true);
+    setAppMode('offline');
+
+    addLogEntry(`🎮 开始离线游戏，选择武将: ${selectedHero}`);
+
+    try {
+      const res = await fetch('http://localhost:3001/api/offline/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId: offlinePlayerId, name, heroId: selectedHero }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        addLogEntry('✅ 离线游戏已启动');
+      }
+    } catch (err) {
+      setError('无法启动离线游戏');
+      addLogEntry(`❌ 离线游戏启动失败: ${err}`);
+    }
+  }, [name, selectedHero, setMyPlayerId, addLogEntry, setError]);
+
+  const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; targetIds?: string[]; cardIds?: string[] }) => {
+    if (appMode !== 'offline') return;
+    try {
+      await fetch('http://localhost:3001/api/offline/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId: playerIdRef.current, action }),
+      });
+    } catch (err) {
+      addLogEntry(`❌ 操作失败: ${err}`);
+    }
+  }, [appMode, addLogEntry]);
 
   const handleCardClick = useCallback((cardId: string) => {
     selectCard(cardId);
   }, [selectCard]);
 
-  const handlePlayerSelect = useCallback((playerId: string) => {
+  const handlePlayerSelect = useCallback((targetId: string) => {
     const currentPrompt = promptQueue[0];
     if (!currentPrompt || currentPrompt.type !== 'chooseTarget') return;
-    selectPlayer(playerId);
+    selectPlayer(targetId);
   }, [promptQueue, selectPlayer]);
 
   const handlePlayCard = useCallback(() => {
-    if (!socketClient || !selectedCardId) return;
+    if (!selectedCardId) return;
     const currentPrompt = promptQueue[0];
     const targetIds = currentPrompt?.type === 'chooseTarget' && selectedPlayerId ? [selectedPlayerId] : [];
-    socketClient.emit({
-      type: 'playCard',
-      cardId: selectedCardId,
-      targetIds,
-    });
+
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit({ type: 'playCard', cardId: selectedCardId, targetIds });
+    } else if (appMode === 'offline') {
+      handleOfflineAction({ type: 'playCard', cardId: selectedCardId, targetIds });
+    }
+
     playCard(selectedCardId, targetIds);
-  }, [socketClient, selectedCardId, selectedPlayerId, promptQueue, playCard]);
+    addLogEntry(`🃏 出牌: ${selectedCardId}${targetIds.length ? ` → ${targetIds.join(', ')}` : ''}`);
+  }, [socketClient, selectedCardId, selectedPlayerId, promptQueue, playCard, appMode, handleOfflineAction, addLogEntry]);
 
   const handlePass = useCallback(() => {
-    if (!socketClient) return;
-    socketClient.emit({ type: 'pass' });
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit({ type: 'pass' });
+    } else if (appMode === 'offline') {
+      handleOfflineAction({ type: 'pass' });
+    }
     pass();
-  }, [socketClient, pass]);
+    addLogEntry('⏭️ 跳过');
+  }, [socketClient, pass, appMode, handleOfflineAction, addLogEntry]);
 
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
-  }, [socketClient]);
+    addLogEntry('✅ 已准备');
+  }, [socketClient, addLogEntry]);
 
   const handleDiscard = useCallback(() => {
-    if (!socketClient || !selectedCardId) return;
-    socketClient.emit({
-      type: 'discard',
-      cardIds: [selectedCardId],
-    });
-  }, [socketClient, selectedCardId]);
+    if (!selectedCardId) return;
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit({ type: 'discard', cardIds: [selectedCardId] });
+    } else if (appMode === 'offline') {
+      handleOfflineAction({ type: 'discard', cardIds: [selectedCardId] });
+    }
+    addLogEntry(`🗑️ 弃牌: ${selectedCardId}`);
+  }, [socketClient, selectedCardId, appMode, handleOfflineAction, addLogEntry]);
 
-  if (!connected) {
+  const handleBackToMenu = useCallback(() => {
+    if (socketClient) {
+      socketClient.disconnect();
+    }
+    setSocketClient(null);
+    setConnected(false);
+    setAppMode('menu');
+    resetGame();
+    setGameLog([]);
+  }, [socketClient, resetGame]);
+
+  if (appMode === 'menu') {
     return (
-      <div style={{ textAlign: 'center', padding: '2rem', fontFamily: 'sans-serif' }}>
-        <h1>三国杀 Online</h1>
-        <p>规则引擎优先 · 数据驱动 · 自定义武将</p>
-        <div style={{ marginTop: '2rem', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
-          <div>
-            <label style={{ marginRight: '8px' }}>昵称:</label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              style={{ padding: '4px 8px' }}
-            />
+      <div style={{ textAlign: 'center', padding: '2rem', fontFamily: 'sans-serif', minHeight: '100vh', background: '#1a1a2e', color: '#eee' }}>
+        <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>⚔️ 三国杀 Online</h1>
+        <p style={{ color: '#888', marginBottom: '2rem' }}>规则引擎优先 · 数据驱动 · 自定义武将</p>
+        <div style={{ display: 'flex', gap: '2rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <div style={{
+            background: '#16213e',
+            borderRadius: '12px',
+            padding: '2rem',
+            width: '320px',
+            border: '1px solid #0f3460',
+          }}>
+            <h2 style={{ color: '#e94560', marginBottom: '1rem' }}>🌐 多人对战</h2>
+            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>和其他玩家在线对战</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="昵称"
+                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
+              />
+              <input
+                value={roomId}
+                onChange={(e) => setRoomId(e.target.value)}
+                placeholder="房间号"
+                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
+              />
+              <button
+                onClick={handleConnect}
+                disabled={!roomId || !name}
+                style={{
+                  padding: '10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  background: roomId && name ? '#e94560' : '#333',
+                  color: '#fff',
+                  cursor: roomId && name ? 'pointer' : 'not-allowed',
+                  fontSize: '16px',
+                }}
+              >
+                进入房间
+              </button>
+            </div>
           </div>
-          <div>
-            <label style={{ marginRight: '8px' }}>房间号:</label>
-            <input
-              value={roomId}
-              onChange={(e) => setRoomId(e.target.value)}
-              placeholder="输入房间号"
-              style={{ padding: '4px 8px' }}
-            />
+
+          <div style={{
+            background: '#16213e',
+            borderRadius: '12px',
+            padding: '2rem',
+            width: '320px',
+            border: '1px solid #0f3460',
+          }}>
+            <h2 style={{ color: '#53c9b1', marginBottom: '1rem' }}>🤖 单机对战 AI</h2>
+            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>和 AI 对战，无需等待其他玩家</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="昵称"
+                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
+              />
+              <select
+                value={selectedHero}
+                onChange={(e) => setSelectedHero(e.target.value)}
+                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
+              >
+                {heroes.length === 0 && <option value="liubei">刘备</option>}
+                {heroes.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} ({FACTION_NAMES[h.faction] || h.faction}) - {h.maxHp}HP
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={handleStartOffline}
+                disabled={!name}
+                style={{
+                  padding: '10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  background: name ? '#53c9b1' : '#333',
+                  color: '#fff',
+                  cursor: name ? 'pointer' : 'not-allowed',
+                  fontSize: '16px',
+                }}
+              >
+                开始游戏
+              </button>
+            </div>
           </div>
-          <button
-            onClick={handleConnect}
-            disabled={!roomId || !name}
-            style={{
-              padding: '8px 24px',
-              fontSize: '16px',
-              cursor: roomId && name ? 'pointer' : 'not-allowed',
-            }}
-          >
-            进入房间
-          </button>
+
+          <div style={{
+            background: '#16213e',
+            borderRadius: '12px',
+            padding: '2rem',
+            width: '320px',
+            border: '1px solid #0f3460',
+          }}>
+            <h2 style={{ color: '#f0a500', marginBottom: '1rem' }}>📝 武将编辑器</h2>
+            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>自定义武将和技能</p>
+            <button
+              onClick={() => setAppMode('editor')}
+              style={{
+                padding: '10px',
+                borderRadius: '6px',
+                border: 'none',
+                background: '#f0a500',
+                color: '#fff',
+                cursor: 'pointer',
+                fontSize: '16px',
+                width: '100%',
+              }}
+            >
+              打开编辑器
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  return (
-    <div style={{ fontFamily: 'sans-serif' }}>
-      <div style={{ display: 'flex', gap: '8px', padding: '8px', background: '#fff', borderBottom: '1px solid #ddd' }}>
-        <button onClick={() => setAppMode('game')}>Game</button>
-        <button onClick={() => setAppMode('editor')}>Hero Editor</button>
-        <button onClick={handleReady}>准备</button>
-        <button onClick={handlePlayCard} disabled={!selectedCardId}>
-          出牌
-        </button>
-        <button onClick={handleDiscard} disabled={!selectedCardId}>
-          弃牌
-        </button>
-        <button onClick={handlePass}>跳过</button>
-        <span style={{ marginLeft: 'auto', fontSize: '14px', color: '#666' }}>
-          房间: {roomId} | 玩家: {playerId || '...'}
-        </span>
-      </div>
-      {appMode === 'game' ? (
-        <GameBoard
-          onCardClick={handleCardClick}
-          onPlayerSelect={handlePlayerSelect}
-        />
-      ) : (
+  if (appMode === 'editor') {
+    return (
+      <div style={{ fontFamily: 'sans-serif' }}>
+        <div style={{ padding: '8px', background: '#fff', borderBottom: '1px solid #ddd' }}>
+          <button onClick={() => setAppMode('menu')} style={{ padding: '8px 16px' }}>
+            ← 返回主菜单
+          </button>
+        </div>
         <HeroEditor />
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: 'sans-serif', display: 'flex', height: '100vh' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ display: 'flex', gap: '8px', padding: '8px', background: '#fff', borderBottom: '1px solid #ddd' }}>
+          <button onClick={handleReady} disabled={appMode !== 'online'}>
+            准备
+          </button>
+          <button onClick={handlePlayCard} disabled={!selectedCardId}>
+            出牌
+          </button>
+          <button onClick={handleDiscard} disabled={!selectedCardId}>
+            弃牌
+          </button>
+          <button onClick={handlePass}>跳过</button>
+          <button onClick={handleBackToMenu} style={{ marginLeft: 'auto' }}>
+            ← 退出
+          </button>
+          <span style={{ fontSize: '14px', color: '#666', alignSelf: 'center' }}>
+            {appMode === 'online' ? `房间: ${roomId}` : '离线模式'} | 玩家: {playerId || '...'}
+          </span>
+        </div>
+        <div style={{ flex: 1, overflow: 'auto' }}>
+          <GameBoard
+            onCardClick={handleCardClick}
+            onPlayerSelect={handlePlayerSelect}
+          />
+        </div>
+      </div>
+      <div style={{ width: '300px', borderLeft: '1px solid #ddd', background: '#f8f9fa' }}>
+        <GameLog entries={gameLog} />
+      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import cors from 'cors';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { GameRoom } from './GameRoom.js';
+import { OfflineGameMode } from './game/OfflineGameMode.js';
 
 const app = express();
 app.use(cors());
@@ -12,12 +13,60 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
 });
 
+app.get('/api/heroes', async (_req, res) => {
+  try {
+    const { STANDARD_HEROES } = await import('@sanguosha/engine');
+    res.json(STANDARD_HEROES.map((h) => ({
+      id: h.id,
+      name: h.name,
+      faction: h.faction,
+      maxHp: h.maxHp,
+      skills: h.skills.map((s) => ({ id: s.id, name: s.name, description: s.description, type: s.type })),
+    })));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load heroes' });
+  }
+});
+
+app.post('/api/offline/start', async (req, res) => {
+  const { playerId, name, heroId } = req.body;
+  if (!playerId || !name || !heroId) {
+    res.status(400).json({ error: 'Missing required fields: playerId, name, heroId' });
+    return;
+  }
+
+  const offlineGame = new OfflineGameMode({
+    humanPlayerId: playerId,
+    humanName: name,
+    humanHeroId: heroId,
+    emitToHuman: (event, data) => {
+    },
+  });
+
+  offlineGames.set(playerId, offlineGame);
+  offlineGame.start();
+
+  res.json({ success: true, playerId });
+});
+
+app.post('/api/offline/action', async (req, res) => {
+  const { playerId, action } = req.body;
+  const game = offlineGames.get(playerId);
+  if (!game) {
+    res.status(404).json({ error: 'Offline game not found' });
+    return;
+  }
+  const success = game.handleHumanAction(action);
+  res.json({ success });
+});
+
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: { origin: '*' },
 });
 
 const rooms = new Map<string, GameRoom>();
+const offlineGames = new Map<string, OfflineGameMode>();
 
 function getOrCreateRoom(roomId: string): GameRoom {
   let room = rooms.get(roomId);

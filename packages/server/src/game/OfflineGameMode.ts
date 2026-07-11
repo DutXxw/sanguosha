@@ -1,0 +1,196 @@
+import { Game } from '@sanguosha/engine';
+import type { PlayerConfig } from '@sanguosha/engine';
+import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
+import { SocketResponseProvider } from '../SocketResponseProvider.js';
+import { OfflineAIPlayer } from './OfflineAIPlayer.js';
+
+interface OfflineGameConfig {
+  humanPlayerId: string;
+  humanName: string;
+  humanHeroId: string;
+  emitToHuman: (event: string, data: unknown) => void;
+}
+
+export class OfflineGameMode {
+  private game: Game;
+  private humanPlayerId: string;
+  private responseProvider: SocketResponseProvider;
+  private aiPlayers: Map<string, OfflineAIPlayer> = new Map();
+  private emitToHuman: (event: string, data: unknown) => void;
+  private started = false;
+
+  constructor(config: OfflineGameConfig) {
+    this.humanPlayerId = config.humanPlayerId;
+    this.emitToHuman = config.emitToHuman;
+
+    const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
+    const factions = ['shu', 'wei', 'wu', 'qun', 'qun'];
+    const heroIdx = heroes.indexOf(config.humanHeroId);
+    if (heroIdx >= 0) {
+      heroes.splice(heroIdx, 1);
+      factions.splice(heroIdx, 1);
+    }
+    heroes.unshift(config.humanHeroId);
+    factions.unshift('shu');
+
+    const players: PlayerConfig[] = heroes.map((heroId, i) => ({
+      id: i === 0 ? this.humanPlayerId : `ai_${i}`,
+      name: i === 0 ? config.humanName : `AI ${i}`,
+      heroId,
+      faction: factions[i] as 'shu' | 'wei' | 'wu' | 'qun',
+    }));
+
+    this.responseProvider = new SocketResponseProvider((playerId, prompt) => {
+      if (playerId === this.humanPlayerId) {
+        this.emitToHuman('game:prompt', prompt);
+      }
+    });
+
+    this.game = new Game({ players, mode: 'identity-5' });
+    this.game.setResponseProvider(this.responseProvider);
+
+    for (let i = 1; i < players.length; i++) {
+      const aiId = players[i].id;
+      this.aiPlayers.set(aiId, new OfflineAIPlayer(aiId, this.game));
+    }
+
+    this.setupEventListeners();
+  }
+
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    this.game.start();
+    this.broadcastGameState();
+    this.runAITurn();
+  }
+
+  handleHumanAction(action: GameAction): boolean {
+    if (this.responseProvider.hasPending(this.humanPlayerId)) {
+      return this.responseProvider.handleResponse(this.humanPlayerId, action);
+    }
+
+    switch (action.type) {
+      case 'playCard': {
+        if (!action.cardId) return false;
+        this.game.useCard(this.humanPlayerId, action.cardId, action.targetIds ?? []).then((result) => {
+          this.emitToHuman('game:actionResult', { action, success: result.success, result: result.result });
+          this.broadcastGameState();
+          if (result.success) {
+            this.checkAITurn();
+          }
+        }).catch((err) => {
+          this.emitToHuman('game:error', { action, error: 'unknown', message: err instanceof Error ? err.message : 'error' });
+        });
+        return true;
+      }
+      case 'discard': {
+        if (!action.cardIds?.length) return false;
+        this.game.discardCards(this.humanPlayerId, action.cardIds);
+        this.broadcastGameState();
+        return true;
+      }
+      case 'pass': {
+        const phase = this.game.getPhaseMachine().getCurrentPhase();
+        if (phase === 'play') {
+          this.game.endPlayPhase();
+        } else if (phase === 'discard') {
+          const req = this.game.getDiscardRequirement(this.humanPlayerId);
+          if (req > 0) return false;
+          this.game.endDiscardPhase();
+        }
+        this.broadcastGameState();
+        this.runAITurn();
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  isStarted(): boolean {
+    return this.started;
+  }
+
+  getGame(): Game {
+    return this.game;
+  }
+
+  private setupEventListeners(): void {
+    const bus = this.game.getEventBus();
+
+    bus.on('gameStart', (event) => {
+      this.emitToHuman('game:start', event.data);
+    });
+
+    bus.on('roundStart', (event) => {
+      this.emitToHuman('game:roundStart', event.data);
+    });
+
+    bus.on('phaseStart', (event) => {
+      this.emitToHuman('game:phaseStart', event.data);
+    });
+
+    bus.on('cardUsed', (event) => {
+      this.emitToHuman('game:cardUsed', event.data);
+    });
+
+    bus.on('damageTaken', (event) => {
+      this.emitToHuman('game:damage', event.data);
+    });
+
+    bus.on('dieAfter', (event) => {
+      this.emitToHuman('game:playerDied', event.data);
+    });
+
+    bus.on('gameOver', (event) => {
+      this.emitToHuman('game:over', event.data);
+      this.responseProvider.cancelAll();
+    });
+  }
+
+  private broadcastGameState(): void {
+    const state = this.game.getState();
+    const playerState = {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        hand: p.id === this.humanPlayerId ? p.hand : p.hand.map((c) => ({
+          ...c,
+          suit: 'spade' as const,
+          number: 0,
+          name: 'card_back',
+          type: 'basic' as const,
+        })),
+      })),
+      currentPlayerId: this.game.getCurrentPlayer().id,
+      winner: this.game.getWinner(),
+    };
+    this.emitToHuman('game:state', playerState);
+  }
+
+  private runAITurn(): void {
+    const currentPlayer = this.game.getCurrentPlayer();
+    if (currentPlayer.id === this.humanPlayerId) return;
+    if (this.game.getStatus() !== 'running') return;
+
+    const ai = this.aiPlayers.get(currentPlayer.id);
+    if (!ai) return;
+
+    setTimeout(() => {
+      ai.takeTurn().then(() => {
+        this.broadcastGameState();
+        this.runAITurn();
+      }).catch((err) => {
+        console.error(`[OfflineGameMode] AI turn failed:`, err);
+      });
+    }, 500);
+  }
+
+  private checkAITurn(): void {
+    const currentPlayer = this.game.getCurrentPlayer();
+    if (currentPlayer.id !== this.humanPlayerId) {
+      this.runAITurn();
+    }
+  }
+}

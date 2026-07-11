@@ -2,6 +2,7 @@ import type { SkillDefinition } from '@sanguosha/shared';
 import type { Game } from '../core/Game.js';
 import type { Player, Card } from '../core/types.js';
 import type { GameEvent, TimingEvent } from '../events/EventBus.js';
+import type { CardSuit } from '@sanguosha/shared';
 
 export type SkillHandler = (game: Game, player: Player, event: GameEvent, skill: SkillDefinition) => SkillResult;
 
@@ -79,14 +80,118 @@ export class SkillResolver {
       return { executed: false };
     }
 
+    if (def.cost && def.cost.length > 0) {
+      for (const cost of def.cost) {
+        if (!this.applyCost(cost, def, game, player, event)) {
+          return { executed: false };
+        }
+      }
+    }
+
     for (const effect of def.effect) {
-      this.applyEffect(effect, game, player, event);
+      this.applyEffect(effect, game, player, event, def);
     }
 
     return { executed: true };
   }
 
-  private applyEffect(effect: Record<string, unknown>, game: Game, player: Player, event: GameEvent): void {
+  private applyCost(
+    cost: Record<string, unknown>,
+    def: SkillDefinition,
+    game: Game,
+    player: Player,
+    event: GameEvent,
+  ): boolean {
+    const type = cost.type as string;
+
+    switch (type) {
+      case 'giveCards': {
+        const min = (cost.min as number) || 1;
+        if (player.hand.length < min) return false;
+
+        const allies = this.findAllies(game, player);
+        if (allies.length === 0) return false;
+
+        const givenCount = Math.min(min, player.hand.length);
+        const cardsToGive = player.hand.splice(0, givenCount);
+        const target = allies[0];
+        target.hand.push(...cardsToGive);
+
+        const currentGiven = (game.getExtraState(`givenCards_${player.id}`) as number) || 0;
+        game.setExtraState(`givenCards_${player.id}`, currentGiven + givenCount);
+        event.data.givenCardsThisRound = currentGiven + givenCount;
+
+        game.getEventBus().emit('skillTriggered', {
+          skillId: def.id,
+          skillName: def.name,
+          player: player.id,
+          target: target.id,
+          cardsGiven: givenCount,
+        });
+        return true;
+      }
+      case 'discardCards':
+      case 'discard': {
+        const min = (cost.min as number) || 1;
+        const max = (cost.max as number) || min;
+        if (player.hand.length < min) return false;
+
+        const discardCount = Math.min(max, player.hand.length);
+        const cardsToDiscard = player.hand.splice(0, discardCount);
+        const cardIds = cardsToDiscard.map((c) => c.id);
+
+        for (const id of cardIds) {
+          player.hand.findIndex((c) => c.id === id);
+        }
+
+        game.getEventBus().emit('discardBefore', { player: player.id, cards: cardIds });
+        game.discardCards(player.id, cardIds);
+        event.data.discardedCount = discardCount;
+
+        game.getEventBus().emit('skillTriggered', {
+          skillId: def.id,
+          skillName: def.name,
+          player: player.id,
+          cardsDiscarded: discardCount,
+        });
+        return true;
+      }
+      case 'playCard': {
+        const filter = cost.filter as Record<string, unknown> | undefined;
+        const candidates = player.hand.filter((c) => {
+          if (filter?.color === 'red') return c.suit === 'heart' || c.suit === 'diamond';
+          if (filter?.color === 'black') return c.suit === 'spade' || c.suit === 'club';
+          return true;
+        });
+        if (candidates.length === 0) return false;
+        return true;
+      }
+      case 'chooseTarget': {
+        const count = (cost.count as number) || 1;
+        const candidates = game.getAlivePlayers().filter((p) => p.id !== player.id);
+        if (candidates.length < count) return false;
+        return true;
+      }
+      default:
+        return true;
+    }
+  }
+
+  private findAllies(game: Game, player: Player): Player[] {
+    const myIdentity = player.identity;
+    return game.getAlivePlayers().filter((p) => {
+      if (p.id === player.id) return false;
+      if (myIdentity === 'lord' || myIdentity === 'loyalist') {
+        return p.identity === 'lord' || p.identity === 'loyalist';
+      }
+      if (myIdentity === 'rebel') {
+        return p.identity === 'rebel';
+      }
+      return false;
+    });
+  }
+
+  private applyEffect(effect: Record<string, unknown>, game: Game, player: Player, event: GameEvent, def?: SkillDefinition): void {
     const type = effect.type as string;
 
     switch (type) {
@@ -116,7 +221,7 @@ export class SkillResolver {
         break;
       }
       case 'judge': {
-        const targetId = (effect.targetId as string) || player.id;
+        const targetId = (effect.targetId as string) || (event.data.targetIds as string[])?.[0] || player.id;
         const card = player.hand[0];
         if (card) {
           const result = game.judge(targetId, card);
@@ -124,7 +229,7 @@ export class SkillResolver {
             const then = effect.then as Record<string, unknown>;
             const suitMatch = !then.suit || result.suit === then.suit;
             if (suitMatch && then.effect) {
-              this.applyEffect(then.effect as Record<string, unknown>, game, player, event);
+              this.applyEffect(then.effect as Record<string, unknown>, game, player, event, def);
             }
           }
         }
@@ -189,8 +294,69 @@ export class SkillResolver {
       case 'gainDamageCard': {
         const damageCard = event.data.cardId as string;
         if (damageCard) {
-          const card = { id: damageCard, name: '', suit: 'spade' as const, number: 1, type: 'basic' as const };
+          const card = { id: damageCard, name: event.data.cardName as string || '', suit: 'spade' as CardSuit, number: 1, type: 'basic' as const };
           player.hand.push(card);
+        }
+        break;
+      }
+      case 'replaceJudgeCard': {
+        const filter = effect.costFilter as Record<string, unknown> | undefined;
+        const blackCard = player.hand.find((c) =>
+          c.suit === 'spade' || c.suit === 'club'
+        );
+        if (blackCard) {
+          const idx = player.hand.indexOf(blackCard);
+          player.hand.splice(idx, 1);
+          game.getEventBus().emit('skillTriggered', {
+            skillId: 'guidao',
+            skillName: '鬼道',
+            player: player.id,
+            replacedCard: blackCard.id,
+          });
+        }
+        break;
+      }
+      case 'askFactionPlay': {
+        const faction = effect.faction as string;
+        const cardName = effect.cardName as string;
+        const factionPlayers = game.getAlivePlayers().filter((p) => {
+          if (p.id === player.id) return false;
+          if (p.faction === faction) return true;
+          const hero = game.getHeroRegistry()?.getHero(p.heroId);
+          return hero?.faction === faction;
+        });
+        if (factionPlayers.length > 0) {
+          game.getEventBus().emit('skillTriggered', {
+            skillId: def?.id || 'faction_play',
+            skillName: '势力请求',
+            player: player.id,
+            faction,
+            cardName,
+            candidates: factionPlayers.map((p) => p.id),
+          });
+        }
+        break;
+      }
+      case 'giveCard': {
+        const filter = effect.filter as Record<string, unknown> | undefined;
+        const cardNames = filter?.cardNames as string[] | undefined;
+        const candidates = player.hand.filter((c) =>
+          !cardNames || cardNames.includes(c.name)
+        );
+        if (candidates.length > 0) {
+          const cardToGive = candidates[0];
+          const idx = player.hand.indexOf(cardToGive);
+          player.hand.splice(idx, 1);
+          const lord = game.getPlayersByIdentity('lord')[0];
+          if (lord) {
+            lord.hand.push(cardToGive);
+          }
+          game.getEventBus().emit('skillTriggered', {
+            skillId: 'huangtian',
+            skillName: '黄天',
+            player: player.id,
+            cardGiven: cardToGive.id,
+          });
         }
         break;
       }
@@ -198,7 +364,7 @@ export class SkillResolver {
         const condition = effect.condition as string;
         if (this.evaluateCondition(condition, game, player, event)) {
           const innerEffect = effect.effect as Record<string, unknown>;
-          if (innerEffect) this.applyEffect(innerEffect, game, player, event);
+          if (innerEffect) this.applyEffect(innerEffect, game, player, event, def);
         }
         break;
       }
@@ -212,12 +378,14 @@ export class SkillResolver {
     if (filter.cardType && event.data.cardType !== filter.cardType) return false;
     if (filter.sourceFaction && event.data.sourceFaction !== filter.sourceFaction) return false;
     if (filter.notSelf && event.data.source === event.data.target) return false;
+    if (filter.needPlay && !event.data.cardName) return false;
     return true;
   }
 
   private evaluateCondition(condition: string, game: Game, player: Player, event: GameEvent): boolean {
     if (condition === 'givenCardsThisRound >= 2') {
-      return ((event.data.givenCardsThisRound as number) || 0) >= 2;
+      const given = (game.getExtraState(`givenCards_${player.id}`) as number) || 0;
+      return given >= 2;
     }
     if (condition === 'injured') {
       return player.hp < player.maxHp;

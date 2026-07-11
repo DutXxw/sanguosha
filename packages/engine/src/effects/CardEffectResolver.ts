@@ -228,7 +228,14 @@ export class CardEffectResolver {
       case '乐不思蜀':
         return targets.length === 1;
       default:
-        return card.type === 'equip';
+        if (card.type === 'equip') {
+          return true;
+        }
+        if (player.equipment.weapon?.name === '丈八蛇矛') {
+          const otherBasic = player.hand.filter((c) => c.id !== card.id && (c.type === 'basic' || c.type === 'trick'));
+          return otherBasic.length >= 1;
+        }
+        return false;
     }
   }
 
@@ -288,6 +295,17 @@ export class CardEffectResolver {
           dodged = false;
         }
       }
+
+      if (dodged && source.equipment.weapon?.name === '青龙偃月刀') {
+        const extraSlash = await this.tryQinglongSlash(source, target);
+        if (extraSlash) {
+          dodged = false;
+        }
+      }
+    }
+
+    if (!dodged && source.equipment.weapon?.name === '雌雄双股剑' && target.faction !== source.faction) {
+      await this.tryCixiongEffect(source, target);
     }
 
     this.game.getEventBus().emit('cardEffect', {
@@ -307,6 +325,15 @@ export class CardEffectResolver {
       if (source.equipment.weapon?.name === '麒麟弓') {
         this.tryQilinBowDisarm(source, target);
       }
+    }
+
+    if (dodged && source.equipment.weapon?.name === '方天画戟' && source.hand.length === 0) {
+      this.game.getEventBus().emit('cardResolved', {
+        source: source.id,
+        cardName: '方天画戟',
+        skillTriggered: true,
+        multiTarget: true,
+      });
     }
 
     this.game.getEventBus().emit('cardResolved', {
@@ -699,6 +726,65 @@ export class CardEffectResolver {
       cardName: '麒麟弓',
       disarmed: toRemove.id,
     });
+  }
+
+  private async tryQinglongSlash(source: Player, target: Player): Promise<boolean> {
+    const slashIdx = source.hand.findIndex((c) => c.name === '杀');
+    if (slashIdx === -1) return false;
+
+    const prompt: import('@sanguosha/shared').GamePrompt = {
+      type: 'respondCard',
+      message: `${source.name} 的青龙偃月刀触发，是否追加一张杀？`,
+      cardFilter: { types: ['slash'] as any },
+      timeout: 15,
+    };
+
+    const response = await this.responseManager.getProvider().askForResponse(prompt, source, this.game);
+    if (response.type === 'none' || !response.card) return false;
+
+    const idx = source.hand.findIndex((c) => c.id === response.card!.id);
+    if (idx !== -1) {
+      source.hand.splice(idx, 1);
+      this.game.discardCards(source.id, [response.card.id]);
+      return true;
+    }
+    return false;
+  }
+
+  private async tryCixiongEffect(source: Player, target: Player): Promise<void> {
+    const prompt: import('@sanguosha/shared').GamePrompt = {
+      type: 'chooseTarget',
+      message: `${source.name} 的雌雄双股剑触发，令 ${target.name} 选择：弃一张牌或让你摸一张牌`,
+      minTargets: 0,
+      maxTargets: 0,
+      timeout: 15,
+    };
+
+    const response = await this.responseManager.getProvider().askForResponse(prompt, target, this.game);
+    if (response.type === 'none') {
+      this.game.drawCards(source.id, 1);
+    } else {
+      if (target.hand.length > 0) {
+        const card = target.hand[0];
+        this.game.discardCards(target.id, [card.id]);
+      } else {
+        this.game.drawCards(source.id, 1);
+      }
+    }
+  }
+
+  private tryZhabasheMaoEffect(source: Player, _target: Player): void {
+    const twoCards = source.hand.filter((c) => c.type === 'basic' || c.type === 'trick');
+    if (twoCards.length >= 2) {
+      const toDiscard = twoCards.slice(0, 2);
+      this.game.discardCards(source.id, toDiscard.map((c) => c.id));
+      const virtualSlash: Card = {
+        ...toDiscard[0],
+        name: '杀',
+        type: 'basic',
+      };
+      source.hand.push(virtualSlash);
+    }
   }
 
   private resolveEquip(ctx: UseCardContext): UseCardResult {

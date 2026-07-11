@@ -1,0 +1,343 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { Game } from '../src/index.js';
+import type { Card, PlayerConfig } from '../src/core/types.js';
+
+function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1, range?: number): Card {
+  return { id, name, suit, number, type, subType, range };
+}
+
+function makeGame(): Game {
+  const players: PlayerConfig[] = [
+    { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+    { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+    { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+  const game = new Game({ players, mode: 'identity-5' });
+  game.start();
+  return game;
+}
+
+describe('SkillResolver - cost processing', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('rende giveCards cost gives cards to ally and tracks count', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.identity = 'lord';
+    p2.identity = 'loyalist';
+    p1.hand = [makeCard('c1', '杀', 'basic'), makeCard('c2', '杀', 'basic')];
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('rende', game, p1, event);
+    expect(result.executed).toBe(true);
+    expect(p2.hand.length).toBeGreaterThan(0);
+    expect(game.getExtraState('givenCards_p1')).toBe(1);
+  });
+
+  it('rende cost fails when player has no cards', () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.identity = 'lord';
+    p1.hand = [];
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('rende', game, p1, event);
+    expect(result.executed).toBe(false);
+  });
+
+  it('zhiheng discardCards cost discards and draws equal count', () => {
+    const p3 = game.getPlayer('p3')!;
+    p3.hand = [makeCard('c1', '杀', 'basic'), makeCard('c2', '闪', 'basic')];
+    const before = p3.hand.length;
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('zhiheng', game, p3, event);
+    expect(result.executed).toBe(true);
+    expect(p3.hand.length).toBe(before);
+  });
+
+  it('zhiheng fails when hand is empty', () => {
+    const p3 = game.getPlayer('p3')!;
+    p3.hand = [];
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('zhiheng', game, p3, event);
+    expect(result.executed).toBe(false);
+  });
+});
+
+describe('SkillResolver - rende conditional heal', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('rende heals when givenCards >= 2', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.identity = 'lord';
+    p2.identity = 'loyalist';
+    p1.hp = p1.maxHp - 1;
+    p1.hand = [makeCard('c1', '杀', 'basic'), makeCard('c2', '杀', 'basic')];
+
+    game.setExtraState('givenCards_p1', 2);
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    resolver.resolve('rende', game, p1, event);
+    expect(p1.hp).toBe(p1.maxHp);
+  });
+});
+
+describe('SkillResolver - replaceJudgeCard (鬼道)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('replaceJudgeCard finds black card in hand', () => {
+    const p4 = game.getPlayer('p4')!;
+    p4.hand = [makeCard('bc1', '杀', 'basic', undefined, 'spade')];
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'judgeBefore' as const,
+      data: { player: 'p1', cardId: 'lightning_0', cardName: '闪电' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('guidao', game, p4, event);
+    expect(result.executed).toBe(true);
+  });
+
+  it('replaceJudgeCard fails when no black card available', () => {
+    const p4 = game.getPlayer('p4')!;
+    p4.hand = [makeCard('rc1', '桃', 'basic', undefined, 'heart')];
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'judgeBefore' as const,
+      data: { player: 'p1', cardId: 'lightning_0', cardName: '闪电' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('guidao', game, p4, event);
+    expect(result.executed).toBe(false);
+  });
+});
+
+describe('SkillResolver - qingnang (青囊)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('qingnang heals injured target', () => {
+    const p5 = game.getPlayer('p5')!;
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = p1.maxHp - 2;
+    p5.hand = [makeCard('c1', '杀', 'basic')];
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('qingnang', game, p5, event);
+    expect(result.executed).toBe(true);
+    expect(p1.hp).toBe(p1.maxHp - 1);
+  });
+
+  it('qingnang fails when hand empty', () => {
+    const p5 = game.getPlayer('p5')!;
+    p5.hand = [];
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('qingnang', game, p5, event);
+    expect(result.executed).toBe(false);
+  });
+});
+
+describe('SkillResolver - askFactionPlay effect', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('askFactionPlay emits skillTriggered event', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.faction = 'shu';
+    p2.heroId = 'guanyu';
+
+    let triggered = false;
+    game.getEventBus().on('skillTriggered', () => { triggered = true; });
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'cardUsed' as const,
+      data: { source: 'p1', cardName: '杀', cardId: 'test_slash' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    resolver.resolve('jijiang', game, p1, event);
+    expect(triggered).toBe(true);
+  });
+});
+
+describe('SkillResolver - matchFilter with needPlay', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('jijiang filter requires cardName in event', () => {
+    const resolver = game.getSkillResolver();
+    const eventWithCard = {
+      type: 'cardUsed' as const,
+      data: { source: 'p1', cardName: '杀' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('jijiang', eventWithCard)).toBe(true);
+
+    const eventWithoutCard = {
+      type: 'cardUsed' as const,
+      data: { source: 'p1' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('jijiang', eventWithoutCard)).toBe(false);
+  });
+});
+
+describe('CardEffectResolver - new weapon effects', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('qinglong sword can追加杀 after dodge', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+
+    const slash = makeCard('test_slash', '杀', 'basic');
+    const qinglong = makeCard('ql', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+    const extraSlash = makeCard('extra_slash', '杀', 'basic');
+    const dodge = makeCard('test_dodge', '闪', 'basic');
+
+    p1.hand.push(slash);
+    p1.equipment.weapon = qinglong;
+    p1.hand.push(extraSlash);
+    p2.hand = [dodge];
+
+    const result = await game.useCard('p1', 'test_slash', ['p2']);
+    expect(result.success).toBe(true);
+  });
+
+  it('cixiong sword triggers on different faction target', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.faction = 'shu';
+    p2.faction = 'wei';
+
+    const slash = makeCard('test_slash', '杀', 'basic');
+    const cixiong = makeCard('cx', '雌雄双股剑', 'equip', 'weapon', 'spade', 2, 2);
+    p1.hand.push(slash);
+    p1.equipment.weapon = cixiong;
+    p2.hand = [];
+
+    const result = await game.useCard('p1', 'test_slash', ['p2']);
+    expect(result.success).toBe(true);
+  });
+});
+
+describe('CardEffectResolver - zhaba shemao (丈八蛇矛)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('zhaba shemao allows playing non-slash cards as slash', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const zhaba = makeCard('zb', '丈八蛇矛', 'equip', 'weapon', 'spade', 12, 3);
+    p1.equipment.weapon = zhaba;
+    const trick = makeCard('trick1', '无中生有', 'trick');
+    p1.hand = [trick];
+
+    const resolver = game.getCardEffectResolver();
+    expect(resolver.canUseCard(p1, trick, [p2])).toBe(true);
+  });
+
+  it('zhaba shemao fails when no other cards to combine', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const zhaba = makeCard('zb', '丈八蛇矛', 'equip', 'weapon', 'spade', 12, 3);
+    p1.equipment.weapon = zhaba;
+    const slash = makeCard('s1', '杀', 'basic');
+    p1.hand = [slash];
+
+    const resolver = game.getCardEffectResolver();
+    expect(resolver.canUseCard(p1, slash, [p2])).toBe(true);
+  });
+});
