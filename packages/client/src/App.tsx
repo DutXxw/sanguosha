@@ -20,9 +20,12 @@ function App() {
   const resetGame = useGameStore((state) => state.resetGame);
   const setError = useGameStore((state) => state.setError);
   const selectCard = useGameStore((state) => state.selectCard);
+  const selectPlayer = useGameStore((state) => state.selectPlayer);
   const playCard = useGameStore((state) => state.playCard);
   const pass = useGameStore((state) => state.pass);
   const selectedCardId = useGameStore((state) => state.selectedCardId);
+  const selectedPlayerId = useGameStore((state) => state.selectedPlayerId);
+  const promptQueue = useGameStore((state) => state.promptQueue);
 
   useEffect(() => {
     if (!socketClient) return;
@@ -61,8 +64,12 @@ function App() {
       setError(error.message);
     };
 
-    const handleGameOver = () => {
+    const handleGameOver = (data: { winner?: string }) => {
       clearPrompts();
+      resetGame();
+      if (data?.winner) {
+        setError(`游戏结束！胜方: ${data.winner}`);
+      }
     };
 
     socket.on('game:state', handleGameState);
@@ -74,7 +81,7 @@ function App() {
     return () => {
       socket.removeAllListeners();
     };
-  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, setError]);
+  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError]);
 
   const handleConnect = useCallback(() => {
     if (!roomId || !name) return;
@@ -91,15 +98,23 @@ function App() {
     selectCard(cardId);
   }, [selectCard]);
 
+  const handlePlayerSelect = useCallback((playerId: string) => {
+    const currentPrompt = promptQueue[0];
+    if (!currentPrompt || currentPrompt.type !== 'chooseTarget') return;
+    selectPlayer(playerId);
+  }, [promptQueue, selectPlayer]);
+
   const handlePlayCard = useCallback(() => {
     if (!socketClient || !selectedCardId) return;
+    const currentPrompt = promptQueue[0];
+    const targetIds = currentPrompt?.type === 'chooseTarget' && selectedPlayerId ? [selectedPlayerId] : [];
     socketClient.emit({
       type: 'playCard',
       cardId: selectedCardId,
-      targetIds: [],
+      targetIds,
     });
-    playCard(selectedCardId, []);
-  }, [socketClient, selectedCardId, playCard]);
+    playCard(selectedCardId, targetIds);
+  }, [socketClient, selectedCardId, selectedPlayerId, promptQueue, playCard]);
 
   const handlePass = useCallback(() => {
     if (!socketClient) return;
@@ -175,6 +190,7 @@ function App() {
       </div>
       <GameBoard
         onCardClick={handleCardClick}
+        onPlayerSelect={handlePlayerSelect}
       />
     </div>
   );

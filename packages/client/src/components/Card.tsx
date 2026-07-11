@@ -7,6 +7,8 @@ interface CardProps {
   selected?: boolean;
   disabled?: boolean;
   isBack?: boolean;
+  filterCard?: { types?: string[]; suits?: string[] };
+  currentPromptType?: string;
 }
 
 const SUIT_SYMBOLS = {
@@ -23,7 +25,31 @@ const SUIT_COLORS = {
   diamond: '#e74c3c',
 };
 
-export const Card: React.FC<CardProps> = ({ card, onClick, selected, disabled, isBack }) => {
+export const isCardAllowed = (
+  card: CardType,
+  filterCard?: { types?: string[]; suits?: string[] }
+): boolean => {
+  if (!filterCard) return true;
+  if (filterCard.types && filterCard.types.length > 0) {
+    if (!filterCard.types.includes(card.type)) return false;
+  }
+  if (filterCard.suits && filterCard.suits.length > 0) {
+    if (!filterCard.suits.includes(card.suit)) return false;
+  }
+  return true;
+};
+
+export const Card: React.FC<CardProps> = ({
+  card,
+  onClick,
+  selected,
+  disabled,
+  isBack,
+  filterCard,
+}) => {
+  const allowed = isCardAllowed(card, filterCard);
+  const greyed = filterCard && !allowed;
+
   if (isBack || card.name === 'card_back') {
     return (
       <div
@@ -62,11 +88,11 @@ export const Card: React.FC<CardProps> = ({ card, onClick, selected, disabled, i
         display: 'flex',
         flexDirection: 'column',
         padding: '4px',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.5 : 1,
+        cursor: disabled || greyed ? 'not-allowed' : 'pointer',
+        opacity: disabled || greyed ? 0.4 : 1,
         boxSizing: 'border-box',
       }}
-      onClick={disabled ? undefined : onClick}
+      onClick={disabled || greyed ? undefined : onClick}
     >
       <div style={{ fontSize: '12px', color: suitColor, fontWeight: 'bold' }}>
         {suitSymbol} {card.number}

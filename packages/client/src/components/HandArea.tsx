@@ -1,15 +1,24 @@
 import React from 'react';
 import { Card } from './Card';
-import { Card as CardType } from '../socketClient';
+import { Card as CardType, GamePrompt } from '../socketClient';
 
 interface HandAreaProps {
   cards: CardType[];
   onCardClick?: (cardId: string) => void;
   selectedCardId?: string | null;
   disabled?: boolean;
+  currentPrompt?: GamePrompt | null;
 }
 
-export const HandArea: React.FC<HandAreaProps> = ({ cards, onCardClick, selectedCardId, disabled }) => {
+export const HandArea: React.FC<HandAreaProps> = ({
+  cards,
+  onCardClick,
+  selectedCardId,
+  disabled,
+  currentPrompt,
+}) => {
+  const filterCard = currentPrompt?.cardFilter;
+
   return (
     <div
       style={{
@@ -29,6 +38,8 @@ export const HandArea: React.FC<HandAreaProps> = ({ cards, onCardClick, selected
           selected={selectedCardId === card.id}
           disabled={disabled}
           onClick={() => onCardClick?.(card.id)}
+          filterCard={filterCard}
+          currentPromptType={currentPrompt?.type}
         />
       ))}
     </div>

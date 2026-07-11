@@ -3,6 +3,7 @@ import { HandArea } from './HandArea';
 import { JudgeArea } from './JudgeArea';
 import { EquipArea } from './EquipArea';
 import { PlayerState } from '../gameStore';
+import { GamePrompt } from '../socketClient';
 
 interface PlayerSeatProps {
   player: PlayerState;
@@ -11,6 +12,7 @@ interface PlayerSeatProps {
   selectedCardId?: string | null;
   disabled?: boolean;
   onClick?: () => void;
+  currentPrompt?: GamePrompt | null;
 }
 
 const FACTION_COLORS: Record<string, string> = {
@@ -28,6 +30,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   selectedCardId,
   disabled,
   onClick,
+  currentPrompt,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
 
@@ -97,6 +100,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
             disabled={disabled}
+            currentPrompt={currentPrompt}
           />
         ) : (
           <div

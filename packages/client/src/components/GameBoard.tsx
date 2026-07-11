@@ -1,6 +1,7 @@
 import React from 'react';
 import { PlayerSeat } from './PlayerSeat';
 import { useGameStore, PlayerState, maskOpponentHand } from '../gameStore';
+import { GamePrompt } from '../socketClient';
 
 interface GameBoardProps {
   onCardClick?: (cardId: string) => void;
@@ -17,6 +18,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const myPlayerId = useGameStore((state) => state.myPlayerId);
   const promptQueue = useGameStore((state) => state.promptQueue);
   const selectedCardId = useGameStore((state) => state.selectedCardId);
+  const selectedPlayerId = useGameStore((state) => state.selectedPlayerId);
 
   const maskedPlayers = maskOpponentHand(players, myPlayerId);
   const playersWithCurrent = maskedPlayers.map((p) => ({
@@ -24,7 +26,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     isCurrentPlayer: p.id === currentPlayerId,
   }));
 
-  const currentPrompt = promptQueue[0] || null;
+  const currentPrompt: GamePrompt | null = promptQueue[0] || null;
+  const needsTarget = currentPrompt?.type === 'chooseTarget' ||
+    (currentPrompt?.minTargets && currentPrompt.minTargets > 0);
 
   return (
     <div style={{ padding: '16px', background: '#f5f5f5', minHeight: '100vh' }}>
@@ -66,7 +70,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             {currentPrompt.cardFilter && (
               <span> | 筛选: {JSON.stringify(currentPrompt.cardFilter)}</span>
             )}
+            {needsTarget && (
+              <span> | 需要选择 {currentPrompt.minTargets}-{currentPrompt.maxTargets} 个目标</span>
+            )}
           </div>
+          {needsTarget && selectedPlayerId && (
+            <div style={{ fontSize: '12px', color: '#155724', marginTop: '4px' }}>
+              已选: {selectedPlayerId}
+            </div>
+          )}
         </div>
       )}
 
@@ -84,6 +96,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             isSelf={player.id === myPlayerId}
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
+            currentPrompt={currentPrompt}
             onClick={() => onPlayerSelect?.(player.id)}
           />
         ))}
