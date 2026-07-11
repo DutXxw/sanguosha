@@ -9,14 +9,20 @@ function App() {
   const [name, setName] = useState<string>(`玩家${Math.floor(Math.random() * 1000)}`);
   const [roomId, setRoomId] = useState<string>('');
   const [connected, setConnected] = useState(false);
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const playerIdRef = useRef<string>('');
 
+  const setMyPlayerId = useGameStore((state) => state.setMyPlayerId);
   const setPlayers = useGameStore((state) => state.setPlayers);
   const setPhase = useGameStore((state) => state.setPhase);
   const setCurrentPlayerId = useGameStore((state) => state.setCurrentPlayerId);
-  const setPendingPrompt = useGameStore((state) => state.setPendingPrompt);
+  const enqueuePrompt = useGameStore((state) => state.enqueuePrompt);
+  const clearPrompts = useGameStore((state) => state.clearPrompts);
+  const resetGame = useGameStore((state) => state.resetGame);
   const setError = useGameStore((state) => state.setError);
+  const selectCard = useGameStore((state) => state.selectCard);
+  const playCard = useGameStore((state) => state.playCard);
+  const pass = useGameStore((state) => state.pass);
+  const selectedCardId = useGameStore((state) => state.selectedCardId);
 
   useEffect(() => {
     if (!socketClient) return;
@@ -33,6 +39,7 @@ function App() {
         hp: p.hp,
         maxHp: p.maxHp,
         hand: p.hand as CardType[],
+        handCount: p.hand.length,
         equip: p.equip as CardType[] | undefined,
         judgeCards: p.judgeCards as CardType[],
         isCurrentPlayer: (p.id || p.playerId) === state.currentPlayerId,
@@ -47,7 +54,7 @@ function App() {
     };
 
     const handlePrompt = (prompt: GamePrompt) => {
-      setPendingPrompt(prompt);
+      enqueuePrompt(prompt);
     };
 
     const handleError = (error: { error: string; message: string }) => {
@@ -55,7 +62,7 @@ function App() {
     };
 
     const handleGameOver = () => {
-      setPendingPrompt(null);
+      clearPrompts();
     };
 
     socket.on('game:state', handleGameState);
@@ -67,21 +74,22 @@ function App() {
     return () => {
       socket.removeAllListeners();
     };
-  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, setPendingPrompt, setError]);
+  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, setError]);
 
   const handleConnect = useCallback(() => {
     if (!roomId || !name) return;
     const client = new SocketClient(roomId, name, 'http://localhost:3001', (assignedId) => {
       playerIdRef.current = assignedId;
       setPlayerId(assignedId);
+      setMyPlayerId(assignedId);
     });
     setSocketClient(client);
     setConnected(true);
-  }, [roomId, name]);
+  }, [roomId, name, setMyPlayerId]);
 
   const handleCardClick = useCallback((cardId: string) => {
-    setSelectedCardId(cardId);
-  }, []);
+    selectCard(cardId);
+  }, [selectCard]);
 
   const handlePlayCard = useCallback(() => {
     if (!socketClient || !selectedCardId) return;
@@ -90,14 +98,14 @@ function App() {
       cardId: selectedCardId,
       targetIds: [],
     });
-    setSelectedCardId(null);
-  }, [socketClient, selectedCardId]);
+    playCard(selectedCardId, []);
+  }, [socketClient, selectedCardId, playCard]);
 
   const handlePass = useCallback(() => {
     if (!socketClient) return;
     socketClient.emit({ type: 'pass' });
-    setPendingPrompt(null);
-  }, [socketClient, setPendingPrompt]);
+    pass();
+  }, [socketClient, pass]);
 
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
@@ -109,7 +117,6 @@ function App() {
       type: 'discard',
       cardIds: [selectedCardId],
     });
-    setSelectedCardId(null);
   }, [socketClient, selectedCardId]);
 
   if (!connected) {
@@ -167,9 +174,7 @@ function App() {
         </span>
       </div>
       <GameBoard
-        currentPlayerId={playerId}
         onCardClick={handleCardClick}
-        selectedCardId={selectedCardId}
       />
     </div>
   );

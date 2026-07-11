@@ -9,6 +9,7 @@ export interface PlayerState {
   hp: number;
   maxHp: number;
   hand: Card[];
+  handCount: number;
   equip?: Card[];
   judgeCards: Card[];
   isCurrentPlayer: boolean;
@@ -18,35 +19,40 @@ export interface GameStore {
   players: PlayerState[];
   phase: string;
   currentPlayerId: string;
-  pendingPrompt: GamePrompt | null;
+  myPlayerId: string;
+  promptQueue: GamePrompt[];
   error: string | null;
   selectedPlayerId: string | null;
+  selectedCardId: string | null;
+  setMyPlayerId: (id: string) => void;
   setPlayers: (players: PlayerState[]) => void;
   addPlayer: (player: PlayerState) => void;
   updatePlayer: (playerId: string, updates: Partial<PlayerState>) => void;
   setPhase: (phase: string) => void;
   setCurrentPlayerId: (currentPlayerId: string) => void;
-  setPendingPrompt: (prompt: GamePrompt | null) => void;
+  enqueuePrompt: (prompt: GamePrompt) => void;
+  dequeuePrompt: () => void;
+  clearPrompts: () => void;
   setError: (error: string | null) => void;
   selectPlayer: (playerId: string | null) => void;
-  // Player actions
+  selectCard: (cardId: string | null) => void;
   playCard: (cardId: string, targetIds: string[]) => void;
-  discardCard: (cardId: string) => void;
-  respondCard: (cardId: string) => void;
-  useSkill: (skillId: string, targetIds: string[]) => void;
+  discardCard: (cardIds: string[]) => void;
   pass: () => void;
-  // Prompt responses
-  handlePromptResponse: (cardId?: string, targetIds?: string[]) => void;
-  cancelPrompt: () => void;
+  resetGame: () => void;
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
   players: [],
   phase: 'prepare',
   currentPlayerId: '',
-  pendingPrompt: null,
+  myPlayerId: '',
+  promptQueue: [],
   error: null,
   selectedPlayerId: null,
+  selectedCardId: null,
+
+  setMyPlayerId: (id) => set({ myPlayerId: id }),
 
   setPlayers: (players) => set({ players }),
 
@@ -66,78 +72,76 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setCurrentPlayerId: (currentPlayerId) => set({ currentPlayerId }),
 
-  setPendingPrompt: (prompt) => set({ pendingPrompt: prompt }),
+  enqueuePrompt: (prompt) =>
+    set((state) => ({
+      promptQueue: [...state.promptQueue, prompt],
+    })),
+
+  dequeuePrompt: () =>
+    set((state) => ({
+      promptQueue: state.promptQueue.slice(1),
+    })),
+
+  clearPrompts: () => set({ promptQueue: [] }),
 
   setError: (error) => set({ error }),
 
-  selectPlayer: (playerId) => set({ selectedPlayerId: playerId }),
+  selectPlayer: (playerId) =>
+    set((state) => ({
+      selectedPlayerId: state.selectedPlayerId === playerId ? null : playerId,
+    })),
 
-  // Player actions
+  selectCard: (cardId) =>
+    set((state) => ({
+      selectedCardId: state.selectedCardId === cardId ? null : cardId,
+    })),
+
   playCard: (cardId, targetIds) => {
-    const { pendingPrompt } = get();
-    if (!pendingPrompt) return;
-
-    if (pendingPrompt.type === 'playCard' || pendingPrompt.type === 'respondCard') {
-      get().handlePromptResponse(cardId, targetIds);
-    }
+    const { promptQueue, dequeuePrompt } = get();
+    if (promptQueue.length === 0) return;
+    dequeuePrompt();
+    set({ selectedCardId: null, selectedPlayerId: null });
   },
 
-  discardCard: (cardId) => {
-    const { pendingPrompt } = get();
-    if (!pendingPrompt) return;
-
-    if (pendingPrompt.type === 'discard') {
-      get().setPendingPrompt(null);
-    }
-  },
-
-  respondCard: (cardId) => {
-    const { pendingPrompt } = get();
-    if (!pendingPrompt) return;
-
-    if (pendingPrompt.type === 'respondCard') {
-      get().handlePromptResponse(cardId, []);
-    }
-  },
-
-  useSkill: (skillId, targetIds) => {
-    const { pendingPrompt } = get();
-    if (!pendingPrompt) return;
-
-    if (pendingPrompt.type === 'useSkill') {
-      get().handlePromptResponse(undefined, targetIds);
-    }
+  discardCard: (cardIds) => {
+    const { promptQueue, dequeuePrompt } = get();
+    if (promptQueue.length === 0) return;
+    dequeuePrompt();
+    set({ selectedCardId: null });
   },
 
   pass: () => {
-    get().handlePromptResponse();
+    const { promptQueue, dequeuePrompt } = get();
+    if (promptQueue.length === 0) return;
+    dequeuePrompt();
+    set({ selectedCardId: null, selectedPlayerId: null });
   },
 
-  // Prompt responses
-  handlePromptResponse: (cardId?: string, targetIds?: string[]) => {
-    const { pendingPrompt } = get();
-    if (!pendingPrompt || pendingPrompt.type === 'discard') return;
-
-    setTimeout(() => {
-      get().setPendingPrompt(null);
-    }, 500);
-
-    if (pendingPrompt.type === 'playCard') {
-      get().playCard(cardId!, targetIds || []);
-    } else if (pendingPrompt.type === 'respondCard') {
-      get().respondCard(cardId!);
-    } else if (pendingPrompt.type === 'useSkill') {
-      get().useSkill('skill_placeholder', targetIds || []);
-    } else if (pendingPrompt.type === 'chooseTarget') {
-      get().playCard(cardId!, targetIds || []);
-    }
-  },
-
-  cancelPrompt: () => {
-    set({ pendingPrompt: null, error: null });
-  },
+  resetGame: () =>
+    set({
+      players: [],
+      phase: 'prepare',
+      currentPlayerId: '',
+      promptQueue: [],
+      error: null,
+      selectedPlayerId: null,
+      selectedCardId: null,
+    }),
 }));
 
 export const getPlayerById = (players: PlayerState[], playerId: string): PlayerState | undefined => {
   return players.find((p) => p.id === playerId);
+};
+
+export const maskOpponentHand = (players: PlayerState[], myPlayerId: string): PlayerState[] => {
+  return players.map((p) => {
+    if (p.id === myPlayerId) {
+      return { ...p, handCount: p.hand.length };
+    }
+    return {
+      ...p,
+      hand: [],
+      handCount: p.hand.length,
+    };
+  });
 };

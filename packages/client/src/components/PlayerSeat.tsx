@@ -3,7 +3,6 @@ import { HandArea } from './HandArea';
 import { JudgeArea } from './JudgeArea';
 import { EquipArea } from './EquipArea';
 import { PlayerState } from '../gameStore';
-import { Card as CardType } from '../socketClient';
 
 interface PlayerSeatProps {
   player: PlayerState;
@@ -31,10 +30,6 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   onClick,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
-
-  const displayHand = isSelf
-    ? player.hand
-    : player.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const }));
 
   return (
     <div
@@ -94,14 +89,48 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
 
       <div>
         <div style={{ fontSize: '10px', color: '#999', marginBottom: '4px' }}>
-          手牌 ({player.hand.length})
+          手牌 ({player.handCount ?? player.hand.length})
         </div>
-        <HandArea
-          cards={displayHand as CardType[]}
-          onCardClick={onCardClick}
-          selectedCardId={selectedCardId}
-          disabled={!isSelf || disabled}
-        />
+        {isSelf ? (
+          <HandArea
+            cards={player.hand}
+            onCardClick={onCardClick}
+            selectedCardId={selectedCardId}
+            disabled={disabled}
+          />
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              gap: '4px',
+              padding: '8px',
+              background: 'rgba(255, 255, 255, 0.7)',
+              borderRadius: '4px',
+              minHeight: '100px',
+              alignItems: 'center',
+            }}
+          >
+            {Array.from({ length: player.handCount ?? 0 }).map((_, i) => (
+              <div
+                key={i}
+                style={{
+                  width: '60px',
+                  height: '90px',
+                  border: '1px solid #ddd',
+                  borderRadius: '4px',
+                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#fff',
+                  fontSize: '24px',
+                }}
+              >
+                ?
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

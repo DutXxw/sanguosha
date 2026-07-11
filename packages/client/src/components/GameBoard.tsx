@@ -1,29 +1,30 @@
 import React from 'react';
 import { PlayerSeat } from './PlayerSeat';
-import { useGameStore, PlayerState } from '../gameStore';
-import { Card as CardType } from '../socketClient';
+import { useGameStore, PlayerState, maskOpponentHand } from '../gameStore';
 
 interface GameBoardProps {
-  currentPlayerId: string;
   onCardClick?: (cardId: string) => void;
-  selectedCardId?: string | null;
   onPlayerSelect?: (playerId: string) => void;
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
-  currentPlayerId,
   onCardClick,
-  selectedCardId,
   onPlayerSelect,
 }) => {
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
-  const pendingPrompt = useGameStore((state) => state.pendingPrompt);
+  const currentPlayerId = useGameStore((state) => state.currentPlayerId);
+  const myPlayerId = useGameStore((state) => state.myPlayerId);
+  const promptQueue = useGameStore((state) => state.promptQueue);
+  const selectedCardId = useGameStore((state) => state.selectedCardId);
 
-  const playersWithCurrent = players.map((p) => ({
+  const maskedPlayers = maskOpponentHand(players, myPlayerId);
+  const playersWithCurrent = maskedPlayers.map((p) => ({
     ...p,
     isCurrentPlayer: p.id === currentPlayerId,
   }));
+
+  const currentPrompt = promptQueue[0] || null;
 
   return (
     <div style={{ padding: '16px', background: '#f5f5f5', minHeight: '100vh' }}>
@@ -42,7 +43,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         <div style={{ fontSize: '14px', color: '#666' }}>当前阶段: {phase}</div>
       </div>
 
-      {pendingPrompt && (
+      {currentPrompt && (
         <div
           style={{
             background: '#fff3cd',
@@ -53,12 +54,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           }}
         >
           <div style={{ fontWeight: 'bold', marginBottom: '8px' }}>
-            {pendingPrompt.message}
+            {currentPrompt.message}
+            {promptQueue.length > 1 && (
+              <span style={{ fontSize: '12px', color: '#856404', marginLeft: '8px' }}>
+                (队列: {promptQueue.length})
+              </span>
+            )}
           </div>
           <div style={{ fontSize: '12px', color: '#856404' }}>
-            类型: {pendingPrompt.type}
-            {pendingPrompt.cardFilter && (
-              <span> | 筛选: {JSON.stringify(pendingPrompt.cardFilter)}</span>
+            类型: {currentPrompt.type}
+            {currentPrompt.cardFilter && (
+              <span> | 筛选: {JSON.stringify(currentPrompt.cardFilter)}</span>
             )}
           </div>
         </div>
@@ -75,7 +81,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           <PlayerSeat
             key={player.id}
             player={player as PlayerState}
-            isSelf={player.id === currentPlayerId}
+            isSelf={player.id === myPlayerId}
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
             onClick={() => onPlayerSelect?.(player.id)}
