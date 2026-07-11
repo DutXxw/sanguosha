@@ -27,11 +27,15 @@ export class OfflineGameMode {
     const factions = ['shu', 'wei', 'wu', 'qun', 'qun'];
     const heroIdx = heroes.indexOf(config.humanHeroId);
     if (heroIdx >= 0) {
+      const humanFaction = factions[heroIdx];
       heroes.splice(heroIdx, 1);
       factions.splice(heroIdx, 1);
+      heroes.unshift(config.humanHeroId);
+      factions.unshift(humanFaction);
+    } else {
+      heroes.unshift(config.humanHeroId);
+      factions.unshift('qun');
     }
-    heroes.unshift(config.humanHeroId);
-    factions.unshift('shu');
 
     const players: PlayerConfig[] = heroes.map((heroId, i) => ({
       id: i === 0 ? this.humanPlayerId : `ai_${i}`,

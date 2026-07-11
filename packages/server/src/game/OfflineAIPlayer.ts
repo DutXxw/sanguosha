@@ -2,6 +2,7 @@ import { AIDecisionEngine } from '@sanguosha/engine';
 import type { AIAction } from '@sanguosha/engine';
 import type { Game } from '@sanguosha/engine';
 import type { Card } from '@sanguosha/engine';
+import type { GameEvent, TimingEvent } from '@sanguosha/engine';
 
 export class OfflineAIPlayer {
   private playerId: string;
@@ -48,13 +49,21 @@ export class OfflineAIPlayer {
         await this.game.useCard(this.playerId, action.cardId, action.targetIds ?? []);
       } else if (action.type === 'useSkill' && action.skillId) {
         const resolver = this.game.getSkillResolver();
-        const event = {
-          type: 'phaseStart' as const,
-          data: { phase: 'play' },
+        const def = resolver.getSkill(action.skillId);
+        if (!def) {
+          this.game.endPlayPhase();
+          return;
+        }
+        const triggerType = (def.trigger?.split(':')[0] || 'phaseStart') as TimingEvent;
+        const event: GameEvent = {
+          type: triggerType,
+          data: { phase: 'play', targetIds: action.targetIds },
           timestamp: Date.now(),
           cancelled: false,
         };
-        resolver.resolve(action.skillId, this.game, player, event);
+        if (resolver.canTrigger(action.skillId, event)) {
+          resolver.resolve(action.skillId, this.game, player, event);
+        }
       } else {
         this.game.endPlayPhase();
         return;
