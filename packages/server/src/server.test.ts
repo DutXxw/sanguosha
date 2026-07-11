@@ -2,6 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GameRoom } from './GameRoom.js';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
 import type { GameAction } from '@sanguosha/shared';
+import { STANDARD_HEROES } from '@sanguosha/engine';
+
+function addPlayerWithHero(room: GameRoom, socketId: string, name: string, heroId: string): void {
+  room.addPlayer(socketId, name);
+  const player = (room as any).players.find((p: any) => p.socketId === socketId);
+  if (player) {
+    player.heroChoices = STANDARD_HEROES.map((h) => h.id);
+  }
+  room.selectHero(socketId, heroId);
+}
 
 describe('GameRoom', () => {
   let emitToPlayer: ReturnType<typeof vi.fn>;
@@ -31,7 +41,7 @@ describe('GameRoom', () => {
     expect(emitToRoom).toHaveBeenCalledWith('room:playerJoined', {
       playerId: 'player_0',
       name: 'Player1',
-      heroId: 'liubei',
+      heroId: '',
       playerCount: 1,
       maxPlayers: 5,
     });
@@ -59,7 +69,7 @@ describe('GameRoom', () => {
   });
 
   it('should emit room:playerReady when player sets ready', () => {
-    room.addPlayer('socket1', 'Player1');
+    addPlayerWithHero(room, 'socket1', 'Player1', 'liubei');
     room.setReady('socket1', true);
 
     expect(emitToRoom).toHaveBeenCalledWith('room:playerReady', {
@@ -68,9 +78,16 @@ describe('GameRoom', () => {
     });
   });
 
-  it('should select hero and emit room:heroSelected', () => {
+  it('should not ready when no hero selected', () => {
     room.addPlayer('socket1', 'Player1');
-    room.selectHero('socket1', 'zhaoyun');
+    room.setReady('socket1', true);
+
+    const calls = emitToRoom.mock.calls.filter((c) => c[0] === 'room:playerReady');
+    expect(calls.length).toBe(0);
+  });
+
+  it('should select hero and emit room:heroSelected', () => {
+    addPlayerWithHero(room, 'socket1', 'Player1', 'zhaoyun');
 
     expect(emitToRoom).toHaveBeenCalledWith('room:heroSelected', {
       playerId: 'player_0',
@@ -78,9 +95,21 @@ describe('GameRoom', () => {
     });
   });
 
+  it('should not select hero not in choices', () => {
+    room.addPlayer('socket1', 'Player1');
+    // Inject a known set of choices
+    const player = (room as any).players[0];
+    player.heroChoices = ['liubei', 'caocao', 'sunquan'];
+    // zhaoyun is not in choices
+    room.selectHero('socket1', 'zhaoyun');
+
+    const calls = emitToRoom.mock.calls.filter((c) => c[0] === 'room:heroSelected');
+    expect(calls.length).toBe(0);
+  });
+
   it('should not select hero when game started', async () => {
     for (let i = 0; i < 5; i++) {
-      room.addPlayer(`socket${i}`, `Player${i}`);
+      addPlayerWithHero(room, `socket${i}`, `Player${i}`, 'liubei');
       room.setReady(`socket${i}`, true);
     }
 
@@ -88,7 +117,7 @@ describe('GameRoom', () => {
 
     room.selectHero('socket0', 'zhaoyun');
 
-    const calls = emitToRoom.mock.calls.filter((c) => c[0] === 'room:heroSelected');
+    const calls = emitToRoom.mock.calls.filter((c) => c[0] === 'room:heroSelected' && (c[1] as any).heroId === 'zhaoyun');
     expect(calls.length).toBe(0);
   });
 
@@ -134,8 +163,9 @@ describe('GameRoom', () => {
   });
 
   it('should start game when 5 players ready', async () => {
+    const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
     for (let i = 0; i < 5; i++) {
-      room.addPlayer(`socket${i}`, `Player${i}`);
+      addPlayerWithHero(room, `socket${i}`, `Player${i}`, heroes[i]);
       room.setReady(`socket${i}`, true);
     }
 

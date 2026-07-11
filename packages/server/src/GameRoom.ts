@@ -1,6 +1,6 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
-import { getHeroById } from '@sanguosha/engine';
+import { getHeroById, STANDARD_HEROES } from '@sanguosha/engine';
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
 
@@ -11,6 +11,7 @@ interface RoomPlayer {
   heroId: string;
   faction: string;
   ready: boolean;
+  heroChoices: string[];
 }
 
 export class GameRoom {
@@ -39,35 +40,36 @@ export class GameRoom {
     if (this.players.length >= maxPlayers) return false;
     if (this.game) return false;
 
-    const heroPool = [
-      'liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo',
-      'guanyu', 'zhangfei', 'zhaoyun', 'zhugeliang', 'huangzhong',
-      'simayi', 'xiahoudun', 'guojia', 'zhouyu', 'lusu', 'ganning',
-      'lvbu', 'diaochan',
-    ];
     const idx = this.players.length;
-    const heroId = heroPool[idx % heroPool.length];
-    const hero = getHeroById(heroId);
-    const faction = hero?.faction ?? 'qun';
+    const heroChoices = this.dealHeroChoices(3);
 
     this.players.push({
       socketId,
       playerId: `player_${idx}`,
       name,
-      heroId,
-      faction,
+      heroId: '',
+      faction: 'qun',
       ready: false,
+      heroChoices,
     });
+
+    this.emitToPlayer(socketId, 'room:heroChoices', { heroChoices });
 
     this.emitToRoom('room:playerJoined', {
       playerId: `player_${idx}`,
       name,
-      heroId,
+      heroId: '',
       playerCount: this.players.length,
       maxPlayers,
     });
 
     return true;
+  }
+
+  private dealHeroChoices(count: number): string[] {
+    const pool = STANDARD_HEROES.map((h) => h.id);
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, count);
   }
 
   removePlayer(socketId: string): void {
@@ -88,6 +90,8 @@ export class GameRoom {
   setReady(socketId: string, ready: boolean): void {
     const player = this.players.find((p) => p.socketId === socketId);
     if (!player) return;
+    if (ready && !player.heroId) return;
+
     player.ready = ready;
 
     this.emitToRoom('room:playerReady', {
@@ -103,7 +107,11 @@ export class GameRoom {
   selectHero(socketId: string, heroId: string): void {
     const player = this.players.find((p) => p.socketId === socketId);
     if (!player || this.game) return;
+    if (!player.heroChoices.includes(heroId)) return;
+
     player.heroId = heroId;
+    const hero = getHeroById(heroId);
+    player.faction = hero?.faction ?? 'qun';
 
     this.emitToRoom('room:heroSelected', {
       playerId: player.playerId,
