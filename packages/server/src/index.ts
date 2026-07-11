@@ -29,7 +29,7 @@ app.get('/api/heroes', async (_req, res) => {
 });
 
 app.post('/api/offline/start', async (req, res) => {
-  const { playerId, name, heroId } = req.body;
+  const { playerId, name, heroId, mode } = req.body;
   if (!playerId || !name || !heroId) {
     res.status(400).json({ error: 'Missing required fields: playerId, name, heroId' });
     return;
@@ -40,6 +40,7 @@ app.post('/api/offline/start', async (req, res) => {
     humanName: name,
     humanHeroId: heroId,
     emitToHuman: () => {},
+    mode: mode === '1v1' ? '1v1' : 'identity-5',
   });
 
   offlineGames.set(playerId, offlineGame);

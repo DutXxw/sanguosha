@@ -9,6 +9,7 @@ interface OfflineGameConfig {
   humanName: string;
   humanHeroId: string;
   emitToHuman: (event: string, data: unknown) => void;
+  mode?: 'identity-5' | '1v1';
 }
 
 export class OfflineGameMode {
@@ -19,25 +20,46 @@ export class OfflineGameMode {
   private emitToHuman: (event: string, data: unknown) => void;
   private eventQueue: { event: string; data: unknown }[] = [];
   private started = false;
+  private mode: 'identity-5' | '1v1';
 
   constructor(config: OfflineGameConfig) {
     this.humanPlayerId = config.humanPlayerId;
+    this.mode = config.mode ?? 'identity-5';
     this.emitToHuman = (event, data) => {
       this.eventQueue.push({ event, data });
     };
 
-    const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
-    const factions = ['shu', 'wei', 'wu', 'qun', 'qun'];
-    const heroIdx = heroes.indexOf(config.humanHeroId);
-    if (heroIdx >= 0) {
-      const humanFaction = factions[heroIdx];
-      heroes.splice(heroIdx, 1);
-      factions.splice(heroIdx, 1);
-      heroes.unshift(config.humanHeroId);
-      factions.unshift(humanFaction);
+    const allHeroes = [
+      'liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo',
+      'guanyu', 'zhangfei', 'zhaoyun', 'zhugeliang', 'huangzhong',
+      'simayi', 'xiahoudun', 'guojia', 'zhouyu', 'lusu', 'ganning',
+      'lvbu', 'diaochan',
+    ];
+    const allFactions = [
+      'shu', 'wei', 'wu', 'qun', 'qun',
+      'shu', 'shu', 'shu', 'shu', 'shu',
+      'wei', 'wei', 'wei', 'wu', 'wu', 'wu',
+      'qun', 'qun',
+    ];
+
+    const aiCount = this.mode === '1v1' ? 1 : 4;
+    const heroes: string[] = [];
+    const factions: string[] = [];
+
+    const humanIdx = allHeroes.indexOf(config.humanHeroId);
+    if (humanIdx >= 0) {
+      heroes.push(config.humanHeroId);
+      factions.push(allFactions[humanIdx]);
+      allHeroes.splice(humanIdx, 1);
+      allFactions.splice(humanIdx, 1);
     } else {
-      heroes.unshift(config.humanHeroId);
-      factions.unshift('qun');
+      heroes.push(config.humanHeroId);
+      factions.push('qun');
+    }
+
+    for (let i = 0; i < aiCount; i++) {
+      heroes.push(allHeroes[i]);
+      factions.push(allFactions[i]);
     }
 
     const players: PlayerConfig[] = heroes.map((heroId, i) => ({
@@ -53,7 +75,7 @@ export class OfflineGameMode {
       }
     });
 
-    this.game = new Game({ players, mode: 'identity-5' });
+    this.game = new Game({ players, mode: this.mode });
     this.game.setResponseProvider(this.responseProvider);
 
     for (let i = 1; i < players.length; i++) {

@@ -119,4 +119,22 @@ describe('OfflineGameMode 集成', () => {
     // 游戏应该还在运行（没崩溃）
     expect(game.getGame().getStatus()).toBe('running');
   }, 10000);
+
+  it('1v1 离线模式应该只有 2 个玩家', () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+      mode: '1v1',
+    });
+
+    game.start();
+
+    const state = game.getGame().getState();
+    expect(state.players.length).toBe(2);
+    expect(state.players[0].id).toBe('human');
+    expect(state.players[1].id).toBe('ai_1');
+    expect(game.getGame().getStatus()).toBe('running');
+  });
 });
