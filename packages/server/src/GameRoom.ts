@@ -1,6 +1,6 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
-import { getHeroById, STANDARD_HEROES } from '@sanguosha/engine';
+import { getHeroById, STANDARD_HEROES, AutoResponseProvider } from '@sanguosha/engine';
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
 
@@ -263,12 +263,25 @@ export class GameRoom {
       faction: p.faction as any,
     }));
 
-    this.responseProvider = new SocketResponseProvider((playerId, prompt) => {
+    const autoProvider = new AutoResponseProvider();
+    const provider = new SocketResponseProvider((playerId, prompt) => {
       const socketId = this.getSocketId(playerId);
       if (socketId) {
         this.emitToPlayer(socketId, 'game:prompt', prompt);
+      } else {
+        const player = this.game!.getPlayer(playerId);
+        if (player) {
+          setTimeout(async () => {
+            const response = await autoProvider.askForResponse(prompt, player, this.game!);
+            provider.handleResponse(playerId, {
+              type: response.type === 'none' ? 'pass' : 'playCard',
+              cardId: response.card?.id,
+            });
+          }, 500);
+        }
       }
     });
+    this.responseProvider = provider;
 
     const gameMode = this.config.mode === '1v1' ? '1v1' : 'identity-5';
     this.game = new Game({ players: playerConfigs, mode: gameMode });
