@@ -38,8 +38,18 @@ export class GameRoom {
     if (this.players.length >= maxPlayers) return false;
     if (this.game) return false;
 
-    const heroPool = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo', 'guanyu', 'zhangfei', 'zhaoyun'];
-    const factions = ['shu', 'wei', 'wu', 'qun', 'qun', 'shu', 'shu', 'shu'];
+    const heroPool = [
+      'liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo',
+      'guanyu', 'zhangfei', 'zhaoyun', 'zhugeliang', 'huangzhong',
+      'simayi', 'xiahoudun', 'guojia', 'zhouyu', 'lusu', 'ganning',
+      'lvbu', 'diaochan',
+    ];
+    const factions = [
+      'shu', 'wei', 'wu', 'qun', 'qun',
+      'shu', 'shu', 'shu', 'shu', 'shu',
+      'wei', 'wei', 'wei', 'wu', 'wu', 'wu',
+      'qun', 'qun',
+    ];
     const idx = this.players.length;
     const heroId = heroPool[idx % heroPool.length];
     const faction = factions[idx % factions.length];
@@ -202,7 +212,7 @@ export class GameRoom {
     this.game.getEventBus().on('phaseStart', (event) => {
       this.emitToRoom('game:phaseStart', event.data);
       if (event.data.phase === 'discard') {
-        const req = this.game!.getDiscardRequirement(event.data.player);
+        const req = this.game!.getDiscardRequirement(event.data.player as string);
         if (req > 0) {
           const discardPrompt = {
             type: 'discard' as const,

@@ -153,6 +153,17 @@ export class CardEffectResolver {
         if (card.type === 'equip') {
           return this.resolveEquip(ctx);
         }
+        // 丈八蛇矛：将任意基本/锦囊牌当杀使用，需额外消耗一张手牌
+        if (source.equipment.weapon?.name === '丈八蛇矛' && (card.type === 'basic' || card.type === 'trick')) {
+          const extraCard = source.hand.find((c) => c.type === 'basic' || c.type === 'trick');
+          if (extraCard) {
+            const extraIdx = source.hand.indexOf(extraCard);
+            source.hand.splice(extraIdx, 1);
+            this.game.discardCards(source.id, [extraCard.id]);
+          }
+          // 按杀结算（仅额外消耗，canUseCard 已确认有第二张牌）
+          return this.resolveSlash({ ...ctx, card: { ...card, name: '杀', type: 'basic' as const } });
+        }
         return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
   }
@@ -770,20 +781,6 @@ export class CardEffectResolver {
       } else {
         this.game.drawCards(source.id, 1);
       }
-    }
-  }
-
-  private tryZhabasheMaoEffect(source: Player, _target: Player): void {
-    const twoCards = source.hand.filter((c) => c.type === 'basic' || c.type === 'trick');
-    if (twoCards.length >= 2) {
-      const toDiscard = twoCards.slice(0, 2);
-      this.game.discardCards(source.id, toDiscard.map((c) => c.id));
-      const virtualSlash: Card = {
-        ...toDiscard[0],
-        name: '杀',
-        type: 'basic',
-      };
-      source.hand.push(virtualSlash);
     }
   }
 

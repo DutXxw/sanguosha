@@ -140,10 +140,6 @@ export class SkillResolver {
         const cardsToDiscard = player.hand.splice(0, discardCount);
         const cardIds = cardsToDiscard.map((c) => c.id);
 
-        for (const id of cardIds) {
-          player.hand.findIndex((c) => c.id === id);
-        }
-
         game.getEventBus().emit('discardBefore', { player: player.id, cards: cardIds });
         game.discardCards(player.id, cardIds);
         event.data.discardedCount = discardCount;
