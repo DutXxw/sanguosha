@@ -150,6 +150,14 @@ export class AIDecisionEngine {
   decidePlayPhase(player: Player): AIAction {
     const hand = player.hand;
 
+    // 先检查是否有紧急技能（如青囊救自己/队友）
+    if (player.hp <= 2 && player.hp < player.maxHp) {
+      const skillAction = this.decideSkillUsage(player);
+      if (skillAction.type === 'useSkill' && skillAction.skillId === 'qingnang') {
+        return skillAction;
+      }
+    }
+
     const sorted = this.sortByPriority(hand, player);
     for (const card of sorted) {
       const action = this.tryPlayCard(player, card);
