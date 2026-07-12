@@ -29,7 +29,7 @@ function App() {
   const [playerId, setPlayerId] = useState<string>('');
   const [name, setName] = useState<string>(`玩家${Math.floor(Math.random() * 1000)}`);
   const [roomId, setRoomId] = useState<string>('');
-  const [offlineMode, setOfflineMode] = useState<'identity-5' | '1v1'>('identity-5');
+  const [offlineMode, setOfflineMode] = useState<'identity-5' | 'identity-8' | '1v1'>('identity-5');
   const [connected, setConnected] = useState(false);
   const [heroes, setHeroes] = useState<HeroInfo[]>([]);
   const [selectedHero, setSelectedHero] = useState<string>('liubei');
@@ -444,7 +444,17 @@ function App() {
                     color: '#fff', cursor: 'pointer', fontSize: '14px',
                   }}
                 >
-                  5人身份局
+                  5人局
+                </button>
+                <button
+                  onClick={() => setOfflineMode('identity-8')}
+                  style={{
+                    flex: 1, padding: '6px', borderRadius: '6px', border: '1px solid #333',
+                    background: offlineMode === 'identity-8' ? '#53c9b1' : '#1a1a2e',
+                    color: '#fff', cursor: 'pointer', fontSize: '14px',
+                  }}
+                >
+                  8人局
                 </button>
                 <button
                   onClick={() => setOfflineMode('1v1')}
@@ -454,7 +464,7 @@ function App() {
                     color: '#fff', cursor: 'pointer', fontSize: '14px',
                   }}
                 >
-                  1v1 对决
+                  1v1
                 </button>
               </div>
               <select

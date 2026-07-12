@@ -10,7 +10,7 @@ interface OfflineGameConfig {
   humanName: string;
   humanHeroId: string;
   emitToHuman: (event: string, data: unknown) => void;
-  mode?: 'identity-5' | '1v1';
+  mode?: 'identity-5' | 'identity-8' | '1v1';
 }
 
 export class OfflineGameMode {
@@ -21,7 +21,7 @@ export class OfflineGameMode {
   private emitToHuman: (event: string, data: unknown) => void;
   private eventQueue: { event: string; data: unknown }[] = [];
   private started = false;
-  private mode: 'identity-5' | '1v1';
+  private mode: 'identity-5' | 'identity-8' | '1v1';
 
   constructor(config: OfflineGameConfig) {
     this.humanPlayerId = config.humanPlayerId;
@@ -43,7 +43,7 @@ export class OfflineGameMode {
       'qun', 'qun',
     ];
 
-    const aiCount = this.mode === '1v1' ? 1 : 4;
+    const aiCount = this.mode === '1v1' ? 1 : this.mode === 'identity-8' ? 7 : 4;
     const heroes: string[] = [];
     const factions: string[] = [];
 

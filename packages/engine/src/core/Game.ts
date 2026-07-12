@@ -12,13 +12,14 @@ import { createStandardDeck } from '../cards/standardDeck.js';
 import type { HeroRegistry } from '../heroes/HeroRegistry.js';
 
 const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
+const IDENTITY_8: Identity[] = ['lord', 'loyalist', 'loyalist', 'rebel', 'rebel', 'rebel', 'rebel', 'spy'];
 const IDENTITY_1V1: Identity[] = ['lord', 'rebel'];
 
 export type GameStatus = 'waiting' | 'running' | 'paused' | 'finished';
 
 interface GameConfig {
   players: PlayerConfig[];
-  mode: 'identity-5' | '1v1';
+  mode: 'identity-5' | 'identity-8' | '1v1';
   shuffleIdentities?: boolean;
   heroRegistry?: import('../heroes/HeroRegistry.js').HeroRegistry;
 }
@@ -37,7 +38,7 @@ export class Game {
   private winner: Identity | null = null;
   private extraState: Record<string, unknown> = {};
   private heroRegistry?: HeroRegistry;
-  private mode: 'identity-5' | '1v1';
+  private mode: 'identity-5' | 'identity-8' | '1v1';
 
   constructor(config: GameConfig, heroRegistry?: HeroRegistry) {
     this.heroRegistry = heroRegistry;
@@ -83,8 +84,8 @@ export class Game {
     });
 
     const identities = config.shuffleIdentities
-      ? shuffleArray([...(config.mode === '1v1' ? IDENTITY_1V1 : IDENTITY_5)])
-      : [...(config.mode === '1v1' ? IDENTITY_1V1 : IDENTITY_5)];
+      ? shuffleArray([...(config.mode === '1v1' ? IDENTITY_1V1 : config.mode === 'identity-8' ? IDENTITY_8 : IDENTITY_5)])
+      : [...(config.mode === '1v1' ? IDENTITY_1V1 : config.mode === 'identity-8' ? IDENTITY_8 : IDENTITY_5)];
 
     const lordIndex = identities.indexOf('lord');
     this.currentTurnIndex = lordIndex;
@@ -126,7 +127,7 @@ export class Game {
     });
 
     const lord = this.getCurrentPlayer();
-    if (this.mode === 'identity-5') {
+    if (this.mode !== '1v1') {
       lord.hp = lord.maxHp + 1;
       lord.maxHp += 1;
     }

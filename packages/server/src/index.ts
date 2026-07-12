@@ -40,7 +40,7 @@ app.post('/api/offline/start', async (req, res) => {
     humanName: name,
     humanHeroId: heroId,
     emitToHuman: () => {},
-    mode: mode === '1v1' ? '1v1' : 'identity-5',
+    mode: mode === '1v1' ? '1v1' : mode === 'identity-8' ? 'identity-8' : 'identity-5',
   });
 
   offlineGames.set(playerId, offlineGame);

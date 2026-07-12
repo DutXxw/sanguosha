@@ -202,3 +202,70 @@ describe('1v1 模式', () => {
     expect(lord.hp).toBe(4);
   });
 });
+
+describe('8人身份局模式', () => {
+  it('应该正确初始化 8 人身份局', () => {
+    const players: PlayerConfig[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i}`,
+      name: `玩家${i}`,
+      heroId: ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo', 'guanyu', 'zhangfei', 'zhaoyun'][i],
+      faction: ['shu', 'wei', 'wu', 'qun', 'qun', 'shu', 'shu', 'shu'][i] as any,
+    }));
+
+    const game = new Game({ players, mode: 'identity-8' });
+    game.start();
+
+    const state = game.getState();
+    expect(state.players.length).toBe(8);
+
+    const identities = state.players.map((p) => p.identity);
+    const counts = identities.reduce((acc, id) => { acc[id] = (acc[id] || 0) + 1; return acc; }, {} as Record<string, number>);
+    expect(counts.lord).toBe(1);
+    expect(counts.loyalist).toBe(2);
+    expect(counts.rebel).toBe(4);
+    expect(counts.spy).toBe(1);
+  });
+
+  it('8人身份局主公加 1 HP', () => {
+    const players: PlayerConfig[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i}`,
+      name: `玩家${i}`,
+      heroId: ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo', 'guanyu', 'zhangfei', 'zhaoyun'][i],
+      faction: ['shu', 'wei', 'wu', 'qun', 'qun', 'shu', 'shu', 'shu'][i] as any,
+    }));
+
+    const game = new Game({ players, mode: 'identity-8' });
+    game.start();
+
+    const lord = game.getPlayersByIdentity('lord')[0];
+    expect(lord.maxHp).toBe(5); // liubei 4 + 1
+    expect(lord.hp).toBe(5);
+  });
+
+  it('8人身份局反贼和内奸全灭时主公方胜', () => {
+    const players: PlayerConfig[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i}`,
+      name: `玩家${i}`,
+      heroId: ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo', 'guanyu', 'zhangfei', 'zhaoyun'][i],
+      faction: ['shu', 'wei', 'wu', 'qun', 'qun', 'shu', 'shu', 'shu'][i] as any,
+    }));
+
+    const game = new Game({ players, mode: 'identity-8' });
+    game.start();
+
+    const rebels = game.getPlayersByIdentity('rebel');
+    for (const rebel of rebels) {
+      game.killPlayer(rebel.id);
+    }
+
+    // 反贼全灭但内奸还活着，游戏不应结束
+    expect(game.getStatus()).toBe('running');
+
+    // 杀内奸
+    const spy = game.getPlayersByIdentity('spy')[0];
+    game.killPlayer(spy.id);
+
+    expect(game.getStatus()).toBe('finished');
+    expect(game.getWinner()).toBe('lord');
+  });
+});
