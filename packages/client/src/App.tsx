@@ -281,7 +281,7 @@ function App() {
     }
   }, [name, selectedHero, setMyPlayerId, addLogEntry, setError]);
 
-  const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; targetIds?: string[]; cardIds?: string[] }) => {
+  const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; skillId?: string; targetIds?: string[]; cardIds?: string[] }) => {
     if (appMode !== 'offline') return;
     try {
       await fetch('http://localhost:3001/api/offline/action', {
