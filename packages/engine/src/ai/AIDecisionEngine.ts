@@ -320,11 +320,20 @@ export class AIDecisionEngine {
       return others.filter((p) => p.identity === 'lord' || p.identity === 'loyalist');
     }
     if (myIdentity === 'spy') {
+      // 内奸策略：先帮主公杀反贼和忠臣，最后再单挑主公
       const lordAlive = others.some((p) => p.identity === 'lord');
+      const rebelsAlive = others.filter((p) => p.identity === 'rebel');
+      const loyalistsAlive = others.filter((p) => p.identity === 'loyalist');
+
+      if (lordAlive && (rebelsAlive.length > 0 || loyalistsAlive.length > 0)) {
+        // 还有反贼/忠臣活着时，先打他们（帮主公清理战场）
+        return [...rebelsAlive, ...loyalistsAlive];
+      }
+      // 反贼和忠臣都死了，开始单挑主公
       if (lordAlive) {
         return others.filter((p) => p.identity === 'lord');
       }
-      return others.filter((p) => p.identity === 'loyalist' || p.identity === 'rebel');
+      return others;
     }
     return others;
   }
