@@ -291,7 +291,10 @@ export class AIDecisionEngine {
 
   private findWeakestEnemy(player: Player, others: Player[]): Player | undefined {
     const enemies = this.filterEnemies(player, others);
-    return enemies.sort((a, b) => a.hp - b.hp)[0];
+    // Prefer enemies in attack range
+    const inRange = enemies.filter((e) => this.cardEffectResolver.isInRange(player, e));
+    const pool = inRange.length > 0 ? inRange : enemies;
+    return pool.sort((a, b) => a.hp - b.hp)[0];
   }
 
   private findRichestEnemy(player: Player, others: Player[]): Player | undefined {
