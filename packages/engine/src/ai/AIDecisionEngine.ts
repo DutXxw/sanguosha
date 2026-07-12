@@ -183,7 +183,14 @@ export class AIDecisionEngine {
       return { type: 'endPhase' };
     }
 
-    const sorted = [...hand].sort((a, b) => this.cardValue(a) - this.cardValue(b));
+    // Low HP: keep dodge/peach for defense, discard offense first
+    // High HP: keep offense cards, discard defense first
+    const lowHp = player.hp <= 2;
+    const sorted = [...hand].sort((a, b) => {
+      const va = this.discardValue(a, lowHp);
+      const vb = this.discardValue(b, lowHp);
+      return va - vb;
+    });
     const discardIds = sorted.slice(0, discardCount).map((c) => c.id);
 
     return { type: 'discard', discardCardIds: discardIds };
@@ -358,5 +365,17 @@ export class AIDecisionEngine {
     };
     if (card.type === 'equip') return 7;
     return values[card.name] ?? 2;
+  }
+
+  private discardValue(card: Card, lowHp: boolean): number {
+    // Lower value = discarded first
+    if (lowHp) {
+      // Low HP: keep defense (dodge/peach), discard offense
+      const defense: Record<string, number> = { '闪': 20, '桃': 25, '无懈可击': 15 };
+      if (defense[card.name]) return defense[card.name];
+      return this.cardValue(card);
+    }
+    // High HP: use normal card value
+    return this.cardValue(card);
   }
 }
