@@ -362,6 +362,10 @@ export class Game {
     return this.cardPile.getDiscardPile();
   }
 
+  removeFromDiscard(cardIds: string[]): Card[] {
+    return this.cardPile.removeFromDiscard(cardIds);
+  }
+
   getCardEffectResolver(): CardEffectResolver {
     return this.cardEffectResolver;
   }

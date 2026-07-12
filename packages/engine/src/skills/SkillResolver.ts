@@ -376,12 +376,10 @@ export class SkillResolver {
             candidates = candidates.filter((c) => c.suit === 'heart' || c.suit === 'diamond');
           } else if (filter?.color === 'black') {
             candidates = candidates.filter((c) => c.suit === 'spade' || c.suit === 'club');
+          } else if (filter?.suit) {
+            candidates = candidates.filter((c) => c.suit === filter.suit);
           }
           const toDiscard = candidates.slice(0, count).map((c) => c.id);
-          for (const cid of toDiscard) {
-            const idx = target.hand.findIndex((c) => c.id === cid);
-            if (idx !== -1) target.hand.splice(idx, 1);
-          }
           game.discardCards(tid, toDiscard);
         }
         break;
@@ -395,16 +393,17 @@ export class SkillResolver {
         if (!target) break;
         if (fromDiscard) {
           const discardPile = game.getDiscardPile();
-          let gained = 0;
+          const matchingIds: string[] = [];
           for (const card of discardPile) {
-            if (gained >= count) break;
+            if (matchingIds.length >= count) break;
             if (!cardName || card.name === cardName) {
-              target.hand.push(card);
-              gained++;
+              matchingIds.push(card.id);
             }
           }
+          const gained = game.removeFromDiscard(matchingIds);
+          target.hand.push(...gained);
         } else {
-          const drawn = game.drawCards(targetId, count);
+          game.drawCards(targetId, count);
         }
         break;
       }

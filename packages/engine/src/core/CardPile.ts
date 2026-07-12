@@ -62,6 +62,17 @@ export class CardPile {
     return this.discardPile;
   }
 
+  removeFromDiscard(cardIds: string[]): Card[] {
+    const removed: Card[] = [];
+    for (const cid of cardIds) {
+      const idx = this.discardPile.findIndex((c) => c.id === cid);
+      if (idx !== -1) {
+        removed.push(...this.discardPile.splice(idx, 1));
+      }
+    }
+    return removed;
+  }
+
   private reshuffleDiscard(): void {
     this.drawPile = this.discardPile;
     this.discardPile = [];
