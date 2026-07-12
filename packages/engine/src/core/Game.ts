@@ -358,6 +358,10 @@ export class Game {
     return this.heroRegistry;
   }
 
+  getDiscardPile(): readonly Card[] {
+    return this.cardPile.getDiscardPile();
+  }
+
   getCardEffectResolver(): CardEffectResolver {
     return this.cardEffectResolver;
   }

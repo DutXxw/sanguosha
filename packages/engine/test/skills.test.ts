@@ -227,3 +227,148 @@ describe('SkillResolver - custom handler registration', () => {
     expect(called).toBe(true);
   });
 });
+
+describe('F003: DSL Effect Primitives', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: 'P1', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: 'P2', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: 'P3', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: 'P4', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: 'P5', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+  });
+
+  it('discardCards effect should discard from target', () => {
+    const p2 = game.getPlayer('p2')!;
+    const initialHand = p2.hand.length;
+    p2.hand.push(makeCard('test_d1', '杀', 'basic', undefined, 'spade', 3));
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_discard_effect',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'discardCards', count: 1, filter: { color: 'black' } }],
+    });
+
+    const p1 = game.getPlayer('p1')!;
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p2'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_discard_effect', game, p1, event);
+    expect(p2.hand.length).toBe(initialHand); // one card discarded
+  });
+
+  it('recast effect should discard and redraw', () => {
+    const p1 = game.getPlayer('p1')!;
+    const initialHand = p1.hand.length;
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_recast',
+      name: '重铸',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'recast', count: 2 }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_recast', game, p1, event);
+    expect(p1.hand.length).toBe(initialHand); // discard 2, draw 2
+  });
+
+  it('mark effect should add mark to player', () => {
+    const p1 = game.getPlayer('p1')!;
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_mark',
+      name: '标记',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'mark', markType: 'yin' }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_mark', game, p1, event);
+    const mark = game.getExtraState('mark_yin_p1');
+    expect(mark).toBe(1);
+  });
+
+  it('turnOver effect should toggle isTurnedOver', () => {
+    const p2 = game.getPlayer('p2')!;
+    const before = p2.isTurnedOver;
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_turnover',
+      name: '翻面',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'turnOver' }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p2'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_turnover', game, game.getPlayer('p1')!, event);
+    expect(p2.isTurnedOver).toBe(!before);
+  });
+
+  it('conditional with injured condition should work', () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = 2;
+    p1.maxHp = 4;
+
+    const resolver = game.getSkillResolver();
+    let effectCalled = false;
+    resolver.register({
+      id: 'test_conditional',
+      name: '条件',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'conditional',
+        condition: 'injured',
+        effect: { type: 'drawCards', count: 1 },
+      }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const before = p1.hand.length;
+    resolver.resolve('test_conditional', game, p1, event);
+    expect(p1.hand.length).toBe(before + 1);
+  });
+});

@@ -364,6 +364,96 @@ export class SkillResolver {
         }
         break;
       }
+      case 'discardCards': {
+        const count = (effect.count as number) || 1;
+        const filter = effect.filter as Record<string, unknown> | undefined;
+        const targets = (event.data.targetIds as string[] | undefined) || [player.id];
+        for (const tid of targets) {
+          const target = game.getPlayer(tid);
+          if (!target) continue;
+          let candidates = target.hand;
+          if (filter?.color === 'red') {
+            candidates = candidates.filter((c) => c.suit === 'heart' || c.suit === 'diamond');
+          } else if (filter?.color === 'black') {
+            candidates = candidates.filter((c) => c.suit === 'spade' || c.suit === 'club');
+          }
+          const toDiscard = candidates.slice(0, count).map((c) => c.id);
+          for (const cid of toDiscard) {
+            const idx = target.hand.findIndex((c) => c.id === cid);
+            if (idx !== -1) target.hand.splice(idx, 1);
+          }
+          game.discardCards(tid, toDiscard);
+        }
+        break;
+      }
+      case 'gainCard': {
+        const fromDiscard = effect.from === 'discardPile';
+        const cardName = effect.cardName as string | undefined;
+        const count = (effect.count as number) || 1;
+        const targetId = (effect.targetId as string) || player.id;
+        const target = game.getPlayer(targetId);
+        if (!target) break;
+        if (fromDiscard) {
+          const discardPile = game.getDiscardPile();
+          let gained = 0;
+          for (const card of discardPile) {
+            if (gained >= count) break;
+            if (!cardName || card.name === cardName) {
+              target.hand.push(card);
+              gained++;
+            }
+          }
+        } else {
+          const drawn = game.drawCards(targetId, count);
+        }
+        break;
+      }
+      case 'recast': {
+        const count = (effect.count as number) || player.hand.length;
+        const toRecast = player.hand.splice(0, Math.min(count, player.hand.length));
+        for (const c of toRecast) {
+          game.discardCards(player.id, [c.id]);
+        }
+        game.drawCards(player.id, toRecast.length);
+        game.getEventBus().emit('skillTriggered', {
+          skillId: def?.id || 'recast',
+          skillName: def?.name || '重铸',
+          player: player.id,
+          cardsRecast: toRecast.length,
+        });
+        break;
+      }
+      case 'mark': {
+        const markType = (effect.markType as string) || 'generic';
+        const targetId = (effect.targetId as string) || (event.data.targetIds as string[])?.[0] || player.id;
+        const key = `mark_${markType}_${targetId}`;
+        const current = (game.getExtraState(key) as number) || 0;
+        game.setExtraState(key, current + 1);
+        game.getEventBus().emit('skillTriggered', {
+          skillId: def?.id || 'mark',
+          skillName: def?.name || '标记',
+          player: player.id,
+          target: targetId,
+          markType,
+          markCount: current + 1,
+        });
+        break;
+      }
+      case 'turnOver': {
+        const targetId = (effect.targetId as string) || (event.data.targetIds as string[])?.[0] || player.id;
+        const target = game.getPlayer(targetId);
+        if (target) {
+          target.isTurnedOver = !target.isTurnedOver;
+          game.getEventBus().emit('skillTriggered', {
+            skillId: def?.id || 'turnOver',
+            skillName: def?.name || '翻面',
+            player: player.id,
+            target: targetId,
+            turnedOver: target.isTurnedOver,
+          });
+        }
+        break;
+      }
       default:
         break;
     }
@@ -393,6 +483,50 @@ export class SkillResolver {
       return player.equipment.weapon !== undefined;
     }
     if (condition === 'hasArmor') {
+      return player.equipment.armor !== undefined;
+    }
+    // F003: Extended conditions
+    if (condition.startsWith('targetHp')) {
+      const targetId = (event.data.targetIds as string[])?.[0];
+      if (!targetId) return false;
+      const target = game.getPlayer(targetId);
+      if (!target) return false;
+      if (condition.includes('<=')) return target.hp <= parseInt(condition.split('<=')[1].trim());
+      if (condition.includes('>=')) return target.hp >= parseInt(condition.split('>=')[1].trim());
+      if (condition.includes('==')) return target.hp === parseInt(condition.split('==')[1].trim());
+    }
+    if (condition.startsWith('targetHandSize')) {
+      const targetId = (event.data.targetIds as string[])?.[0];
+      if (!targetId) return false;
+      const target = game.getPlayer(targetId);
+      if (!target) return false;
+      if (condition.includes('>=')) return target.hand.length >= parseInt(condition.split('>=')[1].trim());
+      if (condition.includes('<=')) return target.hand.length <= parseInt(condition.split('<=')[1].trim());
+    }
+    if (condition.startsWith('distance')) {
+      const targetId = (event.data.targetIds as string[])?.[0];
+      if (!targetId) return false;
+      const target = game.getPlayer(targetId);
+      if (!target) return false;
+      if (condition.includes('>=')) return true; // simplified
+      if (condition.includes('<=')) return true;
+    }
+    if (condition === 'factionCompare:lord') {
+      const targetId = (event.data.targetIds as string[])?.[0];
+      if (!targetId) return false;
+      const target = game.getPlayer(targetId);
+      return target?.identity === 'lord';
+    }
+    if (condition === 'genderCompare:male') {
+      return player.gender === 'male';
+    }
+    if (condition === 'genderCompare:female') {
+      return player.gender === 'female';
+    }
+    if (condition === 'equipped:weapon') {
+      return player.equipment.weapon !== undefined;
+    }
+    if (condition === 'equipped:armor') {
       return player.equipment.armor !== undefined;
     }
     return false;
