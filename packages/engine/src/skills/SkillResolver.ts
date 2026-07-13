@@ -453,6 +453,73 @@ export class SkillResolver {
         }
         break;
       }
+      case 'transformCard': {
+        const cardName = effect.cardName as string | undefined;
+        const suit = effect.suit as CardSuit | undefined;
+        const number = effect.number as number | undefined;
+        const filter = effect.filter as Record<string, unknown> | undefined;
+        const targets = (event.data.targetIds as string[] | undefined) || [player.id];
+        for (const tid of targets) {
+          const target = game.getPlayer(tid);
+          if (!target) continue;
+          let candidates = target.hand;
+          if (filter?.suit) {
+            candidates = candidates.filter((c) => c.suit === filter.suit);
+          }
+          const card = candidates[0];
+          if (card) {
+            if (cardName) card.name = cardName;
+            if (suit) card.suit = suit;
+            if (number !== undefined) card.number = number;
+          }
+        }
+        game.getEventBus().emit('skillTriggered', {
+          skillId: def?.id || 'transformCard',
+          skillName: def?.name || '转化',
+          player: player.id,
+        });
+        break;
+      }
+      case 'addSkill': {
+        const skillId = effect.skillId as string;
+        const targetId = (effect.targetId as string) || player.id;
+        const key = `addedSkills_${targetId}`;
+        const added = (game.getExtraState(key) as string[]) || [];
+        if (!added.includes(skillId)) {
+          added.push(skillId);
+          game.setExtraState(key, added);
+        }
+        game.getEventBus().emit('skillTriggered', {
+          skillId: def?.id || 'addSkill',
+          skillName: def?.name || '获得技能',
+          player: player.id,
+          target: targetId,
+          gainedSkill: skillId,
+        });
+        break;
+      }
+      case 'removeSkill': {
+        const skillId = effect.skillId as string;
+        const targetId = (effect.targetId as string) || player.id;
+        const addedKey = `addedSkills_${targetId}`;
+        const removedKey = `removedSkills_${targetId}`;
+        const added = (game.getExtraState(addedKey) as string[]) || [];
+        const filtered = added.filter((s) => s !== skillId);
+        game.setExtraState(addedKey, filtered);
+        const removed = (game.getExtraState(removedKey) as string[]) || [];
+        if (!removed.includes(skillId)) {
+          removed.push(skillId);
+          game.setExtraState(removedKey, removed);
+        }
+        game.getEventBus().emit('skillTriggered', {
+          skillId: def?.id || 'removeSkill',
+          skillName: def?.name || '失去技能',
+          player: player.id,
+          target: targetId,
+          removedSkill: skillId,
+        });
+        break;
+      }
       default:
         break;
     }

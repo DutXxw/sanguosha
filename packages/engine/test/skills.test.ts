@@ -495,4 +495,145 @@ describe('F003: DSL Effect Primitives', () => {
     resolver.resolve('test_equipped', game, p1, event);
     expect(p1.hand.length).toBe(before + 1);
   });
+
+  it('transformCard should change suit and number of target hand card', () => {
+    const p2 = game.getPlayer('p2')!;
+    p2.hand = [
+      makeCard('tf_1', '杀', 'basic', undefined, 'spade', 7),
+    ];
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_transform',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'transformCard',
+        suit: 'heart',
+        number: 13,
+        cardName: '桃',
+        filter: { suit: 'spade' },
+      }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p2'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_transform', game, game.getPlayer('p1')!, event);
+
+    const card = p2.hand.find((c) => c.id === 'tf_1')!;
+    expect(card.suit).toBe('heart');
+    expect(card.number).toBe(13);
+    expect(card.name).toBe('桃');
+  });
+
+  it('transformCard without filter transforms first card', () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('tf_2', '杀', 'basic', undefined, 'club', 3)];
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_transform2',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'transformCard', cardName: '闪' }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_transform2', game, p1, event);
+    expect(p1.hand[0].name).toBe('闪');
+  });
+
+  it('addSkill should register skill in player extraState', () => {
+    const p1 = game.getPlayer('p1')!;
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_add_skill',
+      name: '获得技能',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'addSkill', skillId: 'qinglong', targetId: 'p1' }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_add_skill', game, p1, event);
+
+    const added = game.getExtraState('addedSkills_p1') as string[];
+    expect(added).toContain('qinglong');
+  });
+
+  it('addSkill should not duplicate existing skill', () => {
+    const p1 = game.getPlayer('p1')!;
+    game.setExtraState('addedSkills_p1', ['wusheng']);
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_add_dup',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'addSkill', skillId: 'wusheng', targetId: 'p1' }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_add_dup', game, p1, event);
+
+    const added = game.getExtraState('addedSkills_p1') as string[];
+    expect(added.filter((s) => s === 'wusheng').length).toBe(1);
+  });
+
+  it('removeSkill should remove from addedSkills and track in removedSkills', () => {
+    const p1 = game.getPlayer('p1')!;
+    game.setExtraState('addedSkills_p1', ['keji', 'yiji']);
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_remove_skill',
+      name: '失去技能',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'removeSkill', skillId: 'keji', targetId: 'p1' }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_remove_skill', game, p1, event);
+
+    const added = game.getExtraState('addedSkills_p1') as string[];
+    expect(added).not.toContain('keji');
+    expect(added).toContain('yiji');
+
+    const removed = game.getExtraState('removedSkills_p1') as string[];
+    expect(removed).toContain('keji');
+  });
 });
