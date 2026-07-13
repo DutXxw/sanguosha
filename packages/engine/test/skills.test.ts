@@ -438,6 +438,7 @@ describe('F003: DSL Effect Primitives', () => {
   });
 
   it('targetHp condition should check target HP', () => {
+    const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p2.hp = 1;
 
@@ -461,9 +462,9 @@ describe('F003: DSL Effect Primitives', () => {
       timestamp: Date.now(),
       cancelled: false,
     };
-    const before = p2.hand.length;
-    resolver.resolve('test_target_hp', game, game.getPlayer('p1')!, event);
-    expect(p2.hand.length).toBe(before + 1); // drew 1 card because hp <= 2
+    const before = p1.hand.length;
+    resolver.resolve('test_target_hp', game, p1, event);
+    expect(p1.hand.length).toBe(before + 1); // drew 1 card because hp <= 2
   });
 
   it('equipped:weapon condition should check weapon', () => {
