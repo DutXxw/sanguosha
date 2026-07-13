@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GameRoom } from './GameRoom.js';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
 import type { GameAction } from '@sanguosha/shared';
+import type { HeroDefinition } from '@sanguosha/shared';
 import { STANDARD_HEROES } from '@sanguosha/engine';
 
 function addPlayerWithHero(room: GameRoom, socketId: string, name: string, heroId: string): void {
@@ -223,6 +224,92 @@ describe('GameRoom', () => {
 
     const reconnected = room.reconnectPlayer('new_socket', 'WrongName');
     expect(reconnected).toBe(false);
+  });
+
+  it('F003 AC-12: 自定义武将可加入在线房间选将池', () => {
+    const customHero: HeroDefinition = {
+      id: 'custom_yj',
+      name: '英杰',
+      faction: 'shu',
+      maxHp: 4,
+      gender: 'male',
+      skills: [
+        {
+          id: 'yj_skill',
+          name: '英姿',
+          description: '出牌阶段限一次，摸一张牌',
+          type: 'active',
+          trigger: 'phaseStart:play',
+          effect: [{ type: 'drawCards', count: 1 }],
+        },
+      ],
+    };
+
+    const customRoom = new GameRoom(
+      'room_custom',
+      { mode: 'identity-5' },
+      (socketId, event, data) => emitToPlayer(socketId, event, data),
+      (event, data) => emitToRoom(event, data),
+      [customHero],
+    );
+
+    customRoom.addPlayer('socket1', 'Player1');
+    expect(emitToPlayer).toHaveBeenCalledWith(
+      'socket1',
+      'room:heroChoices',
+      expect.objectContaining({ heroChoices: expect.any(Array) }),
+    );
+
+    // 玩家选自定义武将
+    const player = (customRoom as any).players[0];
+    player.heroChoices = ['custom_yj'];
+    customRoom.selectHero('socket1', 'custom_yj');
+
+    expect(player.heroId).toBe('custom_yj');
+    expect(player.faction).toBe('shu'); // faction 从自定义武将定义取，不是 fallback 'qun'
+  });
+
+  it('F003 AC-12: 自定义武将在在线房间游戏开始时不崩溃', async () => {
+    const customHero: HeroDefinition = {
+      id: 'custom_test_hero',
+      name: '测试将',
+      faction: 'wei',
+      maxHp: 4,
+      skills: [
+        {
+          id: 'cth_skill',
+          name: '抵挡',
+          description: '被动技',
+          type: 'passive',
+          trigger: 'damageAfter',
+          effect: [{ type: 'drawCards', count: 1 }],
+        },
+      ],
+    };
+
+    const customRoom = new GameRoom(
+      'room_game',
+      { mode: '1v1' },
+      (socketId, event, data) => {},
+      (event, data) => {},
+      [customHero],
+    );
+
+    // 1v1 模式 2 玩家
+    addPlayerWithHero(customRoom, 'socket1', 'P1', 'liubei');
+    // P2 选自定义武将：先 addPlayer，再覆盖 heroChoices 让其可选自定义武将
+    customRoom.addPlayer('socket2', 'P2');
+    const p2 = (customRoom as any).players[1];
+    p2.heroChoices = ['custom_test_hero'];
+    customRoom.selectHero('socket2', 'custom_test_hero');
+    customRoom.setReady('socket1', true);
+    customRoom.setReady('socket2', true);
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const game = (customRoom as any).game;
+    expect(game).not.toBeNull();
+    // 游戏不崩溃即验证通过
   });
 });
 

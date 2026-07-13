@@ -1,7 +1,8 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
-import { getHeroById, STANDARD_HEROES, AutoResponseProvider } from '@sanguosha/engine';
+import { getHeroById, STANDARD_HEROES, AutoResponseProvider, HeroRegistry } from '@sanguosha/engine';
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
+import type { HeroDefinition } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
 
 interface RoomPlayer {
@@ -23,17 +24,29 @@ export class GameRoom {
   private responseProvider: SocketResponseProvider | null = null;
   private emitToPlayer: (socketId: string, event: string, data: unknown) => void;
   private emitToRoom: (event: string, data: unknown) => void;
+  private heroRegistry: HeroRegistry;
+  private customHeroIds: string[] = [];
 
   constructor(
     id: string,
     config: RoomConfig,
     emitToPlayer: (socketId: string, event: string, data: unknown) => void,
     emitToRoom: (event: string, data: unknown) => void,
+    customHeroes?: HeroDefinition[],
   ) {
     this.id = id;
     this.config = config;
     this.emitToPlayer = emitToPlayer;
     this.emitToRoom = emitToRoom;
+
+    // F003 AC-12: 注册自定义武将到 HeroRegistry
+    this.heroRegistry = new HeroRegistry();
+    if (customHeroes && customHeroes.length > 0) {
+      for (const hero of customHeroes) {
+        this.heroRegistry.register(hero);
+        this.customHeroIds.push(hero.id);
+      }
+    }
   }
 
   addPlayer(socketId: string, name: string): boolean {
@@ -69,7 +82,8 @@ export class GameRoom {
   }
 
   private dealHeroChoices(count: number): string[] {
-    const pool = STANDARD_HEROES.map((h) => h.id);
+    // F003 AC-12: 选将池包含自定义武将
+    const pool = [...STANDARD_HEROES.map((h) => h.id), ...this.customHeroIds];
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
     return shuffled.slice(0, count);
   }
@@ -149,7 +163,8 @@ export class GameRoom {
     if (!player.heroChoices.includes(heroId)) return;
 
     player.heroId = heroId;
-    const hero = getHeroById(heroId);
+    // F003 AC-12: 自定义武将的 faction 从 registry 取
+    const hero = getHeroById(heroId) ?? this.heroRegistry.getHero(heroId);
     player.faction = hero?.faction ?? 'qun';
 
     this.emitToRoom('room:heroSelected', {
@@ -284,7 +299,8 @@ export class GameRoom {
     this.responseProvider = provider;
 
     const gameMode = this.config.mode === '1v1' ? '1v1' : this.config.mode === 'identity-8' ? 'identity-8' : 'identity-5';
-    this.game = new Game({ players: playerConfigs, mode: gameMode });
+    // F003 AC-12: 传 heroRegistry 给 Game，支持自定义武将
+    this.game = new Game({ players: playerConfigs, mode: gameMode }, this.heroRegistry);
     this.game.setResponseProvider(this.responseProvider);
 
     this.game.getEventBus().on('gameStart', (event) => {
