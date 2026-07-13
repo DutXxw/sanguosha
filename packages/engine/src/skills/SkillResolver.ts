@@ -599,13 +599,23 @@ export class SkillResolver {
     // 格式: cardPlayedThisRound:杀 >= 2  /  cardPlayedThisRound:闪 == 0  /  cardPlayedThisRound:桃 > 0
     if (condition.startsWith('cardPlayedThisRound')) {
       const rest = condition.slice('cardPlayedThisRound'.length).trim();
-      // rest 形如 ":杀 >= 2" 或 " >= 2"
+      // rest 形如 ":杀 >= 2" 或 ">= 2"
       const colonIdx = rest.indexOf(':');
       let cardName = '';
       let expr = rest;
       if (colonIdx >= 0) {
-        cardName = rest.slice(1, colonIdx).trim();
-        expr = rest.slice(colonIdx + 1).trim();
+        // 冒号后到运算符之间是卡牌名，运算符之后是比较表达式
+        // e.g. ":杀 >= 2" → afterColon="杀 >= 2" → cardName="杀", expr=">= 2"
+        const afterColon = rest.slice(colonIdx + 1).trim();
+        const opIdx = afterColon.search(/(>=|<=|==|>|<)/);
+        if (opIdx >= 0) {
+          cardName = afterColon.slice(0, opIdx).trim();
+          expr = afterColon.slice(opIdx).trim();
+        } else {
+          // 无运算符，整个 afterColon 是卡牌名
+          cardName = afterColon;
+          expr = '';
+        }
       } else {
         expr = rest;
       }

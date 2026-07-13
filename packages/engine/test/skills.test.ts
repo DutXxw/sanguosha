@@ -737,4 +737,84 @@ describe('F003: DSL Effect Primitives', () => {
 
     expect(effectExecuted).toBe(true); // 闪==1 → 触发 damage
   });
+
+  it('cardPlayedThisRound:should filter by card name when multiple card types played', () => {
+    // 砚砚 review 指出的 colon 解析 bug 回归测试
+    // 先 emit 杀 + 闪 + 桃 三种牌，验证 cardPlayedThisRound:杀 == 1（只统计杀，不是所有牌）
+    const p1 = game.getPlayer('p1')!;
+
+    const emitCardUsed = (cardName: string, cardId: string) => {
+      game.getEventBus().emit('cardUsed', {
+        source: p1.id,
+        cardId,
+        cardName,
+        cardType: 'basic',
+        targetIds: [],
+      });
+    };
+    emitCardUsed('杀', 'c_sha_1');
+    emitCardUsed('闪', 'c_shan_1');
+    emitCardUsed('桃', 'c_tao_1');
+
+    const resolver = game.getSkillResolver();
+
+    // cardPlayedThisRound:杀 == 1 → 应该为 true（只统计杀，出过 1 张）
+    // 如果 colon 解析 bug 存在（cardName="" → 统计所有牌），count 会是 3，条件为 false
+    const checkShaCondition: SkillDefinition = {
+      id: 'test_sha_filter',
+      name: '测试杀过滤',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'conditional',
+        condition: 'cardPlayedThisRound:杀 == 1',
+        effect: { type: 'damage', value: 1 },
+      }],
+    };
+    resolver.register(checkShaCondition);
+
+    let effectExecuted = false;
+    const originalDamage = game.damage;
+    game.damage = (info) => {
+      effectExecuted = true;
+      return originalDamage.call(game, info);
+    };
+
+    const playEvent = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_sha_filter', game, p1, playEvent);
+
+    expect(effectExecuted).toBe(true); // 杀==1 → 触发（证明 cardName 过滤生效）
+
+    // 再验证: cardPlayedThisRound:闪 == 1 也为 true（出过 1 张闪）
+    game.damage = originalDamage;
+    let effect2Executed = false;
+    const originalDamage2 = game.damage;
+    game.damage = (info) => {
+      effect2Executed = true;
+      return originalDamage2.call(game, info);
+    };
+
+    const checkShanCondition: SkillDefinition = {
+      id: 'test_shan_filter',
+      name: '测试闪过滤',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'conditional',
+        condition: 'cardPlayedThisRound:闪 == 1',
+        effect: { type: 'damage', value: 1 },
+      }],
+    };
+    resolver.register(checkShanCondition);
+    resolver.resolve('test_shan_filter', game, p1, playEvent);
+
+    expect(effect2Executed).toBe(true); // 闪==1 → 触发
+  });
 });
