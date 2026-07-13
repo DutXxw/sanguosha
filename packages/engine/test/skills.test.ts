@@ -371,4 +371,127 @@ describe('F003: DSL Effect Primitives', () => {
     resolver.resolve('test_conditional', game, p1, event);
     expect(p1.hand.length).toBe(before + 1);
   });
+
+  it('discardCards effect with suit filter should discard matching suit only', () => {
+    const p2 = game.getPlayer('p2')!;
+    // Clear hand and add specific cards
+    p2.hand = [
+      makeCard('test_h1', '杀', 'basic', undefined, 'heart', 5),
+      makeCard('test_s1', '杀', 'basic', undefined, 'spade', 7),
+      makeCard('test_c1', '杀', 'basic', undefined, 'club', 3),
+    ];
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_suit_filter',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'discardCards', count: 1, filter: { suit: 'spade' } }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p2'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_suit_filter', game, game.getPlayer('p1')!, event);
+    // Should have discarded the spade card
+    expect(p2.hand.find((c) => c.id === 'test_s1')).toBeUndefined();
+    expect(p2.hand.find((c) => c.id === 'test_h1')).toBeDefined();
+    expect(p2.hand.find((c) => c.id === 'test_c1')).toBeDefined();
+  });
+
+  it('gainCard from discardPile should remove card from pile', () => {
+    const p1 = game.getPlayer('p1')!;
+    // Put a card in discard pile by discarding
+    const testCard = makeCard('gain_test', '桃', 'basic', undefined, 'heart', 5);
+    p1.hand.push(testCard);
+    game.discardCards('p1', ['gain_test']);
+
+    const discardBefore = game.getDiscardPile().find((c) => c.id === 'gain_test');
+    expect(discardBefore).toBeDefined();
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_gain_discard',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'gainCard', from: 'discardPile', cardName: '桃', count: 1 }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const handBefore = p1.hand.length;
+    resolver.resolve('test_gain_discard', game, p1, event);
+    expect(p1.hand.length).toBe(handBefore + 1);
+    // Card should be removed from discard pile
+    expect(game.getDiscardPile().find((c) => c.id === 'gain_test')).toBeUndefined();
+  });
+
+  it('targetHp condition should check target HP', () => {
+    const p2 = game.getPlayer('p2')!;
+    p2.hp = 1;
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_target_hp',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'conditional',
+        condition: 'targetHp <= 2',
+        effect: { type: 'drawCards', count: 1 },
+      }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p2'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const before = p2.hand.length;
+    resolver.resolve('test_target_hp', game, game.getPlayer('p1')!, event);
+    expect(p2.hand.length).toBe(before + 1); // drew 1 card because hp <= 2
+  });
+
+  it('equipped:weapon condition should check weapon', () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.equipment.weapon = makeCard('test_w1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_equipped',
+      name: 'test',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'conditional',
+        condition: 'equipped:weapon',
+        effect: { type: 'drawCards', count: 1 },
+      }],
+    });
+
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const before = p1.hand.length;
+    resolver.resolve('test_equipped', game, p1, event);
+    expect(p1.hand.length).toBe(before + 1);
+  });
 });
