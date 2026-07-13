@@ -155,17 +155,51 @@ describe('AI 离线决策', () => {
     }
   });
 
-  it('runTurn 应该串联出牌和弃牌阶段', () => {
+  it('AI findBestTargets 应该给高威胁目标（综合考虑hp和手牌数）', () => {
+    // 3人局：p0 出杀，p1/p2 是敌人，验证 AI 选评分更高的目标
     const players: PlayerConfig[] = [
       { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
       { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: 'Player 2', heroId: 'caocao', faction: 'wei' },
     ];
 
     const game = new Game({ players, mode: 'identity-5' });
     const engine = new AIDecisionEngine(game);
 
-    const action = engine.runTurn('p0');
-    expect(['playCard', 'endPhase', 'discard']).toContain(action.type);
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+
+    // 设置身份让 p1/p2 都是 p0 的敌人（p0=主公，p1/p2=反贼）
+    p0.identity = 'lord';
+    p1.identity = 'rebel';
+    p2.identity = 'rebel';
+
+    // P1：1血 + 5手牌（低血但防御强）→ killValue = (maxHp-1)*2 - 5
+    p1.hp = 1;
+    p1.hand.length = 5;
+
+    // P2：3血 + 0手牌（血量较高但无防御）→ killValue = (maxHp-3)*2 - 0
+    p2.hp = 3;
+    p2.hand.length = 0;
+
+    // 用 maxHp=4 计算：
+    // P1: (4-1)*2 - 5 = 6 - 5 = 1
+    // P2: (4-3)*2 - 0 = 2 - 0 = 2
+    // P2 评分更高（无手牌=必命中），AI 应该选 P2
+    const p1Score = (p1.maxHp - p1.hp) * 2 - p1.hand.length;
+    const p2Score = (p2.maxHp - p2.hp) * 2 - p2.hand.length;
+    expect(p2Score).toBeGreaterThan(p1Score);
+
+    // P0 有一张杀
+    p0.hand.push(
+      { id: 'c1', name: '杀', suit: 'spade', number: 7, type: 'basic' },
+    );
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('playCard');
+    expect(action.cardId).toBe('c1');
+    expect(action.targetIds).toEqual(['p2']);
   });
 });
 

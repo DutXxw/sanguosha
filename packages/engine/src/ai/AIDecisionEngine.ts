@@ -271,7 +271,16 @@ export class AIDecisionEngine {
 
     switch (card.name) {
       case '杀': {
-        const target = this.findWeakestEnemy(player, alive);
+        // 评分逻辑：综合 HP（低=易击杀）和手牌数（少=难出闪）
+        // killValue = (maxHp - hp) * 2 - hand.length
+        const candidates = this.filterEnemies(player, alive);
+        candidates.sort((a, b) => {
+          const scoreA = (a.maxHp - a.hp) * 2 - a.hand.length;
+          const scoreB = (b.maxHp - b.hp) * 2 - b.hand.length;
+          return scoreB - scoreA; // 降序，分高的先
+        });
+
+        const target = candidates[0];
         return target ? [target] : [];
       }
       case '过河拆桥':
