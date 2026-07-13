@@ -636,4 +636,105 @@ describe('F003: DSL Effect Primitives', () => {
     const removed = game.getExtraState('removedSkills_p1') as string[];
     expect(removed).toContain('keji');
   });
+
+  it('cardPlayedThisRound:should count cards used this round from history', () => {
+    game = new Game({ players: [{ id: 'p1', name: 'P1', heroId: 'liubei', faction: 'shu' }], mode: 'identity-1' });
+    game.start();
+
+    const p1 = game.getPlayer('p1')!;
+    const createCard = (name: string) => makeCard(`c_${name}`, name, 'basic', undefined, 'spade', 5);
+    p1.hand = [createCard('杀'), createCard('闪'), createCard('桃')];
+
+    // 触发 cardUsed 事件（通过 playAs，触发时 emit cardUsed）
+    const resolver = game.getSkillResolver();
+    resolver.register({
+      id: 'test_play_used',
+      name: '测试出牌',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{ type: 'playAs', cardName: '杀' }],
+    });
+
+    const playEvent = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_play_used', game, p1, playEvent);
+
+    // 现在检查 cardPlayedThisRound:杀 == 1
+    const shooterCondition: SkillDefinition = {
+      id: 'test_shooter',
+      name: '测试射手',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'conditional',
+        condition: 'cardPlayedThisRound:杀 == 1',
+        effect: { type: 'drawCards', count: 1 },
+      }],
+    };
+    resolver.register(shooterCondition);
+    resolver.resolve('test_shooter', game, p1, playEvent);
+
+    expect(p1.hand.length).toBe(3); // playAs 移除 1 张(杀)，drawCards +1 → 最终 3
+  });
+
+  it('cardPlayedThisRound:should work with via manual cardUsed emit', () => {
+    const p1 = game.getPlayer('p1')!;
+    const createCard = (name: string) => makeCard(`c_${name}`, name, 'basic', undefined, 'spade', 5);
+    p1.hand = [createCard('闪'), createCard('闪'), createCard('闪')];
+
+    // 手动 emit cardUsed 事件（在 playSpan，模拟手牌出闪）
+    const cardUsedEvent = {
+      type: 'cardUsed' as const,
+      data: {
+        source: p1.id,
+        cardId: 'c_闪',
+        cardName: '闪',
+        cardType: 'basic',
+        targetIds: [],
+      },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    game.getEventBus().emit('cardUsed', cardUsedEvent.data);
+
+    const resolver = game.getSkillResolver();
+
+    // 测试: cardPlayedThisRound:闪 == 1 → 条件为 true
+    const checkGtCondition: SkillDefinition = {
+      id: 'test_gt',
+      name: '测试大于',
+      description: 'test',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      effect: [{
+        type: 'conditional',
+        condition: 'cardPlayedThisRound:闪 == 1',
+        effect: { type: 'damage', value: 1 },
+      }],
+    };
+    resolver.register(checkGtCondition);
+
+    let effectExecuted = false;
+    const originalDamage = game.damage;
+    game.damage = (info) => {
+      effectExecuted = true;
+      return originalDamage.call(game, info);
+    };
+
+    const playEvent = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    resolver.resolve('test_gt', game, p1, playEvent);
+
+    expect(effectExecuted).toBe(true); // 闪==1 → 触发 damage
+  });
 });

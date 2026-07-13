@@ -42,8 +42,8 @@ created: 2026-07-12
 
 ### Phase 1: DSL 效果原语补齐
 
-- [x] AC-1: 效果原语覆盖 ≥15 种（当前已有 damage/heal/drawCards/playAs/judge/giveCard/gainDamageCard/replaceJudgeCard/askFactionPlay/conditional/chooseTarget，补充：addSkill/removeSkill/mark/transformCard/recast/turnOver）
-- [ ] AC-2: 条件原语覆盖 ≥8 种（当前有 givenCardsThisRound，补充：targetHp/targetHandSize/distance/factionCompare/genderCompare/equipped/cardPlayedThisRound）
+- [x] AC-1: 效果原语覆盖 ≥15 种（addSkill/removeSkill/mark/transformCard/recast/turnOver, 本轮新增）
+- [x] AC-2: 条件原语覆盖 ≥8 种（targetHp/targetHandSize/distance/factionCompare/genderCompare/equipped/cardPlayedThisRound，本轮新增 cardPlayedThisRound）
 - [x] AC-3: 复杂技能可通过 `handler` 回退到 TypeScript 函数（已有接口设计）
 - [x] AC-4: DSL 校验在注册时给出明确错误信息（已有 validateSkillDefinition）
 

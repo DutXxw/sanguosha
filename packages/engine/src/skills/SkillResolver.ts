@@ -595,6 +595,54 @@ export class SkillResolver {
     if (condition === 'equipped:armor') {
       return player.equipment.armor !== undefined;
     }
+    // F003: cardPlayedThisRound — 统计本回合（最近一次 roundStart 之后）出过的牌
+    // 格式: cardPlayedThisRound:杀 >= 2  /  cardPlayedThisRound:闪 == 0  /  cardPlayedThisRound:桃 > 0
+    if (condition.startsWith('cardPlayedThisRound')) {
+      const rest = condition.slice('cardPlayedThisRound'.length).trim();
+      // rest 形如 ":杀 >= 2" 或 " >= 2"
+      const colonIdx = rest.indexOf(':');
+      let cardName = '';
+      let expr = rest;
+      if (colonIdx >= 0) {
+        cardName = rest.slice(1, colonIdx).trim();
+        expr = rest.slice(colonIdx + 1).trim();
+      } else {
+        expr = rest;
+      }
+
+      // 用 EventBus history 查本回合出牌（单一真相源，不重复维护状态）
+      const history = game.getEventBus().getHistory();
+      // 找最近一次 roundStart 的索引（回合边界）
+      let roundStartIdx = -1;
+      for (let i = history.length - 1; i >= 0; i--) {
+        if (history[i].type === 'roundStart') {
+          roundStartIdx = i;
+          break;
+        }
+      }
+      // 统计 roundStart 之后（不含）所有 cardUsed 事件中匹配 cardName 的计数
+      const start = roundStartIdx >= 0 ? roundStartIdx + 1 : 0;
+      let count = 0;
+      for (let i = start; i < history.length; i++) {
+        const ev = history[i];
+        if (ev.type !== 'cardUsed') continue;
+        if (ev.data.source !== player.id) continue;
+        if (cardName && ev.data.cardName !== cardName) continue;
+        count++;
+      }
+
+      // 解析比较运算符
+      const numMatch = expr.match(/(>=|<=|==|>|<)\s*(\d+)/);
+      if (!numMatch) return count > 0; // 无运算符 → 至少出过一张
+      const op = numMatch[1];
+      const n = parseInt(numMatch[2], 10);
+      if (op === '>=') return count >= n;
+      if (op === '<=') return count <= n;
+      if (op === '==') return count === n;
+      if (op === '>') return count > n;
+      if (op === '<') return count < n;
+      return false;
+    }
     return false;
   }
 }
