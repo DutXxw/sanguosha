@@ -1,295 +1,331 @@
-import React, { useState } from 'react';
-import { HeroRegistry, validateHeroDefinition, validateSkillDefinition } from '@sanguosha/engine';
+import React, { useState, useCallback } from 'react';
+import type { HeroDefinition, SkillDefinition, Faction, Gender, SkillType } from '@sanguosha/shared';
 
-interface SkillForm {
-  id: string;
-  name: string;
-  description: string;
-  type: string;
-  trigger?: string;
+const FACTIONS: { value: Faction; label: string }[] = [
+  { value: 'shu', label: '蜀' },
+  { value: 'wei', label: '魏' },
+  { value: 'wu', label: '吴' },
+  { value: 'qun', label: '群' },
+  { value: 'god', label: '神' },
+];
+
+const SKILL_TYPES: { value: SkillType; label: string }[] = [
+  { value: 'active', label: '主动技' },
+  { value: 'passive', label: '被动技' },
+  { value: 'locked', label: '锁定技' },
+  { value: 'limited', label: '限定技' },
+  { value: 'awakening', label: '觉醒技' },
+  { value: 'zhuanhuan', label: '转换技' },
+  { value: 'zhu', label: '主公技' },
+];
+
+const EFFECT_TYPES = [
+  'damage', 'heal', 'drawCards', 'discardCards', 'playAs', 'judge',
+  'giveCard', 'gainCard', 'replaceJudgeCard', 'askFactionPlay',
+  'chooseTarget', 'conditional', 'recast', 'mark', 'turnOver',
+  'transformCard', 'addSkill', 'removeSkill',
+];
+
+interface SkillForm extends Partial<SkillDefinition> {
+  costJson?: string;
+  effectJson?: string;
 }
 
+const emptySkill: SkillForm = {
+  id: '',
+  name: '',
+  description: '',
+  type: 'active',
+  trigger: 'phaseStart:play',
+  costJson: '',
+  effectJson: '',
+};
+
 export function HeroEditor() {
-  const [hero, setHero] = useState({
+  const [hero, setHero] = useState<HeroDefinition>({
     id: '',
     name: '',
     faction: 'shu',
     maxHp: 4,
+    gender: 'male',
     isLord: false,
-    skills: [] as SkillForm[],
+    skills: [],
   });
 
+  const [skills, setSkills] = useState<SkillForm[]>([{ ...emptySkill }]);
   const [errors, setErrors] = useState<string[]>([]);
+  const [jsonOutput, setJsonOutput] = useState('');
+  const [importJson, setImportJson] = useState('');
 
-  const addSkill = () => {
-    setHero((prev) => ({
-      ...prev,
-      skills: [...prev.skills, { id: '', name: '', description: '', type: 'passive' }],
-    }));
-  };
+  const updateHero = useCallback(<K extends keyof HeroDefinition>(key: K, value: HeroDefinition[K]) => {
+    setHero((prev) => ({ ...prev, [key]: value }));
+  }, []);
 
-  const updateSkill = (index: number, field: keyof SkillForm, value: string) => {
-    setHero((prev) => ({
-      ...prev,
-      skills: prev.skills.map((s, i) => (i === index ? { ...s, [field]: value } : s)),
-    }));
-  };
+  const updateSkill = useCallback((index: number, field: keyof SkillForm, value: string) => {
+    setSkills((prev) => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)));
+  }, []);
 
-  const validateAndRegister = () => {
-    const errors: string[] = [];
+  const addSkill = useCallback(() => {
+    setSkills((prev) => [...prev, { ...emptySkill }]);
+  }, []);
 
-    if (!hero.id) errors.push('id is required');
-    if (!hero.name) errors.push('name is required');
-    if (hero.faction !== 'shu' && hero.faction !== 'wei' && hero.faction !== 'wu' && hero.faction !== 'qun') {
-      errors.push('faction must be one of shu/wei/wu/qun');
-    }
-    if (hero.maxHp < 1 || hero.maxHp > 10) errors.push('maxHp must be between 1 and 10');
+  const removeSkill = useCallback((index: number) => {
+    setSkills((prev) => prev.filter((_, i) => i !== index));
+  }, []);
 
-    hero.skills.forEach((skill, index) => {
-      if (!skill.id) errors.push(`skill[${index}] id is required`);
-      if (!skill.name) errors.push(`skill[${index}] name is required`);
-      if (!skill.description) errors.push(`skill[${index}] description is required`);
+  const buildHeroDefinition = useCallback((): HeroDefinition | null => {
+    const errs: string[] = [];
+
+    if (!hero.id.trim()) errs.push('武将 ID 不能为空');
+    if (!hero.name.trim()) errs.push('武将名称不能为空');
+    if (hero.maxHp < 1 || hero.maxHp > 10) errs.push('体力值必须在 1-10 之间');
+
+    const parsedSkills: SkillDefinition[] = [];
+    skills.forEach((sf, i) => {
+      if (!sf.id?.trim()) { errs.push(`技能 ${i + 1}: ID 不能为空`); return; }
+      if (!sf.name?.trim()) { errs.push(`技能 ${i + 1}: 名称不能为空`); return; }
+      if (!sf.description?.trim()) { errs.push(`技能 ${i + 1}: 描述不能为空`); return; }
+
+      const skill: SkillDefinition = {
+        id: sf.id,
+        name: sf.name,
+        description: sf.description,
+        type: (sf.type as SkillType) || 'active',
+      };
+      if (sf.trigger) skill.trigger = sf.trigger;
+      if (sf.costJson?.trim()) {
+        try {
+          skill.cost = JSON.parse(sf.costJson);
+        } catch {
+          errs.push(`技能 ${i + 1}: cost JSON 解析失败`);
+        }
+      }
+      if (sf.effectJson?.trim()) {
+        try {
+          skill.effect = JSON.parse(sf.effectJson);
+        } catch {
+          errs.push(`技能 ${i + 1}: effect JSON 解析失败`);
+        }
+      }
+      parsedSkills.push(skill);
     });
 
-    setErrors(errors);
-    if (errors.length === 0) {
-      const registry = new HeroRegistry();
-      registry.register(hero as any);
-      alert(`Hero "${hero.name}" registered successfully!`);
+    setErrors(errs);
+    if (errs.length > 0) return null;
+
+    return { ...hero, skills: parsedSkills };
+  }, [hero, skills]);
+
+  const handleExport = useCallback(() => {
+    const def = buildHeroDefinition();
+    if (def) {
+      setJsonOutput(JSON.stringify(def, null, 2));
     }
+  }, [buildHeroDefinition]);
+
+  const handleDownload = useCallback(() => {
+    const def = buildHeroDefinition();
+    if (!def) return;
+    const blob = new Blob([JSON.stringify(def, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${def.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [buildHeroDefinition]);
+
+  const handleImport = useCallback(() => {
+    try {
+      const parsed = JSON.parse(importJson) as HeroDefinition;
+      if (!parsed.id || !parsed.name) {
+        setErrors(['导入的 JSON 缺少 id 或 name']);
+        return;
+      }
+      setHero({
+        id: parsed.id,
+        name: parsed.name,
+        faction: parsed.faction || 'qun',
+        maxHp: parsed.maxHp || 4,
+        gender: parsed.gender,
+        isLord: parsed.isLord,
+        skills: [],
+      });
+      setSkills((parsed.skills || []).map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        type: s.type,
+        trigger: s.trigger,
+        costJson: s.cost ? JSON.stringify(s.cost, null, 2) : '',
+        effectJson: s.effect ? JSON.stringify(s.effect, null, 2) : '',
+      })));
+      setErrors([]);
+      setImportJson('');
+    } catch {
+      setErrors(['JSON 解析失败']);
+    }
+  }, [importJson]);
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%', padding: '6px 10px', borderRadius: '4px',
+    border: '1px solid #ddd', fontSize: '14px', boxSizing: 'border-box',
+  };
+
+  const labelStyle: React.CSSProperties = {
+    display: 'block', marginBottom: '4px', fontWeight: 'bold', fontSize: '13px', color: '#555',
   };
 
   return (
-    <div className="app-container">
-      <h1>武将编辑器</h1>
-      <div className="editor">
-        <div className="form-group">
-          <label>
-            ID:
-            <input
-              type="text"
-              value={hero.id}
-              onChange={(e) => setHero({ ...hero, id: e.target.value })}
-            />
-            {errors.find((e) => e.includes('id')) && <span className="error">{errors.find((e) => e.includes('id'))}</span>}
-          </label>
+    <div style={{ fontFamily: 'sans-serif', padding: '20px', maxWidth: '900px', margin: '0 auto' }}>
+      <h1 style={{ marginBottom: '20px' }}>📝 武将编辑器</h1>
+
+      <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '16px' }}>
+        <div style={{ flex: '1', minWidth: '200px' }}>
+          <label style={labelStyle}>武将 ID</label>
+          <input style={inputStyle} value={hero.id} onChange={(e) => updateHero('id', e.target.value)} placeholder="例: custom-hero" />
         </div>
-
-        <div className="form-group">
-          <label>
-            Name:
-            <input
-              type="text"
-              value={hero.name}
-              onChange={(e) => setHero({ ...hero, name: e.target.value })}
-            />
-            {errors.find((e) => e.includes('name') && !e.includes('skill')) && (
-              <span className="error">{errors.find((e) => e.includes('name') && !e.includes('skill'))}</span>
-            )}
-          </label>
-        </div>
-
-        <div className="form-group">
-          <label>
-            Faction:
-            <select
-              value={hero.faction}
-              onChange={(e) => setHero({ ...hero, faction: e.target.value as any })}
-            >
-              <option value="shu">shu</option>
-              <option value="wei">wei</option>
-              <option value="wu">wu</option>
-              <option value="qun">qun</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="form-group">
-          <label>
-            Max HP:
-            <input
-              type="number"
-              min="1"
-              max="10"
-              value={hero.maxHp}
-              onChange={(e) => setHero({ ...hero, maxHp: Number(e.target.value) })}
-            />
-            {errors.find((e) => e.includes('maxHp')) && <span className="error">{errors.find((e) => e.includes('maxHp'))}</span>}
-          </label>
-        </div>
-
-        <div className="skills-section">
-          <h2>Skills</h2>
-          {hero.skills.map((skill, index) => (
-            <div key={index} className="skill-form">
-              <div className="form-group">
-                <label>
-                  Skill ID:
-                  <input
-                    type="text"
-                    value={skill.id}
-                    onChange={(e) => updateSkill(index, 'id', e.target.value)}
-                  />
-                  {errors.find((e) => e.startsWith(`skill[${index}] id`)) && (
-                    <span className="error">{errors.find((e) => e.startsWith(`skill[${index}] id`))}</span>
-                  )}
-                </label>
-              </div>
-
-              <div className="form-group">
-                <label>
-                  Name:
-                  <input
-                    type="text"
-                    value={skill.name}
-                    onChange={(e) => updateSkill(index, 'name', e.target.value)}
-                  />
-                  {errors.find((e) => e.startsWith(`skill[${index}] name`)) && (
-                    <span className="error">{errors.find((e) => e.startsWith(`skill[${index}] name`))}</span>
-                  )}
-                </label>
-              </div>
-
-              <div className="form-group">
-                <label>
-                  Description:
-                  <input
-                    type="text"
-                    value={skill.description}
-                    onChange={(e) => updateSkill(index, 'description', e.target.value)}
-                  />
-                  {errors.find((e) => e.startsWith(`skill[${index}] description`)) && (
-                    <span className="error">{errors.find((e) => e.startsWith(`skill[${index}] description`))}</span>
-                  )}
-                </label>
-              </div>
-
-              <div className="form-group">
-                <label>
-                  Type:
-                  <select
-                    value={skill.type}
-                    onChange={(e) => updateSkill(index, 'type', e.target.value)}
-                  >
-                    <option value="passive">passive</option>
-                    <option value="active">active</option>
-                    <option value="locked">locked</option>
-                    <option value="limited">limited</option>
-                    <option value="zhu">zhu</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          ))}
-
-          <button type="button" onClick={addSkill} className="add-skill-btn">
-            + Add Skill
-          </button>
-        </div>
-
-        {errors.length > 0 && (
-          <div className="errors-summary">
-            <h3>Errors:</h3>
-            {errors.map((error, index) => (
-              <p key={index} className="error">
-                {error}
-              </p>
-            ))}
-          </div>
-        )}
-
-        <button type="button" onClick={validateAndRegister} className="register-btn">
-          Register Hero
-        </button>
-
-        <div className="hero-draft">
-          <h3>Draft</h3>
-          <pre>{JSON.stringify(hero, null, 2)}</pre>
+        <div style={{ flex: '1', minWidth: '200px' }}>
+          <label style={labelStyle}>武将名称</label>
+          <input style={inputStyle} value={hero.name} onChange={(e) => updateHero('name', e.target.value)} placeholder="例: 奉孝" />
         </div>
       </div>
 
-      <style>{`
-        .app-container {
-          font-family: Arial, sans-serif;
-          padding: 20px;
-        }
+      <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '16px' }}>
+        <div>
+          <label style={labelStyle}>势力</label>
+          <select style={inputStyle} value={hero.faction} onChange={(e) => updateHero('faction', e.target.value as Faction)}>
+            {FACTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label style={labelStyle}>体力</label>
+          <input type="number" min={1} max={10} style={{ ...inputStyle, width: '80px' }} value={hero.maxHp} onChange={(e) => updateHero('maxHp', Number(e.target.value))} />
+        </div>
+        <div>
+          <label style={labelStyle}>性别</label>
+          <select style={inputStyle} value={hero.gender || 'male'} onChange={(e) => updateHero('gender', e.target.value as Gender)}>
+            <option value="male">男</option>
+            <option value="female">女</option>
+          </select>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+            <input type="checkbox" checked={hero.isLord || false} onChange={(e) => updateHero('isLord', e.target.checked)} />
+            <span style={{ fontSize: '14px' }}>主公</span>
+          </label>
+        </div>
+      </div>
 
-        .editor {
-          max-width: 800px;
-          margin: 0 auto;
-        }
+      <h2 style={{ marginBottom: '12px' }}>技能列表</h2>
+      {skills.map((skill, index) => (
+        <div key={index} style={{
+          border: '1px solid #ddd', borderRadius: '8px', padding: '16px',
+          marginBottom: '12px', background: '#fafafa',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <strong style={{ fontSize: '14px' }}>技能 {index + 1}</strong>
+            {skills.length > 1 && (
+              <button onClick={() => removeSkill(index)} style={{
+                padding: '2px 8px', borderRadius: '4px', border: 'none',
+                background: '#e74c3c', color: '#fff', cursor: 'pointer', fontSize: '12px',
+              }}>删除</button>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1', minWidth: '120px' }}>
+              <label style={labelStyle}>技能 ID</label>
+              <input style={inputStyle} value={skill.id || ''} onChange={(e) => updateSkill(index, 'id', e.target.value)} placeholder="tiance" />
+            </div>
+            <div style={{ flex: '1', minWidth: '120px' }}>
+              <label style={labelStyle}>技能名称</label>
+              <input style={inputStyle} value={skill.name || ''} onChange={(e) => updateSkill(index, 'name', e.target.value)} placeholder="天策" />
+            </div>
+            <div>
+              <label style={labelStyle}>类型</label>
+              <select style={inputStyle} value={skill.type || 'active'} onChange={(e) => updateSkill(index, 'type', e.target.value)}>
+                {SKILL_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </div>
+          </div>
+          <div style={{ marginTop: '8px' }}>
+            <label style={labelStyle}>描述</label>
+            <input style={inputStyle} value={skill.description || ''} onChange={(e) => updateSkill(index, 'description', e.target.value)} placeholder="出牌阶段限一次，你可以..." />
+          </div>
+          <div style={{ marginTop: '8px' }}>
+            <label style={labelStyle}>触发时机 (trigger)</label>
+            <input style={inputStyle} value={skill.trigger || ''} onChange={(e) => updateSkill(index, 'trigger', e.target.value)} placeholder="phaseStart:play" />
+          </div>
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+            <div style={{ flex: '1' }}>
+              <label style={labelStyle}>Cost (JSON)</label>
+              <textarea
+                style={{ ...inputStyle, minHeight: '60px', fontFamily: 'monospace', fontSize: '12px' }}
+                value={skill.costJson || ''}
+                onChange={(e) => updateSkill(index, 'costJson', e.target.value)}
+                placeholder='[{"type":"discardCards","min":1,"filter":{"color":"black"}}]'
+              />
+            </div>
+            <div style={{ flex: '1' }}>
+              <label style={labelStyle}>Effect (JSON)</label>
+              <textarea
+                style={{ ...inputStyle, minHeight: '60px', fontFamily: 'monospace', fontSize: '12px' }}
+                value={skill.effectJson || ''}
+                onChange={(e) => updateSkill(index, 'effectJson', e.target.value)}
+                placeholder='[{"type":"drawCards","count":2}]'
+              />
+            </div>
+          </div>
+        </div>
+      ))}
 
-        .form-group {
-          margin-bottom: 10px;
-        }
+      <button onClick={addSkill} style={{
+        padding: '8px 16px', borderRadius: '6px', border: '1px dashed #999',
+        background: 'transparent', cursor: 'pointer', marginBottom: '16px', color: '#666',
+      }}>+ 添加技能</button>
 
-        .add-skill-btn,
-        .register-btn {
-          margin-top: 20px;
-          padding: 10px 20px;
-          background-color: #4caf50;
-          color: white;
-          border: none;
-          border-radius: 4px;
-          cursor: pointer;
-        }
+      {errors.length > 0 && (
+        <div style={{ background: '#ffebee', borderRadius: '8px', padding: '12px', marginBottom: '16px' }}>
+          {errors.map((err, i) => <div key={i} style={{ color: '#c62828', fontSize: '13px' }}>⚠️ {err}</div>)}
+        </div>
+      )}
 
-        .add-skill-btn:hover,
-        .register-btn:hover {
-          background-color: #45a049;
-        }
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+        <button onClick={handleExport} style={{
+          padding: '8px 16px', borderRadius: '6px', border: 'none',
+          background: '#2196f3', color: '#fff', cursor: 'pointer',
+        }}>📋 导出 JSON</button>
+        <button onClick={handleDownload} style={{
+          padding: '8px 16px', borderRadius: '6px', border: 'none',
+          background: '#4caf50', color: '#fff', cursor: 'pointer',
+        }}>💾 下载文件</button>
+      </div>
 
-        .skills-section {
-          margin-top: 20px;
-        }
+      {jsonOutput && (
+        <div style={{ marginBottom: '16px' }}>
+          <h3 style={{ fontSize: '14px', color: '#666' }}>导出结果</h3>
+          <pre style={{
+            background: '#1e1e2e', color: '#a6e3a1', padding: '12px',
+            borderRadius: '8px', fontSize: '12px', overflow: 'auto',
+          }}>{jsonOutput}</pre>
+        </div>
+      )}
 
-        .skill-form {
-          border: 1px solid #ddd;
-          padding: 10px;
-          margin-bottom: 10px;
-          border-radius: 4px;
-        }
-
-        .hero-draft {
-          margin-top: 30px;
-          padding: 10px;
-          background-color: #f5f5f5;
-          border-radius: 4px;
-        }
-
-        .errors-summary {
-          margin-top: 20px;
-          padding: 10px;
-          background-color: #ffebee;
-          border-radius: 4px;
-        }
-
-        .error {
-          color: #d32f2f;
-          margin: 5px 0;
-        }
-
-        label {
-          display: block;
-          margin-bottom: 5px;
-          font-weight: bold;
-        }
-
-        input,
-        select {
-          width: 100%;
-          padding: 8px;
-          border: 1px solid #ddd;
-          border-radius: 4px;
-          font-size: 14px;
-        }
-
-        input:focus,
-        select:focus {
-          outline: none;
-          border-color: #2196f3;
-        }
-      `}</style>
+      <div style={{
+        border: '1px solid #ddd', borderRadius: '8px', padding: '16px', background: '#f5f5f5',
+      }}>
+        <h3 style={{ marginBottom: '8px' }}>📥 导入 JSON</h3>
+        <textarea
+          style={{ ...inputStyle, minHeight: '80px', fontFamily: 'monospace', fontSize: '12px' }}
+          value={importJson}
+          onChange={(e) => setImportJson(e.target.value)}
+          placeholder='{"id":"yj-fengxiao","name":"奉孝","faction":"wei","maxHp":3,...}'
+        />
+        <button onClick={handleImport} style={{
+          marginTop: '8px', padding: '6px 12px', borderRadius: '4px',
+          border: 'none', background: '#ff9800', color: '#fff', cursor: 'pointer',
+        }}>导入</button>
+      </div>
     </div>
   );
 }
