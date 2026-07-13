@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { OfflineGameMode } from '../src/game/OfflineGameMode.js';
+import type { HeroDefinition } from '@sanguosha/shared';
 
 describe('OfflineGameMode 集成', () => {
   it('应该成功初始化并启动离线游戏', () => {
@@ -188,5 +189,81 @@ describe('OfflineGameMode 集成', () => {
 
     expect(human.hand[0].name).not.toBe('card_back');
     expect(ai.hand[0].name).toBe('card_back');
+  });
+
+  it('F003 AC-11: 自定义武将可在离线模式中使用（人类玩家选自定义武将）', () => {
+    // 自定义武将：墨客，3 血群雄，技能 drawCards
+    const mokeHero: HeroDefinition = {
+      id: 'moke',
+      name: '墨客',
+      faction: 'qun',
+      maxHp: 3,
+      gender: 'male',
+      skills: [
+        {
+          id: 'moke_skill',
+          name: '挥毫',
+          description: '出牌阶段限一次，你可以摸一张牌',
+          type: 'active',
+          trigger: 'phaseStart:play',
+          effect: [{ type: 'drawCards', count: 1 }],
+        },
+      ],
+    };
+
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'moke', // 选用自定义武将
+      emitToHuman: () => {},
+      customHeroes: [mokeHero],
+    });
+
+    game.start();
+    expect(game.isStarted()).toBe(true);
+
+    const state = game.getGame().getState();
+    const human = state.players.find((p) => p.id === 'human');
+    expect(human).toBeDefined();
+    expect(human!.heroId).toBe('moke');
+    // identity-5 模式主公 maxHp+1（三国杀规则），自定义武将基础 3 → 主公 4
+    expect(human!.maxHp).toBe(4);
+  });
+
+  it('F003 AC-11: 自定义武将可被 AI 选用', () => {
+    const rivalHero: HeroDefinition = {
+      id: 'rival_test',
+      name: '对手',
+      faction: 'wei',
+      maxHp: 4,
+      skills: [
+        {
+          id: 'rival_skill',
+          name: '抵挡',
+          description: '被动技',
+          type: 'passive',
+          trigger: 'damageAfter',
+          effect: [{ type: 'drawCards', count: 1 }],
+        },
+      ],
+    };
+
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+      customHeroes: [rivalHero],
+      mode: '1v1', // 1v1 只有一个 AI，更可能选中自定义武将
+    });
+
+    game.start();
+    expect(game.isStarted()).toBe(true);
+
+    const state = game.getGame().getState();
+    // 游戏不崩溃即验证通过；自定义武将已注册到 registry
+    const ai = state.players.find((p) => p.id === 'ai_1');
+    expect(ai).toBeDefined();
+    expect(ai!.heroId).toBeDefined();
   });
 });

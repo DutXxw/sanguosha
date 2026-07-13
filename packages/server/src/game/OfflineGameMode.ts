@@ -1,6 +1,8 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
 import { AutoResponseProvider } from '@sanguosha/engine';
+import { HeroRegistry } from '@sanguosha/engine';
+import type { HeroDefinition } from '@sanguosha/shared';
 import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from '../SocketResponseProvider.js';
 import { OfflineAIPlayer } from './OfflineAIPlayer.js';
@@ -11,6 +13,8 @@ interface OfflineGameConfig {
   humanHeroId: string;
   emitToHuman: (event: string, data: unknown) => void;
   mode?: 'identity-5' | 'identity-8' | '1v1';
+  /** 自定义武将定义列表（F003 AC-11），会被注册到 HeroRegistry 并传入 Game */
+  customHeroes?: HeroDefinition[];
 }
 
 export class OfflineGameMode {
@@ -30,11 +34,22 @@ export class OfflineGameMode {
       this.eventQueue.push({ event, data });
     };
 
+    // F003 AC-11: 注册自定义武将到 HeroRegistry
+    const heroRegistry = new HeroRegistry();
+    const customHeroIds: string[] = [];
+    if (config.customHeroes && config.customHeroes.length > 0) {
+      for (const customHero of config.customHeroes) {
+        heroRegistry.register(customHero);
+        customHeroIds.push(customHero.id);
+      }
+    }
+
     const allHeroes = [
       'liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo',
       'guanyu', 'zhangfei', 'zhaoyun', 'zhugeliang', 'huangzhong',
       'simayi', 'xiahoudun', 'guojia', 'zhouyu', 'lusu', 'ganning',
       'lvbu', 'diaochan',
+      ...customHeroIds, // 自定义武将也可被 AI 选用
     ];
     const allFactions = [
       'shu', 'wei', 'wu', 'qun', 'qun',
@@ -60,7 +75,13 @@ export class OfflineGameMode {
 
     for (let i = 0; i < aiCount; i++) {
       heroes.push(allHeroes[i]);
-      factions.push(allFactions[i]);
+      // 自定义武将的 faction 从定义里取，内置武将用 allFactions
+      const factionIdx = customHeroIds.indexOf(allHeroes[i]);
+      if (factionIdx >= 0 && config.customHeroes) {
+        factions.push(config.customHeroes[factionIdx].faction);
+      } else {
+        factions.push(allFactions[i] ?? 'qun');
+      }
     }
 
     const players: PlayerConfig[] = heroes.map((heroId, i) => ({
@@ -89,7 +110,7 @@ export class OfflineGameMode {
       }
     });
 
-    this.game = new Game({ players, mode: this.mode });
+    this.game = new Game({ players, mode: this.mode }, heroRegistry);
     this.game.setResponseProvider(this.responseProvider);
 
     for (let i = 1; i < players.length; i++) {
