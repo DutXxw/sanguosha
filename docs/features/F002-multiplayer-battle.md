@@ -187,7 +187,7 @@ GameRoom 根据 action.type 分四路：
 - [ ] 8人身份局验证/调优
 - [ ] 1v1 模式
 - [ ] 选将阶段 (多武将选择)
-- [ ] 客户端 Socket.io 集成 (目前离线模式为主)
+- [x] 客户端 Socket.io 集成 (SocketClient + gameStore + App.tsx 事件监听已补全, 2026-07-13)
 - [ ] 断线重连
 - [ ] 房间列表/匹配系统
 
