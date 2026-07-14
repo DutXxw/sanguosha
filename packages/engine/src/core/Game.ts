@@ -118,6 +118,7 @@ export class Game {
 
     this.status = 'running';
     this.eventBus.emit('gameStart', {
+      mode: this.mode,
       players: this.players.map((p) => ({
         id: p.id,
         name: p.name,

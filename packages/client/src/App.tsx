@@ -261,7 +261,7 @@ function App() {
     });
 
     socket.on('room:playerReady', (data: { playerId: string; ready: boolean }) => {
-      addLogEntry(`${data.ready ? '✅' : '❌'} 玩家 ${data.ready ? '已准备' : '取消准备'}`);
+      addLogEntry(`${data.ready ? '✅' : '❌'} 玩家 ${data.playerId} ${data.ready ? '已准备' : '取消准备'}`);
     });
 
     socket.on('room:heroChoices', (data: { heroChoices: string[] }) => {
