@@ -4,10 +4,18 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { GameRoom } from './GameRoom.js';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
+import { AuthService } from './auth/AuthService.js';
+import { createAuthRouter } from './auth/authRouter.js';
+import { InMemoryUserRepository } from './db/UserRepository.js';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// F005: 账号系统
+const userRepository = new InMemoryUserRepository();
+const authService = new AuthService(userRepository);
+app.use('/api/auth', createAuthRouter(authService));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });

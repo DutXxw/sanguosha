@@ -56,4 +56,22 @@ export interface CardDefinition {
   range?: number;
 }
 
+// F005: 账号系统
+export interface User {
+  id: string;
+  username: string;
+  createdAt: number;
+}
+
+export interface AuthTokens {
+  token: string;
+  expiresIn: number;
+}
+
+export interface AuthResponse {
+  user: User;
+  token: string;
+  expiresIn: number;
+}
+
 export * from '../protocol/index.js';
