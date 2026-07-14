@@ -1000,4 +1000,137 @@ describe('judgeBefore triggers skills (鬼才/鬼道)', () => {
   });
 });
 
+describe('方天画戟多目标攻击', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+  });
+
+  it('方天画戟 + 最后一张杀可以指定多个目标', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+
+    // 装备方天画戟
+    const fangtian = makeCard('fangtian', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4);
+    p1.equipment.weapon = fangtian;
+
+    // 最后一张杀
+    const slash = makeCard('test_slash', '杀', 'basic');
+    p1.hand = [slash];
+
+    // 清空目标手牌
+    p2.hand = [];
+    p3.hand = [];
+
+    // 可以指定多个目标
+    const resolver = game.getCardEffectResolver();
+    const canUse = resolver.canUseCard(p1, slash, [p2, p3]);
+    expect(canUse).toBe(true);
+  });
+
+  it('方天画戟 + 非最后一张手牌不能指定多个目标', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+
+    const fangtian = makeCard('fangtian', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4);
+    p1.equipment.weapon = fangtian;
+
+    // 还有另一张手牌（不是最后一张）
+    const slash = makeCard('test_slash', '杀', 'basic');
+    const other = makeCard('other_card', '闪', 'basic');
+    p1.hand = [slash, other];
+
+    p2.hand = [];
+    p3.hand = [];
+
+    const resolver = game.getCardEffectResolver();
+    const canUse = resolver.canUseCard(p1, slash, [p2, p3]);
+    expect(canUse).toBe(false);
+  });
+
+  it('无方天画戟不能指定多个目标', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+
+    // 最后一张杀，但没方天画戟
+    const slash = makeCard('test_slash', '杀', 'basic');
+    p1.hand = [slash];
+
+    p2.hand = [];
+    p3.hand = [];
+
+    const resolver = game.getCardEffectResolver();
+    const canUse = resolver.canUseCard(p1, slash, [p2, p3]);
+    expect(canUse).toBe(false);
+  });
+
+  it('方天画戟多目标攻击对每个目标造成伤害', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+
+    const fangtian = makeCard('fangtian', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4);
+    p1.equipment.weapon = fangtian;
+
+    const slash = makeCard('test_slash', '杀', 'basic');
+    p1.hand = [slash];
+
+    // 清空目标手牌（无法闪避）
+    p2.hand = [];
+    p3.hand = [];
+
+    const p2HpBefore = p2.hp;
+    const p3HpBefore = p3.hp;
+
+    // 使用杀攻击两个目标
+    const result = await game.useCard('p1', 'test_slash', ['p2', 'p3']);
+    expect(result.success).toBe(true);
+
+    // 两个目标都受到伤害
+    expect(p2.hp).toBe(p2HpBefore - 1);
+    expect(p3.hp).toBe(p3HpBefore - 1);
+  });
+
+  it('方天画戟多目标攻击时每个目标独立结算', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+
+    const fangtian = makeCard('fangtian', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4);
+    p1.equipment.weapon = fangtian;
+
+    const slash = makeCard('test_slash', '杀', 'basic');
+    p1.hand = [slash];
+
+    // p2 有闪，p3 没闪
+    const dodge = makeCard('dodge_card', '闪', 'basic');
+    p2.hand = [dodge];
+    p3.hand = [];
+
+    const p2HpBefore = p2.hp;
+    const p3HpBefore = p3.hp;
+
+    // 使用杀攻击两个目标
+    const result = await game.useCard('p1', 'test_slash', ['p2', 'p3']);
+    expect(result.success).toBe(true);
+
+    // p2 闪避成功，不受伤害
+    expect(p2.hp).toBe(p2HpBefore);
+    // p3 没有闪，受到伤害
+    expect(p3.hp).toBe(p3HpBefore - 1);
+  });
+});
+
 

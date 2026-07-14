@@ -207,10 +207,17 @@ export class CardEffectResolver {
         // F001 Phase 1: 咆哮（张飞）— locked unlimitedSlash 解除每回合一次杀限制
         const hasUnlimitedSlash = this.game.getSkillResolver().getActiveModifiers(this.game, player, 'unlimitedSlash').length > 0;
         if (slashUsed >= 1 && !hasZhugeCrossbow && !hasUnlimitedSlash) return false;
-        if (targets.length !== 1) return false;
+        // F001 Phase 2: 方天画戟— 装备方天画戟且杀是最后一张手牌时，杀可指定任意数量目标
+        const hasFangtian = player.equipment.weapon?.name === '方天画戟';
+        const isFangtianMultiTarget = hasFangtian && player.hand.length === 1;
+        if (targets.length !== 1 && !isFangtianMultiTarget) return false;
+        if (targets.length < 1) return false;
         // F001 Phase 1: 空城（诸葛亮）— locked cannotBeTarget，无手牌时不能成为杀的目标
-        if (this.hasCannotBeTargetModifier(targets[0], '杀')) return false;
-        return this.isInRange(player, targets[0]);
+        for (const t of targets) {
+          if (this.hasCannotBeTargetModifier(t, '杀')) return false;
+        }
+        // 所有目标都必须在攻击范围内
+        return targets.every((t) => this.isInRange(player, t));
       }
       case '闪':
         return false;
@@ -259,9 +266,29 @@ export class CardEffectResolver {
 
   private async resolveSlash(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, card, targets } = ctx;
-    const target = targets[0];
-    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    if (targets.length === 0) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
 
+    // F001 Phase 2: 方天画戟多目标循环——对每个目标独立结算
+    const totalDamageDealt: DamageInfo[] = [];
+    for (const target of targets) {
+      const singleResult = await this.resolveSlashSingleTarget(source, card, target);
+      totalDamageDealt.push(...singleResult.damageDealt);
+    }
+
+    this.game.setExtraState('slashUsedThisTurn', ((this.game.getExtraState('slashUsedThisTurn') as number) || 0) + 1);
+
+    return { resolved: true, damageDealt: totalDamageDealt, cardsDrawn: 0, cancelled: false };
+  }
+
+  /**
+   * F001 Phase 2: 方天画戟多目标时，对单个目标的杀结算。
+   * 抽取为独立方法，供 resolveSlash 循环调用。
+   */
+  private async resolveSlashSingleTarget(
+    source: Player,
+    card: Card,
+    target: Player,
+  ): Promise<UseCardResult> {
     const targetEvent = this.game.getEventBus().emit('cardTargeted', {
       source: source.id,
       target: target.id,
@@ -359,23 +386,12 @@ export class CardEffectResolver {
       }
     }
 
-    if (dodged && source.equipment.weapon?.name === '方天画戟' && source.hand.length === 0) {
-      this.game.getEventBus().emit('cardResolved', {
-        source: source.id,
-        cardName: '方天画戟',
-        skillTriggered: true,
-        multiTarget: true,
-      });
-    }
-
     this.game.getEventBus().emit('cardResolved', {
       source: source.id,
       target: target.id,
       cardName: card.name,
       dodged,
     });
-
-    this.game.setExtraState('slashUsedThisTurn', ((this.game.getExtraState('slashUsedThisTurn') as number) || 0) + 1);
 
     return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
   }
