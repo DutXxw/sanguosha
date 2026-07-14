@@ -88,7 +88,8 @@ export class AuthService {
   }
 
   private validateCredentials(username: string, password: string): void {
-    if (!USERNAME_REGEX.test(username)) {
+    // type guard: RegExp.test(undefined) 会把 undefined 转成 "undefined" 字符串（9字符全小写→匹配正则），必须先排除非字符串
+    if (typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
       throw new AuthError('Username must be 3-20 chars (letters, digits, underscore)', 'INVALID_INPUT');
     }
     if (typeof password !== 'string' || password.length < 6) {

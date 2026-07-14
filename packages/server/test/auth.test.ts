@@ -47,6 +47,19 @@ describe('F005 AuthService', () => {
       });
     });
 
+    // RegExp.test(undefined) 会转成"undefined"字符串匹配正则 → BUG, 需类型守卫先行拦截
+    it('AC-7: undefined username → INVALID_INPUT', async () => {
+      await expect(authService.register(undefined as any, 'password123')).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    });
+
+    it('AC-7: null username → INVALID_INPUT', async () => {
+      await expect(authService.register(null as any, 'password123')).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    });
+
     it('AC-7: password <6 字符 → INVALID_INPUT', async () => {
       await expect(authService.register('charlie', '12345')).rejects.toMatchObject({
         code: 'INVALID_INPUT',
