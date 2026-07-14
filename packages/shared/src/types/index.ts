@@ -34,6 +34,33 @@ export interface SkillDefinition {
   cost?: SkillCost[];
   effect?: SkillEffect[];
   handler?: string;
+  /**
+   * F001 Phase 1: 规则修改器（锁定技运行时效果）。
+   * locked 技能通过 modify 在 canUseCard/resolveSlash 等规则检查点注入规则变更，
+   * 不硬编码每个技能。存在即生效，无需 trigger/cost。
+   */
+  modify?: SkillModifier;
+}
+
+/**
+ * F001 Phase 1: 锁定技规则修改器。
+ * 数据驱动——在规则检查点（canUseCard/目标选择/闪响应）查询玩家技能，
+ * 命中 modify.type 即应用对应规则变更。
+ */
+export interface SkillModifier {
+  type:
+    | 'unlimitedSlash'        // 咆哮（张飞）：解除每回合一次杀限制
+    | 'cannotBeTarget'        // 空城（诸葛亮）：无手牌时不能成为指定卡牌的目标
+    | 'requireMultipleDodge'  // 无双（吕布）：杀需目标出两张闪抵消
+    | 'forceHit';              // 烈弓（黄忠）：条件满足时杀强制命中（闪无效）
+  /** 限定卡牌名（如 cannotBeTarget 限杀/决斗） */
+  cardName?: string;
+  /**
+   * 额外条件（复用 SkillResolver.evaluateCondition）。
+   * 如 forceHit 的"手牌数>=目标手牌数"在此表达；cannotBeTarget 的"无手牌"
+   * 用 'selfHandSize <= 0'。
+   */
+  condition?: string;
 }
 
 export interface SkillCost {

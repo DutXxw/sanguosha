@@ -196,6 +196,7 @@ const zhangfei: HeroDefinition = {
       description: '出牌阶段，你可以使用任意数量的杀',
       type: 'locked',
       trigger: 'phaseStart:play',
+      modify: { type: 'unlimitedSlash' },
     },
   ],
 };
@@ -239,6 +240,7 @@ const zhugeLiang: HeroDefinition = {
       name: '空城',
       description: '锁定技，若你没有手牌，你不能成为杀或决斗的目标',
       type: 'locked',
+      modify: { type: 'cannotBeTarget', condition: 'selfHandSize <= 0' },
     },
   ],
 };
@@ -257,6 +259,7 @@ const huangzhong: HeroDefinition = {
       type: 'passive',
       trigger: 'cardTargeted',
       filter: { cardName: '杀' },
+      modify: { type: 'forceHit', cardName: '杀', condition: 'selfHandSize >= targetHandSize' },
     },
   ],
 };
@@ -421,6 +424,7 @@ const lvbu: HeroDefinition = {
       type: 'locked',
       trigger: 'cardTargeted',
       filter: { cardName: '杀' },
+      modify: { type: 'requireMultipleDodge', cardName: '杀' },
     },
   ],
 };

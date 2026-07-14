@@ -1,8 +1,9 @@
-import type { SkillDefinition } from '@sanguosha/shared';
+import type { SkillDefinition, SkillModifier } from '@sanguosha/shared';
 import type { Game } from '../core/Game.js';
 import type { Player, Card } from '../core/types.js';
 import type { GameEvent, TimingEvent } from '../events/EventBus.js';
 import type { CardSuit } from '@sanguosha/shared';
+import { getHeroById } from '../heroes/standardHeroes.js';
 
 export type SkillHandler = (game: Game, player: Player, event: GameEvent, skill: SkillDefinition) => SkillResult;
 
@@ -68,6 +69,46 @@ export class SkillResolver {
     }
 
     return this.resolveFromDefinition(registered.definition, game, player, event);
+  }
+
+  /**
+   * F001 Phase 1: 查询玩家所有命中的规则修改器。
+   * 扫描玩家武将技能（标准武将 + HeroRegistry 自定义武将），返回 modify.type 匹配的修改器。
+   * 由 CardEffectResolver 在 canUseCard / resolveSlash 等规则检查点调用。
+   */
+  getActiveModifiers(
+    game: Game,
+    player: Player,
+    type: SkillModifier['type'],
+  ): SkillModifier[] {
+    if (player.isDead) return [];
+    const hero = getHeroById(player.heroId) ?? game.getHeroRegistry()?.getHero(player.heroId);
+    if (!hero) return [];
+
+    const result: SkillModifier[] = [];
+    for (const skill of hero.skills) {
+      if (!skill.modify) continue;
+      if (skill.modify.type !== type) continue;
+      result.push(skill.modify);
+    }
+    return result;
+  }
+
+  /**
+   * F001 Phase 1: 求值 modify 条件（公开包装）。
+   * 供 CardEffectResolver 在规则检查点调用，传入目标 targetId（写入 event.data.targetIds）。
+   */
+  evaluateModifyCondition(
+    game: Game,
+    player: Player,
+    condition: string,
+    targetId?: string,
+  ): boolean {
+    const event: GameEvent = {
+      type: 'cardTargeted',
+      data: targetId ? { targetIds: [targetId] } : {},
+    } as GameEvent;
+    return this.evaluateCondition(condition, game, player, event);
   }
 
   private resolveFromDefinition(
@@ -550,6 +591,31 @@ export class SkillResolver {
     }
     if (condition === 'hasArmor') {
       return player.equipment.armor !== undefined;
+    }
+    // F001 Phase 1: 锁定技 modify 条件
+    if (condition === 'selfHandSize <= 0') {
+      return player.hand.length <= 0;
+    }
+    // selfHandSize >= targetHandSize（烈弓：自己手牌数 >= 目标手牌数）
+    // 必须在通用 selfHandSize <op> N 分支之前检查（否则会被数字 regex 吞掉）
+    if (condition === 'selfHandSize >= targetHandSize') {
+      const targetId = (event.data.targetIds as string[])?.[0];
+      if (!targetId) return false;
+      const target = game.getPlayer(targetId);
+      if (!target) return false;
+      return player.hand.length >= target.hand.length;
+    }
+    if (condition.startsWith('selfHandSize')) {
+      // selfHandSize >= N / <= N / == N
+      const numMatch = condition.match(/(>=|<=|==|>|<)\s*(\d+)/);
+      if (!numMatch) return false;
+      const n = parseInt(numMatch[2], 10);
+      if (numMatch[1] === '>=') return player.hand.length >= n;
+      if (numMatch[1] === '<=') return player.hand.length <= n;
+      if (numMatch[1] === '==') return player.hand.length === n;
+      if (numMatch[1] === '>') return player.hand.length > n;
+      if (numMatch[1] === '<') return player.hand.length < n;
+      return false;
     }
     // F003: Extended conditions
     if (condition.startsWith('targetHp')) {

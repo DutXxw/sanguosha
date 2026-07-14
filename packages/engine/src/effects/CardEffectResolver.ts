@@ -204,8 +204,12 @@ export class CardEffectResolver {
       case '杀': {
         const slashUsed = this.game.getExtraState('slashUsedThisTurn') as number || 0;
         const hasZhugeCrossbow = player.equipment.weapon?.name === '诸葛连弩';
-        if (slashUsed >= 1 && !hasZhugeCrossbow) return false;
+        // F001 Phase 1: 咆哮（张飞）— locked unlimitedSlash 解除每回合一次杀限制
+        const hasUnlimitedSlash = this.game.getSkillResolver().getActiveModifiers(this.game, player, 'unlimitedSlash').length > 0;
+        if (slashUsed >= 1 && !hasZhugeCrossbow && !hasUnlimitedSlash) return false;
         if (targets.length !== 1) return false;
+        // F001 Phase 1: 空城（诸葛亮）— locked cannotBeTarget，无手牌时不能成为杀的目标
+        if (this.hasCannotBeTargetModifier(targets[0], '杀')) return false;
         return this.isInRange(player, targets[0]);
       }
       case '闪':
@@ -215,7 +219,10 @@ export class CardEffectResolver {
       case '无中生有':
         return true;
       case '决斗':
-        return targets.length === 1;
+        if (targets.length !== 1) return false;
+        // F001 Phase 1: 空城（诸葛亮）— 不能成为决斗的目标
+        if (this.hasCannotBeTargetModifier(targets[0], '决斗')) return false;
+        return true;
       case '南蛮入侵':
       case '万箭齐发':
       case '桃园结义':
@@ -283,28 +290,48 @@ export class CardEffectResolver {
     }
 
     if (!dodged) {
-      const response = await this.responseManager.askForDodge(target, this.game);
-      dodged = response.type === 'dodge' && response.card !== undefined;
+      // F001 Phase 1: 烈弓（黄忠）— forceHit 修改器，条件满足时杀强制命中（跳过闪响应）
+      const forceHit = this.hasForceHitModifier(source, target);
+      if (!forceHit) {
+        const response = await this.responseManager.askForDodge(target, this.game);
+        dodged = response.type === 'dodge' && response.card !== undefined;
 
-      if (dodged && response.card) {
-        const idx = target.hand.findIndex((c) => c.id === response.card!.id);
-        if (idx !== -1) {
-          target.hand.splice(idx, 1);
-          this.game.discardCards(target.id, [response.card.id]);
+        if (dodged && response.card) {
+          const idx = target.hand.findIndex((c) => c.id === response.card!.id);
+          if (idx !== -1) {
+            target.hand.splice(idx, 1);
+            this.game.discardCards(target.id, [response.card.id]);
+          }
         }
-      }
 
-      if (dodged && source.equipment.weapon?.name === '贯石斧') {
-        const forcedHit = await this.tryGuanshiAxeForce(source, target);
-        if (forcedHit) {
-          dodged = false;
+        // F001 Phase 1: 无双（吕布）— requireMultipleDodge，第一张闪后需第二张闪才完全抵消
+        if (dodged && this.hasRequireMultipleDodgeModifier(source)) {
+          const secondResponse = await this.responseManager.askForDodge(target, this.game);
+          const secondDodged = secondResponse.type === 'dodge' && secondResponse.card !== undefined;
+          if (secondDodged && secondResponse.card) {
+            const idx2 = target.hand.findIndex((c) => c.id === secondResponse.card!.id);
+            if (idx2 !== -1) {
+              target.hand.splice(idx2, 1);
+              this.game.discardCards(target.id, [secondResponse.card.id]);
+            }
+          } else {
+            // 第二张未出，杀仍命中
+            dodged = false;
+          }
         }
-      }
 
-      if (dodged && source.equipment.weapon?.name === '青龙偃月刀') {
-        const extraSlash = await this.tryQinglongSlash(source, target);
-        if (extraSlash) {
-          dodged = false;
+        if (dodged && source.equipment.weapon?.name === '贯石斧') {
+          const forcedHit = await this.tryGuanshiAxeForce(source, target);
+          if (forcedHit) {
+            dodged = false;
+          }
+        }
+
+        if (dodged && source.equipment.weapon?.name === '青龙偃月刀') {
+          const extraSlash = await this.tryQinglongSlash(source, target);
+          if (extraSlash) {
+            dodged = false;
+          }
         }
       }
     }
@@ -800,6 +827,50 @@ export class CardEffectResolver {
     });
 
     return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  /**
+   * F001 Phase 1: 空城（诸葛亮）— cannotBeTarget 修改器检查。
+   * 查询目标是否有 cannotBeTarget 修改器（限定 cardName 时需匹配），且 condition 满足（如无手牌）。
+   */
+  private hasCannotBeTargetModifier(target: Player, cardName: string): boolean {
+    const resolver = this.game.getSkillResolver();
+    const mods = resolver.getActiveModifiers(this.game, target, 'cannotBeTarget');
+    for (const mod of mods) {
+      if (mod.cardName && mod.cardName !== cardName) continue;
+      if (mod.condition && !resolver.evaluateModifyCondition(this.game, target, mod.condition)) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * F001 Phase 1: 烈弓（黄忠）— forceHit 修改器检查。
+   * 源玩家有 forceHit 修改器（限定 cardName 杀），且 condition（手牌数>=目标手牌数）满足时返回 true。
+   */
+  private hasForceHitModifier(source: Player, target: Player): boolean {
+    const resolver = this.game.getSkillResolver();
+    const mods = resolver.getActiveModifiers(this.game, source, 'forceHit');
+    for (const mod of mods) {
+      if (mod.cardName && mod.cardName !== '杀') continue;
+      if (mod.condition && !resolver.evaluateModifyCondition(this.game, source, mod.condition, target.id)) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * F001 Phase 1: 无双（吕布）— requireMultipleDodge 修改器检查。
+   * 源玩家有 requireMultipleDodge 修改器（限定 cardName 杀）时返回 true。
+   */
+  private hasRequireMultipleDodgeModifier(source: Player): boolean {
+    const resolver = this.game.getSkillResolver();
+    const mods = resolver.getActiveModifiers(this.game, source, 'requireMultipleDodge');
+    for (const mod of mods) {
+      if (mod.cardName && mod.cardName !== '杀') continue;
+      return true;
+    }
+    return false;
   }
 
   isInRange(source: Player, target: Player): boolean {
