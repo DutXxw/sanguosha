@@ -273,7 +273,10 @@ export class AIDecisionEngine {
       case '杀': {
         // 评分逻辑：综合 HP（低=易击杀）和手牌数（少=难出闪）
         // killValue = (maxHp - hp) * 2 - hand.length
-        const candidates = this.filterEnemies(player, alive);
+        const enemies = this.filterEnemies(player, alive);
+        // 优先射程内敌人（避免选射程外目标导致杀被 canUseCard 拒绝、浪费出牌）
+        const inRange = enemies.filter((e) => this.cardEffectResolver.isInRange(player, e));
+        const candidates = inRange.length > 0 ? inRange : enemies;
         candidates.sort((a, b) => {
           const scoreA = (a.maxHp - a.hp) * 2 - a.hand.length;
           const scoreB = (b.maxHp - b.hp) * 2 - b.hand.length;

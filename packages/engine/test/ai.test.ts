@@ -201,6 +201,64 @@ describe('AI 离线决策', () => {
     expect(action.cardId).toBe('c1');
     expect(action.targetIds).toEqual(['p2']);
   });
+
+  it('AI 杀应优先射程内敌人，即使射程外敌人评分更高', () => {
+    // 4人局：p0 攻击范围1（无武器），环形座位 p0-p1-p2-p3
+    // p0→p1 距离1（射程内），p0→p3 距离1（射程内），p0→p2 距离2（射程外）
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: 'Player 2', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: 'Player 3', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+
+    p0.identity = 'lord';
+    p1.identity = 'rebel';
+    p2.identity = 'rebel';
+    p3.identity = 'rebel';
+
+    // P1 射程内 + 评分低（3血0手牌）→ killValue = (4-3)*2 - 0 = 2
+    p1.hp = 3;
+    p1.hand = [];
+
+    // P2 射程外 + 评分更高（1血0手牌）→ killValue = (4-1)*2 - 0 = 6
+    p2.hp = 1;
+    p2.hand = [];
+
+    // P3 射程内 + 评分最低（满血满手牌）→ 不干扰，确保 P1 是射程内最高分
+    p3.hand = [{ id: 'filler', name: '闪', suit: 'spade', number: 2, type: 'basic' }];
+
+    // 确认评分关系：P2（射程外）> P1（射程内）
+    const p1Score = (p1.maxHp - p1.hp) * 2 - p1.hand.length;
+    const p2Score = (p2.maxHp - p2.hp) * 2 - p2.hand.length;
+    expect(p2Score).toBeGreaterThan(p1Score);
+
+    // 确认 P2 在射程外（4人局 p0↔p2 距离2 > 攻击范围1），P1/P3 射程内
+    const resolver = game.getCardEffectResolver();
+    expect(resolver.isInRange(p0, p2)).toBe(false);
+    expect(resolver.isInRange(p0, p1)).toBe(true);
+
+    // P0 有一张杀
+    p0.hand.push(
+      { id: 'c1', name: '杀', suit: 'spade', number: 7, type: 'basic' },
+    );
+
+    // 修复后：AI 选射程内评分最高的 P1（不选射程外评分更高的 P2）
+    // 修复前：AI 选 P2（射程外）→ canUseCard 拒绝 → endPhase（不出杀）
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('playCard');
+    expect(action.cardId).toBe('c1');
+    expect(action.targetIds).toEqual(['p1']);
+    expect(action.targetIds).not.toContain('p2');
+  });
 });
 
 describe('AI findSkillTargets 扩展', () => {
