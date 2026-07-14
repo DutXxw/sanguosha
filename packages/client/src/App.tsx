@@ -215,6 +215,55 @@ function App() {
     socket.on('game:playerDied', handlePlayerDied);
     socket.on('game:over', handleGameOver);
 
+    // 游戏开始：初始化棋盘状态
+    socket.on('game:start', (data: { players: any[]; mode: string }) => {
+      addLogEntry(`🎮 游戏开始！模式: ${data.mode}`);
+      resetGame();
+      if (data.players) {
+        const players: PlayerState[] = data.players.map((p) => ({
+          id: p.id || p.playerId,
+          name: p.name,
+          heroId: p.heroId,
+          faction: p.faction,
+          hp: p.hp,
+          maxHp: p.maxHp,
+          hand: [],
+          handCount: p.handCount || p.hand?.length || 0,
+          equip: p.equip || [],
+          judgeCards: p.judgeCards || [],
+          isCurrentPlayer: false,
+        }));
+        setPlayers(players);
+      }
+    });
+
+    // 回合开始：日志提示
+    socket.on('game:roundStart', (data: { round: number }) => {
+      addLogEntry(`🔄 第 ${data.round} 回合开始`);
+    });
+
+    // 操作结果：显示成功/失败反馈
+    socket.on('game:actionResult', (data: { action: string; success: boolean; result?: any }) => {
+      if (!data.success) {
+        addLogEntry(`❌ 操作失败: ${data.action}`);
+      } else {
+        addLogEntry(`✅ 操作成功: ${data.action}`);
+      }
+    });
+
+    // 房间事件：玩家加入/离开/准备
+    socket.on('room:playerJoined', (data: { playerId: string; name: string; playerCount: number; maxPlayers: number }) => {
+      addLogEntry(`👤 ${data.name} 加入房间 (${data.playerCount}/${data.maxPlayers})`);
+    });
+
+    socket.on('room:playerLeft', (data: { playerId: string; playerCount: number }) => {
+      addLogEntry(`🚪 玩家离开 (${data.playerCount} 人)`);
+    });
+
+    socket.on('room:playerReady', (data: { playerId: string; ready: boolean }) => {
+      addLogEntry(`${data.ready ? '✅' : '❌'} 玩家 ${data.ready ? '已准备' : '取消准备'}`);
+    });
+
     socket.on('room:heroChoices', (data: { heroChoices: string[] }) => {
       setHeroChoices(data.heroChoices);
       setHeroConfirmed(false);
