@@ -110,5 +110,6 @@ Client                    Server                        GameRoom
 
 - **identity-8 匹配**：技术上一行白名单 + 一行 groupSize 表即可放行，但复审立场=不开程——identity-5 的 GameRoom 5 人开局实战路径尚未验证过，identity-8 作为独立小 feature 待 owner 排优先级（非 F006 主线欠债）
 - `QueuedPlayer.name` 当前为死数据（P1 F4 遗留未消费）——若后续不做"通知对手名"可删字段，留观中
+- **App.tsx `handleConnect` 孤儿连接防御**（`25ccf26` 留观）：当前不可达——进 online 唯一入口在 menu 态、彼时 `socketClient` 恒 null；**将来若在线模式内新增匹配/入房入口，动手前必须先补"连接前 disconnect 旧 SocketClient"防御行**，否则重复连接会积累孤儿 socket
 - Phase 2 房间列表是否需要密码房？→ 待 co-creator 定
 - 未来是否引入天梯分？→ 愿景层问题，不在 MVP
