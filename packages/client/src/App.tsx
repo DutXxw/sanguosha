@@ -81,15 +81,20 @@ function App() {
     setGameLog((prev) => [...prev.slice(-50), entry]);
   }, []);
 
+  // 武将是静态数据(STANDARD_HEROES,与模式无关):mount 时加载一次。
+  // 曾被 appMode==='offline' 门槛锁死,导致在线选将面板(L777)只剩裸 heroId 可渲染
   useEffect(() => {
-    if (appMode !== 'offline') return;
+    let alive = true;
     fetch('http://localhost:3001/api/heroes')
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) setHeroes(data);
+        if (alive && Array.isArray(data)) setHeroes(data);
       })
-      .catch(() => {});
-  }, [appMode]);
+      .catch(() => {}); // server 未启动时静默,离线开局下拉框回落 "刘备" fallback(L706)
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // F006 P2: 大厅轮询开放房间(4s)。过滤 playerCount===0 的房——
   // 手动建房只在首个玩家连入时产生(必有座),0 人房只会是匹配幽灵房(GC 待回收)
@@ -290,12 +295,11 @@ function App() {
       addLogEntry(`🔄 第 ${data.round} 回合开始`);
     });
 
-    // 操作结果：显示成功/失败反馈
+    // 操作结果:只报失败,对齐离线轮询器语义;成功的本地回显由 handlePlayCard/handlePass 自行记录,
+    // 这里再记一遍是双重日志噪音
     socket.on('game:actionResult', (data: { action: string; success: boolean; result?: any }) => {
       if (!data.success) {
         addLogEntry(`❌ 操作失败: ${data.action}`);
-      } else {
-        addLogEntry(`✅ 操作成功: ${data.action}`);
       }
     });
 
@@ -475,6 +479,10 @@ function App() {
     setAppMode('menu');
     resetGame();
     setGameLog([]);
+    // 复位上一局的选将会话态:不清理的话,再进房会闪现旧武将选择(直到 server 下发 room:heroChoices 覆盖)
+    setHeroChoices([]);
+    setHeroConfirmed(false);
+    setSelectedHero('liubei');
   }, [socketClient, resetGame]);
 
   // ===== F006 P3/P4: 快速匹配 (1v1 / identity-5) =====
