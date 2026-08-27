@@ -388,6 +388,22 @@ describe('CardEffectResolver - zhangba spear explicit as-slash entry (F001 #5 re
     expect(p1.hand.length).toBe(0);
   });
 
+  it('converted material enters the discard pile (F1: splice-then-discardCards no-op regression)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [
+      makeCard('m1', '闪', 'basic'),
+      makeCard('m2', '桃', 'basic'),
+    ];
+
+    const r = await game.useCard('p1', 'm1', ['p2'], { asName: '杀', extraMaterialIds: ['m2'] });
+
+    expect(r.success).toBe(true);
+    const pile = game.getState().discardPile;
+    // 素材卡必须真实进入弃牌堆——修复前"先 splice 再 discardCards"为静默 no-op(牌蒸发)
+    expect(pile.some((c) => c.id === 'm2')).toBe(true);
+  });
+
   it('requires the spear to be equipped', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;

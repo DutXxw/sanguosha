@@ -109,11 +109,9 @@ export class CardEffectResolver {
       const virtual = this.prepareAsPlay(rawCtx.source, rawCtx.card, opts);
       if (!virtual) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
       for (const id of opts.extraMaterialIds ?? []) {
-        const idx = rawCtx.source.hand.findIndex((c) => c.id === id);
-        if (idx !== -1) {
-          rawCtx.source.hand.splice(idx, 1);
-          this.game.discardCards(rawCtx.source.id, [id]);
-        }
+        // F1 修复: 直接交给 discardCards 从手牌查找/移除/入堆一体完成——
+        // 先手动 splice 再调 discardCards 会因三区查无此 id 静默 no-op(素材蒸发)
+        this.game.discardCards(rawCtx.source.id, [id]);
       }
       ctx = { ...rawCtx, card: virtual };
     }
@@ -221,8 +219,9 @@ export class CardEffectResolver {
     const extras = opts.extraMaterialIds ?? [];
     if (extras.length !== 1 || extras[0] === rawCard.id) return null; // 恰一张且不与主素材重复
     if (!source.hand.some((c) => c.id === extras[0])) return null; // 素材必须真实在手
-    // 官方语义: 任意两张手牌当杀(类型不限, 手中装备类卡亦可作素材), 不再按 basic/trick 过滤
-    return { ...rawCard, name: '杀', type: 'basic' };
+    // 官方语义: 任意两张手牌当杀(类型不限, 手中装备类卡亦可作素材), 不再按 basic/trick 过滤;
+    // subType 显式置空——转化杀恒为普通杀, 元素/类别不随素材转移(未来火杀裁定预留)
+    return { ...rawCard, name: '杀', type: 'basic', subType: undefined };
   }
 
   canUseCard(player: Player, card: Card, targets: Player[], opts?: UseAsOptions): boolean {
