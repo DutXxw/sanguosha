@@ -67,7 +67,8 @@ export interface GameState {
 }
 
 export interface DamageInfo {
-  source: string;
+  /** 伤害来源;无来源伤害(闪电判定等官方无主伤害)V2-H 起可缺省 */
+  source?: string;
   target: string;
   amount: number;
   element: Element;

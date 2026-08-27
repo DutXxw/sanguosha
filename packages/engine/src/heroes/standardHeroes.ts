@@ -307,7 +307,10 @@ const xiahoudun: HeroDefinition = {
       effect: [
         {
           type: 'judge',
-          then: { suit: 'heart', effect: { type: 'damage', value: 1, element: 'normal' } },
+          // V2-H:官方口径=非红桃才生效(excludeSuit;原 then.suit:'heart' 反置)+
+          // 反噬指向伤害来源(targetFrom;原 targetId 解析恒落持有者自己=自伤死循环)。
+          // "弃2牌或受伤"二选一仍简化为固定受伤(DSL 无 choose 分支,随 DSL 演进收口)。
+          then: { excludeSuit: 'heart', effect: { type: 'damage', value: 1, element: 'normal', targetFrom: 'damageSource' } },
         },
       ],
     },

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Game, createStandardDeck, CardEffectResolver, ResponseManager } from '../src/index.js';
 import type { Card, Player, PlayerConfig } from '../src/core/types.js';
 import type { AutoResponseProvider } from '../src/effects/ResponseManager.js';
@@ -1971,6 +1971,144 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(p1.hand.some((c) => c.id === 'wq1')).toBe(true); // 旧码:伪造杀=刀出鞘,武器不被收 → 红
     expect(p3.hp).toBe(p3.maxHp); // 旧码:拿伪造牌对象对 p3 出杀,p3 无闪吃伤 → 红
     expect(pileHas('fake7')).toBe(false);
+  });
+
+  // ===== V2-H:damageAfter 族 target 收口 + 无来源伤害建模 + 刚烈反置/自伤修正 =====
+  // 旧病灶(审计 V2-H):canTrigger 无 target 过滤 → 任意伤害让在场全族 damageAfter 技能误发
+  //(郭嘉遗计摸牌/夏侯惇刚烈判定);刚烈 DSL suit 反置(原 then.suit:'heart'=红桃才生效,
+  // 官方=非红桃)且 damage targetId 解析恒落持有者自己=自伤;闪电伤害自源占位非官方建模。
+  describe('V2-H - damageAfter 族收口', () => {
+    // 座位序身份:p1=刘备主公(maxHp 5)。刚烈/遗计主体放 p2/p3 避开主公 +1 hp 干扰数学。
+    function makeV2HGame() {
+      const players: PlayerConfig[] = [
+        { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '夏侯惇', heroId: 'xiahoudun', faction: 'wei' },
+        { id: 'p3', name: '郭嘉', heroId: 'guojia', faction: 'wei' },
+        { id: 'p4', name: '曹操', heroId: 'caocao', faction: 'wei' },
+        { id: 'p5', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      ];
+      const g = new Game({ players, mode: 'identity-5' });
+      g.setResponseProvider({
+        askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' as const }),
+      });
+      g.start();
+      return g;
+    }
+
+    // Game.judge 走 randomCardSuit()(Math.random),判定体系统一是 V2-G 的活——
+    // 本组测试用 stub 锚定花色:suits[floor(r*4)],r=0 → spade(非红桃/命中),r=0.3 → heart(floor 1.2)
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('V2-H:伤害他人不触发郭嘉遗计(旧码全族 misfire +2) → 红', async () => {
+      const g = makeV2HGame();
+      const guojia = g.getPlayer('p3')!;
+      const handBefore = guojia.hand.length;
+
+      await g.damage({ source: 'p1', target: 'p4', amount: 1, element: 'normal' });
+
+      expect(guojia.hand.length).toBe(handBefore); // 旧码:遗计误发 → +2 → 红
+    });
+
+    it('V2-H:被打者本人遗计正常触发(收口回归护栏,双绿)', async () => {
+      const g = makeV2HGame();
+      const guojia = g.getPlayer('p3')!;
+      const handBefore = guojia.hand.length;
+
+      await g.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
+
+      expect(guojia.hp).toBe(guojia.maxHp - 1);
+      expect(guojia.hand.length).toBe(handBefore + 2);
+    });
+
+    it('V2-H:伤害他人不触发夏侯惇刚烈(旧码误发判定,红桃判定还自伤) → 红', async () => {
+      const g = makeV2HGame();
+      const xiahoudun = g.getPlayer('p2')!;
+      const guojia = g.getPlayer('p3')!;
+      xiahoudun.hand = [makeCard('gh1', '杀', 'basic', undefined, 'heart', 5)];
+      const guojiaHandBefore = guojia.hand.length;
+      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 刚烈判定花色=heart(旧码反置条件命中 → 自伤)
+
+      await g.damage({ source: 'p1', target: 'p4', amount: 1, element: 'normal' });
+
+      expect(xiahoudun.hp).toBe(xiahoudun.maxHp); // 旧码:刚烈误发 + 红桃命中 + targetId 恒落自己 → 自伤 -1 → 红
+      expect(guojia.hand.length).toBe(guojiaHandBefore); // 同场遗计也不得误发(旧码 +2) → 红
+    });
+
+    it('V2-H:刚烈正向——被打且判定非红桃,反噬伤害来源(非持有者自伤) → 红', async () => {
+      const g = makeV2HGame();
+      const xiahoudun = g.getPlayer('p2')!;
+      const caocao = g.getPlayer('p4')!;
+      xiahoudun.hand = [makeCard('gs1', '杀', 'basic', undefined, 'spade', 5)];
+      vi.spyOn(Math, 'random').mockReturnValue(0); // 刚烈判定花色=spade,非红桃 → 生效
+
+      await g.damage({ source: 'p4', target: 'p2', amount: 1, element: 'normal' });
+
+      expect(caocao.hp).toBe(caocao.maxHp - 1); // 反噬打伤害来源(旧码 suit 反置不中,来源无伤) → 红
+      expect(xiahoudun.hp).toBe(xiahoudun.maxHp - 1); // 恰初始 1 点,无额外自伤(双绿守卫)
+    });
+
+    it('V2-H:刚烈反置修正——被打且判定红桃,不反噬(旧码红桃命中反置条件 → 持有者自伤) → 红', async () => {
+      const g = makeV2HGame();
+      const xiahoudun = g.getPlayer('p2')!;
+      xiahoudun.hand = [makeCard('gh2', '杀', 'basic', undefined, 'heart', 5)];
+      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 判定=heart
+
+      await g.damage({ source: 'p4', target: 'p2', amount: 1, element: 'normal' });
+
+      expect(xiahoudun.hp).toBe(xiahoudun.maxHp - 1); // 官方:红桃判定刚烈不生效;旧码自伤再 -1 → 红
+    });
+
+    it('V2-H:无来源伤害(source 缺省)打夏侯惇——不崩,刚烈红桃不反噬 → 红', async () => {
+      const g = makeV2HGame();
+      const xiahoudun = g.getPlayer('p2')!;
+      xiahoudun.hand = [makeCard('gh3', '杀', 'basic', undefined, 'heart', 5)];
+      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 判定=heart
+
+      await g.damage({ target: 'p2', amount: 1, element: 'thunder' }); // 官方闪电等无来源伤害建模
+
+      expect(xiahoudun.hp).toBe(xiahoudun.maxHp - 1); // 旧码:红桃命中反置条件 → 自伤再 -1 → 红
+    });
+
+    it('V2-H:无来源伤害+判定非红桃——反噬无处可指,静默跳过不误伤(新分支守卫,双绿)', async () => {
+      const g = makeV2HGame();
+      const xiahoudun = g.getPlayer('p2')!;
+      const guojia = g.getPlayer('p3')!;
+      xiahoudun.hand = [makeCard('gs2', '杀', 'basic', undefined, 'spade', 5)];
+      vi.spyOn(Math, 'random').mockReturnValue(0); // 判定=spade,反噬条件成立但无来源可指
+
+      await g.damage({ target: 'p2', amount: 1, element: 'thunder' });
+
+      expect(xiahoudun.hp).toBe(xiahoudun.maxHp - 1); // 恰初始 1 点,无来源反噬跳过
+      expect(guojia.hp).toBe(guojia.maxHp); // 其余玩家零波及
+      expect(g.getPlayer('p4')!.hp).toBe(g.getPlayer('p4')!.maxHp);
+    });
+
+    it('V2-H:真实流闪电(无来源)命中夏侯惇——遗计不误发、刚烈不反噬自伤 → 红', async () => {
+      const g = makeV2HGame(); // 全员 none provider:旧码自伤致死路径需兜底,不死机
+      const xiahoudun = g.getPlayer('p2')!;
+      const guojia = g.getPlayer('p3')!;
+      xiahoudun.judgeCards = [makeCard('lt9', '闪电', 'trick', 'delay', 'spade', 2)];
+      xiahoudun.hand = [makeCard('gh4', '杀', 'basic', undefined, 'heart', 5)]; // 刚烈红桃判定素材
+      const guojiaHandBefore = guojia.hand.length;
+      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 刚烈判定=heart(旧码反置命中 → 自伤)
+      // 三张法播种(V2-D R1 同款):回合摸牌从尾 pop 吃掉两张假人,判定恰抽黑桃 7 → 闪电命中
+      (g.getState().cardPile as unknown as Card[]).push(
+        makeCard('jc11', '杀', 'basic', undefined, 'spade', 7),
+        makeCard('dm5', '杀', 'basic'),
+        makeCard('dm6', '杀', 'basic'),
+      );
+
+      // 驱动真实回合流:p1(主公)回合结束 → 移交 p2 → 判定阶段闪电命中
+      g.endPlayPhase();
+      await g.endDiscardPhase();
+
+      expect(xiahoudun.hp).toBe(xiahoudun.maxHp - 3); // 恰 3 点雷伤;旧码刚烈误发自伤再 -1 → 0 濒死无救致死 → 红
+      expect(xiahoudun.isDead).toBe(false); // 旧码自伤致死 → 红
+      expect(guojia.hand.length).toBe(guojiaHandBefore); // 旧码:遗计对闪电+自伤两笔伤害各误发 +4 → 红
+      expect(xiahoudun.judgeCards.length).toBe(0); // 闪电结算离判定区(双绿)
+    });
   });
 });
 

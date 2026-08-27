@@ -337,7 +337,6 @@ export class Game {
 
   async damage(info: DamageInfo): Promise<boolean> {
     const target = this.getPlayer(info.target);
-    const source = this.getPlayer(info.source);
     if (!target || target.isDead) return false;
 
     const event = this.eventBus.emit('damageBefore', {
@@ -653,7 +652,8 @@ export class Game {
       const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
       if (!hero) continue;
       for (const skill of hero.skills) {
-        if (this.skillResolver.canTrigger(skill.id, event)) {
+        // V2-H:传入持有者 id——canTrigger 据此对 damageAfter 族做"被打者本人"过滤
+        if (this.skillResolver.canTrigger(skill.id, event, player.id)) {
           this.skillResolver.resolve(skill.id, this, player, event);
         }
       }
@@ -692,9 +692,9 @@ export class Game {
         if (isLightningHit) {
           // V2-D:走正规 damage 链 → hp≤0 进入濒死链,按座位序求桃可救(官方口径)。
           // 原实现直接扣 hp + 直调 killPlayer,闪电致死无任何被救机会。
-          // 来源=自源占位:官方闪电无来源;自源不满足击杀奖励的凶手判定,
-          // 与原 killPlayer 不传 killerId 的口径一致。
-          await this.damage({ source: player.id, target: player.id, amount: 3, element: 'thunder' });
+          // V2-H:来源缺省(官方闪电无来源)——自源占位删除,无来源伤害一等建模,
+          // killPlayer 无 killerId 口径不变,击杀奖励同样不结算。
+          await this.damage({ target: player.id, amount: 3, element: 'thunder' });
           // 命中即入堆;若死亡,killPlayer 清判定区时已入堆——补账前查位防双重入堆
           const idx = player.judgeCards.indexOf(card);
           if (idx !== -1) {

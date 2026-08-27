@@ -33,7 +33,7 @@ export class SkillResolver {
     return this.skills.get(skillId)?.definition;
   }
 
-  canTrigger(skillId: string, event: GameEvent): boolean {
+  canTrigger(skillId: string, event: GameEvent, holderId?: string): boolean {
     const skill = this.skills.get(skillId);
     if (!skill) return false;
 
@@ -46,6 +46,15 @@ export class SkillResolver {
       if (phase && event.data.phase !== phase) return false;
     } else {
       if (event.type !== (def.trigger as TimingEvent)) return false;
+    }
+
+    // V2-H:damageAfter 族自伤语义。官方 damageAfter 技能措辞均为"当你受到伤害后",
+    // 只有被打者本人的技能可触发——旧实现无 target 过滤,任意伤害让在场全族误发
+    //(郭嘉遗计摸牌/夏侯惇刚烈判定全在别人的伤害上启动,刚烈还会经自伤再触发形成死循环)。
+    // filter.anyTarget === true 是将来观察者型技能的显式逃生舱。
+    if (event.type === 'damageAfter' && holderId !== undefined) {
+      const filter = def.filter as Record<string, unknown> | undefined;
+      if (filter?.anyTarget !== true && event.data.target !== holderId) return false;
     }
 
     if (def.filter) {
@@ -243,7 +252,15 @@ export class SkillResolver {
       case 'damage': {
         const value = (effect.value as number) || 1;
         const element = (effect.element as string) || 'normal';
-        const targetId = (effect.targetId as string) || (event.data.targetIds as string[])?.[0] || player.id;
+        let targetId = (effect.targetId as string) || (event.data.targetIds as string[])?.[0] || player.id;
+        // V2-H:targetFrom:'damageSource'——反噬类效果伤害指向伤害来源(刚烈官方口径)。
+        // 无来源伤害(闪电等)无处可指,静默跳过;旧解析恒落 player.id=技能持有者自伤,
+        // 且自伤再触发 damageAfter 形成刚烈自伤死循环。
+        if (effect.targetFrom === 'damageSource') {
+          const damageSource = event.data.source as string | undefined;
+          if (!damageSource) break;
+          targetId = damageSource;
+        }
         game.damage({
           source: player.id,
           target: targetId,
@@ -266,7 +283,11 @@ export class SkillResolver {
           const result = game.judge(targetId, card);
           if (effect.then) {
             const then = effect.then as Record<string, unknown>;
-            const suitMatch = !then.suit || result.suit === then.suit;
+            // V2-H:excludeSuit 支持反置条件(刚烈官方口径=非红桃才生效)。
+            // 原 DSL 只能表达 then.suit 正向匹配,刚烈曾反置使用导致条件整体反转。
+            const suitMatch = then.excludeSuit
+              ? result.suit !== then.excludeSuit
+              : (!then.suit || result.suit === then.suit);
             if (suitMatch && then.effect) {
               this.applyEffect(then.effect as Record<string, unknown>, game, player, event, def);
             }
