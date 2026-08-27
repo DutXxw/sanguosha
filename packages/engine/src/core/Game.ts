@@ -466,11 +466,27 @@ export class Game {
   }
 
   private async enterDyingState(playerId: string, killerId?: string): Promise<void> {
-    const player = this.getPlayer(playerId);
-    if (!player) return;
+    const dying = this.getPlayer(playerId);
+    if (!dying) return;
 
-    while (player.hp <= 0) {
-      const saved = await this.askForPeach(playerId);
+    // F001 #4 濒死链升级(经典规则口径):从当前回合角色开始按行动顺序,
+    // 每名存活角色依次获得一次使用桃的机会;一轮后仍未脱离濒死则重新询问。
+    // 每个应答者都过 askForPeach 同一 V2-A 收口——询问面扩大≠校验放松。
+    while (dying.hp <= 0) {
+      const askOrder: Player[] = [];
+      let cursor = this.currentTurnIndex;
+      for (let i = 0; i < this.players.length; i++) {
+        const candidate = this.players[cursor];
+        if (!candidate.isDead) askOrder.push(candidate);
+        cursor = (cursor + 1) % this.players.length;
+      }
+
+      let saved = false;
+      for (const responder of askOrder) {
+        saved = await this.askForPeach(responder.id, playerId);
+        if (saved) break;
+      }
+
       if (!saved) {
         this.killPlayer(playerId, killerId);
         return;
@@ -478,24 +494,25 @@ export class Game {
     }
   }
 
-  private async askForPeach(playerId: string): Promise<boolean> {
-    const player = this.getPlayer(playerId);
-    if (!player) return false;
+  private async askForPeach(responderId: string, dyingId: string): Promise<boolean> {
+    const responder = this.getPlayer(responderId);
+    const dying = this.getPlayer(dyingId);
+    if (!responder || responder.isDead || !dying) return false;
 
-    const response = await this.responseManager.askForPeachInDying(player, this);
-    // F001 V2-A 收口:救命的桃必须真实在该玩家手中。
+    const response = await this.responseManager.askForPeachInDying(responder, this);
+    // F001 V2-A 收口(#4 升级后仍单点权威):救命的桃必须真实在"应答者"手中。
     // 原实现对不在手的卡(idx===-1)跳过扣牌但仍 heal+return true,
     // 配合 server provider 跨区找卡可构成濒死无限白嫖链。
     if (
       response.type === 'peach' &&
       response.card &&
       response.card.name === '桃' &&
-      player.hand.some((c) => c.id === response.card!.id)
+      responder.hand.some((c) => c.id === response.card!.id)
     ) {
-      const idx = player.hand.findIndex((c) => c.id === response.card!.id);
-      player.hand.splice(idx, 1);
+      const idx = responder.hand.findIndex((c) => c.id === response.card!.id);
+      responder.hand.splice(idx, 1);
       this.cardPile.discardOne(response.card);
-      this.heal({ source: playerId, target: playerId, amount: 1 });
+      this.heal({ source: responderId, target: dyingId, amount: 1 });
       return true;
     }
 

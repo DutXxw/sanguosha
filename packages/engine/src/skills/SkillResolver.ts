@@ -292,7 +292,13 @@ export class SkillResolver {
       }
       case 'playAs': {
         const cardName = effect.cardName as string;
-        const costFilter = effect.costFilter as Record<string, unknown> | undefined;
+        // F001 #4/V2-C 对齐:颜色过滤的真源是 skill cost 的 filter(挂在 def.cost 上,
+        // effect 自身无 costFilter 字段——原实现恒取不到,扣的是任意第一张手牌:
+        // cost 验红、effect 扣黑的错位)
+        const playCost = def?.cost?.find(
+          (c) => (c as Record<string, unknown>).type === 'playCard',
+        ) as Record<string, unknown> | undefined;
+        const costFilter = (effect.costFilter ?? playCost?.filter) as Record<string, unknown> | undefined;
 
         let candidates = player.hand;
         if (costFilter?.color === 'red') {
@@ -302,18 +308,19 @@ export class SkillResolver {
         }
 
         const sourceCard = candidates[0];
-        let dyingPlayer: Player | undefined;
-        if (sourceCard) {
+        // 桃型代救只在确有濒死目标时才消耗素材(原实现无目标仍扣=白损)
+        const dyingPlayer = sourceCard ? game.getAlivePlayers().find((p) => p.hp <= 0) : undefined;
+        if (sourceCard && !(cardName === '桃' && !dyingPlayer)) {
           const virtualCard: Card = {
             ...sourceCard,
             name: cardName,
             type: 'basic',
           };
 
-          const idx = player.hand.indexOf(sourceCard);
-          player.hand.splice(idx, 1);
+          // 真扣=离手+入堆:discardCards 自手牌一体完成查找/移除/入账
+          // (原 splice 后无弃牌入账=素材蒸发,O1 家族病)
+          game.discardCards(player.id, [sourceCard.id]);
 
-          dyingPlayer = game.getAlivePlayers().find((p) => p.hp <= 0);
           if (dyingPlayer && cardName === '桃') {
             game.heal({ source: player.id, target: dyingPlayer.id, amount: 1 });
           }

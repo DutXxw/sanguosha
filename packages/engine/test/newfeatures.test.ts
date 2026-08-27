@@ -597,13 +597,195 @@ describe('Game - kill rewards (F001 #3)', () => {
     const killer = game.getPlayer('p2')!; // loyalist
     const rebel = game.getPlayer('p3')!;
     rebel.hp = 1;
-    // 剥桃:默认 AutoResponseProvider 会在濒死时自动用手中的桃自救,须排除干扰
-    rebel.hand = rebel.hand.filter((c) => c.name !== '桃');
+    // #4 濒死链升级后座位序全员可被询问,剥桃仅对受害者不再足够——
+    // 注入全员放弃响应的 provider,免受初始手牌随机含桃的旁观者自救干扰
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' }),
+    });
     const before = killer.hand.length;
 
     await game.damage({ source: killer.id, target: rebel.id, amount: 1, element: 'normal' });
 
     expect(rebel.isDead).toBe(true);
     expect(killer.hand.length).toBe(before + 3);
+  });
+});
+
+describe('Game - dying chain seat-order rescue (F001 #4)', () => {
+  // 经典规则口径:从当前回合角色开始按行动顺序,每名存活角色依次获得一次
+  // 使用桃的机会;仍未脱离濒死则重新询问一轮。p1=lord(开局回合角色)。
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('濒死时他人可救:无自桃的濒死者由座位序中的队友用桃救回', async () => {
+    const p3 = game.getPlayer('p3')!;
+    const p4 = game.getPlayer('p4')!;
+    p3.hp = 1;
+    // 全局剥桃:初始手牌随机含桃会让"谁救"不确定,剥净后精确播种
+    for (const p of game.getAlivePlayers()) p.hand = p.hand.filter((c) => c.name !== '桃');
+    const rescuePeach = makeCard('sv1', '桃', 'basic', undefined, 'heart', 5);
+    p4.hand = [rescuePeach];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        const peach = player.hand.find((c) => c.name === '桃');
+        if (peach) return { playerId: player.id, type: 'peach', card: peach };
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
+
+    // 修复前:只问 p3 本人 → 无桃 → 死亡
+    expect(p3.isDead).toBe(false);
+    expect(p3.hp).toBe(1);
+    expect(p4.hand.length).toBe(0);
+    expect(game.getDiscardPile().some((c) => c.id === 'sv1')).toBe(true);
+  });
+
+  it('询问顺序从当前回合角色开始按行动顺序(濒死者在自己的座位位次被问)', async () => {
+    const p3 = game.getPlayer('p3')!;
+    p3.hp = 1;
+    const asked: string[] = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        asked.push(player.id);
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
+
+    // 修复前:只问 ['p3']
+    expect(asked).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
+    expect(p3.isDead).toBe(true);
+  });
+
+  it('需多张桃时多轮询问:两张桃可来自不同救援者', async () => {
+    const p3 = game.getPlayer('p3')!;
+    const p2 = game.getPlayer('p2')!;
+    const p5 = game.getPlayer('p5')!;
+    p3.hp = 1; // damage 2 → -1,需两张桃
+    // 全局剥桃再播种:保证场上仅 dc1/dc2 两张桃,救援序列确定
+    for (const p of game.getAlivePlayers()) p.hand = p.hand.filter((c) => c.name !== '桃');
+    p2.hand.push(makeCard('dc1', '桃', 'basic', undefined, 'heart', 5));
+    p5.hand.push(makeCard('dc2', '桃', 'basic', undefined, 'diamond', 6));
+    const p2Before = p2.hand.length;
+    const p5Before = p5.hand.length;
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        const peach = player.hand.find((c) => c.name === '桃');
+        if (peach) return { playerId: player.id, type: 'peach', card: peach };
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.damage({ source: 'p1', target: 'p3', amount: 2, element: 'normal' });
+
+    expect(p3.isDead).toBe(false);
+    expect(p3.hp).toBe(1);
+    expect(p2.hand.length).toBe(p2Before - 1);
+    expect(p5.hand.length).toBe(p5Before - 1);
+  });
+
+  it('V2-A 校验不放松:应答者虚报他人手中的桃仍被拒(询问面扩大≠校验放松)', async () => {
+    const p3 = game.getPlayer('p3')!;
+    const p4 = game.getPlayer('p4')!;
+    p3.hp = 1;
+    p3.hand = p3.hand.filter((c) => c.name !== '桃');
+    const p4Peach = makeCard('gt1', '桃', 'basic', undefined, 'heart', 5);
+    p4.hand = [p4Peach];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id === 'p3') {
+          // p3 试图花 p4 手里的桃
+          return { playerId: player.id, type: 'peach', card: p4Peach };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
+
+    expect(p3.isDead).toBe(true);
+    expect(p4.hand.some((c) => c.id === 'gt1')).toBe(true);
+  });
+
+  it('全员无桃时完整询问一轮后才死亡', async () => {
+    const p3 = game.getPlayer('p3')!;
+    p3.hp = 1;
+    const asked: string[] = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        asked.push(player.id);
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
+
+    // 修复前:只问 1 人(濒死者本人)
+    expect(asked).toHaveLength(5);
+    expect(p3.isDead).toBe(true);
+  });
+});
+
+describe('SkillResolver - jijiu playAs real-deduction (F001 #4/V2-C)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  const cardUsedEvent = {
+    type: 'cardUsed' as const,
+    data: { source: 'p2', cardName: '桃' },
+    timestamp: Date.now(),
+    cancelled: false,
+  };
+
+  it('急救代救:红牌当桃真扣(离手+入弃牌堆)且濒死目标回血', () => {
+    const p3 = game.getPlayer('p3')!;
+    const huatou = game.getPlayer('p5')!; // 华佗
+    p3.hp = 0; // 濒死(未死)
+    huatou.hand = [makeCard('jr1', '杀', 'basic', undefined, 'diamond', 5)]; // 红色素材
+
+    const result = game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
+
+    expect(result.executed).toBe(true);
+    expect(p3.hp).toBe(1);
+    expect(huatou.hand.length).toBe(0);
+    // 原实现 splice 后不入堆=素材蒸发(O1 家族病)
+    expect(game.getDiscardPile().some((c) => c.id === 'jr1')).toBe(true);
+  });
+
+  it('急救素材按 cost 红色过滤:黑牌不背扣(原实现扣任意第一张手牌)', () => {
+    const p3 = game.getPlayer('p3')!;
+    const huatou = game.getPlayer('p5')!;
+    p3.hp = 0;
+    const black = makeCard('jb1', '杀', 'basic', undefined, 'spade', 3);
+    const red = makeCard('jr3', '杀', 'basic', undefined, 'diamond', 5);
+    huatou.hand = [black, red];
+
+    game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
+
+    expect(huatou.hand.map((c) => c.id)).toEqual(['jb1']);
+    expect(game.getDiscardPile().some((c) => c.id === 'jr3')).toBe(true);
+    expect(p3.hp).toBe(1);
+  });
+
+  it('无濒死目标时不消耗素材(原实现白扣红牌)', () => {
+    const huatou = game.getPlayer('p5')!;
+    huatou.hand = [makeCard('jr2', '杀', 'basic', undefined, 'diamond', 5)];
+
+    game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
+
+    expect(huatou.hand.length).toBe(1);
+    expect(game.getDiscardPile().some((c) => c.id === 'jr2')).toBe(false);
   });
 });
