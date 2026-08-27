@@ -83,6 +83,9 @@ export class Game {
       }
     });
 
+    // 身份分配默认按座位序（不洗牌）：seat0=lord、主公先行——server 侧 identity5/8 两份
+    // E2E 视角矩阵的确定性断言以此为前提（integration.identity{5,8}.e2e.test.ts）。
+    // 将来若启用 shuffleIdentities，先回去把矩阵断言改成序无关不变量，否则护栏按设计地红。
     const identities = config.shuffleIdentities
       ? shuffleArray([...(config.mode === '1v1' ? IDENTITY_1V1 : config.mode === 'identity-8' ? IDENTITY_8 : IDENTITY_5)])
       : [...(config.mode === '1v1' ? IDENTITY_1V1 : config.mode === 'identity-8' ? IDENTITY_8 : IDENTITY_5)];

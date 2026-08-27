@@ -171,8 +171,9 @@ describe('F006 P4: 匹配→入座 socket 全链（真实连接）', () => {
     const data = await qP;
     expect(data.mode).toBe('identity-8');
 
-    // 自清理：不让残队留幽灵占位污染本文件后续（Phase 3 踩过的教训）
+    // 自清理：不让残队留幽灵占位污染本文件后续（Phase 3 踩过的教训）——排空有断言背书
     c.emit('match:cancel');
     await waitFor(c, 'match:canceled');
+    expect(handle.matchQueue.getQueueLength('identity-8')).toBe(0);
   });
 });
