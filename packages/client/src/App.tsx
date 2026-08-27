@@ -477,13 +477,13 @@ function App() {
     setGameLog([]);
   }, [socketClient, resetGame]);
 
-  // ===== F006 P4: 快速匹配 (1v1) =====
+  // ===== F006 P3/P4: 快速匹配 (1v1 / identity-5) =====
   const teardownMatchClient = useCallback((mc: MatchClient) => {
     mc.disconnect();
     if (matchClientRef.current === mc) matchClientRef.current = null;
   }, []);
 
-  const handleQuickMatch = useCallback(() => {
+  const handleQuickMatch = useCallback((mode: '1v1' | 'identity-5') => {
     if (!name || matchStatus === 'queued') return;
     setMatchMessage('');
     const mc = new MatchClient('http://localhost:3001', {
@@ -510,7 +510,7 @@ function App() {
       },
     });
     matchClientRef.current = mc;
-    mc.joinQueue(name, '1v1');
+    mc.joinQueue(name, mode);
   }, [name, matchStatus, teardownMatchClient]);
 
   const handleCancelMatch = useCallback(() => {
@@ -575,21 +575,41 @@ function App() {
                   </button>
                 </div>
               ) : (
-                <button
-                  onClick={handleQuickMatch}
-                  disabled={!name}
-                  style={{
-                    padding: '10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: name ? '#0f3460' : '#333',
-                    color: '#fff',
-                    cursor: name ? 'pointer' : 'not-allowed',
-                    fontSize: '15px',
-                  }}
-                >
-                  ⚡ 快速匹配 (1v1)
-                </button>
+                /* F006 P3: 双模式匹配入口（点击即入对应队列；identity-5 需 5 人凑满成局） */
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    onClick={() => handleQuickMatch('1v1')}
+                    disabled={!name}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      background: name ? '#0f3460' : '#333',
+                      color: '#fff',
+                      cursor: name ? 'pointer' : 'not-allowed',
+                      fontSize: '15px',
+                    }}
+                  >
+                    ⚡ 快速匹配 (1v1)
+                  </button>
+                  <button
+                    onClick={() => handleQuickMatch('identity-5')}
+                    disabled={!name}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      background: name ? '#533483' : '#333',
+                      color: '#fff',
+                      cursor: name ? 'pointer' : 'not-allowed',
+                      fontSize: '15px',
+                    }}
+                  >
+                    🀄 身份局 (5人)
+                  </button>
+                </div>
               )}
               {/* F006 P4: 匹配相关提示（拒绝原因 / 瞬断提醒），queued 期间不显示避免闪动 */}
               {matchStatus !== 'queued' && matchMessage && (

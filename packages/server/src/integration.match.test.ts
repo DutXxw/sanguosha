@@ -83,15 +83,6 @@ describe('F006 P4: 匹配→入座 socket 全链（真实连接）', () => {
     expect(r2.playerId).toBe(1);
   });
 
-  it('非 1v1 mode 被白名单显式拒绝', async () => {
-    const c = await connect();
-    const rejP = waitFor(c, 'match:rejected');
-    c.emit('match:join', { name: 'Carol', mode: 'identity-5' });
-
-    const data = await rejP;
-    expect(data.reason).toContain('identity-5');
-  });
-
   it('排队中断线 → 自动出队（防幽灵占位导致成局死房）', async () => {
     const c1 = await connect();
     c1.emit('match:join', { name: 'Dave' });
@@ -120,5 +111,67 @@ describe('F006 P4: 匹配→入座 socket 全链（真实连接）', () => {
     const idleAckP = waitFor(c, 'match:canceled');
     c.emit('match:cancel'); // 已经不在队列里
     expect((await idleAckP).mode).toBeNull();
+  });
+
+  // ===== F006 Phase 3: identity-5 白名单放开，5 人凑局 =====
+
+  it('identity-5: 5 客户端凑局 → 全员 matched 同一房 → room:join 座位号 0..4', async () => {
+    const clients = await Promise.all(Array.from({ length: 5 }, (_, i) => connect()));
+
+    // 全员先注册 matched 监听再发 join（与既有模式一致：先听后发无竞态窗口）
+    const matchedPs = clients.map((c) => waitFor(c, 'match:matched'));
+    clients.forEach((c, i) => c.emit('match:join', { name: `ID5_P${i}`, mode: 'identity-5' }));
+
+    const matcheds = await Promise.all(matchedPs);
+    const roomIds = new Set(matcheds.map((m) => m.roomId));
+    expect(roomIds.size).toBe(1);
+    expect(matcheds.every((m) => m.mode === 'identity-5')).toBe(true);
+    const roomId = matcheds[0].roomId;
+
+    // 成局后全员走常规 room:join 入座（GameRoom identity-5 容量=5）
+    const joinedPs = clients.map((c) => waitFor(c, 'room:joined'));
+    clients.forEach((c) => c.emit('room:join', { roomId, name: 'ID5' }));
+
+    const joined = await Promise.all(joinedPs);
+    expect(joined.map((j) => j.playerId).sort()).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('排队不满不成局：identity-5 凑到 3 人仍 queued，且与 1v1 道互不干扰', async () => {
+    // 1v1 先独立成局（分道验证）
+    const [soloA, soloB] = await Promise.all([connect(), connect()]);
+    const pa = waitFor(soloA, 'match:matched');
+    const pb = waitFor(soloB, 'match:matched');
+    soloA.emit('match:join', { name: 'SoloA' });
+    soloB.emit('match:join', { name: 'SoloB' });
+    await Promise.all([pa, pb]);
+
+    // identity-5 只凑 3 人 → 全员 queued，不成局
+    const queuedClients = await Promise.all([connect(), connect(), connect()]);
+    for (const [c, i] of queuedClients.map((c, i) => [c, i] as const)) {
+      c.emit('match:join', { name: `I${i}`, mode: 'identity-5' });
+      await waitFor(c, 'match:queued');
+    }
+
+    expect(handle.matchQueue.getQueueLength('identity-5')).toBe(3);
+    expect(handle.matchQueue.getQueueLength('1v1')).toBe(0); // 1v1 已成局清空
+
+    // 自清理：不留 queued 残队污染后续用例（队列无跨用例 reset API，出队即控场）
+    for (const c of queuedClients) {
+      c.emit('match:cancel');
+      await waitFor(c, 'match:canceled');
+    }
+    expect(handle.matchQueue.getQueueLength('identity-5')).toBe(0);
+  });
+
+  it('identity-8 不在白名单，仍被显式拒绝', async () => {
+    const c = await connect();
+    const rejP = waitFor(c, 'match:rejected');
+    c.emit('match:join', { name: 'Big', mode: 'identity-8' });
+
+    const data = await rejP;
+    expect(data.reason).toContain('identity-8');
+    // 被拒者不得进入任何队列（Phase 3 开发期真实踩过：rejected 语义反转后幽灵占位连锁毁掉后续用例）
+    expect(handle.matchQueue.getQueueLength('identity-5')).toBe(0);
+    expect(handle.matchQueue.getQueueLength('1v1')).toBe(0);
   });
 });

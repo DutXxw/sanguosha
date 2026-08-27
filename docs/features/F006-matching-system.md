@@ -44,8 +44,15 @@ Client                    Server                        GameRoom
   - `GameRoom` 新增公开访问器 `getMode()` / `getMaxPlayers()`（原私有 getMinPlayers 改名统一——开局条件与容量上限同源）/ `hasStarted()`；addPlayer 容量三元已去重复用 getMaxPlayers()
 - ✅ client 大厅：多人卡片内轮询 `GET /api/rooms`(4s)，展示模式/在线数/对局中标记，点击行填入房间号；**过滤 playerCount===0 的房间**——手动建房在首个玩家连入时才产生(必有座)，0 人房只会是 GC 待回收的匹配幽灵房
 
-### Phase 3 — 身份局匹配
-- identity-5 队列凑满 5 人成局（需 groupSize 参数化 MatchQueue）
+### Phase 3 — 身份局匹配 【进行中】
+- **groupSize 语义**（review 澄清项落档）：groupSize 指**该 mode 的满编成局人数**，不是"组队"。
+  - identity-5 = 5 个独立玩家在同一队列凑满即开局；MVP 无预组队概念（与 Phase 1 边界一致：不做技能/分数/组队匹配）。1v1 即 groupSize=2 的既有行为。
+- `MatchQueue` groupSize 参数化：
+  - mode→groupSize 映射表内置（`1v1: 2`、`identity-5: 5`），成局判定从"有人等待即二人成局"泛化为"队列长度达 groupSize 整批出队"
+  - **未登记 groupSize 的 mode 直接抛错**，绝不 fallback 默认值（延续 F1 复审反静默降级；服务端白名单之外还有这一道防御）
+- server 白名单放开 `identity-5`（identity-8 依旧显式 `match:rejected`，属后续阶段）
+- client 快速匹配区新增身份局入口（复用既有排队 UI 与 matched 流程）
+- socket 级集成用例：5 客户端凑局 → 全员收到同一 roomId → 各自 room:join 座位号 0..4
 
 ### Phase 4 — Client 快速匹配 【按钮+等待页已完成;剩余两项待做】
 - ✅ 匹配等待页（可取消）→ matched 自动 `room:join`
@@ -61,7 +68,7 @@ Client                    Server                        GameRoom
 | `match:queued` | S→C | `{ mode }` | 已进入队列等待 |
 | `match:matched` | S→C | `{ roomId, mode }` | 匹配成功，去 join 这个房间 |
 | `match:canceled` | S→C | `{ mode \| null }` | 取消排队 ack（null=本就未在排队） |
-| `match:rejected` | S→C | `{ reason }` | mode 不在白名单（当前仅放行 1v1） |
+| `match:rejected` | S→C | `{ reason }` | mode 不在白名单（放行 1v1 / identity-5；identity-8 属后续阶段） |
 
 ## HTTP API 新增
 

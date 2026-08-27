@@ -159,9 +159,10 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     sweepStaleEmptyRooms();
   }, 60 * 1000).unref();
 
-  // F006 Phase 1: 快速匹配队列 —— 成局时创建空房，双方再走既有 room:join 路径入座
-  const matchQueue = new MatchQueue((roomId) => {
-    getOrCreateRoom(roomId, '1v1');
+  // F006 快速匹配队列 —— 成局时创建空房，N 人再走既有 room:join 路径入座。
+  // Phase 3: factory 接住 queue 给的 mode，identity-5 房容量由 GameRoom.getMaxPlayers 决定
+  const matchQueue = new MatchQueue((roomId, mode) => {
+    getOrCreateRoom(roomId, mode as '1v1' | 'identity-5' | 'identity-8');
   });
 
   io.on('connection', (socket) => {
@@ -217,23 +218,24 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       room?.handleAction(socket.id, action);
     });
 
-    // F006 Phase 1: 快速匹配。F006 F1 复审项——白名单仅放行 1v1，
-    // 其余 mode 显式拒绝（identity-5 成局属 Phase 3 需 groupSize，避免 2 人幽灵房/静默降级）
+    // F006 匹配白名单。F1 复审项：非白名单显式 rejected 绝不静默降级。
+    // Phase 3 放开 identity-5（queue 内 groupSize 表未登记的 mode 还有第二道抛错防御）；identity-8 属后续阶段
+    const MATCHABLE_MODES = new Set(['1v1', 'identity-5']);
     socket.on('match:join', (data: { name: string; mode?: string }) => {
       if (!data?.name) return;
       const requestedMode = data.mode ?? '1v1';
-      if (requestedMode !== '1v1') {
+      if (!MATCHABLE_MODES.has(requestedMode)) {
         socket.emit('match:rejected', {
-          reason: `mode "${requestedMode}" 暂不支持匹配（当前仅支持 1v1）`,
+          reason: `mode "${requestedMode}" 暂不支持匹配（当前支持 1v1 / 身份局 5 人）`,
         });
         return;
       }
-      const result = matchQueue.join(socket.id, data.name, '1v1');
+      const result = matchQueue.join(socket.id, data.name, requestedMode);
       if (result.status === 'queued') {
-        socket.emit('match:queued', { mode: '1v1' });
+        socket.emit('match:queued', { mode: requestedMode });
       } else {
         for (const sid of result.socketIds) {
-          io.to(sid).emit('match:matched', { roomId: result.roomId, mode: '1v1' });
+          io.to(sid).emit('match:matched', { roomId: result.roomId, mode: requestedMode });
         }
       }
     });

@@ -83,4 +83,57 @@ describe('MatchQueue (F006 Phase 1: 1v1 快速匹配)', () => {
     expect(queue.getQueueLength('1v1')).toBe(1);
     expect(queue.getQueueLength('identity-5')).toBe(1);
   });
+
+  // ===== F006 Phase 3: groupSize 参数化（身份局 N 人凑满成局） =====
+
+  it('identity-5: 前 4 人 queued，第 5 人整批成局（FIFO 保序）', () => {
+    const { queue, createdRooms } = setup();
+
+    for (let i = 1; i <= 4; i++) {
+      expect(queue.join(`s${i}`, `P${i}`, 'identity-5').status).toBe('queued');
+    }
+    expect(createdRooms).toHaveLength(0);
+
+    const r5 = queue.join('s5', 'P5', 'identity-5');
+    expect(r5.status).toBe('matched');
+    if (r5.status !== 'matched') return;
+
+    expect(r5.socketIds).toEqual(['s1', 's2', 's3', 's4', 's5']);
+    expect(r5.roomId.startsWith('match_')).toBe(true);
+    expect(createdRooms).toEqual([{ roomId: r5.roomId, mode: 'identity-5' }]);
+    expect(queue.getQueueLength('identity-5')).toBe(0);
+  });
+
+  it('identity-5 成局后队列清空，下一批重新从排队开始', () => {
+    const { queue, createdRooms } = setup();
+    for (let i = 1; i <= 5; i++) queue.join(`a${i}`, `P${i}`, 'identity-5');
+
+    const r = queue.join('b1', 'Q1', 'identity-5');
+    expect(r.status).toBe('queued');
+    expect(createdRooms).toHaveLength(1);
+  });
+
+  it('生产表未登记的 mode 抛错，绝不 fallback 默认值（反静默降级）', () => {
+    const { queue } = setup();
+    expect(() => queue.join('s1', 'P1', 'unknown-mode')).toThrow(/groupSize/);
+    expect(() => queue.join('s2', 'P2', 'identity-8')).toThrow(/groupSize/);
+  });
+
+  it('支持自定义 groupSizes 注入（如三人局）——映射数据驱动可测', () => {
+    const createdRooms: Array<{ roomId: string; mode: string }> = [];
+    const queue = new MatchQueue(
+      (roomId, mode) => createdRooms.push({ roomId, mode }),
+      'match',
+      { trio: 3 },
+    );
+
+    queue.join('t1', 'A', 'trio');
+    queue.join('t2', 'B', 'trio');
+    const r3 = queue.join('t3', 'C', 'trio');
+
+    expect(r3.status).toBe('matched');
+    if (r3.status !== 'matched') return;
+    expect(r3.socketIds).toEqual(['t1', 't2', 't3']);
+    expect(createdRooms).toEqual([{ roomId: r3.roomId, mode: 'trio' }]);
+  });
 });
