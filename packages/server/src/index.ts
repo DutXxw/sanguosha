@@ -154,10 +154,14 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     return staleIds;
   }
 
-  // F006 F2: 周期回收空房（泄漏防御；房间一旦有人入座即由 disconnect 路径管理）
-  setInterval(() => {
+  // F006 F2: 周期回收空房（泄漏防御；房间一旦有人入座即由 disconnect 路径管理）。
+  // 复审非阻塞项落地：interval 挂接 httpServer close——startServer 若被多次调用
+  // （库嵌入场景），旧实例关闭时定时器随之清理，不累积
+  const gcTimer = setInterval(() => {
     sweepStaleEmptyRooms();
-  }, 60 * 1000).unref();
+  }, 60 * 1000);
+  gcTimer.unref();
+  httpServer.on('close', () => clearInterval(gcTimer));
 
   // F006 快速匹配队列 —— 成局时创建空房，N 人再走既有 room:join 路径入座。
   // Phase 3: factory 接住 queue 给的 mode，identity-5 房容量由 GameRoom.getMaxPlayers 决定
