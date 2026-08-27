@@ -134,10 +134,12 @@ export class ResponseManager {
     return this.provider.askForResponse(prompt, player, game);
   }
 
-  async askForPeachInDying(player: Player, game: Game): Promise<CardResponse> {
+  // F001 #4-R2:player=应答者,dying=濒死者——话术必须指向濒死者本人,
+  // 否则救人者会收到"你自己濒死了"(链升级后 player 不再是被救者)。
+  async askForPeachInDying(player: Player, dying: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${player.name} 濒死，是否使用桃？`,
+      message: `${dying.name} 濒死，是否使用桃？`,
       cardFilter: { types: ['peach'] },
       timeout: 30,
     };

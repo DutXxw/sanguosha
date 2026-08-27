@@ -499,7 +499,7 @@ export class Game {
     const dying = this.getPlayer(dyingId);
     if (!responder || responder.isDead || !dying) return false;
 
-    const response = await this.responseManager.askForPeachInDying(responder, this);
+    const response = await this.responseManager.askForPeachInDying(responder, dying, this);
     // F001 V2-A 收口(#4 升级后仍单点权威):救命的桃必须真实在"应答者"手中。
     // 原实现对不在手的卡(idx===-1)跳过扣牌但仍 heal+return true,
     // 配合 server provider 跨区找卡可构成濒死无限白嫖链。

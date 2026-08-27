@@ -733,6 +733,32 @@ describe('Game - dying chain seat-order rescue (F001 #4)', () => {
     expect(asked).toHaveLength(5);
     expect(p3.isDead).toBe(true);
   });
+
+  it('R2 话术:应答者收到的濒死询问指向濒死者本人而非应答者', async () => {
+    const p3 = game.getPlayer('p3')!;
+    const p4 = game.getPlayer('p4')!;
+    p3.hp = 1;
+    for (const p of game.getAlivePlayers()) p.hand = p.hand.filter((c) => c.name !== '桃');
+    p4.hand = [makeCard('r2p', '桃', 'basic', undefined, 'heart', 5)];
+
+    const prompts: Array<{ playerId: string; message: string }> = [];
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        prompts.push({ playerId: player.id, message: prompt.message });
+        const peach = player.hand.find((c) => c.name === '桃');
+        if (peach) return { playerId: player.id, type: 'peach', card: peach };
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
+
+    // 修复前:应答者收到"<应答者名> 濒死，是否使用桃？"——话术指错人
+    const p4Prompt = prompts.find((r) => r.playerId === 'p4');
+    expect(p4Prompt).toBeDefined();
+    expect(p4Prompt!.message).toContain('孙权'); // 濒死者
+    expect(p4Prompt!.message).not.toContain('张角'); // 应答者自己
+  });
 });
 
 describe('SkillResolver - jijiu playAs real-deduction (F001 #4/V2-C)', () => {
