@@ -101,7 +101,10 @@ function App() {
         const res = await fetch('http://localhost:3001/api/rooms');
         if (!res.ok) return;
         const data = await res.json();
-        if (alive && Array.isArray(data.rooms)) setRoomSummaries(data.rooms);
+        // 过滤 playerCount===0:手动建房必有座,0 人房只会是 GC 待回收的匹配幽灵房
+        if (alive && Array.isArray(data.rooms)) {
+          setRoomSummaries(data.rooms.filter((r: RoomSummary) => r.playerCount > 0));
+        }
       } catch {
         // server 未启动等情况静默
       }
