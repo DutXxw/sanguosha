@@ -133,10 +133,27 @@ export class CardEffectResolver {
           cardName: card.name,
           nullified: true,
         });
+        // F001 #7/O1: 被无懈抵消的锦囊主卡同样入弃牌堆——打出即消耗,无懈只抵效果。
+        this.game.discardToPile(card);
         return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
       }
     }
 
+    const result = await this.routeResolve(ctx);
+
+    // F001 #7/O1: 消耗型主卡结算后入弃牌堆。keeper 三类不弃(换区/留场):
+    // 装备→装备区;闪电/乐不思蜀→目标判定区。中央收口覆盖 useCard 与
+    // playPhaseLoop 两个 splice 主卡的入口;新分支默认消耗入堆,keeper 需显式加白。
+    // 注意必须 discardToPile 直入堆——此时主卡已离手,discardCards 三区查无会静默 no-op。
+    const isKeeper = card.type === 'equip' || card.name === '闪电' || card.name === '乐不思蜀';
+    if (!isKeeper) {
+      this.game.discardToPile(card);
+    }
+    return result;
+  }
+
+  private async routeResolve(ctx: UseCardContext): Promise<UseCardResult> {
+    const { card } = ctx;
     switch (card.name) {
       case '杀':
         return this.resolveSlash(ctx);
@@ -189,20 +206,17 @@ export class CardEffectResolver {
       const response = await this.responseManager.askForNullify(player, this.game, target, source);
 
       if (response.type === 'nullify' && response.card) {
-        const idx = player.hand.findIndex((c) => c.id === response.card!.id);
-        if (idx !== -1) {
-          player.hand.splice(idx, 1);
-          this.game.discardCards(player.id, [response.card!.id]);
+        // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成(先 splice 再查区=静默 no-op 蒸发)
+        this.game.discardCards(player.id, [response.card!.id]);
 
-          this.game.getEventBus().emit('cardResolved', {
-            source: player.id,
-            cardName: '无懈可击',
-            nullifyTarget: source.id,
-          });
+        this.game.getEventBus().emit('cardResolved', {
+          source: player.id,
+          cardName: '无懈可击',
+          nullifyTarget: source.id,
+        });
 
-          const counterNullified = await this.checkNullify(player, [source]);
-          return !counterNullified;
-        }
+        const counterNullified = await this.checkNullify(player, [source]);
+        return !counterNullified;
       }
     }
 
@@ -353,11 +367,8 @@ export class CardEffectResolver {
         dodged = response.type === 'dodge' && response.card !== undefined;
 
         if (dodged && response.card) {
-          const idx = target.hand.findIndex((c) => c.id === response.card!.id);
-          if (idx !== -1) {
-            target.hand.splice(idx, 1);
-            this.game.discardCards(target.id, [response.card.id]);
-          }
+          // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
+          this.game.discardCards(target.id, [response.card.id]);
         }
 
         // F001 Phase 1: 无双（吕布）— requireMultipleDodge，第一张闪后需第二张闪才完全抵消
@@ -365,11 +376,8 @@ export class CardEffectResolver {
           const secondResponse = await this.responseManager.askForDodge(target, this.game);
           const secondDodged = secondResponse.type === 'dodge' && secondResponse.card !== undefined;
           if (secondDodged && secondResponse.card) {
-            const idx2 = target.hand.findIndex((c) => c.id === secondResponse.card!.id);
-            if (idx2 !== -1) {
-              target.hand.splice(idx2, 1);
-              this.game.discardCards(target.id, [secondResponse.card.id]);
-            }
+            // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
+            this.game.discardCards(target.id, [secondResponse.card.id]);
           } else {
             // 第二张未出，杀仍命中
             dodged = false;
@@ -480,11 +488,8 @@ export class CardEffectResolver {
 
       const response = await this.responseManager.askForSlashForBarbarian(player, this.game);
       if (response.type === 'slash' && response.card) {
-        const idx = player.hand.findIndex((c) => c.id === response.card!.id);
-        if (idx !== -1) {
-          player.hand.splice(idx, 1);
-          this.game.discardCards(player.id, [response.card.id]);
-        }
+        // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
+        this.game.discardCards(player.id, [response.card.id]);
       } else {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
         this.game.damage(dmg);
@@ -511,11 +516,8 @@ export class CardEffectResolver {
 
       const response = await this.responseManager.askForDodgeForArrowRain(player, this.game);
       if (response.type === 'dodge' && response.card) {
-        const idx = player.hand.findIndex((c) => c.id === response.card!.id);
-        if (idx !== -1) {
-          player.hand.splice(idx, 1);
-          this.game.discardCards(player.id, [response.card.id]);
-        }
+        // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
+        this.game.discardCards(player.id, [response.card.id]);
       } else {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
         this.game.damage(dmg);
@@ -563,7 +565,8 @@ export class CardEffectResolver {
         const idx = target.judgeCards.findIndex((c) => c.id === toRemove.cardId);
         if (idx !== -1) {
           const [removed] = target.judgeCards.splice(idx, 1);
-          this.game.discardCards(target.id, [removed.id]);
+          // F001 #7/O1: 已离判定区的牌三区查无,discardCards 会静默 no-op——直入堆
+          this.game.discardToPile(removed);
         }
       }
     }
@@ -661,7 +664,8 @@ export class CardEffectResolver {
     }
 
     for (const remaining of revealedCards) {
-      this.game.discardCards(source.id, [remaining.id]);
+      // F001 #7/O1: 亮出牌已被扣离手牌区,discardCards 三区查无会静默 no-op——直入堆
+      this.game.discardToPile(remaining);
     }
 
     return { resolved: true, damageDealt: [], cardsDrawn: count, cancelled: false };
@@ -712,11 +716,8 @@ export class CardEffectResolver {
       return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
 
-    const idx = target.hand.findIndex((c) => c.id === slashResponse.card!.id);
-    if (idx !== -1) {
-      target.hand.splice(idx, 1);
-      this.game.discardCards(target.id, [slashResponse.card.id]);
-    }
+    // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
+    this.game.discardCards(target.id, [slashResponse.card.id]);
 
     const actualTarget = this.game.getPlayer(attackTarget.targetId);
     if (actualTarget) {
@@ -819,13 +820,9 @@ export class CardEffectResolver {
     const response = await this.responseManager.getProvider().askForResponse(prompt, source, this.game);
     if (response.type === 'none' || !response.card) return false;
 
-    const idx = source.hand.findIndex((c) => c.id === response.card!.id);
-    if (idx !== -1) {
-      source.hand.splice(idx, 1);
-      this.game.discardCards(source.id, [response.card.id]);
-      return true;
-    }
-    return false;
+    // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
+    this.game.discardCards(source.id, [response.card.id]);
+    return true;
   }
 
   private async tryCixiongEffect(source: Player, target: Player): Promise<void> {

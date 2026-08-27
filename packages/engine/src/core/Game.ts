@@ -254,6 +254,15 @@ export class Game {
     return discarded;
   }
 
+  /**
+   * F001 #7/O1: 已离手卡牌直入弃牌堆(不走三区查找)。
+   * 打出的主卡在 useCard/playPhaseLoop 已 splice 离手,三区查无此 id,
+   * discardCards 会静默 no-op——主卡落账必须走此直入堆路径。
+   */
+  discardToPile(card: Card): void {
+    this.cardPile.discardOne(card);
+  }
+
   async damage(info: DamageInfo): Promise<boolean> {
     const target = this.getPlayer(info.target);
     const source = this.getPlayer(info.source);

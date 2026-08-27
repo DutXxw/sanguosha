@@ -1133,4 +1133,333 @@ describe('方天画戟多目标攻击', () => {
   });
 });
 
+describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
+  // O1: useCard/playPhaseLoop 只 splice 主卡、全链无弃牌入账——所有打出的牌蒸发。
+  // 本组用例钉死"打出主卡守恒":消耗型入弃牌堆;装备/延时锦囊换区留场(守卫)。
+  let game: Game;
+
+  beforeEach(() => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+    // 全员放弃响应:钉住"主卡守恒"单一变量,闪避/救援/无懈干扰归零
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' as const }),
+    });
+  });
+
+  const pileHas = (id: string) => game.getDiscardPile().some((c) => c.id === id);
+
+  it('杀打出后主卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(pileHas('k1')).toBe(true);
+  });
+
+  it('桃打出后主卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = p1.maxHp - 1;
+    p1.hand = [makeCard('t1', '桃', 'basic')];
+
+    await game.useCard('p1', 't1', []);
+
+    expect(pileHas('t1')).toBe(true);
+    expect(p1.hp).toBe(p1.maxHp);
+  });
+
+  it('无中生有打出后主卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('w1', '无中生有', 'trick')];
+
+    await game.useCard('p1', 'w1', []);
+
+    expect(pileHas('w1')).toBe(true);
+  });
+
+  it('决斗打出后主卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('dl1', '决斗', 'trick')];
+
+    await game.useCard('p1', 'dl1', ['p2']);
+
+    expect(pileHas('dl1')).toBe(true);
+  });
+
+  it('南蛮入侵/万箭齐发打出后主卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('nb1', '南蛮入侵', 'trick')];
+    await game.useCard('p1', 'nb1', []);
+    expect(pileHas('nb1')).toBe(true);
+
+    p1.hand = [makeCard('wj1', '万箭齐发', 'trick')];
+    await game.useCard('p1', 'wj1', []);
+    expect(pileHas('wj1')).toBe(true);
+  });
+
+  it('桃园结义打出后主卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('ty1', '桃园结义', 'trick')];
+
+    await game.useCard('p1', 'ty1', []);
+
+    expect(pileHas('ty1')).toBe(true);
+  });
+
+  it('五谷丰登主卡入弃牌堆,全员各获得一张亮出牌(牌账守恒)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('wg1', '五谷丰登', 'trick')];
+    // 采样必须在替换手牌之后,p1 的基线=[wg1](主卡被 useCard 扣除, picked 补位)
+    const alive = game.getAlivePlayers();
+    const handBefore = alive.map((p) => p.hand.length);
+
+    await game.useCard('p1', 'wg1', []);
+
+    expect(pileHas('wg1')).toBe(true);
+    // 选择环节对放弃有随机兜底(强制获牌,官方口径每人必选一张),亮出牌全进手牌;
+    // p1 的 wg1 已被 useCard 扣除,picked 补位 → 基线不变;其余各 +1。
+    // 剩余牌入堆分支是防御路径(provider 层不可达,已另行修复)
+    expect(p1.hand.length).toBe(1);
+    alive.filter((p) => p.id !== 'p1').forEach((p, i) => expect(p.hand.length).toBe(handBefore[i + 1] + 1));
+  });
+
+  it('过河拆桥拆判定区牌后该牌入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('cq1', '过河拆桥', 'trick')];
+    const indulgence = makeCard('jz1', '乐不思蜀', 'trick');
+    p2.hand = [];
+    p2.judgeCards = [indulgence];
+    // 清空手/装备区后唯一可拆=判定区,选择确定
+    p2.equipment = {} as never;
+
+    await game.useCard('p1', 'cq1', ['p2']);
+
+    expect(pileHas('jz1')).toBe(true);
+    expect(p2.judgeCards.some((c) => c.id === 'jz1')).toBe(false);
+  });
+
+  it('被无懈抵消的锦囊主卡仍入弃牌堆(打出即消耗,无懈只抵效果)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const exNihilo = makeCard('wz1', '无中生有', 'trick');
+    const nullify = makeCard('wx1', '无懈可击', 'trick');
+    p1.hand = [exNihilo];
+    p2.hand = [nullify];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('nullify') && player.id === 'p2') {
+          return { playerId: player.id, type: 'nullify' as const, card: nullify };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'wz1', []);
+
+    expect(pileHas('wz1')).toBe(true);
+  });
+
+  it('守卫:闪电打出后入目标判定区,不进弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('sd1', '闪电', 'trick')];
+
+    await game.useCard('p1', 'sd1', ['p2']);
+
+    expect(p2.judgeCards.some((c) => c.id === 'sd1')).toBe(true);
+    expect(pileHas('sd1')).toBe(false);
+  });
+
+  it('守卫:乐不思蜀打出后入目标判定区,不进弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('lb1', '乐不思蜀', 'trick')];
+
+    await game.useCard('p1', 'lb1', ['p2']);
+
+    expect(p2.judgeCards.some((c) => c.id === 'lb1')).toBe(true);
+    expect(pileHas('lb1')).toBe(false);
+  });
+
+  it('守卫:装备打出后入装备区,不进弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('zl1', '诸葛连弩', 'equip', 'weapon')];
+
+    await game.useCard('p1', 'zl1', []);
+
+    expect(p1.equipment.weapon?.id).toBe('zl1');
+    expect(pileHas('zl1')).toBe(false);
+  });
+
+  it('守卫:蛇矛 asName 转化后主卡虚拟杀与素材都入堆,蛇矛留装备区', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.equipment.weapon = makeCard('zb1', '丈八蛇矛', 'equip', 'weapon', 'spade', 12, 3);
+    p1.hand = [makeCard('m1', '闪', 'basic'), makeCard('m2', '桃', 'basic')];
+    const hpBefore = p2.hp;
+
+    const r = await game.useCard('p1', 'm1', ['p2'], { asName: '杀', extraMaterialIds: ['m2'] });
+
+    expect(r.success).toBe(true);
+    expect(p2.hp).toBe(hpBefore - 1);
+    expect(p1.equipment.weapon?.id).toBe('zb1');
+    expect(pileHas('zb1')).toBe(false);
+    // 官方口径"两张牌进弃牌堆":主卡(虚拟杀)+素材都在
+    expect(pileHas('m1')).toBe(true);
+    expect(pileHas('m2')).toBe(true);
+  });
+
+  it('杀被闪响应后,闪入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const dodge = makeCard('sh1', '闪', 'basic');
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+    p2.hand = [dodge];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'p2') {
+          return { playerId: player.id, type: 'dodge' as const, card: dodge };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(pileHas('sh1')).toBe(true);
+    expect(pileHas('k1')).toBe(true);
+  });
+
+  it('南蛮入侵被杀响应后,该杀入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const slash = makeCard('s1', '杀', 'basic');
+    p1.hand = [makeCard('nb1', '南蛮入侵', 'trick')];
+    p2.hand = [slash];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('slash') && player.id === 'p2') {
+          return { playerId: player.id, type: 'slash' as const, card: slash };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'nb1', []);
+
+    expect(pileHas('s1')).toBe(true);
+    expect(pileHas('nb1')).toBe(true);
+  });
+
+  it('万箭齐发被闪响应后,该闪入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const dodge = makeCard('sh1', '闪', 'basic');
+    p1.hand = [makeCard('wj1', '万箭齐发', 'trick')];
+    p2.hand = [dodge];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'p2') {
+          return { playerId: player.id, type: 'dodge' as const, card: dodge };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'wj1', []);
+
+    expect(pileHas('sh1')).toBe(true);
+    expect(pileHas('wj1')).toBe(true);
+  });
+
+  it('无懈可击响应后,无懈入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const exNihilo = makeCard('wz1', '无中生有', 'trick');
+    const nullify = makeCard('wx1', '无懈可击', 'trick');
+    p1.hand = [exNihilo];
+    p2.hand = [nullify];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('nullify') && player.id === 'p2') {
+          return { playerId: player.id, type: 'nullify' as const, card: nullify };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'wz1', []);
+
+    expect(pileHas('wx1')).toBe(true);
+    expect(pileHas('wz1')).toBe(true);
+  });
+
+  it('借刀杀人被杀响应后,该杀入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const slash = makeCard('s1', '杀', 'basic');
+    p1.hand = [makeCard('jd1', '借刀杀人', 'trick')];
+    p2.equipment.weapon = makeCard('wq1', '诸葛连弩', 'equip', 'weapon');
+    p2.hand = [slash];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id !== 'p2') return { playerId: player.id, type: 'none' as const };
+        if (_prompt.type === 'chooseTarget') {
+          return { playerId: player.id, type: 'chooseTarget' as any, targetId: 'p3' };
+        }
+        if (_prompt.cardFilter?.types?.includes('slash')) {
+          return { playerId: player.id, type: 'slash' as const, card: slash };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'jd1', ['p2']);
+
+    expect(pileHas('s1')).toBe(true);
+    expect(pileHas('jd1')).toBe(true);
+  });
+
+  it('青龙偃月刀追加杀入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const dodge = makeCard('sh1', '闪', 'basic');
+    const extraSlash = makeCard('k2', '杀', 'basic');
+    p1.equipment.weapon = makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+    p1.hand = [makeCard('k1', '杀', 'basic'), extraSlash];
+    p2.hand = [dodge];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'p2') {
+          return { playerId: player.id, type: 'dodge' as const, card: dodge };
+        }
+        if (_prompt.cardFilter?.types?.includes('slash') && player.id === 'p1') {
+          return { playerId: player.id, type: 'slash' as const, card: extraSlash };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(pileHas('k2')).toBe(true);
+  });
+});
+
 
