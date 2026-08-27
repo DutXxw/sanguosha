@@ -100,6 +100,8 @@ export class GameRoom {
         playerId: player.playerId,
         playerCount: this.players.filter((p) => !p.disconnected).length,
       });
+      // F002 E2E: 出牌/弃牌阶段中途断线时也要挂上自动跳过，否则回合死锁等重连
+      this.scheduleDisconnectedTurnSkip(player);
     } else {
       // Game not started — remove entirely
       const idx = this.players.indexOf(player);
@@ -270,6 +272,40 @@ export class GameRoom {
     return this.config.mode === 'identity-5' ? 5 : this.config.mode === 'identity-8' ? 8 : 2;
   }
 
+  /**
+   * F002 E2E: 断线玩家的回合自动跳过。
+   * phaseStart 时已断线（开局即断）和中途断线两种场景共用此逻辑，
+   * 保证断线不阻塞整个对局推进。1s 后若仍未重连则自动结束出牌/弃牌阶段。
+   */
+  private scheduleDisconnectedTurnSkip(player: RoomPlayer): void {
+    if (!this.game || this.game.getStatus() !== 'running') return;
+    const currentPlayer = this.game.getCurrentPlayer();
+    if (!currentPlayer || currentPlayer.id !== player.playerId) return;
+
+    const phase = this.game.getPhaseMachine().getCurrentPhase();
+
+    if (phase === 'play') {
+      setTimeout(() => {
+        if (player.disconnected && this.game && this.game.getStatus() === 'running') {
+          this.game.endPlayPhase();
+          this.broadcastGameState();
+        }
+      }, 1000);
+    } else if (phase === 'discard') {
+      const req = this.game.getDiscardRequirement(currentPlayer.id);
+      if (req > 0) {
+        const toDiscard = currentPlayer.hand.slice(0, req).map((c) => c.id);
+        this.game.discardCards(currentPlayer.id, toDiscard);
+      }
+      setTimeout(() => {
+        if (player.disconnected && this.game && this.game.getStatus() === 'running') {
+          this.game.endDiscardPhase();
+          this.broadcastGameState();
+        }
+      }, 1000);
+    }
+  }
+
   private startGame(): void {
     const playerConfigs: PlayerConfig[] = this.players.map((p) => ({
       id: p.playerId,
@@ -318,26 +354,7 @@ export class GameRoom {
       const roomPlayer = this.players.find((p) => p.playerId === currentPlayer.id);
 
       if (roomPlayer?.disconnected) {
-        if (event.data.phase === 'play') {
-          setTimeout(() => {
-            if (roomPlayer.disconnected && this.game && this.game.getStatus() === 'running') {
-              this.game.endPlayPhase();
-              this.broadcastGameState();
-            }
-          }, 1000);
-        } else if (event.data.phase === 'discard') {
-          const req = this.game!.getDiscardRequirement(currentPlayer.id);
-          if (req > 0) {
-            const toDiscard = currentPlayer.hand.slice(0, req).map((c) => c.id);
-            this.game!.discardCards(currentPlayer.id, toDiscard);
-          }
-          setTimeout(() => {
-            if (roomPlayer.disconnected && this.game && this.game.getStatus() === 'running') {
-              this.game.endDiscardPhase();
-              this.broadcastGameState();
-            }
-          }, 1000);
-        }
+        this.scheduleDisconnectedTurnSkip(roomPlayer);
         return;
       }
 

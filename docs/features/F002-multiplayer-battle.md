@@ -162,11 +162,12 @@ GameRoom 根据 action.type 分四路：
 - AI: 基础决策、出牌选择、技能选择
 - 判定拦截: 鬼才(司马懿)/鬼道(张角)
 
-### Server 测试 (27 tests)
-- server.test.ts (21 tests): 房间管理、协议、GameRoom 动作分发
-- offline.test.ts (6 tests): 离线模式集成、AI 自动回合
+### Server 测试 (66 tests)
+- server.test.ts: 房间管理、协议、GameRoom 动作分发、断线重连 E2E（专属视角/中途断线不死锁/全员断线销毁）
+- offline.test.ts: 离线模式集成、AI 自动回合
+- auth.test.ts: F005 账号系统
 
-**总计: 159 tests ✅** (engine 132 + server 27)
+**总计: 274 tests ✅** (engine 208 + server 66)
 
 ## 当前状态
 
@@ -182,10 +183,13 @@ GameRoom 根据 action.type 分四路：
 - [x] OfflineAIPlayer (出牌/技能/响应全自动)
 - [x] useSkill 在线处理 (主动技能)
 - [x] 判定事件: 鬼才/鬼道拦截
+- [x] 断线重连 (`GameRoom.reconnectPlayer` 按名匹配 + server `room:join` 路由优先走重连)
+- [x] 断线自动代打 (出牌/弃牌阶段超时跳过, 覆盖开局即断与中途断线两种场景)
+- [x] 断线重连 E2E 验证 (专属视角 state 隐私 / 中途断线不死锁 / 全员断线房间销毁)
 
 ### 待完成
 - [ ] 房间列表/匹配系统 (依赖 F006)
-- [ ] 系统化测试覆盖（当前 225 tests，需补充集成测试和断线重连场景端到端验证）
+- [ ] client 组件层测试（当前 client 无测试文件, 已配置 --passWithNoTests 保证 pnpm -r test 链路畅通）
 
 ## 依赖关系
 
@@ -195,7 +199,7 @@ GameRoom 根据 action.type 分四路：
 
 ## 风险
 
-- 异步 pending 响应+超时逻辑在重连场景下的状态一致性
+- 异步 pending 响应+超时逻辑在重连场景下的状态一致性（断线回合死锁已修: `GameRoom.scheduleDisconnectedTurnSkip` 统一处理开局即断与中途断线; pending 响应在玩家离线时走 AutoResponseProvider 兜底）
 - 同一房间多人并发操作时的竞态
 - 服务端无状态化(当前 rooms/offlineGames 为内存 Map)
 

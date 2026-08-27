@@ -226,6 +226,76 @@ describe('GameRoom', () => {
     expect(reconnected).toBe(false);
   });
 
+  // ===== F002 断线重连端到端验证 =====
+
+  function setupRunningGame(): void {
+    const heroes = ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo'];
+    for (let i = 0; i < 5; i++) {
+      addPlayerWithHero(room, `socket${i}`, `Player${i}`, heroes[i]);
+      room.setReady(`socket${i}`, true);
+    }
+  }
+
+  it('F002 E2E: 重连玩家收到专属视角 game:state（自己明牌、对手暗牌）', async () => {
+    setupRunningGame();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    room.removePlayer('socket0');
+    emitToPlayer.mockClear();
+
+    const reconnected = room.reconnectPlayer('new_socket', 'Player0');
+    expect(reconnected).toBe(true);
+
+    // 重连玩家收到专属广播
+    const stateCall = emitToPlayer.mock.calls.find(
+      (c) => c[0] === 'new_socket' && c[1] === 'game:state',
+    );
+    expect(stateCall).toBeDefined();
+
+    const state = stateCall![2] as any;
+    const mine = state.players.find((p: any) => p.id === 'player_0');
+    const other = state.players.find((p: any) => p.id !== 'player_0');
+
+    // 自己手牌非空且为明牌；对手手牌全部模糊化为牌背（隐私保护）
+    expect(mine.hand.length).toBeGreaterThan(0);
+    expect(mine.hand.every((c: any) => c.name !== 'card_back')).toBe(true);
+    expect(other.hand.every((c: any) => c.name === 'card_back')).toBe(true);
+    expect(other.hand.length).toBeGreaterThan(0);
+  }, 8000);
+
+  it('F002 E2E: 当前玩家出牌阶段中途断线，游戏自动推进不死锁', async () => {
+    setupRunningGame();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const game = (room as any).game;
+    expect(game).not.toBeNull();
+    const currentId: string = game.getCurrentPlayer().id;
+
+    // 出牌阶段中途断线（phaseStart 已过、超时跳过逻辑未挂上）
+    room.removePlayer(room.getSocketId(currentId)!);
+
+    // 断线方出牌阶段自动结束(1s) + 弃牌阶段自动处理(1s)后应轮到下家
+    await new Promise((resolve) => setTimeout(resolve, 2600));
+
+    const stillAlive = (room as any).game;
+    expect(stillAlive).not.toBeNull();
+    const nextId: string = stillAlive.getCurrentPlayer().id;
+    expect(nextId).not.toBe(currentId);
+  }, 10000);
+
+  it('F002 E2E: 所有玩家断线后房间销毁、游戏清空', async () => {
+    setupRunningGame();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((room as any).game).not.toBeNull();
+
+    for (let i = 0; i < 5; i++) {
+      room.removePlayer(`socket${i}`);
+    }
+
+    expect((room as any).game).toBeNull();
+    expect(emitToRoom).toHaveBeenCalledWith('room:playerDisconnected', expect.any(Object));
+  }, 8000);
+
   it('F003 AC-12: 自定义武将可加入在线房间选将池', () => {
     const customHero: HeroDefinition = {
       id: 'custom_yj',
