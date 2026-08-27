@@ -605,6 +605,15 @@ export class CardEffectResolver {
           target.equipment[toRemove.slot as keyof typeof target.equipment] = undefined as never;
           source.hand.push(equip);
         }
+      } else if (toRemove.zone === 'judge') {
+        // V2-E:官方口径顺手牵羊可拿判定区牌(乐不思蜀/闪电随牌易主)——canUse 经
+        // hasRemovableCards 放行判定区,resolve 却只处理 hand/equipment → 选中即落空。
+        // 拿走的牌进攻击者手区(非攻击者判定区),离判定区后该延时锦囊不再结算。
+        const idx = target.judgeCards.findIndex((c) => c.id === toRemove.cardId);
+        if (idx !== -1) {
+          const [stolen] = target.judgeCards.splice(idx, 1);
+          source.hand.push(stolen);
+        }
       }
     }
 

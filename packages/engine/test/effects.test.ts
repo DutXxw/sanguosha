@@ -2015,6 +2015,9 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       const g = makeV2HGame();
       const guojia = g.getPlayer('p3')!;
       const handBefore = guojia.hand.length;
+      // R1 修单:锚定非红桃——旧码刚烈 misfire 判定若随机命中红桃(25%)会自伤连带
+      // 遗计再误发 +2,致本回归护栏概率性红;锚定后旧码绿相与判定链完全确定
+      vi.spyOn(Math, 'random').mockReturnValue(0);
 
       await g.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
 
@@ -2109,6 +2112,25 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(guojia.hand.length).toBe(guojiaHandBefore); // 旧码:遗计对闪电+自伤两笔伤害各误发 +4 → 红
       expect(xiahoudun.judgeCards.length).toBe(0); // 闪电结算离判定区(双绿)
     });
+  });
+
+  // ===== V2-E:顺手牵羊判定区落空修复(canUse 含判定区、resolve 只处理 hand/equipment 的断层) =====
+
+  it('V2-E:顺手牵羊可拿判定区牌——唯一可拿为判定区牌时不再落空', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const judgeCard = makeCard('sn1', '乐不思蜀', 'trick', 'delay');
+    p1.hand = [makeCard('ss1', '顺手牵羊', 'trick')];
+    p2.hand = [];
+    p2.equipment = {};
+    p2.judgeCards = [judgeCard]; // removable 唯一 = 判定区这张 → 免 stub 必然选中
+
+    const result = await game.useCard('p1', 'ss1', ['p2']);
+
+    expect(result.success).toBe(true); // canUse 经 hasRemovableCards 放行,断层不在入口
+    expect(p1.hand.some((c) => c.id === 'sn1')).toBe(true); // 官方:判定区牌可拿,易主进攻击者手区 → 旧码 judge 无分支效果落空 → 红
+    expect(p2.judgeCards.length).toBe(0); // 旧码:乐不思蜀仍挂判定区 → 红
+    expect(pileHas('sn1')).toBe(false); // 易主进手不弃牌(守卫,双绿)
   });
 });
 
