@@ -33,7 +33,8 @@ const RESPONSE_TOKEN_TO_NAME: Record<string, string> = {
  */
 function cardMatchesResponseFilter(card: Card, filter: { types?: string[]; suits?: string[] } | undefined): boolean {
   const types = filter?.types ?? [];
-  if (types.length === 0) return true;
+  // V2-F 残留收口:types 为空不再 early return——suits-only 约束仍须校验(与 'all' 分支对齐)
+  if (types.length === 0) return !filter?.suits?.length || filter.suits.includes(card.suit ?? '');
   if (types.includes('all')) return !filter?.suits?.length || filter.suits.includes(card.suit ?? '');
   const typeOk = types.some((t) => card.name === RESPONSE_TOKEN_TO_NAME[t] || card.type === t);
   const suitOk = !filter?.suits?.length || filter.suits.includes(card.suit ?? '');

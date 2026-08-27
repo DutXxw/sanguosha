@@ -24,9 +24,13 @@ created: 2026-08-28
 ```
 drawPile 顶抽判定牌(真牌)
   → emit judgeBefore  { owner, source, judgeCard }        ── 任意角色的判定均可触发(鬼才/鬼道,无 owner 过滤)
-  → 替换询问窗:按座位序询问挂替换技者(鬼才=任意手牌;鬼道=黑色手牌)
+  → 替换询问窗:起点=当前回合角色,按座位序(findNextAlivePlayer 复用,不新造轮子)询问挂替换技者(鬼才=任意手牌;鬼道=黑色手牌)
       · 替换成立:原判定牌 → 弃牌堆;替换牌(两轴校验:在手+颜色过滤)成为新判定牌
-      · 单轮替换,座位序先成立者得(官方"生效前"时机一次性语义)
+      · 官方口径(砚砚修正):替换后新判定牌仍可被后续未发动者再替换——每技能每判定至多一次,
+        后手可反制(标包经典:司马换红桃躲乐,张角再换黑桃);实现=循环不 break + 已发动 set,
+        直至一轮无替换发生
+  → 牌堆耗尽 → 该次判定取消(空抽守卫:现状三处判定点均有——延时锦囊 continue / 八卦阵 return false;
+        performJudge 同层保留,洗牌机制不扩入本批)
   → success = settleSuccess?.(finalJudgeCard) ?? undefined   ── success 由消费方语义定义(八卦=红/闪电=♠2-9/乐=♥/刚烈=非♥)
   → emit judgeAfter   { owner, source, judgeCard(final), success }  ── 仅 owner 本人技能可触发(天妒;复用 V2-H holder 过滤模式)
   → 天妒若获得判定牌 → 不入弃牌堆;否则判定牌 → 弃牌堆
@@ -61,9 +65,11 @@ drawPile 顶抽判定牌(真牌)
 - **Commit B(判定族主体)**:§2 统一入口 + 迁移 + 鬼才/鬼道/天妒 + 账目闭环
 - **测试 churn 声明**:判定随机性从 Math.random stub 变为真牌面——V2-H 组(T1-T8)等 stub 用例迁移三张法播种(判定的随机面=牌堆顶,播种即确定);新增用例:替换成立/颜色不符拒绝/天妒获得判定牌免入堆/三处迁移回归
 
-## 7. 待砚砚裁定(Open Questions)
+## 7. 裁定记录(砚砚 2026-08-28 18:56——设计案放行 ✅,附两条修单并入 Commit A)
 
-1. **替换询问的 provider 面**:新增 `askForJudgeReplace` prompt(语义标签替换,复用 respondCard 形状)——server prompt 面 + OfflineAIPlayer 默认策略=不替换(被动,与现行 AI 一致)。认可此面?
-2. **settleSuccess 回调签名**:`(card) => boolean` 由调用方传入,引擎单点 emit judgeAfter——认可?
-3. **单轮替换**(座位序先成立者得)——认可?
-4. Commit A 先行、B 待本设计案放行后动工——顺序认可?
+1. **askForJudgeReplace provider 面** ✅ 认可——形状复用 respondCard、AI 默认不替换(被动,与现行一致)、server prompt 面与 V2-B client 通道同族
+2. **settleSuccess `(card) => boolean`** ✅ 认可——四处调用点语义确定(八卦=红/闪电=♠2-9/乐=♥/刚烈=非♥),引擎单点 emit judgeAfter
+3. **替换口径** ⚠️ **修正为官方口径**——原案"单轮替换先成立者得"及其"官方'生效前'时机一次性语义"背书**不实**:官方=替换后新判定牌仍可被后续未发动者再替换(每技能每判定至多一次,后手可反制)。实现=循环不 break + 已发动 set;若 provider 异步循环面有实质复杂度,可回退简化并在 Commit B 送审时说明 tradeoff,默认按官方口径。§2 已按此修订
+4. **批次顺序** ✅ 认可——Commit A 动工无需再送审;Commit B 完成后照常送审代码复核(代码门与设计门分开走)
+
+**修单跟踪**:①§2/§7-Q3 措辞更正——已落;②§2 事件流补"牌堆耗尽 → 判定取消"+询问起点=当前回合角色座位序(findNextAlivePlayer 复用)——已落

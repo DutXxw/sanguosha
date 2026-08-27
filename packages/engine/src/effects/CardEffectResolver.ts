@@ -206,9 +206,10 @@ export class CardEffectResolver {
       const response = await this.responseManager.askForNullify(player, this.game, target, source);
 
       if (response.type === 'nullify' && response.card) {
-        // F001 #7/O1: 一体弃牌 + F2 守卫——弃牌失败(伪造 id)=没出无懈,继续询问下家
-        const removed = this.game.discardCards(player.id, [response.card!.id]);
-        if (removed.length === 0) continue;
+        // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
+        // (拿闪冒充无懈)不再通过;失败=没出无懈,继续询问下家
+        const removed = this.game.takeResponseCard(player.id, response.card!.id, { types: ['nullify'] });
+        if (removed === undefined) continue;
 
         this.game.getEventBus().emit('cardResolved', {
           source: player.id,
@@ -831,9 +832,10 @@ export class CardEffectResolver {
     const response = await this.responseManager.getProvider().askForResponse(prompt, source, this.game);
     if (response.type === 'none' || !response.card) return false;
 
-    // F001 #7/O1: 一体弃牌 + F2 守卫——弃牌失败(伪造 id)=没追加杀
-    const removed = this.game.discardCards(source.id, [response.card.id]);
-    return removed.length > 0;
+    // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
+    // (拿闪冒充追加杀)不再通过;失败=没追加杀
+    const removed = this.game.takeResponseCard(source.id, response.card.id, { types: ['slash'] });
+    return removed !== undefined;
   }
 
   private async tryCixiongEffect(source: Player, target: Player): Promise<void> {

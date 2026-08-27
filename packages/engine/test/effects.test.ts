@@ -2132,6 +2132,73 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(p2.judgeCards.length).toBe(0); // 旧码:乐不思蜀仍挂判定区 → 红
     expect(pileHas('sn1')).toBe(false); // 易主进手不弃牌(守卫,双绿)
   });
+
+  // ===== V2-F 残留收口(Commit A):suits-only 缺口 + 无懈/青龙存在性 gate 升两轴 =====
+
+  it('V2-F残留①:suits-only filter 不跳过花色校验——花色不符拒绝且零副作用', () => {
+    const p1 = game.getPlayer('p1')!;
+    const spadeSlash = makeCard('sr1', '杀', 'basic', undefined, 'spade', 7);
+    p1.hand = [spadeSlash];
+
+    const result = game.takeResponseCard('p1', 'sr1', { suits: ['heart'] });
+
+    expect(result).toBeUndefined(); // 旧码:types 为空 early return true 跳过 suits 校验 → 卡被交出 → 红
+    expect(p1.hand.some((c) => c.id === 'sr1')).toBe(true); // 校验先行零副作用守卫(双绿)
+  });
+
+  it('V2-F残留②:无懈冒名(真手牌非无懈可击)→ 锦囊照常生效,冒名牌不被烧', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const fakeNullify = makeCard('fkn1', '闪', 'basic', undefined, 'heart', 5);
+    const realNullify = makeCard('wn1', '无懈可击', 'trick');
+    p2.hand = [realNullify, fakeNullify]; // 持真无懈才被询问(checkNullify L203 在手 gate),provider 却回冒名的闪
+    p1.hand = [makeCard('wzsy1', '无中生有', 'trick')];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id === 'p2' && _prompt.cardFilter?.types?.includes('nullify')) {
+          return { playerId: 'p2', type: 'nullify' as const, card: fakeNullify };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'wzsy1', []);
+
+    expect(p1.hand.length).toBe(2); // 锦囊未被抵消 → 摸 2(旧码:冒名的闪过存在性 gate 被烧 → 无懈成立 → 0 → 红)
+    expect(p2.hand.some((c) => c.id === 'fkn1')).toBe(true); // 冒名牌不被白烧(旧码 discardCards 烧掉 → 红)
+    expect(pileHas('fkn1')).toBe(false); // 拒绝零副作用守卫(双绿)
+  });
+
+  it('V2-F残留③:青龙冒名(真手牌非杀)→ 不追加,杀仍被闪掉', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const dodge = makeCard('sh1', '闪', 'basic');
+    const fakeSlash = makeCard('fks1', '闪', 'basic', undefined, 'club', 8);
+    p1.equipment.weapon = makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+    // 人质真杀:tryQinglongSlash 预检查要求在手有杀名卡才询问(与 V2-F 伪造 id 用例同一模式);
+    // k1 被本次 useCard 消耗,k2 留作人质使询问可达,provider 却回冒名的闪
+    p1.hand = [makeCard('k1', '杀', 'basic'), makeCard('k2', '杀', 'basic'), fakeSlash];
+    p2.hand = [dodge];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'p2') {
+          return { playerId: 'p2', type: 'dodge' as const, card: dodge };
+        }
+        if (_prompt.cardFilter?.types?.includes('slash') && player.id === 'p1') {
+          return { playerId: 'p1', type: 'slash' as const, card: fakeSlash };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.hp).toBe(p2.maxHp); // 追加被拒 → 杀仍被闪掉零伤害(旧码:冒名的闪被当杀烧掉 → 追加成立 → -1 → 红)
+    expect(p1.hand.some((c) => c.id === 'fks1')).toBe(true); // 冒名牌不被白烧(旧码被烧 → 红)
+    expect(pileHas('fks1')).toBe(false); // 拒绝零副作用守卫(双绿)
+  });
 });
 
 
