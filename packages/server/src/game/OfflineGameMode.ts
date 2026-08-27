@@ -124,9 +124,13 @@ export class OfflineGameMode {
   start(): void {
     if (this.started) return;
     this.started = true;
-    this.game.start();
-    this.broadcastGameState();
-    this.runAITurn();
+    // V2-D:开局回合装配含判定阶段(异步),状态广播与 AI 推进随装配完成
+    this.game.start().then(() => {
+      this.broadcastGameState();
+      this.runAITurn();
+    }).catch((err) => {
+      console.error(`[OfflineGameMode] game start failed:`, err);
+    });
   }
 
   handleHumanAction(action: GameAction): boolean {
@@ -184,13 +188,20 @@ export class OfflineGameMode {
         const phase = this.game.getPhaseMachine().getCurrentPhase();
         if (phase === 'play') {
           this.game.endPlayPhase();
+          this.broadcastGameState();
+          this.runAITurn();
         } else if (phase === 'discard') {
           const req = this.game.getDiscardRequirement(this.humanPlayerId);
           if (req > 0) return false;
-          this.game.endDiscardPhase();
+          // V2-D:回合装配(判定结算/闪电濒死链)完成后再广播+推进 AI,
+          // 否则 AI 会在相位就绪前 takeTurn 而 no-op 卡死回合
+          this.game.endDiscardPhase().then(() => {
+            this.broadcastGameState();
+            this.runAITurn();
+          }).catch((err) => {
+            console.error(`[OfflineGameMode] endDiscardPhase failed:`, err);
+          });
         }
-        this.broadcastGameState();
-        this.runAITurn();
         return true;
       }
       default:

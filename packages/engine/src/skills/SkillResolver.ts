@@ -179,10 +179,11 @@ export class SkillResolver {
 
         const discardCount = Math.min(max, player.hand.length);
         // F001 #7-O1 sweep: peek 不预扣——先 splice 会让 discardCards 三区查无(静默 no-op 蒸发)
+        // V2-D 修单(复审非阻塞项):手动 emit('discardBefore') 已删——discardCards 内部
+        // 是 discardBefore 的单点权威,手动+内部 = 双重事件(#7-R4 commit message 曾误称已消)。
         const cardsToDiscard = player.hand.slice(0, discardCount);
         const cardIds = cardsToDiscard.map((c) => c.id);
 
-        game.getEventBus().emit('discardBefore', { player: player.id, cards: cardIds });
         const discarded = game.discardCards(player.id, cardIds);
         event.data.discardedCount = discarded.length;
 

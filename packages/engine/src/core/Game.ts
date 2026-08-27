@@ -78,11 +78,10 @@ export class Game {
       this.triggerSkills(event);
     });
 
-    this.eventBus.on('phaseStart', (event) => {
-      if (event.data.phase === 'judge') {
-        this.handleDelayedTricks();
-      }
-    });
+    // V2-D:延时锦囊结算的驱动从 phaseStart:'judge' 事件监听改为回合装配显式调用
+    // (beginPlayerTurn → handleDelayedTricks)。原监听在真实对局流中永不触发——
+    // beginPlayerTurn 直接 jumpTo('play') 跳过 judge 相位,延时锦囊实际只在
+    // 测试手动 emit 时才结算(可达性缺口,随本修一并闭合)。
 
     // 身份分配默认按座位序（不洗牌）：seat0=lord、主公先行——server 侧 identity5/8 两份
     // E2E 视角矩阵的确定性断言以此为前提（integration.identity{5,8}.e2e.test.ts）。
@@ -117,7 +116,9 @@ export class Game {
     this.responseManager.setProvider(provider);
   }
 
-  start(): void {
+  // V2-D:async 化——返回 Promise 供 server 侧在回合装配(含判定结算/闪电濒死链)
+  // 完成后再广播状态;同步前缀保持原时序,无延时锦囊时对调用方可观察行为不变。
+  async start(): Promise<void> {
     if (this.status !== 'waiting') return;
 
     this.status = 'running';
@@ -147,7 +148,7 @@ export class Game {
 
     this.eventBus.emit('roundStart', { round: 1, player: this.getCurrentPlayer().id });
     this.phaseMachine.start();
-    this.beginPlayerTurn();
+    await this.beginPlayerTurn();
   }
 
   endPlayPhase(): void {
@@ -157,7 +158,9 @@ export class Game {
     this.phaseMachine.nextPhase();
   }
 
-  endDiscardPhase(): void {
+  // V2-D:async 化——nextTurn 的回合装配(判定结算/闪电濒死链)完成后再 resolve,
+  // server 侧广播与 AI 推进随完成触发;弃牌逻辑本身保持同步前缀。
+  async endDiscardPhase(): Promise<void> {
     if (this.status !== 'running') return;
     if (this.phaseMachine.getCurrentPhase() !== 'discard') return;
 
@@ -169,7 +172,8 @@ export class Game {
     }
 
     this.phaseMachine.nextPhase();
-    this.nextTurn();
+    const next = this.nextTurn();
+    if (next) await next;
   }
 
   getDiscardRequirement(playerId: string): number {
@@ -178,7 +182,9 @@ export class Game {
     return Math.max(0, player.hand.length - player.hp);
   }
 
-  nextTurn(): void {
+  // V2-D:回合移交可能触发下一回合的判定结算(异步),故返回值透传回合装配
+  // 的 Promise;无延时锦囊时下一回合装配全同步,调用方可观察行为不变。
+  nextTurn(): void | Promise<void> {
     if (this.status !== 'running') return;
 
     const prevPlayer = this.getCurrentPlayer();
@@ -202,12 +208,37 @@ export class Game {
     this.eventBus.emit('roundStart', { round: this.roundNumber, player: currentPlayer.id });
     this.phaseMachine.reset();
     this.phaseMachine.start();
-    this.beginPlayerTurn();
+    return this.beginPlayerTurn();
   }
 
-  private beginPlayerTurn(): void {
+  /**
+   * V2-D:回合装配 = 摸牌 → 判定(延时锦囊结算) → 出牌。
+   * 无延时锦囊时全同步(零微任务延迟,既有调用方时序不变);
+   * 有延时锦囊时返回 Promise,由调用方(start/nextTurn)透传给上层 await。
+   * 摸牌先于判定:乐不思蜀只跳过出牌(官方口径),弃牌阶段的手牌上限计数
+   * 必须含本回合摸牌,GameRoom 的弃牌 prompt 又随 jumpTo('discard') 同步发出,
+   * 故摸牌不能晚于判定结算。
+   */
+  private beginPlayerTurn(): void | Promise<void> {
     const currentPlayer = this.getCurrentPlayer();
     this.drawCards(currentPlayer.id, 2);
+    if (currentPlayer.judgeCards.length === 0) {
+      this.phaseMachine.jumpTo('play');
+      return;
+    }
+    return this.finishTurnSetup(currentPlayer);
+  }
+
+  private async finishTurnSetup(currentPlayer: Player): Promise<void> {
+    await this.handleDelayedTricks();
+    if (this.status !== 'running') return; // 闪电致死可能已终局
+    if (currentPlayer.isDead) {
+      // 判定阶段死亡(闪电):回合移交下家
+      const next = this.nextTurn();
+      if (next) await next;
+      return;
+    }
+    if (this.phaseMachine.getCurrentPhase() === 'discard') return; // 乐不思蜀命中已跳弃牌
     this.phaseMachine.jumpTo('play');
   }
 
@@ -588,10 +619,17 @@ export class Game {
     }
   }
 
-  private handleDelayedTricks(): void {
+  /**
+   * 判定阶段:延时锦囊结算。V2-D 起为公开 async 方法——由回合装配
+   * (beginPlayerTurn → finishTurnSetup)显式驱动并 await,测试亦直调以确定性等待。
+   */
+  async handleDelayedTricks(): Promise<void> {
     const player = this.getCurrentPlayer();
 
     for (let i = player.judgeCards.length - 1; i >= 0; i--) {
+      // 闪电致死时 killPlayer 已清空判定区,余下结算无意义,直接终止
+      if (player.isDead) break;
+
       const card = player.judgeCards[i];
 
       const judgeCard = this.cardPile.draw(1)[0];
@@ -611,14 +649,18 @@ export class Game {
       if (card.name === '闪电') {
         const isLightningHit = judgeCard.suit === 'spade' && judgeCard.number >= 2 && judgeCard.number <= 9;
         if (isLightningHit) {
-          player.hp -= 3;
-          this.eventBus.emit('damageTaken', { source: player.id, target: player.id, amount: 3, element: 'thunder' });
-          if (player.hp <= 0) {
-            this.killPlayer(player.id);
+          // V2-D:走正规 damage 链 → hp≤0 进入濒死链,按座位序求桃可救(官方口径)。
+          // 原实现直接扣 hp + 直调 killPlayer,闪电致死无任何被救机会。
+          // 来源=自源占位:官方闪电无来源;自源不满足击杀奖励的凶手判定,
+          // 与原 killPlayer 不传 killerId 的口径一致。
+          await this.damage({ source: player.id, target: player.id, amount: 3, element: 'thunder' });
+          // 命中即入堆;若死亡,killPlayer 清判定区时已入堆——补账前查位防双重入堆
+          const idx = player.judgeCards.indexOf(card);
+          if (idx !== -1) {
+            player.judgeCards.splice(idx, 1);
+            // F001 #7-O1 sweep: 已离判定区的牌三区查无,discardCards 会静默 no-op——直入堆
+            this.cardPile.discard([card]);
           }
-          player.judgeCards.splice(i, 1);
-          // F001 #7-O1 sweep: 已离判定区的牌三区查无,discardCards 会静默 no-op——直入堆
-          this.cardPile.discard([card]);
         } else {
           player.judgeCards.splice(i, 1);
           const nextPlayerIdx = this.findNextAlivePlayer(this.players.indexOf(player));

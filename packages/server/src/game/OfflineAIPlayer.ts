@@ -80,6 +80,7 @@ export class OfflineAIPlayer {
     if (action.type === 'discard' && action.discardCardIds) {
       this.game.discardCards(this.playerId, action.discardCardIds);
     }
-    this.game.endDiscardPhase();
+    // V2-D:回合移交含下一回合装配(判定结算),await 到装配完成再返回
+    await this.game.endDiscardPhase();
   }
 }

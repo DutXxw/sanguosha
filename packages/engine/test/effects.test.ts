@@ -1636,7 +1636,7 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     (game.getState().cardPile as unknown as Card[]).push(makeCard('jc4', '杀', 'basic', undefined, 'spade', 7));
     const hpBefore = p1.hp;
 
-    game.getEventBus().emit('phaseStart', { phase: 'judge' });
+    await (game as unknown as { handleDelayedTricks(): Promise<void> }).handleDelayedTricks();
 
     expect(p1.hp).toBe(hpBefore - 3); // 命中证据
     expect(p1.judgeCards.length).toBe(0);
@@ -1648,7 +1648,7 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     p1.judgeCards = [makeCard('lb1', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
     (game.getState().cardPile as unknown as Card[]).push(makeCard('jc5', '杀', 'basic', undefined, 'spade', 7));
 
-    game.getEventBus().emit('phaseStart', { phase: 'judge' });
+    await (game as unknown as { handleDelayedTricks(): Promise<void> }).handleDelayedTricks();
 
     expect(p1.judgeCards.length).toBe(0);
     expect(pileHas('lb1')).toBe(true);
@@ -1678,6 +1678,114 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(result.executed).toBe(true);
     expect(p2.hand.length).toBe(0);
     expect(pileHas('gd1')).toBe(true);
+  });
+
+  // ===== V2-D:闪电致死走濒死链 + 延时锦囊真实流接入 =====
+
+  it('V2-D:闪电命中致死可被桃救(走 damage/濒死链,不再直调 killPlayer)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hp = 3; // 3 点雷电伤害 → 濒死(lord 开局 hp5,压到 3 才会触发)
+    p1.judgeCards = [makeCard('lt2', '闪电', 'trick', 'delay', 'spade', 2)];
+    // 播种判定牌:黑桃 2-9 → 命中
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc6', '杀', 'basic', undefined, 'spade', 7));
+    const peach = makeCard('pt1', '桃', 'basic', undefined, 'heart', 5);
+    p2.hand = [peach];
+    // 濒死链按座位序从当前回合角色问起:p1 无桃放弃 → p2 出桃救
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.cardFilter?.types?.includes('peach') && player.id === 'p2') {
+          return { playerId: player.id, type: 'peach' as const, card: peach };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await (game as unknown as { handleDelayedTricks(): Promise<void> }).handleDelayedTricks();
+
+    expect(p1.isDead).toBe(false); // 旧码直调 killPlayer,有桃也死 → 此行红
+    expect(p1.hp).toBe(1); // 3 - 3 + 1
+    expect(p1.judgeCards.length).toBe(0); // 闪电结算离判定区
+    expect(game.getDiscardPile().filter((c) => c.id === 'lt2').length).toBe(1); // 入堆恰一次
+    expect(p2.hand.some((c) => c.id === 'pt1')).toBe(false); // 桃被真实消耗(V2-A gate)
+  });
+
+  it('V2-D:闪电致死闪电卡入堆恰一次(死亡清场与结算入堆不双重入账)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = 3;
+    p1.judgeCards = [makeCard('lt3', '闪电', 'trick', 'delay', 'spade', 2)];
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc8', '杀', 'basic', undefined, 'spade', 7));
+    // beforeEach 全员放弃 → 无救援 → 死亡路径
+
+    await (game as unknown as { handleDelayedTricks(): Promise<void> }).handleDelayedTricks();
+
+    expect(p1.isDead).toBe(true);
+    // killPlayer 清判定区已入堆 + 结算分支再入堆 = 旧码同卡出现两次 → 此行红
+    expect(game.getDiscardPile().filter((c) => c.id === 'lt3').length).toBe(1);
+  });
+
+  it('V2-D:真实回合流结算延时锦囊 — 乐不思蜀命中跳过出牌(不跳摸牌)', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const g = new Game({ players, mode: 'identity-5' });
+    g.setResponseProvider({
+      askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' as const }),
+    });
+    await g.start(); // 先开局:开局时判定区为空,回合装配不受干扰
+
+    // 开局后布置:延时锦囊挂 p2 判定区(下家),播种判定牌——此时牌堆顶确定,
+    // 不会被开局摸牌吞掉(start 前播种会被 20+ 次开局摸牌抽走,首轮红测踩过)
+    const p2 = g.getPlayer('p2')!;
+    p2.judgeCards = [makeCard('lb2', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
+    (g.getState().cardPile as unknown as Card[]).push(makeCard('jc9', '杀', 'basic', undefined, 'spade', 7)); // 非红桃 → 生效
+
+    // 驱动真实回合流:p1 出牌→弃牌→回合移交 p2(其判定阶段结算延时锦囊)
+    g.endPlayPhase();
+    await g.endDiscardPhase();
+
+    expect(g.getPhaseMachine().getCurrentPhase()).toBe('discard'); // 跳过出牌,停在弃牌
+    expect(p2.hand.length).toBe(6); // 摸牌阶段不跳(4 开局 + 2 回合)
+    expect(g.getDiscardPile().some((c) => c.id === 'lb2')).toBe(true); // 结算后入堆
+  });
+
+  it('V2-D:真实回合流闪电命中致死可被救,活下来继续出牌阶段', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const g = new Game({ players, mode: 'identity-5' });
+    await g.start();
+
+    const p2 = g.getPlayer('p2')!;
+    p2.maxHp = 1;
+    p2.hp = 1; // 3 点雷伤 → 濒死(非主公,无开局 +1 覆盖)
+    p2.judgeCards = [makeCard('lt4', '闪电', 'trick', 'delay', 'spade', 2)];
+    (g.getState().cardPile as unknown as Card[]).push(makeCard('jc10', '杀', 'basic', undefined, 'spade', 7)); // 黑桃2-9 → 命中
+    const peach = makeCard('pt2', '桃', 'basic', undefined, 'heart', 5);
+    p2.hand = [peach]; // 濒死链从当前回合角色(p2 自己)问起,自桃可自救(官方口径)
+    g.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.cardFilter?.types?.includes('peach')) {
+          return { playerId: player.id, type: 'peach' as const, card: peach };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    g.endPlayPhase();
+    await g.endDiscardPhase(); // 回合移交 p2 → 判定阶段闪电命中 → 濒死求桃
+
+    expect(p2.isDead).toBe(false); // 旧码延时锦囊在真实流根本不结算(判定阶段被跳过) → 红相来源
+    expect(p2.hp).toBe(1); // 1 - 3 + 1(压 hp 后被桃救回)
+    expect(g.getPhaseMachine().getCurrentPhase()).toBe('play'); // 活下来 → 正常进入出牌阶段
   });
 });
 

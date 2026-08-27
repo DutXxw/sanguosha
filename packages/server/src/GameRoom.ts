@@ -245,15 +245,21 @@ export class GameRoom {
 
         if (currentPhase === 'play') {
           this.game.endPlayPhase();
+          this.broadcastGameState();
         } else if (currentPhase === 'discard') {
           const req = this.game.getDiscardRequirement(this.game.getCurrentPlayer().id);
           if (req > 0) return false;
-          this.game.endDiscardPhase();
+          // V2-D:endDiscardPhase 异步推进下一回合(含判定结算/闪电濒死链),
+          // 状态广播随装配完成,否则客户端先见 pre-draw/pre-judge 状态
+          this.game.endDiscardPhase().then(() => {
+            this.broadcastGameState();
+          }).catch((err) => {
+            console.error(`[GameRoom] endDiscardPhase failed:`, err);
+          });
         } else {
           return false;
         }
 
-        this.broadcastGameState();
         return true;
       }
       default:
@@ -315,8 +321,12 @@ export class GameRoom {
       }
       setTimeout(() => {
         if (player.disconnected && this.game && this.game.getStatus() === 'running') {
-          this.game.endDiscardPhase();
-          this.broadcastGameState();
+          // V2-D:回合装配异步完成后再广播(与 handleAction pass 分支同型)
+          this.game.endDiscardPhase().then(() => {
+            this.broadcastGameState();
+          }).catch((err) => {
+            console.error(`[GameRoom] disconnected skip endDiscardPhase failed:`, err);
+          });
         }
       }, 1000);
     }
@@ -414,8 +424,13 @@ export class GameRoom {
       this.responseProvider?.cancelAll();
     });
 
-    this.game.start();
-    this.broadcastGameState();
+    // V2-D:开局回合装配含判定阶段(延时锦囊结算/闪电濒死链,异步),
+    // 状态广播等装配完成,保证客户端见到的首个 state 已含回合摸牌与判定结果
+    this.game.start().then(() => {
+      this.broadcastGameState();
+    }).catch((err) => {
+      console.error(`[GameRoom] game start failed:`, err);
+    });
   }
 
   private broadcastGameState(): void {
