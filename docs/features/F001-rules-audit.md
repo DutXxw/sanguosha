@@ -6,10 +6,10 @@ doc_kind: audit
 created: 2026-08-27
 ---
 
-# F001 规则覆盖盘点（v1 审计）
+# F001 规则覆盖盘点（v1 审计 + v2 对表定案）
 
-> Status: v1 完成（方向乙 kickoff 盘点，owner 2026-08-27「先推进乙」拍板）| Owner: @宪宪_研发
-> 方法：逐文件读源码，结论全部带代码锚点；v1 覆盖五大主干面，存疑项标 ⚠️ 留给 v2 对表。
+> Status: **v2 完成**（v1 盘点 → v2 逐项对表定案）| Owner: @宪宪_研发
+> 方法：逐文件读源码，结论全部带代码锚点；v1 覆盖五大主干面，存疑项标 ⚠️ 留给 v2 对表 → v2 已逐项读码定案（见第二节）。
 
 ## 结论概览
 
@@ -50,16 +50,35 @@ created: 2026-08-27
 ### 响应体系
 - `ResponseManager.askForDodge/prompt` 结构化 GamePrompt(超时30s、cardFilter 类型约束)——client 端 promptQueue 直接消费此结构
 
-## 二、⚠️ 存疑待验(v2 对表清单,本轮未穷尽)
+## 二、v2 对表定案(2026-08-27,六项疑点逐一读码)
 
-| 项 | 疑点 | 位置 |
-|----|------|------|
-| 濒死求桃链 | 是否存在 askForPeach 多轮求桃/死亡结算顺序 | ResponseManager/Game |
-| 击杀奖励 | 杀死反贼摸三张、主公杀忠臣弃全部——未见代码 | 全仓无 killReward 字样 |
-| 弃牌阶段手牌上限 | currentHandLimit=当前体力? | PhaseMachine/discard 流程 |
-| 装备唯一性冲突替换 | 出同栏装备是否自动顶掉旧装备进弃牌堆 | resolveEquip L824 |
-| 丈八蛇矛 canUseCard 副分支 | L259 允许任意 basic/trick 当替代素材?语义可疑 | CardEffectResolver |
-| AI 与玩家合法性同源 | AI decidePlayPhase 是否复用 canUseCard(server 权威单源验证) | AIDecisionEngine |
+| # | 疑点 | 定案 | 关键锚点 |
+|---|------|------|---------|
+| 1 | 濒死求桃链 | **半实装**:`while(hp<=0)` 多轮求桃+不救即死 ✓;缺口=**只问濒死者本人**,官方应按座位序全员可救 | Game.enterDyingState L444-455 / askForPeach L457 / ResponseManager.askForPeachInDying L137 |
+| 2 | 击杀奖励 | **真缺**:全仓无 killReward 字样 + killPlayer 全文零奖励分支(只有 dieBefore/dieAfter 事件+清场+checkVictory)。杀反贼摸3/主公杀忠臣弃全均未实现 | Game.killPlayer L293-315(dieAfter 是将来挂奖励的唯一挂点) |
+| 3 | 弃牌手牌上限 | **实装且三处同源**:上限=当前体力 `hand.length - hp` ✓。细节缺口:超限自动弃前 N 张(`slice(0, excess)`),真人玩家无自选弃牌交互(AI 有 discardValue 排序挑选) | Game.endDiscardPhase L159-172 / getDiscardRequirement L174 / AIDecisionEngine L181 |
+| 4 | 装备唯一性替换 | **正确实装**:同栏旧装 → 弃牌堆,新装入栏,官方替换语义一致;equipAfter 事件齐全 | CardEffectResolver.resolveEquip L824-846 |
+| 5 | 丈八蛇矛 | **失效实装(死代码)**:两处蛇矛分支都在 switch default(可卡 L259 / 解算 L157),要求牌名不在 17 种标准名内才可达——而标准堆 108 张全是标准名,**正常游戏路径不可触发**。且素材过滤排除 equip 牌,偏离官方"任意两张手牌" | 详见下方展开 |
+| 6 | AI 合法性同源 | **单源确认**:AI tryPlayCard 直调 `resolver.canUseCard`,杀/决斗选目标亦复用 `isInRange`。server 无第二套合法性实现 | OfflineAIPlayer L36 → AIDecisionEngine.tryPlayCard L258 / findBestTargets L278,L314 |
+
+### #5 丈八蛇矛失效机理展开
+
+1. **可达性断裂**:`canUseCard` 的蛇矛判断在 switch **default 分支**(L255-263)——17 种标准牌名各自有 case 且全部提前 return,蛇矛分支只对"牌名不存在于 switch 的 basic/trick 牌"开放。standardDeck 108 张全是 17 种名字 ⇒ 纯引擎路径零可达。
+2. **假阳性测试伪装覆盖**:`newfeatures.test.ts` L346-376 的两条"蛇矛"用例双双测错路径——
+   - 用例①打出【无中生有】断言 true:命中的是 `case '无中生有'`(L226)自身的 return true,**与蛇矛无关**;
+   - 用例②名称叫 "fails when no other cards to combine",断言却 `expect(...).toBe(true)`(**断言与用例名语义反转**),且打出【杀】走的也是正常 case '杀'。
+   - 结论:"锦囊当杀"实为 **0 条有效覆盖 + 2 条绿色僵尸测试**,比 v1 预估的"零测试覆盖"更糟。
+3. **即使修通可达性仍有两处偏离**:素材过滤 `(basic||trick)` 排除手牌中的装备牌(官方=任意两张手牌);resolve 侧 `hand.find()` 自动抓第一张合法素材(L158),玩家无选择权、无 prompt。
+4. 时序上无重复扣牌问题:playPhase 循环先 `splice` 主卡再 resolve(L83→L92),extraCard 不会抓到自身。
+
+### v2 增量新发现(审计过程顺带暴露)
+
+| ID | 发现 | 锚点 | 风险 |
+|----|------|------|------|
+| V2-A | **濒死白嫖洞(双层叠加,可触发)**:①引擎侧 `askForPeach` 对 response.card 不在手的情况(idx===-1)跳过扣牌但仍 `heal(+1)+return true`;②provider 侧 SocketResponseProvider.handleResponse 的找卡域含 **hand+equipment+judgeCards 三区**且 response.type 仅按 prompt filter 打标、从不验卡名——手里无桃但装备栏/判定区有任何牌时,回其 ID ⇒ 卡在手外 ⇒ 触发① ⇒ 白嫖回血且该牌不耗不弃(濒死反复触发)。注:虚报完全不存在的手滑 ID 反而安全(卡=undefined 被引擎拒),洞的入口是"跨区错牌"而非"空 ID" | 引擎 Game.askForPeach L462-469 + server SocketResponseProvider L76-108 | 高(server 权威完整性) |
+| V2-B | 方天画戟多目标在 playPhase 协议层不可达:`targetIds = response.targetId ? [response.targetId] : []` 单值,response 协议无多目标字段 | CardEffectResolver.playPhase L73 | 中(engine 内部有多目标结算循环,入口收窄) |
+| V2-C | 濒死代救只存在于急救类技能 handler('playAs':红牌当桃),其素材同样自动取 `candidates[0]`,无选择权;两条濒死救援路径行为不一致 | SkillResolver L293-330 | 低 |
+
 
 ## 三、缺失面(F001 doc 未勾选扩展 + 本审计确认)
 
@@ -70,10 +89,22 @@ created: 2026-08-27
 
 ## 四、验证空白(比缺失更优先的风险面)
 
-- engine 11 个测试文件(core/effects/skills/e2e/locked-skills/newfeatures/newheroes/phase3-coverage 等)= 208 用例,但**按行为对表的映射未做**——208 绿不等于上述每条规则都有直接断言,v2 抽样核对
+- engine 11 个测试文件(core/effects/skills/e2e/locked-skills/newfeatures/newheroes/phase3-coverage 等)= 208 用例。**v2 行为映射抽样核对结果**:
+  - ✅ **有直接护栏**:弃牌手牌上限(effects.test.ts L633-778,三档 hand-hp gap 断言 + endDiscardPhase 自动推进);
+  - ❌ **零断言**:濒死求桃链、击杀奖励、装备替换语义(resolveEquip 无直接行为断言,仅经 fixture 间接经过)、AI 合法性单源;
+  - ⚠️ **假阳性**:蛇矛两条(newfeatures.test.ts L346-376,详见二节 #5.2);
+  - 结论维持 v1 判断成立:**208 绿 ≠ 规则有护栏**,六项疑点中过半无验证。
+- 测试基数更新:现 **304 total**(engine 208 + server 96,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
 - **5/8 人真实路径下,一至四节的全部逻辑从未 E2E 过**——identity{5,8}.e2e.test.ts 止于 game:start 开局不变量。方向 A 的教训:真实路径首跑曾抓出 game:state 泄漏洞,同族风险适用于本节全部实装面
 
-## 五、建议开发排序(方向乙推进序)
+## 五、建议开发排序(v2 后刷新)
+
+1. **V2-A 濒死白嫖洞堵漏**(小改动高价值):引擎侧收口——`askForPeach` 校验 `card ∈ hand && card.name==='桃'` 才返回 true(provider 侧同步把响应找卡域收窄回手牌);修复走红绿测试(现 server.test.ts SocketResponseProvider describe 无濒死跨区用例)
+2. **蛇矛重设计**:触发协议需显式入口(如 playCard 附 as:'杀'+双素材 ID),替换 switch-default 隐式路径;修素材过滤=任意两张手牌;同步把两条僵尸测试改写为真覆盖
+3. **击杀奖励实现**:killPlayer dieAfter 处挂身份判断(rebel 被杀→凶手摸3;lord 杀 loyalist→弃全),纯增量
+4. **濒死链升级为座位序全员求桃**:牵 ResponseManager provider 多人询问编排,中等工作量
+5. V2-B/C 与多人局行动合法性 E2E 一并处理(identity-8 骨架扩招)
+6. 交互型技能 + UI 缓排立场不变
 
 1. **v2 对表审计**:把二节六项疑点逐一读码定案 + 抽样核对 208 测试的行为映射——先知道哪些"以为实装了"其实没实装/实现错
 2. **多人局行动合法性 E2E**:用 identity-8 链路走出牌/杀限/距离/特效路径断言(现成 E2E 骨架可扩)——把"有实装没验证"变成"有护栏"
