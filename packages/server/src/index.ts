@@ -1,6 +1,6 @@
-import express from 'express';
+import express, { Express } from 'express';
 import cors from 'cors';
-import { createServer } from 'http';
+import { createServer, Server as HTTPServer } from 'http';
 import { Server } from 'socket.io';
 import { GameRoom } from './GameRoom.js';
 import { MatchQueue } from './MatchQueue.js';
@@ -11,233 +11,258 @@ import { AuthService } from './auth/AuthService.js';
 import { createAuthRouter } from './auth/authRouter.js';
 import { InMemoryUserRepository } from './db/UserRepository.js';
 
-const app = express();
-app.use(cors());
-app.use(express.json());
+export interface StartServerOptions {
+  /**
+   * 监听端口。传入即开始 listen（`0` = OS 分配随机端口，供集成测试
+   * 从 httpServer.address() 取实际值）；缺省仅装配不监听（测试/复用场景）。
+   */
+  port?: number;
+}
 
-// F005: 账号系统
-const userRepository = new InMemoryUserRepository();
-const authService = new AuthService(userRepository);
-app.use('/api/auth', createAuthRouter(authService));
+export interface ServerHandle {
+  app: Express;
+  httpServer: HTTPServer;
+  io: Server;
+  /** F006 匹配队列引用（可观察点：断言排队人数，如断线出队） */
+  matchQueue: MatchQueue;
+}
 
-// F006 Phase 2: 房间列表（rooms map 在下方定义,provider 延迟求值）
-app.use('/api/rooms', createRoomsRouter(() => [...rooms.values()]));
+/**
+ * F006 P4 可测化：原先全部模块顶层副作用（app/io/rooms/interval/listen）
+ * 收敛进本函数。进程入口见 main.ts；本文件作为库导出时不产生任何副作用。
+ */
+export function startServer(options: StartServerOptions = {}): ServerHandle {
+  const app = express();
+  app.use(cors());
+  app.use(express.json());
 
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: Date.now() });
-});
+  // F005: 账号系统
+  const userRepository = new InMemoryUserRepository();
+  const authService = new AuthService(userRepository);
+  app.use('/api/auth', createAuthRouter(authService));
 
-app.get('/api/heroes', async (_req, res) => {
-  try {
-    const { STANDARD_HEROES } = await import('@sanguosha/engine');
-    res.json(STANDARD_HEROES.map((h) => ({
-      id: h.id,
-      name: h.name,
-      faction: h.faction,
-      maxHp: h.maxHp,
-      skills: h.skills.map((s) => ({ id: s.id, name: s.name, description: s.description, type: s.type })),
-    })));
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load heroes' });
-  }
-});
+  const rooms = new Map<string, GameRoom>();
+  // F006 Phase 2: 房间列表
+  app.use('/api/rooms', createRoomsRouter(() => [...rooms.values()]));
 
-app.post('/api/offline/start', async (req, res) => {
-  const { playerId, name, heroId, mode } = req.body;
-  if (!playerId || !name || !heroId) {
-    res.status(400).json({ error: 'Missing required fields: playerId, name, heroId' });
-    return;
-  }
-
-  const offlineGame = new OfflineGameMode({
-    humanPlayerId: playerId,
-    humanName: name,
-    humanHeroId: heroId,
-    emitToHuman: () => {},
-    mode: mode === '1v1' ? '1v1' : mode === 'identity-8' ? 'identity-8' : 'identity-5',
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok', timestamp: Date.now() });
   });
 
-  offlineGames.set(playerId, offlineGame);
-  offlineGame.start();
-
-  res.json({ success: true, playerId });
-});
-
-app.post('/api/offline/action', async (req, res) => {
-  const { playerId, action } = req.body;
-  const game = offlineGames.get(playerId);
-  if (!game) {
-    res.status(404).json({ error: 'Offline game not found' });
-    return;
-  }
-  const success = game.handleHumanAction(action);
-  res.json({ success });
-});
-
-app.get('/api/offline/state/:playerId', (req, res) => {
-  const game = offlineGames.get(req.params.playerId);
-  if (!game) {
-    res.status(404).json({ error: 'Offline game not found' });
-    return;
-  }
-  res.json({
-    state: game.getHumanState(),
-    events: game.drainEvents(),
+  app.get('/api/heroes', async (_req, res) => {
+    try {
+      const { STANDARD_HEROES } = await import('@sanguosha/engine');
+      res.json(STANDARD_HEROES.map((h) => ({
+        id: h.id,
+        name: h.name,
+        faction: h.faction,
+        maxHp: h.maxHp,
+        skills: h.skills.map((s) => ({ id: s.id, name: s.name, description: s.description, type: s.type })),
+      })));
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to load heroes' });
+    }
   });
-});
 
-const httpServer = createServer(app);
-const io = new Server(httpServer, {
-  cors: { origin: '*' },
-});
+  const offlineGames = new Map<string, OfflineGameMode>();
 
-const rooms = new Map<string, GameRoom>();
-const offlineGames = new Map<string, OfflineGameMode>();
-// F006 F2 复审项: 空房创建时间戳,供 GC 回收从未入座的陈旧 match 房
-const roomCreatedAt = new Map<string, number>();
-const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
+  app.post('/api/offline/start', async (req, res) => {
+    const { playerId, name, heroId, mode } = req.body;
+    if (!playerId || !name || !heroId) {
+      res.status(400).json({ error: 'Missing required fields: playerId, name, heroId' });
+      return;
+    }
 
-function getOrCreateRoom(roomId: string, mode: '1v1' | 'identity-5' | 'identity-8' = 'identity-5'): GameRoom {
-  let room = rooms.get(roomId);
-  if (!room) {
-    room = new GameRoom(
+    const offlineGame = new OfflineGameMode({
+      humanPlayerId: playerId,
+      humanName: name,
+      humanHeroId: heroId,
+      emitToHuman: () => {},
+      mode: mode === '1v1' ? '1v1' : mode === 'identity-8' ? 'identity-8' : 'identity-5',
+    });
+
+    offlineGames.set(playerId, offlineGame);
+    offlineGame.start();
+
+    res.json({ success: true, playerId });
+  });
+
+  app.post('/api/offline/action', async (req, res) => {
+    const { playerId, action } = req.body;
+    const game = offlineGames.get(playerId);
+    if (!game) {
+      res.status(404).json({ error: 'Offline game not found' });
+      return;
+    }
+    const success = game.handleHumanAction(action);
+    res.json({ success });
+  });
+
+  app.get('/api/offline/state/:playerId', (req, res) => {
+    const game = offlineGames.get(req.params.playerId);
+    if (!game) {
+      res.status(404).json({ error: 'Offline game not found' });
+      return;
+    }
+    res.json({
+      state: game.getHumanState(),
+      events: game.drainEvents(),
+    });
+  });
+
+  const httpServer = createServer(app);
+  const io = new Server(httpServer, {
+    cors: { origin: '*' },
+  });
+
+  // F006 F2 复审项: 空房创建时间戳,供 GC 回收从未入座的陈旧 match 房
+  const roomCreatedAt = new Map<string, number>();
+  const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
+
+  function getOrCreateRoom(roomId: string, mode: '1v1' | 'identity-5' | 'identity-8' = 'identity-5'): GameRoom {
+    let room = rooms.get(roomId);
+    if (!room) {
+      room = new GameRoom(
+        roomId,
+        { mode },
+        (socketId, event, data) => {
+          io.to(socketId).emit(event, data);
+        },
+        (event, data) => {
+          io.to(roomId).emit(event, data);
+        },
+      );
+      rooms.set(roomId, room);
+      roomCreatedAt.set(roomId, Date.now());
+    }
+    return room;
+  }
+
+  function sweepStaleEmptyRooms(now = Date.now()): string[] {
+    const snapshots = [...rooms.entries()].map(([roomId, room]) => ({
       roomId,
-      { mode },
-      (socketId, event, data) => {
-        io.to(socketId).emit(event, data);
-      },
-      (event, data) => {
-        io.to(roomId).emit(event, data);
-      },
-    );
-    rooms.set(roomId, room);
-    roomCreatedAt.set(roomId, Date.now());
+      playerCount: room.getPlayerCount(),
+      playerSlots: room.getPlayers().length,
+      createdAt: roomCreatedAt.get(roomId) ?? now,
+    }));
+    const staleIds = findStaleEmptyRoomIds(snapshots, now, EMPTY_ROOM_TTL_MS);
+    for (const roomId of staleIds) {
+      rooms.delete(roomId);
+      roomCreatedAt.delete(roomId);
+      console.log(`[RoomGC] swept empty room ${roomId}`);
+    }
+    return staleIds;
   }
-  return room;
-}
 
-function sweepStaleEmptyRooms(now = Date.now()): string[] {
-  const snapshots = [...rooms.entries()].map(([roomId, room]) => ({
-    roomId,
-    playerCount: room.getPlayerCount(),
-    playerSlots: room.getPlayers().length,
-    createdAt: roomCreatedAt.get(roomId) ?? now,
-  }));
-  const staleIds = findStaleEmptyRoomIds(snapshots, now, EMPTY_ROOM_TTL_MS);
-  for (const roomId of staleIds) {
-    rooms.delete(roomId);
-    roomCreatedAt.delete(roomId);
-    console.log(`[RoomGC] swept empty room ${roomId}`);
-  }
-  return staleIds;
-}
+  // F006 F2: 周期回收空房（泄漏防御；房间一旦有人入座即由 disconnect 路径管理）
+  setInterval(() => {
+    sweepStaleEmptyRooms();
+  }, 60 * 1000).unref();
 
-// F006 F2: 周期回收空房（泄漏防御；房间一旦有人入座即由 disconnect 路径管理）
-setInterval(() => {
-  sweepStaleEmptyRooms();
-}, 60 * 1000).unref();
-
-// F006 Phase 1: 快速匹配队列 —— 成局时创建空房，双方再走既有 room:join 路径入座
-const matchQueue = new MatchQueue((roomId) => {
-  getOrCreateRoom(roomId, '1v1');
-});
-
-io.on('connection', (socket) => {
-  console.log('Player connected:', socket.id);
-
-  socket.on('room:join', (data: { roomId: string; name: string }) => {
-    const room = getOrCreateRoom(data.roomId);
-
-    // Try reconnection first
-    if (room.reconnectPlayer(socket.id, data.name)) {
-      socket.join(data.roomId);
-      socket.data.roomId = data.roomId;
-      const playerIdx = room.getPlayers().findIndex((p: any) => p.socketId === socket.id);
-      socket.emit('room:joined', {
-        roomId: data.roomId,
-        playerId: playerIdx,
-        reconnected: true,
-      });
-      return;
-    }
-
-    const joined = room.addPlayer(socket.id, data.name);
-    if (joined) {
-      socket.join(data.roomId);
-      socket.data.roomId = data.roomId;
-      socket.emit('room:joined', {
-        roomId: data.roomId,
-        playerId: room.getPlayerCount() - 1,
-      });
-    } else {
-      socket.emit('room:joinFailed', { reason: 'Room is full or game already started' });
-    }
+  // F006 Phase 1: 快速匹配队列 —— 成局时创建空房，双方再走既有 room:join 路径入座
+  const matchQueue = new MatchQueue((roomId) => {
+    getOrCreateRoom(roomId, '1v1');
   });
 
-  socket.on('room:ready', () => {
-    const roomId = socket.data.roomId;
-    if (!roomId) return;
-    const room = rooms.get(roomId);
-    room?.setReady(socket.id, true);
-  });
+  io.on('connection', (socket) => {
+    console.log('Player connected:', socket.id);
 
-  socket.on('room:selectHero', (data: { heroId: string }) => {
-    const roomId = socket.data.roomId;
-    if (!roomId) return;
-    const room = rooms.get(roomId);
-    room?.selectHero(socket.id, data.heroId);
-  });
+    socket.on('room:join', (data: { roomId: string; name: string }) => {
+      const room = getOrCreateRoom(data.roomId);
 
-  socket.on('game:action', (action: any) => {
-    const roomId = socket.data.roomId;
-    if (!roomId) return;
-    const room = rooms.get(roomId);
-    room?.handleAction(socket.id, action);
-  });
-
-  // F006 Phase 1: 快速匹配。F006 F1 复审项——白名单仅放行 1v1，
-  // 其余 mode 显式拒绝（identity-5 成局属 Phase 3 需 groupSize，避免 2 人幽灵房/静默降级）
-  socket.on('match:join', (data: { name: string; mode?: string }) => {
-    if (!data?.name) return;
-    const requestedMode = data.mode ?? '1v1';
-    if (requestedMode !== '1v1') {
-      socket.emit('match:rejected', {
-        reason: `mode "${requestedMode}" 暂不支持匹配（当前仅支持 1v1）`,
-      });
-      return;
-    }
-    const result = matchQueue.join(socket.id, data.name, '1v1');
-    if (result.status === 'queued') {
-      socket.emit('match:queued', { mode: '1v1' });
-    } else {
-      for (const sid of result.socketIds) {
-        io.to(sid).emit('match:matched', { roomId: result.roomId, mode: '1v1' });
+      // Try reconnection first
+      if (room.reconnectPlayer(socket.id, data.name)) {
+        socket.join(data.roomId);
+        socket.data.roomId = data.roomId;
+        const playerIdx = room.getPlayers().findIndex((p: any) => p.socketId === socket.id);
+        socket.emit('room:joined', {
+          roomId: data.roomId,
+          playerId: playerIdx,
+          reconnected: true,
+        });
+        return;
       }
-    }
-  });
 
-  socket.on('match:cancel', () => {
-    // F006 F3 复审项: 实现 canceled ack（mode 为 null 表示本就未在排队）
-    const mode = matchQueue.cancel(socket.id);
-    socket.emit('match:canceled', { mode });
-  });
+      const joined = room.addPlayer(socket.id, data.name);
+      if (joined) {
+        socket.join(data.roomId);
+        socket.data.roomId = data.roomId;
+        socket.emit('room:joined', {
+          roomId: data.roomId,
+          playerId: room.getPlayerCount() - 1,
+        });
+      } else {
+        socket.emit('room:joinFailed', { reason: 'Room is full or game already started' });
+      }
+    });
 
-  socket.on('disconnect', () => {
-    console.log('Player disconnected:', socket.id);
-    matchQueue.cancel(socket.id); // F006: 排队中断线自动出队
-    const roomId = socket.data.roomId;
-    if (roomId) {
+    socket.on('room:ready', () => {
+      const roomId = socket.data.roomId;
+      if (!roomId) return;
       const room = rooms.get(roomId);
-      room?.removePlayer(socket.id);
-      if (room && room.getPlayerCount() === 0) {
-        rooms.delete(roomId);
+      room?.setReady(socket.id, true);
+    });
+
+    socket.on('room:selectHero', (data: { heroId: string }) => {
+      const roomId = socket.data.roomId;
+      if (!roomId) return;
+      const room = rooms.get(roomId);
+      room?.selectHero(socket.id, data.heroId);
+    });
+
+    socket.on('game:action', (action: any) => {
+      const roomId = socket.data.roomId;
+      if (!roomId) return;
+      const room = rooms.get(roomId);
+      room?.handleAction(socket.id, action);
+    });
+
+    // F006 Phase 1: 快速匹配。F006 F1 复审项——白名单仅放行 1v1，
+    // 其余 mode 显式拒绝（identity-5 成局属 Phase 3 需 groupSize，避免 2 人幽灵房/静默降级）
+    socket.on('match:join', (data: { name: string; mode?: string }) => {
+      if (!data?.name) return;
+      const requestedMode = data.mode ?? '1v1';
+      if (requestedMode !== '1v1') {
+        socket.emit('match:rejected', {
+          reason: `mode "${requestedMode}" 暂不支持匹配（当前仅支持 1v1）`,
+        });
+        return;
       }
-    }
+      const result = matchQueue.join(socket.id, data.name, '1v1');
+      if (result.status === 'queued') {
+        socket.emit('match:queued', { mode: '1v1' });
+      } else {
+        for (const sid of result.socketIds) {
+          io.to(sid).emit('match:matched', { roomId: result.roomId, mode: '1v1' });
+        }
+      }
+    });
+
+    socket.on('match:cancel', () => {
+      // F006 F3 复审项: 实现 canceled ack（mode 为 null 表示本就未在排队）
+      const mode = matchQueue.cancel(socket.id);
+      socket.emit('match:canceled', { mode });
+    });
+
+    socket.on('disconnect', () => {
+      console.log('Player disconnected:', socket.id);
+      matchQueue.cancel(socket.id); // F006: 排队中断线自动出队
+      const roomId = socket.data.roomId;
+      if (roomId) {
+        const room = rooms.get(roomId);
+        room?.removePlayer(socket.id);
+        if (room && room.getPlayerCount() === 0) {
+          rooms.delete(roomId);
+        }
+      }
+    });
   });
-});
 
-const PORT = process.env.PORT || 3001;
+  if (options.port != null) {
+    httpServer.listen(options.port, () => {
+      console.log(`Server running on port ${options.port}`);
+    });
+  }
 
-httpServer.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+  return { app, httpServer, io, matchQueue };
+}
