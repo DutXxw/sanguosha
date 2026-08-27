@@ -50,7 +50,8 @@ export class GameRoom {
   }
 
   addPlayer(socketId: string, name: string): boolean {
-    const maxPlayers = this.config.mode === 'identity-5' ? 5 : this.config.mode === 'identity-8' ? 8 : 2;
+    // F006 P2 review 建议: 容量规则单一来源(getMaxPlayers),避免双份三元将来漂移
+    const maxPlayers = this.getMaxPlayers();
     if (this.players.length >= maxPlayers) return false;
     if (this.game) return false;
 
