@@ -502,6 +502,12 @@ function App() {
       onCanceled: () => {
         // 取消由本地状态驱动,ack 到达时已回 idle,忽略
       },
+      // F006 P4: 排队中断线兜底——服务端已出队,与其卡死"匹配中"不如明示重来
+      onDisconnected: () => {
+        teardownMatchClient(mc);
+        setMatchStatus('idle');
+        setMatchMessage('匹配连接中断，请重新开始快速匹配');
+      },
     });
     matchClientRef.current = mc;
     mc.joinQueue(name, '1v1');
@@ -585,7 +591,8 @@ function App() {
                   ⚡ 快速匹配 (1v1)
                 </button>
               )}
-              {matchStatus === 'rejected' && (
+              {/* F006 P4: 匹配相关提示（拒绝原因 / 瞬断提醒），queued 期间不显示避免闪动 */}
+              {matchStatus !== 'queued' && matchMessage && (
                 <div style={{ fontSize: '13px', color: '#e94560' }}>{matchMessage}</div>
               )}
 

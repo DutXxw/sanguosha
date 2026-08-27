@@ -10,6 +10,12 @@ export interface MatchClientHandlers {
   onMatched?: (roomId: string, mode: string) => void;
   onRejected?: (reason: string) => void;
   onCanceled?: (mode: string | null) => void;
+  /**
+   * F006 P4: 排队中连接意外断开。服务端在 disconnect 时已将其出队，
+   * 重连也不会恢复排队位——上层应复位 UI 并提示重新匹配。
+   * 注意：主动 teardown（removeAllListeners 后 disconnect）不会触发本回调。
+   */
+  onDisconnected?: () => void;
 }
 
 export class MatchClient {
@@ -36,6 +42,7 @@ export class MatchClient {
     this.socket.on('match:canceled', (data: { mode: string | null }) =>
       this.handlers.onCanceled?.(data.mode),
     );
+    this.socket.on('disconnect', () => this.handlers.onDisconnected?.());
     this.socket.on('connect', () => {
       if (this.pendingJoin) {
         const send = this.pendingJoin;
