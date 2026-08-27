@@ -38,9 +38,11 @@ Client                    Server                        GameRoom
 - 断线自动出队
 - `getOrCreateRoom(roomId, mode)` 支持 mode 参数（原硬编码 identity-5）
 
-### Phase 2 — 房间列表
-- `GET /api/rooms` 列出开放房间（roomId / mode / 当前人数 / 是否开局）
-- client 房间大厅 UI
+### Phase 2 — 房间列表 【server 已完成,client 大厅待做】
+- ✅ `GET /api/rooms` 列出房间摘要（roomId / mode / playerCount 在线数 / maxPlayers 容量 / gameStarted）
+  - `roomList.ts`: `toRoomSummary` 纯映射 + `createRoomsRouter` 工厂（authRouter 同风格,真实 HTTP 集成测试）
+  - `GameRoom` 新增公开访问器 `getMode()` / `getMaxPlayers()`（原私有 getMinPlayers 改名统一——开局条件与容量上限同源）/ `hasStarted()`
+- ⏳ client 房间大厅 UI
 
 ### Phase 3 — 身份局匹配
 - identity-5 队列凑满 5 人成局
@@ -59,6 +61,12 @@ Client                    Server                        GameRoom
 | `match:matched` | S→C | `{ roomId, mode }` | 匹配成功，去 join 这个房间 |
 | `match:canceled` | S→C | `{ mode \| null }` | 取消排队 ack（null=本就未在排队） |
 | `match:rejected` | S→C | `{ reason }` | mode 不在白名单（当前仅放行 1v1） |
+
+## HTTP API 新增
+
+| Endpoint | Payload | 说明 |
+|----------|---------|------|
+| `GET /api/rooms` | — | `{ rooms: RoomSummary[] }`，含 roomId/mode/playerCount/maxPlayers/gameStarted |
 
 ## 边界与规则
 

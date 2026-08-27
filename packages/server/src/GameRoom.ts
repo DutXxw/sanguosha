@@ -154,7 +154,7 @@ export class GameRoom {
       ready,
     });
 
-    if (this.players.length >= this.getMinPlayers() && this.players.every((p) => p.ready)) {
+    if (this.players.length >= this.getMaxPlayers() && this.players.every((p) => p.ready)) {
       this.startGame();
     }
   }
@@ -260,16 +260,27 @@ export class GameRoom {
     return this.players.filter((p) => !p.disconnected).length;
   }
 
+  /** F006 Phase 2: 房间模式供房间列表展示 */
+  getMode(): string {
+    return this.config.mode;
+  }
+
+  /** F006 Phase 2: 座位容量（原 getMinPlayers 改名公开——开局条件与容量上限同源） */
+  getMaxPlayers(): number {
+    return this.config.mode === 'identity-5' ? 5 : this.config.mode === 'identity-8' ? 8 : 2;
+  }
+
+  /** F006 Phase 2: 对局是否已开始 */
+  hasStarted(): boolean {
+    return this.game !== null;
+  }
+
   getPlayers(): RoomPlayer[] {
     return this.players;
   }
 
   getSocketId(playerId: string): string | undefined {
     return this.players.find((p) => p.playerId === playerId)?.socketId;
-  }
-
-  private getMinPlayers(): number {
-    return this.config.mode === 'identity-5' ? 5 : this.config.mode === 'identity-8' ? 8 : 2;
   }
 
   /**

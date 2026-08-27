@@ -5,6 +5,7 @@ import { Server } from 'socket.io';
 import { GameRoom } from './GameRoom.js';
 import { MatchQueue } from './MatchQueue.js';
 import { findStaleEmptyRoomIds } from './roomGC.js';
+import { createRoomsRouter } from './roomList.js';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
 import { AuthService } from './auth/AuthService.js';
 import { createAuthRouter } from './auth/authRouter.js';
@@ -18,6 +19,9 @@ app.use(express.json());
 const userRepository = new InMemoryUserRepository();
 const authService = new AuthService(userRepository);
 app.use('/api/auth', createAuthRouter(authService));
+
+// F006 Phase 2: 房间列表（rooms map 在下方定义,provider 延迟求值）
+app.use('/api/rooms', createRoomsRouter(() => [...rooms.values()]));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
@@ -123,6 +127,7 @@ function sweepStaleEmptyRooms(now = Date.now()): string[] {
   for (const roomId of staleIds) {
     rooms.delete(roomId);
     roomCreatedAt.delete(roomId);
+    console.log(`[RoomGC] swept empty room ${roomId}`);
   }
   return staleIds;
 }
