@@ -1460,6 +1460,225 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
 
     expect(pileHas('k2')).toBe(true);
   });
+
+  // ── O1 sweep(R4 打回): 全仓 splice-then-discardCards 残留病灶闭环 ──
+
+  it('决斗攻方打出的杀入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const s1 = makeCard('s1', '杀', 'basic');
+    p1.hand = [makeCard('dl1', '决斗', 'trick')];
+    p2.hand = [s1];
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id === 'p2' && _prompt.cardFilter?.types?.includes('slash')) {
+          return { playerId: player.id, type: 'slash' as const, card: s1 };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'dl1', ['p2']);
+
+    expect(pileHas('s1')).toBe(true);
+    expect(pileHas('dl1')).toBe(true);
+  });
+
+  it('决斗守方打出的杀入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const s1 = makeCard('s1', '杀', 'basic');
+    const s2 = makeCard('s2', '杀', 'basic');
+    p1.hand = [makeCard('dl1', '决斗', 'trick'), s2];
+    p2.hand = [s1];
+    const used = new Set<string>();
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('slash')) {
+          const mine = player.hand.find((c) => c.name === '杀' && !used.has(c.id));
+          if (mine) {
+            used.add(mine.id);
+            return { playerId: player.id, type: 'slash' as const, card: mine };
+          }
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'dl1', ['p2']);
+
+    // Round1: p2 攻 s1、p1 守 s2;Round2: p1 无杀可出 → p1 败
+    expect(pileHas('s1')).toBe(true);
+    expect(pileHas('s2')).toBe(true);
+  });
+
+  it('八卦阵判定牌入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.equipment.armor = makeCard('bg1', '八卦阵', 'equip', 'armor');
+    p2.hand = [];
+    // 播种判定牌(drawPile 顶=数组尾):红桃→八卦生效,无需闪响应,路径确定
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc1', '杀', 'basic', undefined, 'heart', 3));
+
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(pileHas('jc1')).toBe(true);
+    expect(p2.hp).toBe(p2.maxHp); // 八卦生效,未受伤
+  });
+
+  it('八卦阵黑色判定后打出的闪入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.equipment.armor = makeCard('bg1', '八卦阵', 'equip', 'armor');
+    const sh1 = makeCard('sh1', '闪', 'basic');
+    p2.hand = [sh1];
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc2', '杀', 'basic', undefined, 'spade', 7));
+    const hpBefore = p2.hp;
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'p2') {
+          return { playerId: player.id, type: 'dodge' as const, card: sh1 };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(pileHas('sh1')).toBe(true);
+    expect(p2.hp).toBe(hpBefore); // 闪生效
+  });
+
+  it('八卦阵闪响应伪造 id 不生效(F2 守卫钉死)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.equipment.armor = makeCard('bg1', '八卦阵', 'equip', 'armor');
+    p2.hand = [];
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc3', '杀', 'basic', undefined, 'spade', 7));
+    const hpBefore = p2.hp;
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        // 只对八卦阵询问回伪造 id;常规闪询问回放弃(后者无校验属先存另一洞,不混入本用例)
+        if (_prompt.message.includes('八卦阵') && player.id === 'p2') {
+          return { playerId: player.id, type: 'dodge' as const, card: makeCard('nope', '闪', 'basic') };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.hp).toBe(hpBefore - 1); // 伪造 id = 没出闪,伤害照常
+  });
+
+  it('伪造无懈 id 不抵消锦囊(F2: 引擎单点权威)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('wz1', '无中生有', 'trick')];
+    p2.hand = [makeCard('wx1', '无懈可击', 'trick')]; // 持真无懈,但响应伪造 id
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('nullify') && player.id === 'p2') {
+          return { playerId: player.id, type: 'nullify' as const, card: makeCard('nope', '无懈可击', 'trick') };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'wz1', []);
+
+    // 锦囊未被抵消:无中生有照常摸 2,真无懈未消耗
+    expect(p1.hand.length).toBe(2);
+    expect(p2.hand.length).toBe(1);
+    expect(pileHas('wz1')).toBe(true);
+  });
+
+  it('青龙偃月刀追加杀伪造 id 不触发(F2)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const dodge = makeCard('sh1', '闪', 'basic');
+    const realExtra = makeCard('k2', '杀', 'basic');
+    p1.equipment.weapon = makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+    p1.hand = [makeCard('k1', '杀', 'basic'), realExtra]; // 真杀在手=过预检查,provider 却回伪造 id
+    p2.hand = [dodge];
+    const hpBefore = p2.hp;
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'p2') {
+          return { playerId: player.id, type: 'dodge' as const, card: dodge };
+        }
+        if (_prompt.cardFilter?.types?.includes('slash') && player.id === 'p1') {
+          return { playerId: player.id, type: 'slash' as const, card: makeCard('nope2', '杀', 'basic') };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.hp).toBe(hpBefore); // 闪有效,伪造追加杀不产生伤害
+    expect(p1.hand.some((c) => c.id === 'k2')).toBe(true); // 真杀未被误耗
+  });
+
+  it('闪电命中后闪电卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.judgeCards = [makeCard('lt1', '闪电', 'trick', 'delay', 'spade', 2)];
+    // 播种判定牌:黑桃 2-9 → 命中
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc4', '杀', 'basic', undefined, 'spade', 7));
+    const hpBefore = p1.hp;
+
+    game.getEventBus().emit('phaseStart', { phase: 'judge' });
+
+    expect(p1.hp).toBe(hpBefore - 3); // 命中证据
+    expect(p1.judgeCards.length).toBe(0);
+    expect(pileHas('lt1')).toBe(true);
+  });
+
+  it('乐不思蜀结算后卡入弃牌堆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.judgeCards = [makeCard('lb1', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc5', '杀', 'basic', undefined, 'spade', 7));
+
+    game.getEventBus().emit('phaseStart', { phase: 'judge' });
+
+    expect(p1.judgeCards.length).toBe(0);
+    expect(pileHas('lb1')).toBe(true);
+  });
+
+  it('制衡弃牌 cost 真实入弃牌堆', async () => {
+    const p3 = game.getPlayer('p3')!; // 孙权
+    p3.hand = [makeCard('zh1', '杀', 'basic')];
+
+    const event = { type: 'phaseStart' as const, data: { phase: 'play' }, timestamp: Date.now(), cancelled: false };
+    const result = game.getSkillResolver().resolve('zhiheng', game, p3, event);
+
+    expect(result.executed).toBe(true);
+    // 制衡=弃 N 摸 N:手牌数不变但换牌,zh1 应真实入弃牌堆
+    expect(p3.hand.length).toBe(1);
+    expect(p3.hand.some((c) => c.id === 'zh1')).toBe(false);
+    expect(pileHas('zh1')).toBe(true);
+  });
+
+  it('鬼道打出的黑色判定替换牌入弃牌堆', async () => {
+    const p2 = game.getPlayer('p2')!;
+    p2.hand = [makeCard('gd1', '杀', 'basic', undefined, 'spade', 5)];
+
+    const event = { type: 'judgeBefore' as const, data: { player: 'p2', cardName: '闪电' }, timestamp: Date.now(), cancelled: false };
+    const result = game.getSkillResolver().resolve('guidao', game, p2, event);
+
+    expect(result.executed).toBe(true);
+    expect(p2.hand.length).toBe(0);
+    expect(pileHas('gd1')).toBe(true);
+  });
 });
 
 

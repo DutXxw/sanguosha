@@ -80,6 +80,8 @@ created: 2026-08-27
 | V2-B | 方天画戟多目标在 playPhase 协议层不可达:`targetIds = response.targetId ? [response.targetId] : []` 单值,response 协议无多目标字段 | CardEffectResolver.playPhase L73 | 中(engine 内部有多目标结算循环,入口收窄) |
 | V2-C | 濒死代救只存在于急救类技能 handler('playAs':红牌当桃),其素材同样自动取 `candidates[0]`,无选择权;两条濒死救援路径行为不一致 | SkillResolver L293-330 | 低 |
 | V2-D | **闪电致死绕过濒死链**(#4 升级时发现):`handleDelayedTricks` 闪电命中分支对 hp 直接扣减后**直调 `killPlayer`**,不经 `damage()`/`enterDyingState` → 无求桃机会,官方闪电致死应可被救。未随手修的原因:handleDelayedTricks 为同步链(PhaseMachine L83 调用),改走异步 damage() 牵涉回合循环 async 化涟漪 | Game.handleDelayedTricks 闪电命中分支 | 中(规则正确性,排后续独立修) |
+| V2-E | **顺手牵羊判定区落空**(R4 复审 O1):`getRemovableCards` 含判定区,但 `resolveSnatch` 的 zone 分支只处理 hand/equipment——随机选中判定区牌时效果落空。官方顺手牵羊可拿判定区牌。先存缺陷非本 commit 引入,与蒸发无关 | CardEffectResolver.resolveSnatch | 低(效果落空非账目错误,排后续) |
+| V2-F | **主 askForDodge 路径无在手校验**(R4 修单时新发现):`dodged = response.type==='dodge' && response.card!== undefined`——provider 回不在手的伪造 id 可免费闪。V2-A 家族同族(provider 诚实下不可达,引擎层缺单点权威)。修复时须排查全部 CardResponse 消费点(dodge/slash/nullify)统一收口,红测方向:伪造闪 id → 伤害照常 | resolveSlashSingleTarget L368 等各响应消费点 | 中(防 exploit,与 V2-A 同族,排独立修) |
 
 
 ## 三、缺失面(F001 doc 未勾选扩展 + 本审计确认)
@@ -96,7 +98,7 @@ created: 2026-08-27
   - ❌ **零断言**:濒死求桃链、击杀奖励、装备替换语义(resolveEquip 无直接行为断言,仅经 fixture 间接经过)、AI 合法性单源;
   - ⚠️ **假阳性**:蛇矛两条(newfeatures.test.ts L346-376,详见二节 #5.2);
   - 结论维持 v1 判断成立:**208 绿 ≠ 规则有护栏**,六项疑点中过半无验证。
-- 测试基数更新:**346 total**(engine 250 + server 96;V2-A 净增 2、蛇矛重设计净增 5、击杀奖励净增 7、濒死链升级净增 8、复审 R2 话术修复净增 1、打出牌入弃牌堆系统修复净增 19,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
+- 测试基数更新:**357 total**(engine 261 + server 96;V2-A 净增 2、蛇矛重设计净增 5、击杀奖励净增 7、濒死链升级净增 8、复审 R2 话术修复净增 1、打出牌入弃牌堆系统修复净增 19、R4 全仓 sweep 补漏净增 11,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
 - **5/8 人真实路径下,一至四节的全部逻辑从未 E2E 过**——identity{5,8}.e2e.test.ts 止于 game:start 开局不变量。方向 A 的教训:真实路径首跑曾抓出 game:state 泄漏洞,同族风险适用于本节全部实装面
 
 ## 五、建议开发排序(v2 后刷新,复审定稿)
@@ -107,7 +109,7 @@ created: 2026-08-27
 4. **濒死链升级为座位序全员求桃** —— ✅ 已完成(经典规则口径:从当前回合角色开始按行动顺序,每名存活角色一次用桃机会,一轮未脱困重新询问;官方规则集 3.0 有简化变体"从濒死者起逆时针至当前回合角色上家"——已作版本差异注记,引擎现按经典口径,切换是一处策略点):`enterDyingState` 重写为显式座位序询问表,`askForPeach(responderId, dyingId)` 泛化(应答者/受救者分离);**每个应答者仍过同一 V2-A 收口**(`card ∈ 应答者手牌 && name==='桃'`,询问面扩大≠校验放松,虚报他人桃被拒有守卫钉死)。**V2-C playAs 代救三修一并落地**:①真扣=离手+入堆(原 splice 后无弃牌入账=素材蒸发,O1 家族);②无濒死目标不消耗素材(原实现白扣);③颜色过滤真源改自 `def.cost`(原 `effect.costFilter` 恒空,cost 验红、effect 扣任意第一张的错位)。余留注记:链上救援不发 cardUsed 事件(skill 层对链上救援盲视;直接发事件有 playAs 重入风险,与 as-桃 类转化显式入口<蛇矛 prepareAsPlay 模式>同归 #6 定设计)。**增量发现 V2-D**:闪电致死绕过濒死链(见 v2 增量表)。8 条用例(7 攻 1 守卫)红先绿后,326 全绿。**复审 R2 闭环**:链升级把应答者泛化后,`askForPeachInDying` 的 prompt 话术仍用 `player.name`——救人者收到"你自己濒死了"(SocketResponseProvider 会把 prompt 原文发玩家,在线真实路径可见错位)。修法:签名增濒死者参数,prompt 改 `dying.name`;红测断言应答者收到的 message 含濒死者名、不含应答者名(修复前"张角 濒死"活体复现)。行为层零影响(cardFilter/校验/扣牌不动),纯交付面话术。净增 1 用例,327 全绿
 5. **多人局行动合法性 E2E**(identity-8 骨架扩招):护栏建在 1-4 修复后的实装面上,避免在死代码/漏洞上浪费测试建设
 6. **出牌 client 触发通道补齐**(独立小 feature,不并进 E2E):方天画戟多目标化(协议 `targetIds` 数组化 + client 多目标选择 UI,engine 结算循环 L271-277 已就绪)+ **丈八蛇矛 client 触发**(复审 O3:客户端零发送 asCardName/materialCardIds,当前仅测试驱动)——同属出牌交互增强,一并做
-7. **打出牌入弃牌堆系统修复** —— ✅ 已完成(复审 O1):`useCard`/`playPhaseLoop` 只 splice 主卡、全链无弃牌堆入账——**所有打出的牌都蒸发**。修法采用**中央收口 + keeper 显式白名单**(对"各 resolve 分支自理"预案的偏离,理由:①发现 `useCard` 与 `playPhaseLoop` 是**两个**splice 主卡的入口,分支自理覆盖不住未来新入口;②新分支默认消耗入堆是 fail-safe 默认,分支自理的默认=蒸发,正是本病根源):`resolve()` 路由后统一 `discardToPile(card)` 直入堆,keeper 三类显式 opt-out(装备→装备区/闪电·乐不思蜀→目标判定区);直入堆**不走三区查找**,复审担心的"误卸刚装备装备"由 keeper 白名单 + 不搜区双重结构排除。新增 `Game.discardToPile` 公开方法(cardPile 本 private)。**响应牌 7 处 splice-then-discardCards 蒸发病灶同批修复**(杀被闪/无双第二闪/南蛮被杀/万箭被闪/借刀被杀/无懈响应/青龙追加杀——删手动 splice 保留 discardCards 一体完成,F1 同款正确姿势);过河拆桥判定牌、五谷剩余牌两处离手牌蒸发同修(discardToPile)。**被无懈抵消的锦囊主卡也入堆**(打出即消耗,无懈只抵效果,官方口径)。注记:五谷"剩余牌入堆"分支实为防御路径——选择环节对放弃有随机兜底(强制获牌,≈官方每人必选一张),provider 层不可达,已修复但测试改钉可直达守恒面。19 条用例(13 主卡守恒含 3 守卫 + 6 响应守恒)红先绿后,346 全绿
+7. **打出牌入弃牌堆系统修复** —— ✅ 已完成(复审 O1):`useCard`/`playPhaseLoop` 只 splice 主卡、全链无弃牌堆入账——**所有打出的牌都蒸发**。修法采用**中央收口 + keeper 显式白名单**(对"各 resolve 分支自理"预案的偏离,理由:①发现 `useCard` 与 `playPhaseLoop` 是**两个**splice 主卡的入口,分支自理覆盖不住未来新入口;②新分支默认消耗入堆是 fail-safe 默认,分支自理的默认=蒸发,正是本病根源):`resolve()` 路由后统一 `discardToPile(card)` 直入堆,keeper 三类显式 opt-out(装备→装备区/闪电·乐不思蜀→目标判定区);直入堆**不走三区查找**,复审担心的"误卸刚装备装备"由 keeper 白名单 + 不搜区双重结构排除。新增 `Game.discardToPile` 公开方法(cardPile 本 private)。**响应牌 7 处 splice-then-discardCards 蒸发病灶同批修复**(杀被闪/无双第二闪/南蛮被杀/万箭被闪/借刀被杀/无懈响应/青龙追加杀——删手动 splice 保留 discardCards 一体完成,F1 同款正确姿势);过河拆桥判定牌、五谷剩余牌两处离手牌蒸发同修(discardToPile)。**被无懈抵消的锦囊主卡也入堆**(打出即消耗,无懈只抵效果,官方口径)。注记:五谷"剩余牌入堆"分支实为防御路径——选择环节对放弃有随机兜底(强制获牌,≈官方每人必选一张),provider 层不可达,已修复但测试改钉可直达守恒面。19 条用例(13 主卡守恒含 3 守卫 + 6 响应守恒)红先绿后,346 全绿。**复审 R4 闭环(全仓 sweep 补漏 + 守卫回归修复)**:①全仓 `grep splice` 逐一分类 sweep 出 **8 处漏网同族蒸发**——决斗攻/守方杀、八卦阵判定牌、八卦阵响应闪、闪电/乐不思蜀结算本卡、制衡类 `discardCards` 成本(3 挂载活体)、recast 重铸(零挂载休眠,蛇矛先例修+入账)、鬼道替换牌——全部同模式修复(删 splice 保留 discardCards 一体完成;已离手牌用 discardToPile/cardPile.discard 直入堆;成本分支改 peek 不预扣);②**F2 守卫回归修复**——无懈/青龙两处旧守卫 gate 的是效应本身(伪造 id = 免费无懈/免费追加杀),改用 `discardCards` 返回值 gate(`removed.length===0` 即视为未出),八卦阵闪同款;守卫钉死用例:伪造闪/无懈/追加杀 id 全部不生效。**方法教训入账**(复审定调):按分支枚举不如按模式 sweep——"已闭环"声明前必须全仓 grep 同族模式。测试红先绿后以 stash src 方式验证真红(10 红 + 1 守卫钉天生绿),净增 11 用例,357 全绿。**增量发现 V2-E/V2-F** 见 v2 增量表
 8. 交互型技能(观星/离间为代表)+ UI 缓排立场不变,放最后
 
 > 边界声明(v1/v2 共用):本文档基于逐文件读源码,未跑行为级实验;"已确认"=代码路径存在且逻辑读通,"验证空白"独立成立。V2-A 白嫖链未做活体复现,红绿测试随修复补上。

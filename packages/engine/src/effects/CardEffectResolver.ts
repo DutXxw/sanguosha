@@ -206,8 +206,9 @@ export class CardEffectResolver {
       const response = await this.responseManager.askForNullify(player, this.game, target, source);
 
       if (response.type === 'nullify' && response.card) {
-        // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成(先 splice 再查区=静默 no-op 蒸发)
-        this.game.discardCards(player.id, [response.card!.id]);
+        // F001 #7/O1: 一体弃牌 + F2 守卫——弃牌失败(伪造 id)=没出无懈,继续询问下家
+        const removed = this.game.discardCards(player.id, [response.card!.id]);
+        if (removed.length === 0) continue;
 
         this.game.getEventBus().emit('cardResolved', {
           source: player.id,
@@ -820,9 +821,9 @@ export class CardEffectResolver {
     const response = await this.responseManager.getProvider().askForResponse(prompt, source, this.game);
     if (response.type === 'none' || !response.card) return false;
 
-    // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
-    this.game.discardCards(source.id, [response.card.id]);
-    return true;
+    // F001 #7/O1: 一体弃牌 + F2 守卫——弃牌失败(伪造 id)=没追加杀
+    const removed = this.game.discardCards(source.id, [response.card.id]);
+    return removed.length > 0;
   }
 
   private async tryCixiongEffect(source: Player, target: Player): Promise<void> {
@@ -956,21 +957,16 @@ export class CardEffectResolver {
       if (attackResponse.type !== 'slash' || !attackResponse.card) {
         return attacker;
       }
-      const aIdx = attacker.hand.findIndex((c) => c.id === attackResponse.card!.id);
-      if (aIdx !== -1) {
-        attacker.hand.splice(aIdx, 1);
-        this.game.discardCards(attacker.id, [attackResponse.card.id]);
-      }
+      // F001 #7-O1 sweep: 直接 discardCards 查找/移除/入堆一体完成(先 splice 再查区=蒸发);
+      // 旧守卫只 gate 弃牌不 gate 决斗循环,删除语义等价
+      this.game.discardCards(attacker.id, [attackResponse.card.id]);
 
       const defendResponse = await this.responseManager.askForSlashInDuel(defender, this.game);
       if (defendResponse.type !== 'slash' || !defendResponse.card) {
         return defender;
       }
-      const dIdx = defender.hand.findIndex((c) => c.id === defendResponse.card!.id);
-      if (dIdx !== -1) {
-        defender.hand.splice(dIdx, 1);
-        this.game.discardCards(defender.id, [defendResponse.card.id]);
-      }
+      // F001 #7-O1 sweep: 同攻方,一体弃牌
+      this.game.discardCards(defender.id, [defendResponse.card.id]);
 
       [attacker, defender] = [defender, attacker];
     }
@@ -1027,7 +1023,8 @@ export class CardEffectResolver {
       judgeNumber: judgeCard.number,
     });
 
-    this.game.discardCards(target.id, [judgeCard.id]);
+    // F001 #7-O1 sweep: 判定牌已被扣离手牌(揭示),三区查无——直入堆(官方判定牌入弃牌堆)
+    this.game.discardToPile(judgeCard);
 
     const isRed = judgeCard.suit === 'heart' || judgeCard.suit === 'diamond';
 
@@ -1049,12 +1046,10 @@ export class CardEffectResolver {
       };
       const response = await this.responseManager.getProvider().askForResponse(prompt, target, this.game);
       if (response.type === 'dodge' && response.card) {
-        const dodgeIdx = target.hand.findIndex((c) => c.id === response.card!.id);
-        if (dodgeIdx !== -1) {
-          target.hand.splice(dodgeIdx, 1);
-          this.game.discardCards(target.id, [response.card.id]);
-          return true;
-        }
+        // F001 #7-O1 sweep: 一体弃牌 + F2 守卫——返回值 gate 效应(伪造 id = 没出闪,
+        // 引擎单点权威,不依赖 provider 诚实)
+        const removed = this.game.discardCards(target.id, [response.card.id]);
+        return removed.length > 0;
       }
       return false;
     }

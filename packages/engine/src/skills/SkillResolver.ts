@@ -178,12 +178,13 @@ export class SkillResolver {
         if (player.hand.length < min) return false;
 
         const discardCount = Math.min(max, player.hand.length);
-        const cardsToDiscard = player.hand.splice(0, discardCount);
+        // F001 #7-O1 sweep: peek 不预扣——先 splice 会让 discardCards 三区查无(静默 no-op 蒸发)
+        const cardsToDiscard = player.hand.slice(0, discardCount);
         const cardIds = cardsToDiscard.map((c) => c.id);
 
         game.getEventBus().emit('discardBefore', { player: player.id, cards: cardIds });
-        game.discardCards(player.id, cardIds);
-        event.data.discardedCount = discardCount;
+        const discarded = game.discardCards(player.id, cardIds);
+        event.data.discardedCount = discarded.length;
 
         game.getEventBus().emit('skillTriggered', {
           skillId: def.id,
@@ -351,6 +352,8 @@ export class SkillResolver {
         if (blackCard) {
           const idx = player.hand.indexOf(blackCard);
           player.hand.splice(idx, 1);
+          // F001 #7-O1 sweep: 打出的替换判定牌应入弃牌堆(原蒸发)
+          game.discardToPile(blackCard);
           game.getEventBus().emit('skillTriggered', {
             skillId: 'guidao',
             skillName: '鬼道',
@@ -459,7 +462,8 @@ export class SkillResolver {
         const count = (effect.count as number) || player.hand.length;
         const toRecast = player.hand.splice(0, Math.min(count, player.hand.length));
         for (const c of toRecast) {
-          game.discardCards(player.id, [c.id]);
+          // F001 #7-O1 sweep: 已离手牌三区查无——直入堆(休眠路径,零挂载,蛇矛先例修+入账)
+          game.discardToPile(c);
         }
         game.drawCards(player.id, toRecast.length);
         game.getEventBus().emit('skillTriggered', {

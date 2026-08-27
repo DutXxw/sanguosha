@@ -617,7 +617,8 @@ export class Game {
             this.killPlayer(player.id);
           }
           player.judgeCards.splice(i, 1);
-          this.discardCards(player.id, [card.id]);
+          // F001 #7-O1 sweep: 已离判定区的牌三区查无,discardCards 会静默 no-op——直入堆
+          this.cardPile.discard([card]);
         } else {
           player.judgeCards.splice(i, 1);
           const nextPlayerIdx = this.findNextAlivePlayer(this.players.indexOf(player));
@@ -630,7 +631,8 @@ export class Game {
           this.phaseMachine.jumpTo('discard');
         }
         player.judgeCards.splice(i, 1);
-        this.discardCards(player.id, [card.id]);
+        // F001 #7-O1 sweep: 同闪电,直入堆
+        this.cardPile.discard([card]);
       }
     }
   }

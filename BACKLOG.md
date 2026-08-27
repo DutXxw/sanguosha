@@ -11,7 +11,7 @@ created: 2026-06-21
 
 | ID | Name | Status | Owner | Link |
 |----|------|--------|-------|------|
-| F001 | 规则引擎 MVP | in-progress (18 heroes, 3 modes, locked-skill modifier 机制, 方天画戟多目标, 108牌堆, 250 engine tests + 346 total; v2 对表审计+V2-A 濒死白嫖洞修复+蛇矛显式入口重设计+击杀奖励实现+濒死链座位序升级+复审R2话术修复+打出牌入弃牌堆系统修复见 [F001-rules-audit.md](docs/features/F001-rules-audit.md)) | @宪宪_claude | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| F001 | 规则引擎 MVP | in-progress (18 heroes, 3 modes, locked-skill modifier 机制, 方天画戟多目标, 108牌堆, 261 engine tests + 357 total; v2 对表审计+V2-A 濒死白嫖洞修复+蛇矛显式入口重设计+击杀奖励实现+濒死链座位序升级+复审R2话术修复+打出牌入弃牌堆系统修复+R4全仓sweep补漏见 [F001-rules-audit.md](docs/features/F001-rules-audit.md)) | @宪宪_claude | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | F002 | 多人对战 (Socket.io) | in-progress (hero selection, 1v1 + identity-5/8 mode, 客户端集成+断线重连完成并过 E2E, 中途断线死锁已修, 274 total tests) | @宪宪_claude | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | F003 | 自定义武将 (技能 DSL + 编辑器) | completed (Phase 1/2/3 全部 AC✅, 17效果原语+9条件原语+编辑器+离线/在线接入, 已 review ✅) | @宪宪_claude | [F003-custom-heroes](docs/features/F003-custom-heroes.md) |
 | F004 | AI 对战 | in-progress (AI杀智能目标选择+射程过滤, spy strategy, low-HP defense, 已 review 放行) | @宪宪_claude | — |
