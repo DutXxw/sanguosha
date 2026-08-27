@@ -8,7 +8,7 @@ created: 2026-08-27
 
 # F006: 匹配系统
 
-> Status: in-progress | Owner: @宪宪_claude
+> Status: completed（四阶段全部闭环，2026-08-27 终审放行）| Owner: @宪宪_claude
 
 ## Why
 
@@ -32,11 +32,12 @@ Client                    Server                        GameRoom
 
 ## 阶段规划
 
-### Phase 1 — 快速匹配队列 (1v1) 【当前】
+### Phase 1 — 快速匹配队列 (1v1) 【✅ 完成】
 - `MatchQueue` 类（纯逻辑、可单测，roomFactory 注入）
 - Socket 事件：`match:join {name, mode}` → `match:queued | match:matched {roomId}`；`match:cancel`
 - 断线自动出队
 - `getOrCreateRoom(roomId, mode)` 支持 mode 参数（原硬编码 identity-5）
+- 复审加固：白名单收紧/空房 GC/cancel ack（F1-F3 复审项）
 
 ### Phase 2 — 房间列表 【✅ 完成】
 - ✅ `GET /api/rooms` 列出房间摘要（roomId / mode / playerCount 在线数 / maxPlayers 容量 / gameStarted）
@@ -44,7 +45,7 @@ Client                    Server                        GameRoom
   - `GameRoom` 新增公开访问器 `getMode()` / `getMaxPlayers()`（原私有 getMinPlayers 改名统一——开局条件与容量上限同源）/ `hasStarted()`；addPlayer 容量三元已去重复用 getMaxPlayers()
 - ✅ client 大厅：多人卡片内轮询 `GET /api/rooms`(4s)，展示模式/在线数/对局中标记，点击行填入房间号；**过滤 playerCount===0 的房间**——手动建房在首个玩家连入时才产生(必有座)，0 人房只会是 GC 待回收的匹配幽灵房
 
-### Phase 3 — 身份局匹配 【进行中】
+### Phase 3 — 身份局匹配 【✅ 完成】
 - **groupSize 语义**（review 澄清项落档）：groupSize 指**该 mode 的满编成局人数**，不是"组队"。
   - identity-5 = 5 个独立玩家在同一队列凑满即开局；MVP 无预组队概念（与 Phase 1 边界一致：不做技能/分数/组队匹配）。1v1 即 groupSize=2 的既有行为。
 - `MatchQueue` groupSize 参数化：
@@ -54,11 +55,11 @@ Client                    Server                        GameRoom
 - client 快速匹配区新增身份局入口（复用既有排队 UI 与 matched 流程）
 - socket 级集成用例：5 客户端凑局 → 全员收到同一 roomId → 各自 room:join 座位号 0..4
 
-### Phase 4 — Client 快速匹配 【按钮+等待页已完成;剩余两项待做】
+### Phase 4 — Client 快速匹配 【✅ 完成】
 - ✅ 匹配等待页（可取消）→ matched 自动 `room:join`
   - `matchClient.ts`: 轻量排队客户端，只管 match:join/cancel，matched 后断开由既有 SocketClient 入座；connect 前发起的 join 缓存补发
-- ⏳ socket 级集成测试 happy path：`match:join → matched → room:join`（review 观察项 F5，需 index.ts 可测化导出 startServer）
-- ⏳ client 匹配超时回退提示（matched 事件瞬断兜底）
+- ✅ socket 级集成测试：`index.ts` 可测化导出 `startServer({port}) → {app, httpServer, io, matchQueue}`（进程入口拆至 main.ts），真实连接覆盖双人/五人凑局全链、白名单拒绝、断线出队、cancel ack
+- ✅ 排队瞬断兜底：`MatchClient.onDisconnected`（主动 teardown 先移 listener 不误报）→ UI 复位并明示重新匹配；取舍=不做"静默自动重排队列"（server 重启全员无感重排会掩盖真实断线）
 
 ## 通信协议新增 (Socket.io)
 
@@ -85,13 +86,20 @@ Client                    Server                        GameRoom
 - **mode 白名单**：当前仅放行 `1v1`；identity-5 属 Phase 3（需 groupSize 支持 N 人成局），identity-8 更后。非白名单显式 `match:rejected`，绝不静默降级（F006 F1 复审项）
 - **空房 GC**：匹配创建的空房若双方从未入座将无人触发删除路径——server 每 60s sweep 一次"0 座位且存活 ≥10min"的房间（F006 F2 复审项）；房间一旦有人入座即由 disconnect 路径接管生命周期
 
-## 测试覆盖 (Phase 1)
+## 测试覆盖 (全阶段, server 89 tests)
 
-- 双人先后 join → 第二人触发成局，返回双方 socketIds 与共享 roomId，roomFactory 以正确 mode 调用一次
-- 单人 join → queued，不成局
-- cancel(socketId) → 出队，此后新来者仍 queued（`match:cancel` 与 disconnect 共用）
-- 同一 socketId 重复 join 幂等
-- 不同 mode 分道排队互不匹配
+**单测（MatchQueue）**
+- 双人 join → 第二人触发成局，返回双方 socketIds 与共享 roomId，roomFactory 以正确 mode 调用一次
+- identity-5：前 4 人 queued，第 5 人整批 FIFO 成局；成局后清空重开
+- 未登记 groupSize 的 mode 抛错（含 size<2 畸形表防御）
+- 自定义 groupSizes 注入（trio=3）映射数据驱动可测
+- cancel 出队 / 同一 socketId 幂等 / 不同 mode 分道互不匹配
+
+**socket 级集成（startServer({port:0}) + 真实 socket.io 客户端）**
+- 双人 1v1 与 5 人 identity-5 凑局 → 全员同房 matched → room:join 座位号正确
+- 白名单拒绝（identity-8）且被拒者不入任何队列（防幽灵占位——开发期真实事故固化的护栏）
+- 排队中断线自动出队（轮询 getQueueLength 消除异步竞态断言）
+- cancel ack；不满成局的残队在用例尾部自清理
 
 ## 依赖关系
 
@@ -100,5 +108,7 @@ Client                    Server                        GameRoom
 
 ## Open Questions
 
+- **identity-8 匹配**：技术上一行白名单 + 一行 groupSize 表即可放行，但复审立场=不开程——identity-5 的 GameRoom 5 人开局实战路径尚未验证过，identity-8 作为独立小 feature 待 owner 排优先级（非 F006 主线欠债）
+- `QueuedPlayer.name` 当前为死数据（P1 F4 遗留未消费）——若后续不做"通知对手名"可删字段，留观中
 - Phase 2 房间列表是否需要密码房？→ 待 co-creator 定
 - 未来是否引入天梯分？→ 愿景层问题，不在 MVP

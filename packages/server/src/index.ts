@@ -169,6 +169,10 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     getOrCreateRoom(roomId, mode as '1v1' | 'identity-5' | 'identity-8');
   });
 
+  // F006 匹配白名单。F1 复审项：非白名单显式 rejected 绝不静默降级。
+  // 放行 1v1 / identity-5（queue 内 groupSize 表未登记的 mode 还有第二道抛错防御）；identity-8 属后续独立 feature
+  const MATCHABLE_MODES = new Set(['1v1', 'identity-5']);
+
   io.on('connection', (socket) => {
     console.log('Player connected:', socket.id);
 
@@ -222,9 +226,9 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       room?.handleAction(socket.id, action);
     });
 
-    // F006 匹配白名单。F1 复审项：非白名单显式 rejected 绝不静默降级。
-    // Phase 3 放开 identity-5（queue 内 groupSize 表未登记的 mode 还有第二道抛错防御）；identity-8 属后续阶段
-    const MATCHABLE_MODES = new Set(['1v1', 'identity-5']);
+    // F006 匹配白名单（实例级状态，与 matchQueue 同层；复审观察：勿放进 connection 回调重建）
+    // F1 复审项：非白名单显式 rejected 绝不静默降级。
+    // 放行 1v1 / identity-5（queue 内 groupSize 表未登记的 mode 还有第二道抛错防御）；identity-8 属后续独立 feature
     socket.on('match:join', (data: { name: string; mode?: string }) => {
       if (!data?.name) return;
       const requestedMode = data.mode ?? '1v1';
