@@ -314,7 +314,8 @@ export class Game {
 
     // F001 #3 击杀奖励(官方死亡结算末步=奖惩,清场之后、胜负判定之前):
     // - 任何角色杀死反贼 → 凶手立即摸三张牌(无来源/自杀不结算)
-    // - 主公杀死忠臣 → 主公弃置所有牌(手牌+装备+判定区)
+    // - 主公杀死忠臣 → 主公弃置所有手牌和已装备的牌(官方奖惩口径不含判定区——
+    //   判定区是悬置结算区,乐不思蜀/闪电不随惩罚清除;死亡清场才含判定区,复审 R1 定案)
     const killer = killerId && killerId !== playerId ? this.getPlayer(killerId) : undefined;
     if (killer && !killer.isDead) {
       if (player.identity === 'rebel') {
@@ -325,7 +326,6 @@ export class Game {
           ...Object.values(killer.equipment)
             .filter((c): c is Card => !!c)
             .map((c) => c.id),
-          ...killer.judgeCards.map((c) => c.id),
         ]);
       }
     }

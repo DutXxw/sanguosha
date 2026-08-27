@@ -540,7 +540,7 @@ describe('Game - kill rewards (F001 #3)', () => {
     expect(killer.hand.length).toBe(before + 3);
   });
 
-  it('主公杀忠臣 → 主公弃置所有牌(手牌+装备一并入弃牌堆)', () => {
+  it('主公杀忠臣 → 主公弃置所有手牌和已装备的牌(官方奖惩口径)', () => {
     const lord = game.getPlayer('p1')!;
     const loyalist = game.getPlayer('p2')!;
     const weapon = makeCard('kw1', '诸葛连弩', 'equip', 'weapon', 'club', 1);
@@ -552,6 +552,19 @@ describe('Game - kill rewards (F001 #3)', () => {
     expect(lord.hand.length).toBe(0);
     expect(lord.equipment.weapon).toBeUndefined();
     expect(game.getDiscardPile().some((c) => c.id === 'kw1')).toBe(true);
+  });
+
+  it('主公杀忠臣奖惩不涉判定区(延时锦囊保留,R1 复审定案)', () => {
+    const lord = game.getPlayer('p1')!;
+    const loyalist = game.getPlayer('p2')!;
+    const judgeCard = makeCard('kj1', '乐不思蜀', 'trick', 'delayed', 'spade', 6);
+    lord.judgeCards.push(judgeCard);
+
+    game.killPlayer(loyalist.id, lord.id);
+
+    // 官方口径:误杀惩罚只弃手牌+装备;判定区是悬置结算区(乐不思蜀/闪电不随惩罚清除)
+    expect(lord.hand.length).toBe(0);
+    expect(lord.judgeCards.some((c) => c.id === 'kj1')).toBe(true);
   });
 
   it('反贼杀忠臣 → 无奖惩(弃全惩罚只对主公凶手生效)', () => {
