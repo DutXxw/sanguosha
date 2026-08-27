@@ -4,8 +4,25 @@ import { HeroEditor } from './components/HeroEditor';
 import { GameLog } from './components/GameLog';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
+import { MatchClient } from './matchClient';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
+
+interface RoomSummary {
+  roomId: string;
+  mode: string;
+  playerCount: number;
+  maxPlayers: number;
+  gameStarted: boolean;
+}
+
+const MODE_LABELS: Record<string, string> = {
+  '1v1': '单挑',
+  'identity-5': '5人身份',
+  'identity-8': '8人身份',
+};
+
+type MatchStatus = 'idle' | 'queued' | 'rejected';
 
 interface HeroInfo {
   id: string;
@@ -38,6 +55,11 @@ function App() {
   const [gameLog, setGameLog] = useState<string[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
+  // F006 P2/P4: 房间大厅 + 快速匹配
+  const [roomSummaries, setRoomSummaries] = useState<RoomSummary[]>([]);
+  const [matchStatus, setMatchStatus] = useState<MatchStatus>('idle');
+  const [matchMessage, setMatchMessage] = useState<string>('');
+  const matchClientRef = useRef<MatchClient | null>(null);
 
   const setMyPlayerId = useGameStore((state) => state.setMyPlayerId);
   const setPlayers = useGameStore((state) => state.setPlayers);
@@ -67,6 +89,29 @@ function App() {
         if (Array.isArray(data)) setHeroes(data);
       })
       .catch(() => {});
+  }, [appMode]);
+
+  // F006 P2: 大厅轮询开放房间(4s)。过滤 playerCount===0 的房——
+  // 手动建房只在首个玩家连入时产生(必有座),0 人房只会是匹配幽灵房(GC 待回收)
+  useEffect(() => {
+    if (appMode !== 'menu') return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('http://localhost:3001/api/rooms');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive && Array.isArray(data.rooms)) setRoomSummaries(data.rooms);
+      } catch {
+        // server 未启动等情况静默
+      }
+    };
+    load();
+    const timer = setInterval(load, 4000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
   }, [appMode]);
 
   useEffect(() => {
@@ -290,9 +335,10 @@ function App() {
     };
   }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, addLogEntry]);
 
-  const handleConnect = useCallback(() => {
-    if (!roomId || !name) return;
-    const client = new SocketClient(roomId, name, 'http://localhost:3001', (assignedId) => {
+  const handleConnect = useCallback((roomOverride?: string) => {
+    const targetRoom = roomOverride || roomId;
+    if (!targetRoom || !name) return;
+    const client = new SocketClient(targetRoom, name, 'http://localhost:3001', (assignedId) => {
       playerIdRef.current = assignedId;
       setPlayerId(assignedId);
       setMyPlayerId(assignedId);
@@ -300,8 +346,14 @@ function App() {
     setSocketClient(client);
     setConnected(true);
     setAppMode('online');
-    addLogEntry(`🔗 已连接到房间 ${roomId}`);
+    addLogEntry(`🔗 已连接到房间 ${targetRoom}`);
   }, [roomId, name, setMyPlayerId, addLogEntry]);
+
+  // F006: 匹配成功回调里调 handleConnect,用 ref 规避闭包依赖环
+  const handleConnectRef = useRef(handleConnect);
+  useEffect(() => {
+    handleConnectRef.current = handleConnect;
+  }, [handleConnect]);
 
   const handleStartOffline = useCallback(async () => {
     if (!name || !selectedHero) return;
@@ -422,6 +474,44 @@ function App() {
     setGameLog([]);
   }, [socketClient, resetGame]);
 
+  // ===== F006 P4: 快速匹配 (1v1) =====
+  const teardownMatchClient = useCallback((mc: MatchClient) => {
+    mc.disconnect();
+    if (matchClientRef.current === mc) matchClientRef.current = null;
+  }, []);
+
+  const handleQuickMatch = useCallback(() => {
+    if (!name || matchStatus === 'queued') return;
+    setMatchMessage('');
+    const mc = new MatchClient('http://localhost:3001', {
+      onQueued: () => setMatchStatus('queued'),
+      onMatched: (rid) => {
+        teardownMatchClient(mc);
+        setMatchStatus('idle');
+        setRoomId(rid);
+        handleConnectRef.current(rid);
+      },
+      onRejected: (reason) => {
+        teardownMatchClient(mc);
+        setMatchStatus('rejected');
+        setMatchMessage(reason);
+      },
+      onCanceled: () => {
+        // 取消由本地状态驱动,ack 到达时已回 idle,忽略
+      },
+    });
+    matchClientRef.current = mc;
+    mc.joinQueue(name, '1v1');
+  }, [name, matchStatus, teardownMatchClient]);
+
+  const handleCancelMatch = useCallback(() => {
+    const mc = matchClientRef.current;
+    if (!mc) return;
+    mc.cancel();
+    teardownMatchClient(mc);
+    setMatchStatus('idle');
+  }, [teardownMatchClient]);
+
   if (appMode === 'menu') {
     return (
       <div style={{ textAlign: 'center', padding: '2rem', fontFamily: 'sans-serif', minHeight: '100vh', background: '#1a1a2e', color: '#eee' }}>
@@ -451,7 +541,7 @@ function App() {
                 style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
               />
               <button
-                onClick={handleConnect}
+                onClick={() => handleConnect()}
                 disabled={!roomId || !name}
                 style={{
                   padding: '10px',
@@ -465,6 +555,68 @@ function App() {
               >
                 进入房间
               </button>
+              {matchStatus === 'queued' ? (
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
+                  <span style={{ fontSize: '14px', color: '#f0a500' }}>⏳ 匹配中…</span>
+                  <button
+                    onClick={handleCancelMatch}
+                    style={{ padding: '4px 12px', borderRadius: '6px', border: '1px solid #333', background: 'transparent', color: '#999', cursor: 'pointer', fontSize: '13px' }}
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={handleQuickMatch}
+                  disabled={!name}
+                  style={{
+                    padding: '10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: name ? '#0f3460' : '#333',
+                    color: '#fff',
+                    cursor: name ? 'pointer' : 'not-allowed',
+                    fontSize: '15px',
+                  }}
+                >
+                  ⚡ 快速匹配 (1v1)
+                </button>
+              )}
+              {matchStatus === 'rejected' && (
+                <div style={{ fontSize: '13px', color: '#e94560' }}>{matchMessage}</div>
+              )}
+
+              {/* F006 P2: 房间大厅 */}
+              <div style={{ borderTop: '1px solid #333', paddingTop: '10px', textAlign: 'left' }}>
+                <div style={{ fontSize: '13px', color: '#888', marginBottom: '6px' }}>
+                  开放房间（点击填入房间号）
+                </div>
+                {roomSummaries.length === 0 && (
+                  <div style={{ fontSize: '13px', color: '#666' }}>暂无房间，输入房间号创建一个吧</div>
+                )}
+                {roomSummaries.map((r) => (
+                  <div
+                    key={r.roomId}
+                    onClick={() => setRoomId(r.roomId)}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      background: roomId === r.roomId ? '#0f3460' : 'transparent',
+                      fontSize: '14px',
+                    }}
+                  >
+                    <span>{r.roomId}</span>
+                    <span style={{ color: r.gameStarted ? '#e94560' : '#53c9b1' }}>
+                      {MODE_LABELS[r.mode] || r.mode} {r.playerCount}/{r.maxPlayers}
+                      {r.gameStarted ? ' · 对局中' : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 

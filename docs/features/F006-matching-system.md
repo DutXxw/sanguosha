@@ -38,19 +38,20 @@ Client                    Server                        GameRoom
 - 断线自动出队
 - `getOrCreateRoom(roomId, mode)` 支持 mode 参数（原硬编码 identity-5）
 
-### Phase 2 — 房间列表 【server 已完成,client 大厅待做】
+### Phase 2 — 房间列表 【✅ 完成】
 - ✅ `GET /api/rooms` 列出房间摘要（roomId / mode / playerCount 在线数 / maxPlayers 容量 / gameStarted）
   - `roomList.ts`: `toRoomSummary` 纯映射 + `createRoomsRouter` 工厂（authRouter 同风格,真实 HTTP 集成测试）
-  - `GameRoom` 新增公开访问器 `getMode()` / `getMaxPlayers()`（原私有 getMinPlayers 改名统一——开局条件与容量上限同源）/ `hasStarted()`
-- ⏳ client 房间大厅 UI
+  - `GameRoom` 新增公开访问器 `getMode()` / `getMaxPlayers()`（原私有 getMinPlayers 改名统一——开局条件与容量上限同源）/ `hasStarted()`；addPlayer 容量三元已去重复用 getMaxPlayers()
+- ✅ client 大厅：多人卡片内轮询 `GET /api/rooms`(4s)，展示模式/在线数/对局中标记，点击行填入房间号；**过滤 playerCount===0 的房间**——手动建房在首个玩家连入时才产生(必有座)，0 人房只会是 GC 待回收的匹配幽灵房
 
 ### Phase 3 — 身份局匹配
-- identity-5 队列凑满 5 人成局
+- identity-5 队列凑满 5 人成局（需 groupSize 参数化 MatchQueue）
 
-### Phase 4 — Client 快速匹配按钮
-- 匹配等待页（可取消）→ matched 自动 `room:join`
-- socket 级集成测试 happy path：`match:join → matched → room:join`（review 观察项 F5）
-- ⚠️ client 匹配超时回退与本阶段相关 server 侧健壮性须同批评估——GC 泄漏防御已于 Phase 1 同批落地（`roomGC.ts`），满足 review 附加条件
+### Phase 4 — Client 快速匹配 【按钮+等待页已完成;剩余两项待做】
+- ✅ 匹配等待页（可取消）→ matched 自动 `room:join`
+  - `matchClient.ts`: 轻量排队客户端，只管 match:join/cancel，matched 后断开由既有 SocketClient 入座；connect 前发起的 join 缓存补发
+- ⏳ socket 级集成测试 happy path：`match:join → matched → room:join`（review 观察项 F5，需 index.ts 可测化导出 startServer）
+- ⏳ client 匹配超时回退提示（matched 事件瞬断兜底）
 
 ## 通信协议新增 (Socket.io)
 

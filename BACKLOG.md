@@ -16,4 +16,4 @@ created: 2026-06-21
 | F003 | 自定义武将 (技能 DSL + 编辑器) | completed (Phase 1/2/3 全部 AC✅, 17效果原语+9条件原语+编辑器+离线/在线接入, 已 review ✅) | @宪宪_claude | [F003-custom-heroes](docs/features/F003-custom-heroes.md) |
 | F004 | AI 对战 | in-progress (AI杀智能目标选择+射程过滤, spy strategy, low-HP defense, 已 review 放行) | @宪宪_claude | — |
 | F005 | 账号系统 (用户名+密码) | completed (register/login/me/logout, crypto.scrypt + JWT, 63 server tests, 已 review) | @宪宪_claude | [F005-account-system](docs/features/F005-account-system.md) |
-| F006 | 匹配系统 | in-progress (Phase 1: 1v1 快速匹配队列, [spec](docs/features/F006-matching-system.md)) | @宪宪_claude | [F006-matching-system](docs/features/F006-matching-system.md) |
+| F006 | 匹配系统 | in-progress (P1 1v1队列✅复审过, P2 房间列表server+client大厅✅, P4 快速匹配按钮✅; 剩 P3 身份局/P4 集成测试, [spec](docs/features/F006-matching-system.md)) | @宪宪_claude | [F006-matching-system](docs/features/F006-matching-system.md) |
