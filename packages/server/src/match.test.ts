@@ -116,7 +116,26 @@ describe('MatchQueue (F006 Phase 1: 1v1 快速匹配)', () => {
   it('生产表未登记的 mode 抛错，绝不 fallback 默认值（反静默降级）', () => {
     const { queue } = setup();
     expect(() => queue.join('s1', 'P1', 'unknown-mode')).toThrow(/groupSize/);
-    expect(() => queue.join('s2', 'P2', 'identity-8')).toThrow(/groupSize/);
+    // identity-8 已随 F006 后续阶段放行，"未登记"代表换为 ladder（原代表身份过期即换岗）
+    expect(() => queue.join('s2', 'P2', 'ladder')).toThrow(/groupSize/);
+  });
+
+  it('identity-8: 前 7 人 queued，第 8 人整批成局（FIFO 保序）', () => {
+    const { queue, createdRooms } = setup();
+
+    for (let i = 1; i <= 7; i++) {
+      expect(queue.join(`s${i}`, `P${i}`, 'identity-8').status).toBe('queued');
+    }
+    expect(createdRooms).toHaveLength(0);
+
+    const r8 = queue.join('s8', 'P8', 'identity-8');
+    expect(r8.status).toBe('matched');
+    if (r8.status !== 'matched') return;
+
+    expect(r8.socketIds).toEqual(['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8']);
+    expect(r8.roomId.startsWith('match_')).toBe(true);
+    expect(createdRooms).toEqual([{ roomId: r8.roomId, mode: 'identity-8' }]);
+    expect(queue.getQueueLength('identity-8')).toBe(0);
   });
 
   it('支持自定义 groupSizes 注入（如三人局）——映射数据驱动可测', () => {

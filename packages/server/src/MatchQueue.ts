@@ -21,10 +21,11 @@ export type QueueResult =
   | { status: 'queued' }
   | { status: 'matched'; roomId: string; socketIds: string[] };
 
-/** 生产 mode → 满编成局人数。identity-8 属后续阶段，未登记前由白名单拒绝 */
+/** 生产 mode → 满编成局人数（identity-8 由 F006 后续阶段放行，见 spec Open Questions 账目） */
 const MODE_GROUP_SIZES: Record<string, number> = {
   '1v1': 2,
   'identity-5': 5,
+  'identity-8': 8,
 };
 
 export class MatchQueue {

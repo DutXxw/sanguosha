@@ -163,15 +163,16 @@ describe('F006 P4: 匹配→入座 socket 全链（真实连接）', () => {
     expect(handle.matchQueue.getQueueLength('identity-5')).toBe(0);
   });
 
-  it('identity-8 不在白名单，仍被显式拒绝', async () => {
+  it('identity-8 放行：入队不被拒（原拒绝护栏随白名单放开翻转为放行断言）', async () => {
     const c = await connect();
-    const rejP = waitFor(c, 'match:rejected');
+    const qP = waitFor(c, 'match:queued');
     c.emit('match:join', { name: 'Big', mode: 'identity-8' });
 
-    const data = await rejP;
-    expect(data.reason).toContain('identity-8');
-    // 被拒者不得进入任何队列（Phase 3 开发期真实踩过：rejected 语义反转后幽灵占位连锁毁掉后续用例）
-    expect(handle.matchQueue.getQueueLength('identity-5')).toBe(0);
-    expect(handle.matchQueue.getQueueLength('1v1')).toBe(0);
+    const data = await qP;
+    expect(data.mode).toBe('identity-8');
+
+    // 自清理：不让残队留幽灵占位污染本文件后续（Phase 3 踩过的教训）
+    c.emit('match:cancel');
+    await waitFor(c, 'match:canceled');
   });
 });

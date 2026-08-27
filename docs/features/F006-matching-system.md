@@ -61,6 +61,13 @@ Client                    Server                        GameRoom
 - ✅ socket 级集成测试：`index.ts` 可测化导出 `startServer({port}) → {app, httpServer, io, matchQueue}`（进程入口拆至 main.ts），真实连接覆盖双人/五人凑局全链、白名单拒绝、断线出队、cancel ack
 - ✅ 排队瞬断兜底：`MatchClient.onDisconnected`（主动 teardown 先移 listener 不误报）→ UI 复位并明示重新匹配；取舍=不做"静默自动重排队列"（server 重启全员无感重排会掩盖真实断线）
 
+### 后续阶段 — identity-8 八人局放行 【✅ 完成】
+> 决策来源：owner 2026-08-27「继续开发吧」拍板（Decision Packet B 项）
+- server 白名单放开 `identity-8` + `MODE_GROUP_SIZES` 登记 `'identity-8': 8`——双闸门同步（前置侦察确认 GameRoom/engine/roomFactory 全链早已支持，放行只是闸门层两行 + 文案）
+- client 匹配入口扩为三模式（纵向两行布局：256px 卡片横排三按钮折行）；`handleQuickMatch` 类型联扩
+- 测试语义翻转：原「identity-8 不在白名单被显式拒绝」护栏随放行翻转为「入队不被拒」；单元层"未登记 mode 抛错"代表的棒交给 `ladder`
+- 新增 `integration.identity8.e2e.test.ts`：8 客户端凑局→入座→选将→ready→开局全链 + IDENTITY_8 视角矩阵护栏（`[lord, loyalist×2, rebel×4, spy]`，自见+主公公开+他人 unknown，identity5 版泄漏洞回归的同构防线）
+
 ## 通信协议新增 (Socket.io)
 
 | Event | 方向 | Payload | 说明 |
@@ -69,7 +76,7 @@ Client                    Server                        GameRoom
 | `match:queued` | S→C | `{ mode }` | 已进入队列等待 |
 | `match:matched` | S→C | `{ roomId, mode }` | 匹配成功，去 join 这个房间 |
 | `match:canceled` | S→C | `{ mode \| null }` | 取消排队 ack（null=本就未在排队） |
-| `match:rejected` | S→C | `{ reason }` | mode 不在白名单（放行 1v1 / identity-5；identity-8 属后续阶段） |
+| `match:rejected` | S→C | `{ reason }` | mode 不在白名单（当前放行 1v1 / identity-5 / identity-8） |
 
 ## HTTP API 新增
 
@@ -83,21 +90,24 @@ Client                    Server                        GameRoom
 - 排队者离开（disconnect）自动出队，避免"幽灵占位"
 - 成局即时性：1v1 第二人加入瞬间开房；不做技能/分数匹配（超出 MVP）
 - 队列按 mode 分道，互不可见
-- **mode 白名单**：当前仅放行 `1v1`；identity-5 属 Phase 3（需 groupSize 支持 N 人成局），identity-8 更后。非白名单显式 `match:rejected`，绝不静默降级（F006 F1 复审项）
+- **mode 白名单**：当前放行 `1v1` / `identity-5` / `identity-8`。非白名单显式 `match:rejected`，绝不静默降级（F006 F1 复审项）；白名单之外第二道防御是 groupSize 表未登记抛错
 - **空房 GC**：匹配创建的空房若双方从未入座将无人触发删除路径——server 每 60s sweep 一次"0 座位且存活 ≥10min"的房间（F006 F2 复审项）；房间一旦有人入座即由 disconnect 路径接管生命周期
 
-## 测试覆盖 (全阶段, server 89 tests)
+## 测试覆盖 (全阶段, server 96 tests)
 
 **单测（MatchQueue）**
 - 双人 join → 第二人触发成局，返回双方 socketIds 与共享 roomId，roomFactory 以正确 mode 调用一次
 - identity-5：前 4 人 queued，第 5 人整批 FIFO 成局；成局后清空重开
-- 未登记 groupSize 的 mode 抛错（含 size<2 畸形表防御）
+- identity-8：前 7 人 queued，第 8 人整批 FIFO 成局（后续阶段放行随附）
+- 未登记 groupSize 的 mode 抛错（含 size<2 畸形表防御；代表 mode 用 ladder）
 - 自定义 groupSizes 注入（trio=3）映射数据驱动可测
 - cancel 出队 / 同一 socketId 幂等 / 不同 mode 分道互不匹配
 
 **socket 级集成（startServer({port:0}) + 真实 socket.io 客户端）**
 - 双人 1v1 与 5 人 identity-5 凑局 → 全员同房 matched → room:join 座位号正确
-- 白名单拒绝（identity-8）且被拒者不入任何队列（防幽灵占位——开发期真实事故固化的护栏）
+- identity-8 放行入队不被拒（原"被拒不入任何队列"护栏随放开翻转语义）
+- 五人局开局全链 E2E：IDENTITY_5 视角矩阵（泄漏洞回归护栏）+ 主公先行 + 手牌蒙版 + 满体力不变量
+- 八人局开局全链 E2E：IDENTITY_8 视角矩阵同构防线 + 同上运行态不变量
 - 排队中断线自动出队（轮询 getQueueLength 消除异步竞态断言）
 - cancel ack；不满成局的残队在用例尾部自清理
 
@@ -108,7 +118,7 @@ Client                    Server                        GameRoom
 
 ## Open Questions
 
-- **identity-8 匹配**：技术上一行白名单 + 一行 groupSize 表即可放行，但复审立场=不开程——identity-5 的 GameRoom 5 人开局实战路径尚未验证过，identity-8 作为独立小 feature 待 owner 排优先级（非 F006 主线欠债）
+- ~~**identity-8 匹配**~~ → **已放行**（owner 2026-08-27「继续开发」拍板，见「后续阶段」章节；前置风险已被五人局实战验证 + 泄漏洞修复压住）
 - `QueuedPlayer.name` 当前为死数据（P1 F4 遗留未消费）——若后续不做"通知对手名"可删字段，留观中
 - **App.tsx `handleConnect` 孤儿连接防御**（`25ccf26` 留观）：当前不可达——进 online 唯一入口在 menu 态、彼时 `socketClient` 恒 null；**将来若在线模式内新增匹配/入房入口，动手前必须先补"连接前 disconnect 旧 SocketClient"防御行**，否则重复连接会积累孤儿 socket
 - Phase 2 房间列表是否需要密码房？→ 待 co-creator 定
