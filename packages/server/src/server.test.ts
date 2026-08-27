@@ -515,7 +515,8 @@ describe('SocketResponseProvider', () => {
     expect(response.card?.name).toBe('闪');
   });
 
-  it('should handle response with card ID from equipment', async () => {
+  // F001 V2-A: 响应找卡域收窄回手牌——装备区牌不可冒充响应(原"特性测试"实为漏洞固化,断言反转)
+  it('should NOT accept card ID from equipment zone (V2-A fix)', async () => {
     const mockPlayer = {
       id: 'player_0',
       name: 'Player',
@@ -524,12 +525,7 @@ describe('SocketResponseProvider', () => {
       hp: 3,
       maxHp: 3,
       hand: [],
-      equipment: {
-        weapon: { id: 'card_1', name: '青龙偃月刀', suit: 'diamond' as const, number: 12, type: 'equip' as const },
-        armor: undefined,
-        horsePlus: undefined,
-        horseMinus: undefined,
-      },
+      equipment: { weapon: { id: 'eq_1', name: '青龙偃月刀', suit: 'diamond' as const, number: 12, type: 'equip' as const }, armor: undefined, horsePlus: undefined, horseMinus: undefined },
       judgeCards: [],
       isDead: false,
       identity: 'loyalist' as const,
@@ -550,16 +546,15 @@ describe('SocketResponseProvider', () => {
       mockGame,
     );
 
-    const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
-    expect(result).toBe(true);
+    provider.handleResponse('player_0', { type: 'playCard', cardId: 'eq_1' });
 
     const response = await promise;
-    expect(response.type).toBe('dodge');
-    expect(response.card?.id).toBe('card_1');
-    expect(response.card?.name).toBe('青龙偃月刀');
+    expect(response.type).toBe('none');
+    expect(response.card).toBeUndefined();
   });
 
-  it('should handle response with card ID from judge cards', async () => {
+  // V2-A 同理:判定区牌亦不得冒充响应
+  it('should NOT accept card ID from judge cards (V2-A fix)', async () => {
     const mockPlayer = {
       id: 'player_0',
       name: 'Player',
@@ -589,13 +584,11 @@ describe('SocketResponseProvider', () => {
       mockGame,
     );
 
-    const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
-    expect(result).toBe(true);
+    provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_1' });
 
     const response = await promise;
-    expect(response.type).toBe('nullify');
-    expect(response.card?.id).toBe('card_1');
-    expect(response.card?.name).toBe('闪电');
+    expect(response.type).toBe('none');
+    expect(response.card).toBeUndefined();
   });
 
   it('should return none when card not found', async () => {
@@ -631,8 +624,9 @@ describe('SocketResponseProvider', () => {
     const result = provider.handleResponse('player_0', { type: 'playCard', cardId: 'card_999' });
     expect(result).toBe(true);
 
+    // V2-A 收窄语义:找不到有效手牌卡(含伪造 ID)= 无效响应,统一按放弃(none)处理
     const response = await promise;
-    expect(response.type).toBe('dodge');
+    expect(response.type).toBe('none');
     expect(response.card).toBeUndefined();
   });
 

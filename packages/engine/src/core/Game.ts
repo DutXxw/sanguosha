@@ -459,12 +459,18 @@ export class Game {
     if (!player) return false;
 
     const response = await this.responseManager.askForPeachInDying(player, this);
-    if (response.type === 'peach' && response.card) {
+    // F001 V2-A 收口:救命的桃必须真实在该玩家手中。
+    // 原实现对不在手的卡(idx===-1)跳过扣牌但仍 heal+return true,
+    // 配合 server provider 跨区找卡可构成濒死无限白嫖链。
+    if (
+      response.type === 'peach' &&
+      response.card &&
+      response.card.name === '桃' &&
+      player.hand.some((c) => c.id === response.card!.id)
+    ) {
       const idx = player.hand.findIndex((c) => c.id === response.card!.id);
-      if (idx !== -1) {
-        player.hand.splice(idx, 1);
-        this.cardPile.discardOne(response.card);
-      }
+      player.hand.splice(idx, 1);
+      this.cardPile.discardOne(response.card);
       this.heal({ source: playerId, target: playerId, amount: 1 });
       return true;
     }

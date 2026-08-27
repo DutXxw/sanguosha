@@ -94,12 +94,12 @@ created: 2026-08-27
   - ❌ **零断言**:濒死求桃链、击杀奖励、装备替换语义(resolveEquip 无直接行为断言,仅经 fixture 间接经过)、AI 合法性单源;
   - ⚠️ **假阳性**:蛇矛两条(newfeatures.test.ts L346-376,详见二节 #5.2);
   - 结论维持 v1 判断成立:**208 绿 ≠ 规则有护栏**,六项疑点中过半无验证。
-- 测试基数更新:现 **304 total**(engine 208 + server 96,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
+- 测试基数更新:**306 total**(engine 210 + server 96;V2-A 修复净增 2 条,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
 - **5/8 人真实路径下,一至四节的全部逻辑从未 E2E 过**——identity{5,8}.e2e.test.ts 止于 game:start 开局不变量。方向 A 的教训:真实路径首跑曾抓出 game:state 泄漏洞,同族风险适用于本节全部实装面
 
 ## 五、建议开发排序(v2 后刷新,复审定稿)
 
-1. **V2-A 濒死白嫖洞堵漏**(小改动高价值):引擎侧收口——`askForPeach` 校验 `card ∈ hand && card.name==='桃'` 才返回 true(provider 侧同步把响应找卡域收窄回手牌);修复走红绿测试(现 server.test.ts SocketResponseProvider describe 无濒死跨区用例)
+1. **V2-A 濒死白嫖洞堵漏** —— ✅ 已完成:引擎侧收口(`askForPeach` 校验 `card ∈ hand && card.name==='桃'`)+ provider 找卡域收窄回手牌、无效响应统一按放弃(none)处理;红先绿后——引擎濒死攻守双用例活体复现白嫖(修复前 isDead=false 续命成功)、server 两条既有"特性测试"实为漏洞固化已断言反转。306 全绿
 2. **蛇矛重设计**:触发协议需显式入口(如 playCard 附 as:'杀'+双素材 ID),替换 switch-default 隐式路径;修素材过滤=任意两张手牌;同步把两条僵尸测试改写为真覆盖。复审补充:F003 未来技能牌若引入非标准牌名将**静默激活这条死分支**——显式入口是最硬的预防理由
 3. **击杀奖励实现**:killPlayer dieAfter 处挂身份判断(rebel 被杀→凶手摸3;lord 杀 loyalist→弃全),纯增量
 4. **濒死链升级为座位序全员求桃**(中等工作量,牵 ResponseManager provider 多人询问编排);V2-C(playAs 代救素材自动选取)随此项一并与主链行为对齐

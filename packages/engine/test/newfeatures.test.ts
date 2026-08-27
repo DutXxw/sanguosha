@@ -374,3 +374,55 @@ describe('CardEffectResolver - zhaba shemao (丈八蛇矛)', () => {
     expect(resolver.canUseCard(p1, slash, [p2])).toBe(true);
   });
 });
+
+describe('Game - dying state response validation (F001 V2-A)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('V2-A: cross-zone card (equipment) cannot fake a peach while dying', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = -1;
+    const weapon = makeCard('w1', '诸葛连弩', 'equip', 'weapon', 'club', 1);
+    p1.equipment.weapon = weapon;
+    p1.hand = []; // 手中无桃
+
+    // 攻击载荷:持续用装备牌冒充桃——修复前走 idx===-1 白嫖路径
+    game.setResponseProvider({
+      askForResponse: async () => ({ playerId: p1.id, type: 'peach', card: weapon }),
+    });
+
+    await game.damage({ source: 'p2', target: 'p1', amount: 1 });
+
+    // 收口后期望:不在手的"桃"一律拒绝 → 求救失败身亡
+    expect(p1.isDead).toBe(true);
+  });
+
+  it('genuine in-hand peaches still save a dying player (regression guard)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = 1; // damage 2 → -1,需两张真桃救回 >0(同时覆盖多轮自救循环)
+    const peachA = makeCard('t1', '桃', 'basic', undefined, 'heart', 5);
+    const peachB = makeCard('t2', '桃', 'basic', undefined, 'diamond', 6);
+    p1.hand = [peachA, peachB];
+
+    const playedPeaches: string[] = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id !== p1.id) return { playerId: player.id, type: 'none' };
+        const peach = player.hand.find((c) => c.name === '桃');
+        if (!peach) return { playerId: player.id, type: 'none' };
+        playedPeaches.push(peach.id);
+        return { playerId: player.id, type: 'peach', card: peach };
+      },
+    });
+
+    await game.damage({ source: 'p2', target: 'p1', amount: 2 });
+
+    expect(p1.isDead).toBe(false);
+    expect(p1.hp).toBeGreaterThan(0);
+    expect(p1.hand.length).toBe(0);
+    expect(playedPeaches).toEqual(['t1', 't2']);
+  });
+});

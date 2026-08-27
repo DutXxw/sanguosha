@@ -84,21 +84,14 @@ export class SocketResponseProvider implements ResponseProvider {
     }
 
     const player = pending.game.getPlayer(playerId);
-    let card: Card | undefined = undefined;
-    if (player) {
-      card = player.hand.find((c) => c.id === action.cardId);
-      if (!card) {
-        const equipSlots = Object.values(player.equipment);
-        for (const equip of equipSlots) {
-          if (equip && equip.id === action.cardId) {
-            card = equip;
-            break;
-          }
-        }
-      }
-      if (!card) {
-        card = player.judgeCards.find((c) => c.id === action.cardId);
-      }
+    // F001 V2-A 纵深防御:找卡域收窄回手牌——原实现含 equipment/judgeCards 跨区,
+    // 装备栏任意牌可被冒充为响应(濒死白嫖链入口)。跨区错牌/伪造 ID=无效响应,按放弃处理;
+    // 卡名合法性由引擎侧统一校验(Game.askForPeach),不在此处做双重映射。
+    const card: Card | undefined = player?.hand.find((c) => c.id === action.cardId);
+
+    if (!card) {
+      pending.resolve({ playerId, type: 'none' });
+      return true;
     }
 
     pending.resolve({
