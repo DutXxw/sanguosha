@@ -428,6 +428,14 @@ export class GameRoom {
           const roomPlayer = this.players.find((rp) => rp.playerId === p.id);
           return {
             ...p,
+            // 身份防作弊（方向A五人局实战验证抓到的 latent bug）：
+            // 此前 getState 的 identity 全量下发，客户端 console 可看穿全场身份，
+            // 而 game:start 只公开主公——两契约不一致。现对齐：自己可见自己的 +
+            // 主公已公开 + 其余他人一律 unknown。手牌蒙版同理只遮他人。
+            identity:
+              p.id === player.playerId || p.identity === 'lord'
+                ? p.identity
+                : ('unknown' as const),
             hand: p.id === player.playerId ? p.hand : p.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const })),
             disconnected: roomPlayer?.disconnected ?? false,
           };
