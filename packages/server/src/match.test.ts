@@ -53,10 +53,12 @@ describe('MatchQueue (F006 Phase 1: 1v1 快速匹配)', () => {
     expect(r4.roomId).not.toBe(createdRooms[0].roomId);
   });
 
-  it('cancel 后出队，后续来人仍需等待', () => {
+  it('cancel 后出队，返回所排的 mode；未排队者返回 null', () => {
     const { queue, createdRooms } = setup();
     queue.join('s1', 'P1');
-    queue.cancel('s1');
+
+    expect(queue.cancel('s1')).toBe('1v1');
+    expect(queue.cancel('never_joined')).toBeNull();
 
     const r = queue.join('s2', 'P2');
     expect(r.status).toBe('queued');

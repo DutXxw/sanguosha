@@ -55,15 +55,20 @@ export class MatchQueue {
     return { status: 'matched', roomId, socketIds: [partner.socketId, socketId] };
   }
 
-  /** 取消排队 / 断线清理。在任意 mode 队列中找到即移除。 */
-  cancel(socketId: string): void {
-    for (const q of this.queues.values()) {
+  /**
+   * 取消排队 / 断线清理（match:cancel 与 disconnect 共用）。
+   * F006 F3 复审项：返回被移除者所在的 mode，未在任何队列则返回 null，
+   * 供 handler 发 match:canceled ack。
+   */
+  cancel(socketId: string): string | null {
+    for (const [mode, q] of this.queues) {
       const idx = q.findIndex((p) => p.socketId === socketId);
       if (idx >= 0) {
         q.splice(idx, 1);
-        return;
+        return mode;
       }
     }
+    return null;
   }
 
   getQueueLength(mode = '1v1'): number {

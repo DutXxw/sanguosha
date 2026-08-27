@@ -47,6 +47,8 @@ Client                    Server                        GameRoom
 
 ### Phase 4 — Client 快速匹配按钮
 - 匹配等待页（可取消）→ matched 自动 `room:join`
+- socket 级集成测试 happy path：`match:join → matched → room:join`（review 观察项 F5）
+- ⚠️ client 匹配超时回退与本阶段相关 server 侧健壮性须同批评估——GC 泄漏防御已于 Phase 1 同批落地（`roomGC.ts`），满足 review 附加条件
 
 ## 通信协议新增 (Socket.io)
 
@@ -55,7 +57,8 @@ Client                    Server                        GameRoom
 | `match:join` | C→S | `{ name, mode }` | 加入匹配队列 |
 | `match:queued` | S→C | `{ mode }` | 已进入队列等待 |
 | `match:matched` | S→C | `{ roomId, mode }` | 匹配成功，去 join 这个房间 |
-| `match:canceled` | S→C | `{ mode }` | 已取消排队 |
+| `match:canceled` | S→C | `{ mode \| null }` | 取消排队 ack（null=本就未在排队） |
+| `match:rejected` | S→C | `{ reason }` | mode 不在白名单（当前仅放行 1v1） |
 
 ## 边界与规则
 
@@ -63,6 +66,8 @@ Client                    Server                        GameRoom
 - 排队者离开（disconnect）自动出队，避免"幽灵占位"
 - 成局即时性：1v1 第二人加入瞬间开房；不做技能/分数匹配（超出 MVP）
 - 队列按 mode 分道，互不可见
+- **mode 白名单**：当前仅放行 `1v1`；identity-5 属 Phase 3（需 groupSize 支持 N 人成局），identity-8 更后。非白名单显式 `match:rejected`，绝不静默降级（F006 F1 复审项）
+- **空房 GC**：匹配创建的空房若双方从未入座将无人触发删除路径——server 每 60s sweep 一次"0 座位且存活 ≥10min"的房间（F006 F2 复审项）；房间一旦有人入座即由 disconnect 路径接管生命周期
 
 ## 测试覆盖 (Phase 1)
 

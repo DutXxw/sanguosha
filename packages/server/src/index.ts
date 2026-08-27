@@ -4,6 +4,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { GameRoom } from './GameRoom.js';
 import { MatchQueue } from './MatchQueue.js';
+import { findStaleEmptyRoomIds } from './roomGC.js';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
 import { AuthService } from './auth/AuthService.js';
 import { createAuthRouter } from './auth/authRouter.js';
@@ -88,6 +89,9 @@ const io = new Server(httpServer, {
 
 const rooms = new Map<string, GameRoom>();
 const offlineGames = new Map<string, OfflineGameMode>();
+// F006 F2 复审项: 空房创建时间戳,供 GC 回收从未入座的陈旧 match 房
+const roomCreatedAt = new Map<string, number>();
+const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
 
 function getOrCreateRoom(roomId: string, mode: '1v1' | 'identity-5' | 'identity-8' = 'identity-5'): GameRoom {
   let room = rooms.get(roomId);
@@ -103,13 +107,34 @@ function getOrCreateRoom(roomId: string, mode: '1v1' | 'identity-5' | 'identity-
       },
     );
     rooms.set(roomId, room);
+    roomCreatedAt.set(roomId, Date.now());
   }
   return room;
 }
 
+function sweepStaleEmptyRooms(now = Date.now()): string[] {
+  const snapshots = [...rooms.entries()].map(([roomId, room]) => ({
+    roomId,
+    playerCount: room.getPlayerCount(),
+    playerSlots: room.getPlayers().length,
+    createdAt: roomCreatedAt.get(roomId) ?? now,
+  }));
+  const staleIds = findStaleEmptyRoomIds(snapshots, now, EMPTY_ROOM_TTL_MS);
+  for (const roomId of staleIds) {
+    rooms.delete(roomId);
+    roomCreatedAt.delete(roomId);
+  }
+  return staleIds;
+}
+
+// F006 F2: 周期回收空房（泄漏防御；房间一旦有人入座即由 disconnect 路径管理）
+setInterval(() => {
+  sweepStaleEmptyRooms();
+}, 60 * 1000).unref();
+
 // F006 Phase 1: 快速匹配队列 —— 成局时创建空房，双方再走既有 room:join 路径入座
-const matchQueue = new MatchQueue((roomId, mode) => {
-  getOrCreateRoom(roomId, mode === 'identity-5' ? 'identity-5' : '1v1');
+const matchQueue = new MatchQueue((roomId) => {
+  getOrCreateRoom(roomId, '1v1');
 });
 
 io.on('connection', (socket) => {
@@ -165,22 +190,31 @@ io.on('connection', (socket) => {
     room?.handleAction(socket.id, action);
   });
 
-  // F006 Phase 1: 快速匹配
+  // F006 Phase 1: 快速匹配。F006 F1 复审项——白名单仅放行 1v1，
+  // 其余 mode 显式拒绝（identity-5 成局属 Phase 3 需 groupSize，避免 2 人幽灵房/静默降级）
   socket.on('match:join', (data: { name: string; mode?: string }) => {
     if (!data?.name) return;
-    const mode = data.mode === 'identity-5' ? 'identity-5' : '1v1';
-    const result = matchQueue.join(socket.id, data.name, mode);
+    const requestedMode = data.mode ?? '1v1';
+    if (requestedMode !== '1v1') {
+      socket.emit('match:rejected', {
+        reason: `mode "${requestedMode}" 暂不支持匹配（当前仅支持 1v1）`,
+      });
+      return;
+    }
+    const result = matchQueue.join(socket.id, data.name, '1v1');
     if (result.status === 'queued') {
-      socket.emit('match:queued', { mode });
+      socket.emit('match:queued', { mode: '1v1' });
     } else {
       for (const sid of result.socketIds) {
-        io.to(sid).emit('match:matched', { roomId: result.roomId, mode });
+        io.to(sid).emit('match:matched', { roomId: result.roomId, mode: '1v1' });
       }
     }
   });
 
   socket.on('match:cancel', () => {
-    matchQueue.cancel(socket.id);
+    // F006 F3 复审项: 实现 canceled ack（mode 为 null 表示本就未在排队）
+    const mode = matchQueue.cancel(socket.id);
+    socket.emit('match:canceled', { mode });
   });
 
   socket.on('disconnect', () => {
