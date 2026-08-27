@@ -3,6 +3,7 @@ import cors from 'cors';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { GameRoom } from './GameRoom.js';
+import { MatchQueue } from './MatchQueue.js';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
 import { AuthService } from './auth/AuthService.js';
 import { createAuthRouter } from './auth/authRouter.js';
@@ -88,12 +89,12 @@ const io = new Server(httpServer, {
 const rooms = new Map<string, GameRoom>();
 const offlineGames = new Map<string, OfflineGameMode>();
 
-function getOrCreateRoom(roomId: string): GameRoom {
+function getOrCreateRoom(roomId: string, mode: '1v1' | 'identity-5' | 'identity-8' = 'identity-5'): GameRoom {
   let room = rooms.get(roomId);
   if (!room) {
     room = new GameRoom(
       roomId,
-      { mode: 'identity-5' },
+      { mode },
       (socketId, event, data) => {
         io.to(socketId).emit(event, data);
       },
@@ -105,6 +106,11 @@ function getOrCreateRoom(roomId: string): GameRoom {
   }
   return room;
 }
+
+// F006 Phase 1: 快速匹配队列 —— 成局时创建空房，双方再走既有 room:join 路径入座
+const matchQueue = new MatchQueue((roomId, mode) => {
+  getOrCreateRoom(roomId, mode === 'identity-5' ? 'identity-5' : '1v1');
+});
 
 io.on('connection', (socket) => {
   console.log('Player connected:', socket.id);
@@ -159,8 +165,27 @@ io.on('connection', (socket) => {
     room?.handleAction(socket.id, action);
   });
 
+  // F006 Phase 1: 快速匹配
+  socket.on('match:join', (data: { name: string; mode?: string }) => {
+    if (!data?.name) return;
+    const mode = data.mode === 'identity-5' ? 'identity-5' : '1v1';
+    const result = matchQueue.join(socket.id, data.name, mode);
+    if (result.status === 'queued') {
+      socket.emit('match:queued', { mode });
+    } else {
+      for (const sid of result.socketIds) {
+        io.to(sid).emit('match:matched', { roomId: result.roomId, mode });
+      }
+    }
+  });
+
+  socket.on('match:cancel', () => {
+    matchQueue.cancel(socket.id);
+  });
+
   socket.on('disconnect', () => {
     console.log('Player disconnected:', socket.id);
+    matchQueue.cancel(socket.id); // F006: 排队中断线自动出队
     const roomId = socket.data.roomId;
     if (roomId) {
       const room = rooms.get(roomId);

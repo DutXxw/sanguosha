@@ -1,0 +1,83 @@
+---
+feature_ids: [F006]
+related_features: [F002]
+topics: [server, matching, matchmaking, rooms]
+doc_kind: spec
+created: 2026-08-27
+---
+
+# F006: 匹配系统
+
+> Status: in-progress | Owner: @宪宪_claude
+
+## Why
+
+当前在线模式只能靠手动输入 roomId 建房/加入（F002），没有"快速匹配"和"房间列表"。三国杀 Online 的核心体验是点一下就开打。匹配系统也是 F002 完成的最后一项依赖。
+
+## 设计总览
+
+```
+Client                    Server                        GameRoom
+  │ match:join {name,mode}   │                              │
+  ├──────────────────────────┤ MatchQueue                   │
+  │                          │  ├─ 无人排队 → queued          │
+  │                          │  └─ 有人等待 → 创建 GameRoom ──►│ (空房)
+  │ match:matched {roomId}   │       返回双方 socketIds      │
+  │◄─────────────────────────┤                              │
+  │ room:join {roomId}       │ （复用 F002 现有建房/重连路径） │
+  ├──────────────────────────┼──────────────────────────────►
+```
+
+**关键设计决策**：匹配成功只负责"创建空房 + 通知双方 roomId"，玩家入座仍走 F002 已有的 `room:join` 路径——不重复造入座逻辑，断线重连、选将、ready 全部免费继承。
+
+## 阶段规划
+
+### Phase 1 — 快速匹配队列 (1v1) 【当前】
+- `MatchQueue` 类（纯逻辑、可单测，roomFactory 注入）
+- Socket 事件：`match:join {name, mode}` → `match:queued | match:matched {roomId}`；`match:cancel`
+- 断线自动出队
+- `getOrCreateRoom(roomId, mode)` 支持 mode 参数（原硬编码 identity-5）
+
+### Phase 2 — 房间列表
+- `GET /api/rooms` 列出开放房间（roomId / mode / 当前人数 / 是否开局）
+- client 房间大厅 UI
+
+### Phase 3 — 身份局匹配
+- identity-5 队列凑满 5 人成局
+
+### Phase 4 — Client 快速匹配按钮
+- 匹配等待页（可取消）→ matched 自动 `room:join`
+
+## 通信协议新增 (Socket.io)
+
+| Event | 方向 | Payload | 说明 |
+|-------|------|---------|------|
+| `match:join` | C→S | `{ name, mode }` | 加入匹配队列 |
+| `match:queued` | S→C | `{ mode }` | 已进入队列等待 |
+| `match:matched` | S→C | `{ roomId, mode }` | 匹配成功，去 join 这个房间 |
+| `match:canceled` | S→C | `{ mode }` | 已取消排队 |
+
+## 边界与规则
+
+- 同一 socketId 重复 `match:join` 幂等（不产生两个队列位）
+- 排队者离开（disconnect）自动出队，避免"幽灵占位"
+- 成局即时性：1v1 第二人加入瞬间开房；不做技能/分数匹配（超出 MVP）
+- 队列按 mode 分道，互不可见
+
+## 测试覆盖 (Phase 1)
+
+- 双人先后 join → 第二人触发成局，返回双方 socketIds 与共享 roomId，roomFactory 以正确 mode 调用一次
+- 单人 join → queued，不成局
+- cancel(socketId) → 出队，此后新来者仍 queued（`match:cancel` 与 disconnect 共用）
+- 同一 socketId 重复 join 幂等
+- 不同 mode 分道排队互不匹配
+
+## 依赖关系
+
+- **F002 多人对战** — 复用 GameRoom 全生命周期与协议
+- `@sanguosha/shared` — RoomConfig 类型
+
+## Open Questions
+
+- Phase 2 房间列表是否需要密码房？→ 待 co-creator 定
+- 未来是否引入天梯分？→ 愿景层问题，不在 MVP
