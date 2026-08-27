@@ -271,7 +271,7 @@ export class Game {
     this.eventBus.emit('damageTaken', { ...info });
 
     if (target.hp <= 0) {
-      await this.enterDyingState(target.id);
+      await this.enterDyingState(target.id, info.source);
     }
 
     this.eventBus.emit('damageAfter', { ...info });
@@ -291,13 +291,13 @@ export class Game {
     return true;
   }
 
-  killPlayer(playerId: string): void {
+  killPlayer(playerId: string, killerId?: string): void {
     const player = this.getPlayer(playerId);
     if (!player) return;
 
-    this.eventBus.emit('dieBefore', { player: playerId });
+    this.eventBus.emit('dieBefore', { player: playerId, killer: killerId });
     player.isDead = true;
-    this.eventBus.emit('dieAfter', { player: playerId });
+    this.eventBus.emit('dieAfter', { player: playerId, killer: killerId });
 
     this.discardCards(playerId, player.hand.map((c) => c.id));
 
@@ -311,6 +311,24 @@ export class Game {
 
     this.cardPile.discard(player.judgeCards);
     player.judgeCards = [];
+
+    // F001 #3 击杀奖励(官方死亡结算末步=奖惩,清场之后、胜负判定之前):
+    // - 任何角色杀死反贼 → 凶手立即摸三张牌(无来源/自杀不结算)
+    // - 主公杀死忠臣 → 主公弃置所有牌(手牌+装备+判定区)
+    const killer = killerId && killerId !== playerId ? this.getPlayer(killerId) : undefined;
+    if (killer && !killer.isDead) {
+      if (player.identity === 'rebel') {
+        this.drawCards(killer.id, 3);
+      } else if (killer.identity === 'lord' && player.identity === 'loyalist') {
+        this.discardCards(killer.id, [
+          ...killer.hand.map((c) => c.id),
+          ...Object.values(killer.equipment)
+            .filter((c): c is Card => !!c)
+            .map((c) => c.id),
+          ...killer.judgeCards.map((c) => c.id),
+        ]);
+      }
+    }
 
     this.checkVictory();
   }
@@ -447,14 +465,14 @@ export class Game {
     return suits[Math.floor(Math.random() * suits.length)];
   }
 
-  private async enterDyingState(playerId: string): Promise<void> {
+  private async enterDyingState(playerId: string, killerId?: string): Promise<void> {
     const player = this.getPlayer(playerId);
     if (!player) return;
 
     while (player.hp <= 0) {
       const saved = await this.askForPeach(playerId);
       if (!saved) {
-        this.killPlayer(playerId);
+        this.killPlayer(playerId, killerId);
         return;
       }
     }

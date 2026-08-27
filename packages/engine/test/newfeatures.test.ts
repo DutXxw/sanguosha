@@ -509,3 +509,88 @@ describe('Game - dying state response validation (F001 V2-A)', () => {
     expect(playedPeaches).toEqual(['t1', 't2']);
   });
 });
+
+describe('Game - kill rewards (F001 #3)', () => {
+  // identity-5 固定身份序(IDENTITY_5 按下标): p1=lord, p2=loyalist, p3/p4=rebel, p5=spy
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('反贼被杀 → 凶手摸三张牌', () => {
+    const killer = game.getPlayer('p2')!; // loyalist
+    const rebel = game.getPlayer('p3')!;
+    const before = killer.hand.length;
+
+    game.killPlayer(rebel.id, killer.id);
+
+    expect(rebel.isDead).toBe(true);
+    expect(killer.hand.length).toBe(before + 3);
+  });
+
+  it('任何身份的凶手杀反贼都摸三(反贼内讧亦然)', () => {
+    const killer = game.getPlayer('p4')!; // rebel
+    const victim = game.getPlayer('p3')!; // rebel
+    const before = killer.hand.length;
+
+    game.killPlayer(victim.id, killer.id);
+
+    expect(victim.isDead).toBe(true);
+    expect(killer.hand.length).toBe(before + 3);
+  });
+
+  it('主公杀忠臣 → 主公弃置所有牌(手牌+装备一并入弃牌堆)', () => {
+    const lord = game.getPlayer('p1')!;
+    const loyalist = game.getPlayer('p2')!;
+    const weapon = makeCard('kw1', '诸葛连弩', 'equip', 'weapon', 'club', 1);
+    lord.equipment.weapon = weapon;
+    expect(lord.hand.length).toBeGreaterThan(0);
+
+    game.killPlayer(loyalist.id, lord.id);
+
+    expect(lord.hand.length).toBe(0);
+    expect(lord.equipment.weapon).toBeUndefined();
+    expect(game.getDiscardPile().some((c) => c.id === 'kw1')).toBe(true);
+  });
+
+  it('反贼杀忠臣 → 无奖惩(弃全惩罚只对主公凶手生效)', () => {
+    const rebel = game.getPlayer('p3')!;
+    const loyalist = game.getPlayer('p2')!;
+    const before = rebel.hand.length;
+
+    game.killPlayer(loyalist.id, rebel.id);
+
+    expect(loyalist.isDead).toBe(true);
+    expect(rebel.hand.length).toBe(before);
+  });
+
+  it('无凶手来源的死亡不结算奖励(闪电等无来源路径)', () => {
+    const rebel = game.getPlayer('p3')!;
+    const survivors = game
+      .getAlivePlayers()
+      .filter((p) => p.id !== rebel.id)
+      .map((p) => ({ id: p.id, count: p.hand.length }));
+
+    game.killPlayer(rebel.id);
+
+    expect(rebel.isDead).toBe(true);
+    for (const { id, count } of survivors) {
+      expect(game.getPlayer(id)!.hand.length).toBe(count);
+    }
+  });
+
+  it('damage 链穿线:伤害来源作为凶手结算奖励', async () => {
+    const killer = game.getPlayer('p2')!; // loyalist
+    const rebel = game.getPlayer('p3')!;
+    rebel.hp = 1;
+    // 剥桃:默认 AutoResponseProvider 会在濒死时自动用手中的桃自救,须排除干扰
+    rebel.hand = rebel.hand.filter((c) => c.name !== '桃');
+    const before = killer.hand.length;
+
+    await game.damage({ source: killer.id, target: rebel.id, amount: 1, element: 'normal' });
+
+    expect(rebel.isDead).toBe(true);
+    expect(killer.hand.length).toBe(before + 3);
+  });
+});

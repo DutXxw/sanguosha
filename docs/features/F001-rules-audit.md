@@ -70,6 +70,7 @@ created: 2026-08-27
    - 结论:"锦囊当杀"实为 **0 条有效覆盖 + 2 条绿色僵尸测试**,比 v1 预估的"零测试覆盖"更糟。
 3. **即使修通可达性仍有两处偏离**:素材过滤 `(basic||trick)` 排除手牌中的装备牌(官方=任意两张手牌);resolve 侧 `hand.find()` 自动抓第一张合法素材(L158),玩家无选择权、无 prompt。
 4. 时序上无重复扣牌问题:playPhase 循环先 `splice` 主卡再 resolve(L83→L92),extraCard 不会抓到自身。
+5. **元素/花色继承备忘(复审 O2)**:`prepareAsPlay` 虚拟杀构造 `{...rawCard, name:'杀', type:'basic', subType: undefined}`——suit/number **继承主素材**(playAs 先例同款),subType 显式置空=转化杀恒普通杀(官方裁定:元素不随素材转移)。未来若出现看"打出的杀花色/元素"的效果,需回头定案继承口径。
 
 ### v2 增量新发现(审计过程顺带暴露)
 
@@ -94,14 +95,14 @@ created: 2026-08-27
   - ❌ **零断言**:濒死求桃链、击杀奖励、装备替换语义(resolveEquip 无直接行为断言,仅经 fixture 间接经过)、AI 合法性单源;
   - ⚠️ **假阳性**:蛇矛两条(newfeatures.test.ts L346-376,详见二节 #5.2);
   - 结论维持 v1 判断成立:**208 绿 ≠ 规则有护栏**,六项疑点中过半无验证。
-- 测试基数更新:**311 total**(engine 215 + server 96;V2-A 净增 2 条、蛇矛重设计净增 5 条,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
+- 测试基数更新:**317 total**(engine 221 + server 96;V2-A 净增 2 条、蛇矛重设计净增 5 条、击杀奖励净增 6 条,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
 - **5/8 人真实路径下,一至四节的全部逻辑从未 E2E 过**——identity{5,8}.e2e.test.ts 止于 game:start 开局不变量。方向 A 的教训:真实路径首跑曾抓出 game:state 泄漏洞,同族风险适用于本节全部实装面
 
 ## 五、建议开发排序(v2 后刷新,复审定稿)
 
 1. **V2-A 濒死白嫖洞堵漏** —— ✅ 已完成:引擎侧收口(`askForPeach` 校验 `card ∈ hand && card.name==='桃'`)+ provider 找卡域收窄回手牌、无效响应统一按放弃(none)处理;红先绿后——引擎濒死攻守双用例活体复现白嫖(修复前 isDead=false 续命成功)、server 两条既有"特性测试"实为漏洞固化已断言反转。306 全绿
 2. **蛇矛重设计** —— ✅ 已完成:shared `GameAction` 增 `asCardName`/`materialCardIds` 显式字段;`Game.useCard` 第四参透传;resolver `prepareAsPlay` 校验白名单('杀')/蛇矛在场/双素材真实在手且互不重复,转化后进原生 `case '杀'` 结算(限次/范围/空城全量复用=单源红利);素材语义修正官方口径"任意两张手牌"(手中装备类卡可作素材);旧隐式死分支双删除;server 双转发点透传,AI 路径维持不动。六条真覆盖替换僵尸测试
-3. **击杀奖励实现**:killPlayer dieAfter 处挂身份判断(rebel 被杀→凶手摸3;lord 杀 loyalist→弃全),纯增量
+3. **击杀奖励实现** —— ✅ 已完成:killer 信息穿线(审计预估外的前置缺口——原 `killPlayer` 签名只有 playerId、dieBefore/dieAfter 事件不带凶手,`damage()` 手里的 `DamageInfo.source` 断在 `enterDyingState`)+ 奖励分支挂清场后/checkVictory 前(官方死亡结算末步=奖惩):任何角色杀 rebel→凶手摸3(闪电等无来源路径不穿 killer、天然不结算);lord 杀 loyalist→主公弃全(`discardCards` 三区一次扫净)。dieBefore/dieAfter 事件增补可选 killer 字段(将来死亡类技能挂点)。六条用例(4 攻 2 守卫)红先绿后,317 全绿
 4. **濒死链升级为座位序全员求桃**(中等工作量,牵 ResponseManager provider 多人询问编排);V2-C(playAs 代救素材自动选取)随此项一并与主链行为对齐
 5. **多人局行动合法性 E2E**(identity-8 骨架扩招):护栏建在 1-4 修复后的实装面上,避免在死代码/漏洞上浪费测试建设
 6. **出牌 client 触发通道补齐**(独立小 feature,不并进 E2E):方天画戟多目标化(协议 `targetIds` 数组化 + client 多目标选择 UI,engine 结算循环 L271-277 已就绪)+ **丈八蛇矛 client 触发**(复审 O3:客户端零发送 asCardName/materialCardIds,当前仅测试驱动)——同属出牌交互增强,一并做
