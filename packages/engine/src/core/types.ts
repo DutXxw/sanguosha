@@ -80,11 +80,14 @@ export interface HealInfo {
   amount: number;
 }
 
-export interface JudgeResult {
-  card: Card;
-  success: boolean;
-  suit?: 'spade' | 'heart' | 'club' | 'diamond';
-  number?: number;
+/**
+ * V2-G:performJudge 统一判定结果。judgeCard 为 null = 牌堆+弃牌堆全空,判定取消
+ * (消费方按取消分支处理);success 由消费方 settleSuccess 语义定义
+ * (八卦=红/闪电=♠2-9/乐=♥/刚烈=非♥),未传 settleSuccess 或判定取消时为 undefined。
+ */
+export interface PerformJudgeResult {
+  judgeCard: Card | null;
+  success?: boolean;
 }
 
 export type PlayerConfig = Pick<Player, 'id' | 'name' | 'heroId' | 'faction'>;

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, createStandardDeck, CardEffectResolver, ResponseManager } from '../src/index.js';
 import type { Card, Player, PlayerConfig } from '../src/core/types.js';
 import type { AutoResponseProvider } from '../src/effects/ResponseManager.js';
@@ -530,24 +530,8 @@ describe('Game - discardCards extended search', () => {
   });
 });
 
-describe('Game - judge', () => {
-  it('judge returns a result', () => {
-    const players: PlayerConfig[] = [
-      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
-      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
-      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
-      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
-      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
-    ];
-    const game = new Game({ players, mode: 'identity-5' });
-    game.start();
-
-    const card = makeCard('jc1', '闪电', 'trick', 'delay', 'spade', 1);
-    const result = game.judge('p1', card);
-    expect(result).toBeDefined();
-    expect(typeof result.success).toBe('boolean');
-  });
-});
+// (旧 "Game - judge" describe 已随 V2-G 删除:Game.judge 占位实现(success:true 硬编码+
+// randomCardSuit 随机花色)按设计案整体移除,统一入口契约由 V2-G describe 全量承接)
 
 describe('Game - delayed tricks judge', () => {
   it('lightning placed in judge area can be removed by discardCards', async () => {
@@ -964,41 +948,9 @@ describe('Game - dying state and peach', () => {
     });
   });
 
-describe('judgeBefore triggers skills (鬼才/鬼道)', () => {
-  it('should trigger skills on judgeBefore event', () => {
-    const players: PlayerConfig[] = [
-      { id: 'p1', name: '司马懿', heroId: 'simayi', faction: 'wei' },
-      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
-      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
-      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
-      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
-    ];
-
-    const game = new Game({ players, mode: 'identity-5' });
-    game.start();
-
-    let skillTriggered = false;
-    game.getEventBus().on('skillTriggered', (event) => {
-      if (event.data.skillId === 'guicai' || event.data.skillId === 'guidao') {
-        skillTriggered = true;
-      }
-    });
-
-    // 司马懿有黑牌可以替换判定
-    const simayi = game.getPlayer('p1')!;
-    const blackCard = makeCard('black1', '杀', 'basic', undefined, 'spade', 7);
-    simayi.hand.push(blackCard);
-
-    // 发出 judgeBefore 事件
-    game.getEventBus().emit('judgeBefore', {
-      player: 'p2',
-      cardName: '闪电',
-      cardId: 'test_card',
-    });
-
-    expect(skillTriggered).toBe(true);
-  });
-});
+// (旧 "judgeBefore triggers skills (鬼才/鬼道)" describe 已随 V2-G 删除:旧架构下替换逻辑
+// 挂在 SkillResolver 事件分发、裸 emit judgeBefore 即"触发";V2-G 后替换发生在 performJudge
+// 统一询问窗,真实流 + skillTriggered 留痕由"鬼道替换成立"/"官方替换口径"两用例承接)
 
 describe('方天画戟多目标攻击', () => {
   let game: Game;
@@ -1668,17 +1620,9 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(pileHas('zh1')).toBe(true);
   });
 
-  it('鬼道打出的黑色判定替换牌入弃牌堆', async () => {
-    const p2 = game.getPlayer('p2')!;
-    p2.hand = [makeCard('gd1', '杀', 'basic', undefined, 'spade', 5)];
-
-    const event = { type: 'judgeBefore' as const, data: { player: 'p2', cardName: '闪电' }, timestamp: Date.now(), cancelled: false };
-    const result = game.getSkillResolver().resolve('guidao', game, p2, event);
-
-    expect(result.executed).toBe(true);
-    expect(p2.hand.length).toBe(0);
-    expect(pileHas('gd1')).toBe(true);
-  });
+  // (旧"鬼道打出的黑色判定替换牌入弃牌堆"用例随 V2-G 删除:直调 resolve('guidao') 走的是
+  // 已移除的 SkillResolver replaceJudgeCard 旧分支;F001 #7-O1"替换牌不蒸发"不变量由
+  // V2-G"官方替换口径"的 ga1 入堆断言承接)
 
   // ===== V2-D:闪电致死走濒死链 + 延时锦囊真实流接入 =====
 
@@ -1995,11 +1939,9 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       return g;
     }
 
-    // Game.judge 走 randomCardSuit()(Math.random),判定体系统一是 V2-G 的活——
-    // 本组测试用 stub 锚定花色:suits[floor(r*4)],r=0 → spade(非红桃/命中),r=0.3 → heart(floor 1.2)
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
+    // V2-G 后判定=真抽牌堆顶(旧码 randomCardSuit 的 Math.random stub 随 Game.judge 整体删除)
+    // 随机面=牌堆顶,播种即确定(设计案 §6:V2-H stub 用例迁移播种法);刚烈判定抽单一牌堆顶,
+    // 无摸牌阶段干预 → 单牌播种足够;2091 走真实回合流仍用三张法。
 
     it('V2-H:伤害他人不触发郭嘉遗计(旧码全族 misfire +2) → 红', async () => {
       const g = makeV2HGame();
@@ -2015,9 +1957,8 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       const g = makeV2HGame();
       const guojia = g.getPlayer('p3')!;
       const handBefore = guojia.hand.length;
-      // R1 修单:锚定非红桃——旧码刚烈 misfire 判定若随机命中红桃(25%)会自伤连带
-      // 遗计再误发 +2,致本回归护栏概率性红;锚定后旧码绿相与判定链完全确定
-      vi.spyOn(Math, 'random').mockReturnValue(0);
+      // (旧 R1 修单的 Math.random stub 随 V2-G 迁移删除:新码 damageAfter holder 收口后
+      // 本场景根本无判定发生,遗留 stub 反成误导)
 
       await g.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
 
@@ -2029,9 +1970,9 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       const g = makeV2HGame();
       const xiahoudun = g.getPlayer('p2')!;
       const guojia = g.getPlayer('p3')!;
-      xiahoudun.hand = [makeCard('gh1', '杀', 'basic', undefined, 'heart', 5)];
       const guojiaHandBefore = guojia.hand.length;
-      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 刚烈判定花色=heart(旧码反置条件命中 → 自伤)
+      // (旧码 hand[0] 占位素材 + Math.random stub 随 V2-G 迁移删除:新码误发路径已收口,
+      // damage 目标非持有者 → 根本无判定发生)
 
       await g.damage({ source: 'p1', target: 'p4', amount: 1, element: 'normal' });
 
@@ -2039,12 +1980,12 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(guojia.hand.length).toBe(guojiaHandBefore); // 同场遗计也不得误发(旧码 +2) → 红
     });
 
-    it('V2-H:刚烈正向——被打且判定非红桃,反噬伤害来源(非持有者自伤) → 红', async () => {
+    it('V2-H:刚烈正向——被打且判定非红桃,反噬伤害来源(非持有者自伤)', async () => {
       const g = makeV2HGame();
       const xiahoudun = g.getPlayer('p2')!;
       const caocao = g.getPlayer('p4')!;
-      xiahoudun.hand = [makeCard('gs1', '杀', 'basic', undefined, 'spade', 5)];
-      vi.spyOn(Math, 'random').mockReturnValue(0); // 刚烈判定花色=spade,非红桃 → 生效
+      // V2-G 迁移:判定随机面=牌堆顶,单牌播种黑桃 → 刚烈必生效(hand[0] 占位+stub 随旧码删除)
+      (g.getState().cardPile as unknown as Card[]).push(makeCard('gs1', '杀', 'basic', undefined, 'spade', 5));
 
       await g.damage({ source: 'p4', target: 'p2', amount: 1, element: 'normal' });
 
@@ -2055,8 +1996,8 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     it('V2-H:刚烈反置修正——被打且判定红桃,不反噬(旧码红桃命中反置条件 → 持有者自伤) → 红', async () => {
       const g = makeV2HGame();
       const xiahoudun = g.getPlayer('p2')!;
-      xiahoudun.hand = [makeCard('gh2', '杀', 'basic', undefined, 'heart', 5)];
-      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 判定=heart
+      // V2-G 迁移:播种红桃于牌堆顶 → 刚烈判定不生效
+      (g.getState().cardPile as unknown as Card[]).push(makeCard('gh2', '杀', 'basic', undefined, 'heart', 5));
 
       await g.damage({ source: 'p4', target: 'p2', amount: 1, element: 'normal' });
 
@@ -2066,8 +2007,8 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     it('V2-H:无来源伤害(source 缺省)打夏侯惇——不崩,刚烈红桃不反噬 → 红', async () => {
       const g = makeV2HGame();
       const xiahoudun = g.getPlayer('p2')!;
-      xiahoudun.hand = [makeCard('gh3', '杀', 'basic', undefined, 'heart', 5)];
-      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 判定=heart
+      // V2-G 迁移:播种红桃于牌堆顶 → 刚烈判定不生效(无来源伤害建模同场验证)
+      (g.getState().cardPile as unknown as Card[]).push(makeCard('gh3', '杀', 'basic', undefined, 'heart', 5));
 
       await g.damage({ target: 'p2', amount: 1, element: 'thunder' }); // 官方闪电等无来源伤害建模
 
@@ -2078,8 +2019,8 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       const g = makeV2HGame();
       const xiahoudun = g.getPlayer('p2')!;
       const guojia = g.getPlayer('p3')!;
-      xiahoudun.hand = [makeCard('gs2', '杀', 'basic', undefined, 'spade', 5)];
-      vi.spyOn(Math, 'random').mockReturnValue(0); // 判定=spade,反噬条件成立但无来源可指
+      // V2-G 迁移:播种黑桃于牌堆顶 → 刚烈生效但无来源可指
+      (g.getState().cardPile as unknown as Card[]).push(makeCard('gs2', '杀', 'basic', undefined, 'spade', 5));
 
       await g.damage({ target: 'p2', amount: 1, element: 'thunder' });
 
@@ -2093,11 +2034,12 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       const xiahoudun = g.getPlayer('p2')!;
       const guojia = g.getPlayer('p3')!;
       xiahoudun.judgeCards = [makeCard('lt9', '闪电', 'trick', 'delay', 'spade', 2)];
-      xiahoudun.hand = [makeCard('gh4', '杀', 'basic', undefined, 'heart', 5)]; // 刚烈红桃判定素材
       const guojiaHandBefore = guojia.hand.length;
-      vi.spyOn(Math, 'random').mockReturnValue(0.3); // 刚烈判定=heart(旧码反置命中 → 自伤)
-      // 三张法播种(V2-D R1 同款):回合摸牌从尾 pop 吃掉两张假人,判定恰抽黑桃 7 → 闪电命中
+      // 四张法播种(V2-D R1 三张法 + V2-G 判定锚定):回合摸牌从尾 pop 吃掉两张假人,
+      // 第 3 弹=闪电判定恰黑桃 7 → 命中;第 4 弹=刚烈判定恰红桃 → 不反噬(旧码 hand[0]
+      // 占位素材+Math.random stub 随 V2-G 迁移删除,判定随机面=牌堆顶播种即确定)
       (g.getState().cardPile as unknown as Card[]).push(
+        makeCard('gh4', '杀', 'basic', undefined, 'heart', 5),
         makeCard('jc11', '杀', 'basic', undefined, 'spade', 7),
         makeCard('dm5', '杀', 'basic'),
         makeCard('dm6', '杀', 'basic'),
@@ -2198,6 +2140,253 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(p2.hp).toBe(p2.maxHp); // 追加被拒 → 杀仍被闪掉零伤害(旧码:冒名的闪被当杀烧掉 → 追加成立 → -1 → 红)
     expect(p1.hand.some((c) => c.id === 'fks1')).toBe(true); // 冒名牌不被白烧(旧码被烧 → 红)
     expect(pileHas('fks1')).toBe(false); // 拒绝零副作用守卫(双绿)
+  });
+
+  // ===== V2-G:判定族统一入口 performJudge(真抽牌堆顶 + 替换询问窗 + 天妒 + 三处迁移) =====
+  // 设计案 docs/features/F001-V2G-judge-flow-design.md:旧判定体系三套实现并存
+  //(Game.judge 随机花色占位/延时锦囊真牌面无 judgeAfter/八卦阵 payload 缺字段),
+  // 替换从不发生(鬼才/鬼道双双无效)、judgeAfter 零监听(天妒零可达)。
+  describe('V2-G - 判定族统一入口 performJudge', () => {
+    // 座位序:p1=主公(当前回合角色=替换窗起点),p2=司马懿(鬼才=任意手牌),
+    // p3=张角(鬼道=黑色手牌),p4=郭嘉(天妒),p5=曹操(无判定族技能)。
+    function makeV2GGame() {
+      const players: PlayerConfig[] = [
+        { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '司马懿', heroId: 'simayi', faction: 'wei' },
+        { id: 'p3', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p4', name: '郭嘉', heroId: 'guojia', faction: 'wei' },
+        { id: 'p5', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      ];
+      const g = new Game({ players, mode: 'identity-5' });
+      g.setResponseProvider({
+        askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' as const }),
+      });
+      g.start();
+      return g;
+    }
+
+    // 播种(drawPile 顶=数组尾,draw 尾弹):push 顺序即结算顺序
+    const seedPile = (g: Game, ...cards: Card[]) => {
+      (g.getState().cardPile as unknown as Card[]).push(...cards);
+    };
+    const pileHasOf = (g: Game, id: string) => g.getDiscardPile().some((c) => c.id === id);
+    const isHeart = (c: Card) => c.suit === 'heart';
+
+    it('V2-G:performJudge 基本流——真抽牌堆顶为判定牌,settleSuccess 定 success,判定牌入弃牌堆', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj1', '杀', 'basic', undefined, 'heart', 3);
+      seedPile(g, seed);
+      let beforePayload: Record<string, unknown> | undefined;
+      g.getEventBus().on('judgeBefore', (e) => {
+        beforePayload = e.data;
+      });
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '测试判定', settleSuccess: isHeart });
+
+      expect(r.judgeCard?.id).toBe('vj1'); // 旧码无统一入口(三套实现并存) → 红(TypeError)
+      expect(r.success).toBe(true); // success 由消费方语义定义(heart → true),旧码 Math.random<0.3 占位 → 红
+      expect(pileHasOf(g, 'vj1')).toBe(true); // 判定牌结算后入弃牌堆
+      // judgeBefore 事件契约(旧"judgeBefore triggers skills"裸 emit 用例随旧架构删除,契约并入此处)
+      expect(beforePayload).toBeDefined();
+      expect(beforePayload!.owner).toBe('p5');
+      expect((beforePayload!.judgeCard as Card).id).toBe('vj1');
+    });
+
+    it('V2-G:judgeAfter 统一 payload——{owner, source, judgeCard 引用, success}', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj2', '杀', 'basic', undefined, 'heart', 3);
+      seedPile(g, seed);
+      let payload: Record<string, unknown> | undefined;
+      g.getEventBus().on('judgeAfter', (e) => {
+        payload = e.data;
+      });
+
+      await g.performJudge({ ownerId: 'p5', source: '测试判定', settleSuccess: isHeart });
+
+      expect(payload).toBeDefined();
+      expect(payload!.owner).toBe('p5'); // 旧码 payload 键三处三样(cardId/judgeCardId/缺字段) → 红
+      expect(payload!.source).toBe('测试判定');
+      expect((payload!.judgeCard as Card).id).toBe('vj2'); // 统一为卡引用(替换与获得需要对象本体)
+      expect(payload!.success).toBe(true);
+    });
+
+    it('V2-G:鬼道替换成立——黑牌离手成新判定牌,原判定牌入弃牌堆,skillTriggered 留痕', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj3', '杀', 'basic', undefined, 'heart', 3);
+      const blackCard = makeCard('gb1', '杀', 'basic', undefined, 'spade', 5);
+      g.getPlayer('p3')!.hand = [blackCard]; // 张角鬼道:黑色手牌
+      seedPile(g, seed);
+      const triggered: string[] = [];
+      g.getEventBus().on('skillTriggered', (e) => {
+        if (e.data.skillId === 'guidao') triggered.push(String(e.data.skillId));
+      });
+      g.setResponseProvider({
+        askForResponse: async (_prompt, player) => {
+          if (player.id === 'p3' && _prompt.message.includes('鬼道')) {
+            return { playerId: player.id, type: 'slash' as const, card: blackCard };
+          }
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: isHeart });
+
+      expect(r.judgeCard?.id).toBe('gb1'); // 替换牌成为新判定牌(旧码 replaceJudgeCard 只烧牌不换判定牌 → 红)
+      expect(r.success).toBe(false); // settleSuccess 吃最终判定牌:spade → heart 判定翻 false
+      expect(pileHasOf(g, 'vj3')).toBe(true); // 原判定牌入弃牌堆(旧码:原判定牌纹丝不动 → 红)
+      expect(g.getPlayer('p3')!.hand.length).toBe(0); // 替换牌真实离手
+      expect(triggered).toEqual(['guidao']); // 替换窗留痕,且不重复发动
+    });
+
+    it('V2-G:鬼道颜色轴——provider 出红牌被拒,判定牌不变、牌不白烧', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj4', '杀', 'basic', undefined, 'heart', 3);
+      const redCard = makeCard('gr1', '闪', 'basic', undefined, 'heart', 5);
+      g.getPlayer('p3')!.hand = [redCard];
+      seedPile(g, seed);
+      g.setResponseProvider({
+        askForResponse: async (_prompt, player) => {
+          if (player.id === 'p3' && _prompt.message.includes('鬼道')) {
+            return { playerId: player.id, type: 'dodge' as const, card: redCard };
+          }
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: isHeart });
+
+      expect(r.judgeCard?.id).toBe('vj4'); // 颜色不符 → 拒绝替换(旧码无校验语义可比对 → 红)
+      expect(r.success).toBe(true);
+      expect(g.getPlayer('p3')!.hand.some((c) => c.id === 'gr1')).toBe(true); // 拒绝零副作用,牌不白烧
+      expect(pileHasOf(g, 'gr1')).toBe(false);
+    });
+
+    it('V2-G:伪造 id 应答拒绝——provider 出不在手的牌,判定牌不变', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj5', '杀', 'basic', undefined, 'heart', 3);
+      g.getPlayer('p3')!.hand = [];
+      seedPile(g, seed);
+      g.setResponseProvider({
+        askForResponse: async (_prompt, player) => {
+          if (player.id === 'p3' && _prompt.message.includes('鬼道')) {
+            return { playerId: player.id, type: 'slash' as const, card: makeCard('nope9', '杀', 'basic') };
+          }
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: isHeart });
+
+      expect(r.judgeCard?.id).toBe('vj5'); // 轴1:不在手 → 拒绝(V2-F 单点权威同原则)
+      expect(pileHasOf(g, 'nope9')).toBe(false);
+    });
+
+    it('V2-G:官方替换口径——后手可反制,每技能每判定至多一次,直至一轮无替换', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj6', '杀', 'basic', undefined, 'heart', 3);
+      const spadeSlash = makeCard('ga1', '杀', 'basic', undefined, 'spade', 6);
+      const clubDodge = makeCard('gz1', '闪', 'basic', undefined, 'club', 8);
+      g.getPlayer('p2')!.hand = [spadeSlash]; // 司马懿鬼才:任意手牌
+      g.getPlayer('p3')!.hand = [clubDodge]; // 张角鬼道:黑色手牌
+      seedPile(g, seed);
+      const triggered: string[] = [];
+      g.getEventBus().on('skillTriggered', (e) => {
+        if (e.data.skillId === 'guicai' || e.data.skillId === 'guidao') triggered.push(String(e.data.skillId));
+      });
+      g.setResponseProvider({
+        askForResponse: async (_prompt, player) => {
+          if (player.id === 'p2' && _prompt.message.includes('鬼才')) {
+            return { playerId: player.id, type: 'slash' as const, card: spadeSlash };
+          }
+          if (player.id === 'p3' && _prompt.message.includes('鬼道')) {
+            return { playerId: player.id, type: 'dodge' as const, card: clubDodge };
+          }
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      // 座位序询问窗从当前回合角色(p1)起:p2 鬼才先换(heart→spade杀),p3 鬼道后手反制(→club闪)
+      const r = await g.performJudge({ ownerId: 'p5', source: '乐不思蜀', settleSuccess: isHeart });
+
+      expect(r.judgeCard?.id).toBe('gz1'); // 最终判定牌=后手反制者的牌(官方口径;旧码替换从不发生 → 红)
+      expect(r.success).toBe(false); // club 非红桃
+      expect(pileHasOf(g, 'vj6')).toBe(true); // 最初判定牌入弃牌堆
+      expect(pileHasOf(g, 'ga1')).toBe(true); // 被反制换下的牌也入弃牌堆
+      expect(g.getPlayer('p2')!.hand.length).toBe(0);
+      expect(g.getPlayer('p3')!.hand.length).toBe(0);
+      expect(triggered.sort()).toEqual(['guicai', 'guidao']); // 每技能每判定至多一次(sort=字母序,断言集合不比顺序)
+    });
+
+    it('V2-G:天妒获得判定牌免入堆——判定者本人(judgeAfter owner 过滤,V2-H holder 模式同源)', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj7', '杀', 'basic', undefined, 'spade', 4);
+      const guojiaHandBefore = g.getPlayer('p4')!.hand.length;
+      seedPile(g, seed);
+
+      const r = await g.performJudge({ ownerId: 'p4', source: '测试判定', settleSuccess: isHeart });
+
+      expect(r.judgeCard?.id).toBe('vj7');
+      expect(g.getPlayer('p4')!.hand.some((c) => c.id === 'vj7')).toBe(true); // 天妒获得(旧码 judgeAfter 零监听+DSL 无 effect 双重死 → 红)
+      expect(g.getPlayer('p4')!.hand.length).toBe(guojiaHandBefore + 1);
+      expect(pileHasOf(g, 'vj7')).toBe(false); // 免入堆
+    });
+
+    it('V2-G:非本人判定天妒不获得(官方"你的判定牌")', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj8', '杀', 'basic', undefined, 'spade', 4);
+      const guojiaHandBefore = g.getPlayer('p4')!.hand.length;
+      seedPile(g, seed);
+
+      await g.performJudge({ ownerId: 'p5', source: '测试判定', settleSuccess: isHeart });
+
+      expect(g.getPlayer('p4')!.hand.length).toBe(guojiaHandBefore); // owner 过滤:别人的判定牌不获得 → 红
+      expect(pileHasOf(g, 'vj8')).toBe(true); // 无人获得 → 入弃牌堆
+    });
+
+    it('V2-G:牌堆+弃牌堆全空 → 判定取消(judgeCard null 不崩,空抽守卫同层保留)', async () => {
+      const g = makeV2GGame();
+      (g.getState().cardPile as unknown as Card[]).length = 0; // drawPile 为活引用,直接清空
+      g.removeFromDiscard(g.getDiscardPile().map((c) => c.id)); // 弃牌堆同清(draw 空时会再洗弃牌堆)
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: isHeart });
+
+      expect(r.judgeCard).toBeNull(); // 判定取消(设计案 §2 修单②:牌堆耗尽 → 判定取消)
+      expect(r.success).toBeUndefined();
+    });
+
+    it('V2-G:延时锦囊判定遇空堆取消——闪电不掉血不离判定区(空抽守卫迁移回归,双绿守卫)', async () => {
+      const g = makeV2GGame();
+      (g.getState().cardPile as unknown as Card[]).length = 0;
+      g.removeFromDiscard(g.getDiscardPile().map((c) => c.id));
+      const p1 = g.getPlayer('p1')!;
+      p1.judgeCards = [makeCard('lt20', '闪电', 'trick', 'delay', 'spade', 2)];
+      const hpBefore = p1.hp;
+
+      await g.handleDelayedTricks();
+
+      expect(p1.hp).toBe(hpBefore); // 判定取消 → 无伤害
+      expect(p1.judgeCards.length).toBe(1); // 闪电留在判定区,待下回合再判
+    });
+
+    it('V2-G:八卦阵迁移回归——判定走统一入口,红判定生效且天妒获得判定牌免入堆', async () => {
+      const g = makeV2GGame();
+      const guojia = g.getPlayer('p4')!;
+      guojia.equipment.armor = makeCard('ba1', '八卦阵', 'equip', 'armor');
+      guojia.hand = [];
+      const seed = makeCard('vj9', '杀', 'basic', undefined, 'heart', 3);
+      seedPile(g, seed);
+      const liubei = g.getPlayer('p1')!;
+      // 郭嘉在座位 4(距离 2):刘备裸装杀程 1 出不了杀,先装长程武器过距离门
+      liubei.equipment.weapon = makeCard('vw1', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4);
+      liubei.hand = [makeCard('vk1', '杀', 'basic')];
+
+      await g.useCard('p1', 'vk1', ['p4']);
+
+      expect(guojia.hp).toBe(guojia.maxHp); // 八卦红判定生效 → 杀被闪掉(旧码独立实现,行为保持)
+      expect(guojia.hand.some((c) => c.id === 'vj9')).toBe(true); // 天妒:自己的判定牌生效后获得(旧码 judgeAfter 旧 payload 零监听 → 红)
+      expect(guojia.hand.length).toBe(1);
+      expect(pileHasOf(g, 'vj9')).toBe(false); // 获得则免入弃牌堆(统一入口 gained 语义覆盖八卦阵)
+    });
   });
 });
 

@@ -330,6 +330,9 @@ const guojia: HeroDefinition = {
       description: '当你的判定牌生效后，你可以获得之',
       type: 'passive',
       trigger: 'judgeAfter',
+      // V2-G:补 effect——原 DSL 无 effect 且 judgeAfter 无监听,双重死零可达(V2-J)。
+      // performJudge 统一入口后 judgeAfter 进 triggerSkills,经 gainJudgeCard 同步获得判定牌。
+      effect: [{ type: 'gainJudgeCard' }],
     },
     {
       id: 'yiji',

@@ -57,6 +57,12 @@ export class SkillResolver {
       if (filter?.anyTarget !== true && event.data.target !== holderId) return false;
     }
 
+    // V2-G:judgeAfter 仅判定者本人技能可触发(天妒"当你的判定牌生效后")——
+    // 与 damageAfter 族同一 holder 过滤模式;judgeBefore 不过滤(鬼才/鬼道"一名角色的判定牌")。
+    if (event.type === 'judgeAfter' && holderId !== undefined && event.data.owner !== holderId) {
+      return false;
+    }
+
     if (def.filter) {
       return this.matchFilter(def.filter, event);
     }
@@ -261,12 +267,16 @@ export class SkillResolver {
           if (!damageSource) break;
           targetId = damageSource;
         }
-        game.damage({
-          source: player.id,
-          target: targetId,
-          amount: value,
-          element: element as 'normal' | 'fire' | 'thunder',
-        });
+        // V2-G:技能伤害 promise tracked——judge 闭包(刚烈反噬)经此分支发出的伤害
+        // 由 drain 二轮捕获,await damage() 的调用方能观察到反噬落定
+        game.trackPendingChain(
+          game.damage({
+            source: player.id,
+            target: targetId,
+            amount: value,
+            element: element as 'normal' | 'fire' | 'thunder',
+          }),
+        );
         break;
       }
       case 'drawCards': {
@@ -278,21 +288,31 @@ export class SkillResolver {
       }
       case 'judge': {
         const targetId = (effect.targetId as string) || (event.data.targetIds as string[])?.[0] || player.id;
-        const card = player.hand[0];
-        if (card) {
-          const result = game.judge(targetId, card);
-          if (effect.then) {
-            const then = effect.then as Record<string, unknown>;
-            // V2-H:excludeSuit 支持反置条件(刚烈官方口径=非红桃才生效)。
-            // 原 DSL 只能表达 then.suit 正向匹配,刚烈曾反置使用导致条件整体反转。
-            const suitMatch = then.excludeSuit
-              ? result.suit !== then.excludeSuit
-              : (!then.suit || result.suit === then.suit);
-            if (suitMatch && then.effect) {
+        const then = effect.then as Record<string, unknown> | undefined;
+        // V2-G:判定走 Game.performJudge 统一入口(真抽牌堆顶+替换询问窗+judgeAfter)。
+        // 旧实现(player.hand[0] 占位不离手+randomCardSuit 随机花色+success=Math.random<0.3
+        // 占位)整体删除。then.excludeSuit/suit 判定条件原样搬进 settleSuccess——
+        // V2-H 的 excludeSuit 反置语义(刚烈官方口径=非红桃)与 then.suit 正向匹配(雷击)不变。
+        // 判定链为异步(替换询问窗),EventBus 监听是同步上下文——fire-and-forget 启动、
+        // trackPendingChain 跟踪,由 damage()/useCard() 终点 drain(调用方确定性)。
+        game.trackPendingChain(
+          (async () => {
+            const judge = await game.performJudge({
+              ownerId: targetId,
+              source: def?.name ?? def?.id ?? '判定',
+              settleSuccess: then
+                ? (c) =>
+                    then.excludeSuit
+                      ? c.suit !== (then.excludeSuit as string)
+                      : !then.suit || c.suit === (then.suit as string)
+                : undefined,
+            });
+            if (!judge.judgeCard) return; // 牌堆耗尽 → 判定取消,then 效果不生效
+            if (judge.success && then?.effect) {
               this.applyEffect(then.effect as Record<string, unknown>, game, player, event, def);
             }
-          }
-        }
+          })(),
+        );
         break;
       }
       case 'chooseTarget': {
@@ -366,22 +386,14 @@ export class SkillResolver {
         }
         break;
       }
-      case 'replaceJudgeCard': {
-        const filter = effect.costFilter as Record<string, unknown> | undefined;
-        const blackCard = player.hand.find((c) =>
-          c.suit === 'spade' || c.suit === 'club'
-        );
-        if (blackCard) {
-          const idx = player.hand.indexOf(blackCard);
-          player.hand.splice(idx, 1);
-          // F001 #7-O1 sweep: 打出的替换判定牌应入弃牌堆(原蒸发)
-          game.discardToPile(blackCard);
-          game.getEventBus().emit('skillTriggered', {
-            skillId: 'guidao',
-            skillName: '鬼道',
-            player: player.id,
-            replacedCard: blackCard.id,
-          });
+      case 'gainJudgeCard': {
+        // V2-G:天妒——"当你的判定牌生效后,你可以获得之"。判定牌对象由 performJudge
+        // 的 judgeAfter 事件携带(卡引用);同步置 gained 标记,performJudge 据此免入弃牌堆。
+        // 旧实现:DSL 无 effect + judgeAfter 无监听,双重死零可达(V2-J)。
+        const judgeCard = event.data.judgeCard as Card | undefined;
+        if (judgeCard) {
+          player.hand.push(judgeCard);
+          event.data.gained = true;
         }
         break;
       }

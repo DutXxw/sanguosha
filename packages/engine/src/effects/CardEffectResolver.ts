@@ -1023,51 +1023,31 @@ export class CardEffectResolver {
   }
 
   private async askForBaguaJudge(target: Player): Promise<boolean> {
-    const judgeCard = this.game.drawCards(target.id, 1)[0];
-    if (!judgeCard) return false;
-
-    const idx = target.hand.findIndex((c) => c.id === judgeCard.id);
-    if (idx !== -1) target.hand.splice(idx, 1);
-
-    this.game.getEventBus().emit('judgeBefore', {
-      player: target.id,
-      cardName: '八卦阵',
-      judgeCardId: judgeCard.id,
-      judgeSuit: judgeCard.suit,
-      judgeNumber: judgeCard.number,
+    // V2-G:判定走统一入口(真抽牌堆顶+judgeBefore/替换询问窗/judgeAfter/天妒/入弃牌堆)。
+    // 旧实现 drawCards 入手再 splice 包袱/judgeBefore+judgeAfter 旧 payload 键三处三样/
+    // 替换窗缺失(鬼才鬼道对八卦阵判定不可反制)/天妒零可达,一并消灭。
+    const judge = await this.game.performJudge({
+      ownerId: target.id,
+      source: '八卦阵',
+      settleSuccess: (c) => c.suit === 'heart' || c.suit === 'diamond',
     });
+    if (!judge.judgeCard) return false; // 牌堆耗尽 → 判定取消,八卦阵不生效(空抽守卫同层保留)
+    if (judge.success) return true;
 
-    // F001 #7-O1 sweep: 判定牌已被扣离手牌(揭示),三区查无——直入堆(官方判定牌入弃牌堆)
-    this.game.discardToPile(judgeCard);
-
-    const isRed = judgeCard.suit === 'heart' || judgeCard.suit === 'diamond';
-
-    this.game.getEventBus().emit('judgeAfter', {
-      player: target.id,
-      cardName: '八卦阵',
-      judgeCardId: judgeCard.id,
-      judgeSuit: judgeCard.suit,
-      judgeNumber: judgeCard.number,
-      success: isRed,
-    });
-
-    if (!isRed) {
-      const prompt: import('@sanguosha/shared').GamePrompt = {
-        type: 'respondCard',
-        message: `${target.name} 的八卦阵判定为黑色，是否使用闪？`,
-        cardFilter: { types: ['dodge'] },
-        timeout: 30,
-      };
-      const response = await this.responseManager.getProvider().askForResponse(prompt, target, this.game);
-      if (response.type === 'dodge' && response.card) {
-        // F001 #7-O1 sweep: 一体弃牌 + F2 守卫——返回值 gate 效应(伪造 id = 没出闪,
-        // 引擎单点权威,不依赖 provider 诚实)
-        const removed = this.game.discardCards(target.id, [response.card.id]);
-        return removed.length > 0;
-      }
-      return false;
+    // 黑色判定:八卦阵失效,目标仍可从手牌出真闪(V2-F 单点权威 gate 不变)
+    const prompt: import('@sanguosha/shared').GamePrompt = {
+      type: 'respondCard',
+      message: `${target.name} 的八卦阵判定为黑色，是否使用闪？`,
+      cardFilter: { types: ['dodge'] },
+      timeout: 30,
+    };
+    const response = await this.responseManager.getProvider().askForResponse(prompt, target, this.game);
+    if (response.type === 'dodge' && response.card) {
+      // F001 #7-O1 sweep: 一体弃牌 + F2 守卫——返回值 gate 效应(伪造 id = 没出闪,
+      // 引擎单点权威,不依赖 provider 诚实)
+      const removed = this.game.discardCards(target.id, [response.card.id]);
+      return removed.length > 0;
     }
-
-    return true;
+    return false;
   }
 }

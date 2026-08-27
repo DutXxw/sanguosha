@@ -189,6 +189,20 @@ export class ResponseManager {
     return this.provider.askForResponse(prompt, player, game);
   }
 
+  // V2-G:判定牌替换询问(鬼才/鬼道,统一入口替换窗)。形状复用 respondCard;
+  // cardFilter types=['all']=可出任意手牌,颜色约束由引擎按技能 cost.filter 两轴校验
+  //(轴1 在手 + 轴2 颜色)。三家内置 provider 对 'all' 均落 'none' → AI 默认不替换
+  //(被动语义与现行一致,砚砚 Q1 裁定)。
+  async askForJudgeReplace(player: Player, game: Game, judgeCard: Card, skillName: string): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'respondCard',
+      message: `${player.name} 是否发动【${skillName}】,打出一张手牌替换判定牌(${judgeCard.name})?`,
+      cardFilter: { types: ['all'] as unknown as string[] },
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
   async askForBountifulHarvestChoice(
     player: Player,
     game: Game,

@@ -8,7 +8,7 @@ import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManage
 import type { ResponseProvider } from '../effects/ResponseManager.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
-import type { Card, Player, GameState, DamageInfo, HealInfo, JudgeResult, PlayerConfig } from '../core/types.js';
+import type { Card, Player, GameState, DamageInfo, HealInfo, PerformJudgeResult, PlayerConfig } from '../core/types.js';
 import { createStandardDeck } from '../cards/standardDeck.js';
 import type { HeroRegistry } from '../heroes/HeroRegistry.js';
 
@@ -65,6 +65,10 @@ export class Game {
   private extraState: Record<string, unknown> = {};
   private heroRegistry?: HeroRegistry;
   private mode: 'identity-5' | 'identity-8' | '1v1';
+  // V2-G:异步技能链跟踪。DSL judge 效果(刚烈/雷击)经 performJudge 走异步替换询问窗,
+  // 而 EventBus 监听是同步上下文——链以 fire-and-forget 启动、tracked 进此队列,
+  // 由 damage()/useCard() 终点 drain,保证 await 调用方观察到链式副作用全部落定(测试确定性)。
+  private pendingSkillChains: Promise<unknown>[] = [];
 
   constructor(config: GameConfig, heroRegistry?: HeroRegistry) {
     this.heroRegistry = heroRegistry;
@@ -100,6 +104,11 @@ export class Game {
       this.triggerSkills(event);
     });
     this.eventBus.on('judgeBefore', (event) => {
+      this.triggerSkills(event);
+    });
+    // V2-G:judgeAfter 进 triggerSkills(天妒可达的前提)——canTrigger 侧按 owner 过滤,
+    // 仅判定者本人技能可触发(V2-H holder 过滤模式同源)。
+    this.eventBus.on('judgeAfter', (event) => {
       this.triggerSkills(event);
     });
 
@@ -139,6 +148,22 @@ export class Game {
 
   setResponseProvider(provider: ResponseProvider): void {
     this.responseManager.setProvider(provider);
+  }
+
+  /**
+   * V2-G:登记异步技能链(DSL judge 效果的 performJudge 闭包/技能伤害 promise)。
+   * SkillResolver 在同步 resolve 中启动异步链后调用;drainPendingChains 在
+   * damage()/useCard() 终点消费,链内新产生的伤害 promise 会被下一轮 snapshot 捕获。
+   */
+  trackPendingChain(p: Promise<unknown>): void {
+    this.pendingSkillChains.push(p);
+  }
+
+  private async drainPendingChains(): Promise<void> {
+    while (this.pendingSkillChains.length > 0) {
+      const snapshot = this.pendingSkillChains.splice(0);
+      await Promise.all(snapshot);
+    }
   }
 
   // V2-D:async 化——返回 Promise 供 server 侧在回合装配(含判定结算/闪电濒死链)
@@ -356,6 +381,9 @@ export class Game {
     }
 
     this.eventBus.emit('damageAfter', { ...info });
+    // V2-G:damageAfter 链(刚烈判定→替换窗→反噬)tracked,等落定再返回——
+    // 调用方 await damage() 即观察到全部链式副作用(判定牌随机面已收敛为真牌面)
+    await this.drainPendingChains();
     return true;
   }
 
@@ -515,35 +543,95 @@ export class Game {
     };
 
     const result = await this.cardEffectResolver.resolve(ctx, opts) as any;
+    // V2-G:cardResolved 链(雷击判定等)tracked,出牌调用终点统一 drain
+    await this.drainPendingChains();
     return { success: true, result };
   }
 
-  judge(playerId: string, card: Card): JudgeResult {
-    const player = this.getPlayer(playerId);
-    if (!player) throw new Error(`Player ${playerId} not found`);
+  /**
+   * V2-G:判定族统一入口(设计案 docs/features/F001-V2G-judge-flow-design.md §2)。
+   * 真抽牌堆顶 → judgeBefore(任意角色判定可触发,鬼才/鬼道) → 替换询问窗 →
+   * success = settleSuccess?.(最终判定牌) → judgeAfter(仅 owner 本人技能可触发,
+   * 天妒经 gainJudgeCard 同步获得并置 gained 标记则免入堆) → 判定牌入弃牌堆。
+   * 旧三套实现(Game.judge 随机花色占位/延时锦囊真牌面无 judgeAfter/八卦阵 payload
+   * 缺字段)全部迁此;替换询问窗口径=官方(后手可反制,每技能每判定至多一次)。
+   * 牌堆+弃牌堆全空 → 判定取消(judgeCard null),空抽守卫同层保留(洗牌不扩本批)。
+   */
+  async performJudge(opts: {
+    ownerId: string;
+    source: string;
+    settleSuccess?: (card: Card) => boolean;
+  }): Promise<PerformJudgeResult> {
+    const owner = this.getPlayer(opts.ownerId);
+    if (!owner) return { judgeCard: null };
 
-    const triggerEvent = this.getEventBus().emit('judgeBefore', {
-      player: playerId,
-      cardId: card.id,
-      cardName: card.name,
+    let judgeCard = this.cardPile.draw(1)[0];
+    if (!judgeCard) return { judgeCard: null };
+
+    this.eventBus.emit('judgeBefore', { owner: opts.ownerId, source: opts.source, judgeCard });
+
+    // 替换询问窗(官方口径,砚砚 Q3 裁定):起点=当前回合角色按座位序;替换后新判定牌
+    // 仍可被后续未发动者再替换(每技能每判定至多一次,后手可反制——司马换红桃躲乐,
+    // 张角再换黑桃);实现=循环不 break + 已发动 set,直至一整轮无替换发生。
+    const fired = new Set<string>();
+    let replacedInPass = true;
+    while (replacedInPass) {
+      replacedInPass = false;
+      let cursor = this.currentTurnIndex;
+      for (let i = 0; i < this.players.length; i++) {
+        const candidate = this.players[cursor];
+        cursor = (cursor + 1) % this.players.length;
+        if (candidate.isDead) continue;
+        const hero = getHeroById(candidate.heroId) ?? this.heroRegistry?.getHero(candidate.heroId);
+        if (!hero) continue;
+        for (const skill of hero.skills) {
+          if (!skill.effect?.some((e) => (e as Record<string, unknown>).type === 'replaceJudgeCard')) continue;
+          const key = `${candidate.id}:${skill.id}`;
+          if (fired.has(key)) continue; // 每技能每判定至多一次
+          const resp = await this.responseManager.askForJudgeReplace(candidate, this, judgeCard, skill.name);
+          const offered = resp.card;
+          const handIdx = offered ? candidate.hand.findIndex((c) => c.id === offered.id) : -1;
+          if (handIdx === -1) continue; // 轴1:伪造 id/不在手 → 不替换(provider 层不可信,V2-A 原则)
+          const offeredCard = candidate.hand[handIdx];
+          // 轴2:颜色约束源自技能 cost.filter(鬼道=黑/鬼才=任意)
+          const cost = skill.cost?.find(
+            (c) => (c as Record<string, unknown>).type === 'playCard',
+          ) as { filter?: { color?: string } } | undefined;
+          const color = cost?.filter?.color;
+          const colorOk =
+            !color ||
+            (color === 'black'
+              ? offeredCard.suit === 'spade' || offeredCard.suit === 'club'
+              : offeredCard.suit === 'heart' || offeredCard.suit === 'diamond');
+          if (!colorOk) continue;
+          candidate.hand.splice(handIdx, 1);
+          this.cardPile.discardOne(judgeCard); // 被替换下的判定牌入弃牌堆
+          judgeCard = offeredCard;
+          fired.add(key);
+          this.eventBus.emit('skillTriggered', {
+            skillId: skill.id,
+            skillName: skill.name,
+            player: candidate.id,
+            source: opts.source,
+            replacedCard: offeredCard.id,
+          });
+          replacedInPass = true;
+        }
+      }
+    }
+
+    const success = opts.settleSuccess?.(judgeCard);
+    const afterEvent = this.eventBus.emit('judgeAfter', {
+      owner: opts.ownerId,
+      source: opts.source,
+      judgeCard,
+      success,
     });
-
-    const result = this.randomCardSuit();
-
-    this.getEventBus().emit('judgeAfter', {
-      player: playerId,
-      cardId: card.id,
-      cardName: card.name,
-      suit: result,
-      success: Math.random() < 0.3,
-    });
-
-    return { card, success: true, suit: result };
-  }
-
-  private randomCardSuit(): 'spade' | 'heart' | 'club' | 'diamond' {
-    const suits = ['spade', 'heart', 'club', 'diamond'] as const;
-    return suits[Math.floor(Math.random() * suits.length)];
+    // 天妒(gainJudgeCard,同步 resolve)获得判定牌则免入堆;否则判定牌入弃牌堆
+    if (!afterEvent.data.gained) {
+      this.cardPile.discardOne(judgeCard);
+    }
+    return { judgeCard, success };
   }
 
   private async enterDyingState(playerId: string, killerId?: string): Promise<void> {
@@ -674,27 +762,24 @@ export class Game {
 
       const card = player.judgeCards[i];
 
-      const judgeCard = this.cardPile.draw(1)[0];
-      if (!judgeCard) continue;
-
-      this.getEventBus().emit('judgeBefore', {
-        player: player.id,
-        cardId: card.id,
-        cardName: card.name,
-        judgeCardId: judgeCard.id,
-        judgeSuit: judgeCard.suit,
-        judgeNumber: judgeCard.number,
+      // V2-G:判定走统一入口 performJudge(真抽牌堆顶/judgeBefore/替换窗/judgeAfter/天妒)。
+      // success 语义:闪电=♠2-9 命中;乐不思蜀=非红桃命中(跳弃牌)。
+      // 牌堆耗尽 → 判定取消(空抽守卫同层保留,洗牌机制不扩本批)。
+      const isLightning = card.name === '闪电';
+      const judge = await this.performJudge({
+        ownerId: player.id,
+        source: card.name,
+        settleSuccess: isLightning
+          ? (c) => c.suit === 'spade' && c.number >= 2 && c.number <= 9
+          : (c) => c.suit !== 'heart',
       });
+      if (!judge.judgeCard) continue;
 
-      this.cardPile.discard([judgeCard]);
-
-      if (card.name === '闪电') {
-        const isLightningHit = judgeCard.suit === 'spade' && judgeCard.number >= 2 && judgeCard.number <= 9;
-        if (isLightningHit) {
+      if (isLightning) {
+        if (judge.success) {
           // V2-D:走正规 damage 链 → hp≤0 进入濒死链,按座位序求桃可救(官方口径)。
-          // 原实现直接扣 hp + 直调 killPlayer,闪电致死无任何被救机会。
-          // V2-H:来源缺省(官方闪电无来源)——自源占位删除,无来源伤害一等建模,
-          // killPlayer 无 killerId 口径不变,击杀奖励同样不结算。
+          // V2-H:来源缺省(官方闪电无来源)——killPlayer 无 killerId 口径不变,
+          // 击杀奖励同样不结算。
           await this.damage({ target: player.id, amount: 3, element: 'thunder' });
           // 命中即入堆;若死亡,killPlayer 清判定区时已入堆——补账前查位防双重入堆
           const idx = player.judgeCards.indexOf(card);
@@ -709,9 +794,9 @@ export class Game {
           const nextPlayer = this.players[nextPlayerIdx];
           nextPlayer.judgeCards.push(card);
         }
-      } else if (card.name === '乐不思蜀') {
-        const isNotHeart = judgeCard.suit !== 'heart';
-        if (isNotHeart) {
+      } else {
+        // 乐不思蜀:非红桃 → 跳过出牌阶段(官方口径)
+        if (judge.success) {
           this.phaseMachine.jumpTo('discard');
         }
         player.judgeCards.splice(i, 1);

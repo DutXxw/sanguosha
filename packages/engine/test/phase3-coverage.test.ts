@@ -197,13 +197,8 @@ describe('Phase 3: 补齐武将技能 + 锦囊单元测试', () => {
       expect(lightningCards.length).toBe(2); // 标准版2张闪电
     });
 
-    it('Game.judge 方法返回判定结果', () => {
-      const judgeCard = makeCard('jc1', '杀', 'basic');
-      const result = game.judge('p1', judgeCard);
-      expect(result).toBeDefined();
-      expect(result.success).toBe(true);
-      expect(['spade', 'heart', 'club', 'diamond']).toContain(result.suit);
-    });
+    // (旧 "Game.judge 方法返回判定结果" 用例随 V2-G 删除:Game.judge 占位实现按设计案
+    // 整体移除,统一入口 performJudge 的完整契约由 effects.test.ts V2-G describe 承接)
 
     it('乐不思蜀判定非红桃跳过出牌阶段', () => {
       // 验证乐不思蜀在标准牌堆中存在
