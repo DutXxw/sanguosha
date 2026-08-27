@@ -1742,7 +1742,13 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     // 不会被开局摸牌吞掉(start 前播种会被 20+ 次开局摸牌抽走,首轮红测踩过)
     const p2 = g.getPlayer('p2')!;
     p2.judgeCards = [makeCard('lb2', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
-    (g.getState().cardPile as unknown as Card[]).push(makeCard('jc9', '杀', 'basic', undefined, 'spade', 7)); // 非红桃 → 生效
+    // 三张法播种(R1):回合摸牌先于判定且从尾 pop,单张播种会被 p2 的 draw-2 摸进手 → 实际判定牌随机(25% 红桃 flake)。
+    // 先 push 真播种再 push 两张假人:假人沉在堆尾被摸牌吃掉,判定恰好抽到真播种。
+    (g.getState().cardPile as unknown as Card[]).push(
+      makeCard('jc9', '杀', 'basic', undefined, 'spade', 7), // 非红桃 → 生效
+      makeCard('dm1', '杀', 'basic'),
+      makeCard('dm2', '杀', 'basic'),
+    );
 
     // 驱动真实回合流:p1 出牌→弃牌→回合移交 p2(其判定阶段结算延时锦囊)
     g.endPlayPhase();
@@ -1765,10 +1771,15 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     await g.start();
 
     const p2 = g.getPlayer('p2')!;
-    p2.maxHp = 1;
-    p2.hp = 1; // 3 点雷伤 → 濒死(非主公,无开局 +1 覆盖)
+    p2.hp = 3; // 3 点雷伤 → hp 0 濒死 → 自桃救回 hp 1(初版 maxHp=1/hp=1 需 3 桃才够救,数学错,R1 修正;曹操 maxHp 4 无需 hack)
     p2.judgeCards = [makeCard('lt4', '闪电', 'trick', 'delay', 'spade', 2)];
-    (g.getState().cardPile as unknown as Card[]).push(makeCard('jc10', '杀', 'basic', undefined, 'spade', 7)); // 黑桃2-9 → 命中
+    // 三张法播种(R1):初版单张播种被 p2 的回合 draw-2 摸进手 → 实际判定随机,~85% miss 时三条断言全过但零覆盖。
+    // 先 push 真播种再 push 两张假人沉底,摸牌吃假人,判定必命中。
+    (g.getState().cardPile as unknown as Card[]).push(
+      makeCard('jc10', '杀', 'basic', undefined, 'spade', 7), // 黑桃2-9 → 命中
+      makeCard('dm3', '杀', 'basic'),
+      makeCard('dm4', '杀', 'basic'),
+    );
     const peach = makeCard('pt2', '桃', 'basic', undefined, 'heart', 5);
     p2.hand = [peach]; // 濒死链从当前回合角色(p2 自己)问起,自桃可自救(官方口径)
     g.setResponseProvider({
@@ -1783,8 +1794,10 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     g.endPlayPhase();
     await g.endDiscardPhase(); // 回合移交 p2 → 判定阶段闪电命中 → 濒死求桃
 
-    expect(p2.isDead).toBe(false); // 旧码延时锦囊在真实流根本不结算(判定阶段被跳过) → 红相来源
-    expect(p2.hp).toBe(1); // 1 - 3 + 1(压 hp 后被桃救回)
+    expect(p2.isDead).toBe(false); // 旧码真实流不结算 → 此行旧码也过;真红来源是下面三行(hp/判定区/入堆)
+    expect(p2.hp).toBe(1); // 3 - 3 + 1(命中扣 3 濒死,自桃救回)——旧码不结算 hp 恒 3 → 红
+    expect(p2.judgeCards.length).toBe(0); // 闪电结算离判定区(初版对 lt4 命运零断言的空洞补口)——旧码恒 1 → 红
+    expect(g.getDiscardPile().filter((c) => c.id === 'lt4').length).toBe(1); // 入堆恰一次(真实流双重入堆防守卫)——旧码 0 → 红
     expect(g.getPhaseMachine().getCurrentPhase()).toBe('play'); // 活下来 → 正常进入出牌阶段
   });
 });
