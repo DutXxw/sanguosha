@@ -365,22 +365,20 @@ export class CardEffectResolver {
       const forceHit = this.hasForceHitModifier(source, target);
       if (!forceHit) {
         const response = await this.responseManager.askForDodge(target, this.game);
-        dodged = response.type === 'dodge' && response.card !== undefined;
-
-        if (dodged && response.card) {
-          // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
-          this.game.discardCards(target.id, [response.card.id]);
-        }
+        // V2-F: 单点权威校验——伪造 id/错名牌 = 未出闪(不误耗真牌)
+        const dodgeCard = response.card
+          ? this.game.takeResponseCard(target.id, response.card.id, { types: ['dodge'] })
+          : undefined;
+        dodged = dodgeCard !== undefined;
 
         // F001 Phase 1: 无双（吕布）— requireMultipleDodge，第一张闪后需第二张闪才完全抵消
         if (dodged && this.hasRequireMultipleDodgeModifier(source)) {
           const secondResponse = await this.responseManager.askForDodge(target, this.game);
-          const secondDodged = secondResponse.type === 'dodge' && secondResponse.card !== undefined;
-          if (secondDodged && secondResponse.card) {
-            // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
-            this.game.discardCards(target.id, [secondResponse.card.id]);
-          } else {
-            // 第二张未出，杀仍命中
+          const secondCard = secondResponse.card
+            ? this.game.takeResponseCard(target.id, secondResponse.card.id, { types: ['dodge'] })
+            : undefined;
+          if (secondCard === undefined) {
+            // 第二张未出(含伪造/错名)，杀仍命中
             dodged = false;
           }
         }
@@ -488,10 +486,11 @@ export class CardEffectResolver {
       });
 
       const response = await this.responseManager.askForSlashForBarbarian(player, this.game);
-      if (response.type === 'slash' && response.card) {
-        // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
-        this.game.discardCards(player.id, [response.card.id]);
-      } else {
+      // V2-F: 单点权威校验——伪造/错名杀 = 未出杀 → 吃 1 伤
+      const slashCard = response.card
+        ? this.game.takeResponseCard(player.id, response.card.id, { types: ['slash'] })
+        : undefined;
+      if (slashCard === undefined) {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
         this.game.damage(dmg);
         damageDealt.push(dmg);
@@ -516,10 +515,11 @@ export class CardEffectResolver {
       });
 
       const response = await this.responseManager.askForDodgeForArrowRain(player, this.game);
-      if (response.type === 'dodge' && response.card) {
-        // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
-        this.game.discardCards(player.id, [response.card.id]);
-      } else {
+      // V2-F: 单点权威校验——伪造/错名闪 = 未出闪 → 吃 1 伤
+      const dodgeCard = response.card
+        ? this.game.takeResponseCard(player.id, response.card.id, { types: ['dodge'] })
+        : undefined;
+      if (dodgeCard === undefined) {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
         this.game.damage(dmg);
         damageDealt.push(dmg);
@@ -704,7 +704,11 @@ export class CardEffectResolver {
     }
 
     const slashResponse = await this.responseManager.askForSlashForBorrowSword(target, this.game);
-    if (slashResponse.type !== 'slash' || !slashResponse.card) {
+    // V2-F: 单点权威校验——伪造/错名杀 = 未出杀 → 武器被收走
+    const slashCard = slashResponse.card
+      ? this.game.takeResponseCard(target.id, slashResponse.card.id, { types: ['slash'] })
+      : undefined;
+    if (slashCard === undefined) {
       const weapon = target.equipment.weapon;
       target.equipment.weapon = undefined as never;
       source.hand.push(weapon);
@@ -717,14 +721,11 @@ export class CardEffectResolver {
       return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
 
-    // F001 #7/O1: 直接 discardCards 查找/移除/入堆一体完成
-    this.game.discardCards(target.id, [slashResponse.card.id]);
-
     const actualTarget = this.game.getPlayer(attackTarget.targetId);
     if (actualTarget) {
       const slashCtx: UseCardContext = {
         source: target,
-        card: slashResponse.card,
+        card: slashCard,
         targets: [actualTarget],
         responses: [],
       };
@@ -954,19 +955,21 @@ export class CardEffectResolver {
 
     for (let i = 0; i < 100; i++) {
       const attackResponse = await this.responseManager.askForSlashInDuel(attacker, this.game);
-      if (attackResponse.type !== 'slash' || !attackResponse.card) {
+      // V2-F: 单点权威校验——伪造/错名杀 = 无杀认输(旧守卫只认 response 形状,不认牌真伪)
+      const attackCard = attackResponse.card
+        ? this.game.takeResponseCard(attacker.id, attackResponse.card.id, { types: ['slash'] })
+        : undefined;
+      if (attackCard === undefined) {
         return attacker;
       }
-      // F001 #7-O1 sweep: 直接 discardCards 查找/移除/入堆一体完成(先 splice 再查区=蒸发);
-      // 旧守卫只 gate 弃牌不 gate 决斗循环,删除语义等价
-      this.game.discardCards(attacker.id, [attackResponse.card.id]);
 
       const defendResponse = await this.responseManager.askForSlashInDuel(defender, this.game);
-      if (defendResponse.type !== 'slash' || !defendResponse.card) {
+      const defendCard = defendResponse.card
+        ? this.game.takeResponseCard(defender.id, defendResponse.card.id, { types: ['slash'] })
+        : undefined;
+      if (defendCard === undefined) {
         return defender;
       }
-      // F001 #7-O1 sweep: 同攻方,一体弃牌
-      this.game.discardCards(defender.id, [defendResponse.card.id]);
 
       [attacker, defender] = [defender, attacker];
     }

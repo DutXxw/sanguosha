@@ -16,6 +16,30 @@ const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
 const IDENTITY_8: Identity[] = ['lord', 'loyalist', 'loyalist', 'rebel', 'rebel', 'rebel', 'rebel', 'spy'];
 const IDENTITY_1V1: Identity[] = ['lord', 'rebel'];
 
+/**
+ * V2-F:cardFilter.types 语义 token → 应答牌名。响应询问的 filter 用语义 token
+ * ('dodge'/'slash'/'peach'/'nullify')而非 CardType,校验时映射回牌名比对。
+ */
+const RESPONSE_TOKEN_TO_NAME: Record<string, string> = {
+  dodge: '闪',
+  slash: '杀',
+  peach: '桃',
+  nullify: '无懈可击',
+};
+
+/**
+ * V2-F:应答牌与询问过滤匹配判定。types 为空 = 不设限(防御性);
+ * 'all' token 放行任意牌;其余 token 按名映射或 CardType 直等;suits 约束存在时一并校验。
+ */
+function cardMatchesResponseFilter(card: Card, filter: { types?: string[]; suits?: string[] } | undefined): boolean {
+  const types = filter?.types ?? [];
+  if (types.length === 0) return true;
+  if (types.includes('all')) return !filter?.suits?.length || filter.suits.includes(card.suit ?? '');
+  const typeOk = types.some((t) => card.name === RESPONSE_TOKEN_TO_NAME[t] || card.type === t);
+  const suitOk = !filter?.suits?.length || filter.suits.includes(card.suit ?? '');
+  return typeOk && suitOk;
+}
+
 export type GameStatus = 'waiting' | 'running' | 'paused' | 'finished';
 
 interface GameConfig {
@@ -292,6 +316,23 @@ export class Game {
    */
   discardToPile(card: Card): void {
     this.cardPile.discardOne(card);
+  }
+
+  /**
+   * V2-F:CardResponse 消费单点权威收口。应答牌必须 (a) 真在应答者手牌
+   * (b) 名匹配询问 cardFilter——两轴都过才离手入弃牌堆并返回被消耗的牌;
+   * 任一不过返回 undefined(零副作用,真牌不误耗),消费方按"未出牌"分支处理。
+   * 伪造 id / 错名牌应答在此一刀切失效——provider 层不可信,引擎层单点权威(V2-A 原则)。
+   */
+  takeResponseCard(playerId: string, cardId: string, filter: { types?: string[]; suits?: string[] } | undefined): Card | undefined {
+    if (!cardId) return undefined;
+    const player = this.getPlayer(playerId);
+    if (!player) return undefined;
+    const inHand = player.hand.find((c) => c.id === cardId);
+    if (!inHand) return undefined; // 轴1:伪造 id / 不在手
+    if (!cardMatchesResponseFilter(inHand, filter)) return undefined; // 轴2:错名牌
+    const removed = this.discardCards(playerId, [cardId]);
+    return removed.length > 0 ? removed[0] : undefined;
   }
 
   async damage(info: DamageInfo): Promise<boolean> {

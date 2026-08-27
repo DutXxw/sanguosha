@@ -1800,6 +1800,178 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(g.getDiscardPile().filter((c) => c.id === 'lt4').length).toBe(1); // 入堆恰一次(真实流双重入堆防守卫)——旧码 0 → 红
     expect(g.getPhaseMachine().getCurrentPhase()).toBe('play'); // 活下来 → 正常进入出牌阶段
   });
+
+  // ===== V2-F:CardResponse 单点权威校验——伪造 id/错名牌应答不生效 =====
+
+  it('V2-F:主闪路径伪造闪 id → 杀照常命中,无牌被误耗', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+    p2.hand = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) =>
+        player.id === 'p2'
+          ? { playerId: player.id, type: 'dodge' as const, card: makeCard('fake1', '闪', 'basic') }
+          : { playerId: player.id, type: 'none' as const },
+    });
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.hp).toBe(p2.maxHp - 1); // 旧码:伪造闪=dodged 免费闪 → 此行红
+    expect(pileHas('fake1')).toBe(false); // 不存在的牌不得入堆
+  });
+
+  it('V2-F:主闪路径错名牌(在手杀冒充闪)→ 命中且真牌不误耗', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const k2 = makeCard('k2', '杀', 'basic');
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+    p2.hand = [k2];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) =>
+        player.id === 'p2'
+          ? { playerId: player.id, type: 'dodge' as const, card: k2 }
+          : { playerId: player.id, type: 'none' as const },
+    });
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.hp).toBe(p2.maxHp - 1); // 旧码:错名牌=免费闪 → 红
+    expect(p2.hand.some((c) => c.id === 'k2')).toBe(true); // 校验先行零副作用:k2 不得被白烧(旧码被错烧入堆) → 红
+    expect(pileHas('k2')).toBe(false);
+  });
+
+  it('V2-F:无双第二闪伪造 id → 杀仍命中,第一闪已被正常消耗', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '吕布', heroId: 'lvbu', faction: 'qun' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p5', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    ];
+    const g = new Game({ players, mode: 'identity-5' });
+    g.start();
+    const p1 = g.getPlayer('p1')!;
+    const p2 = g.getPlayer('p2')!;
+    const d1 = makeCard('d1', '闪', 'basic');
+    p1.hand = [makeCard('k1', '杀', 'basic')];
+    p2.hand = [d1];
+    let dodgeAsked = 0;
+    g.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id === 'p2' && _prompt.cardFilter?.types?.includes('dodge')) {
+          dodgeAsked += 1;
+          if (dodgeAsked === 1) return { playerId: player.id, type: 'dodge' as const, card: d1 };
+          return { playerId: player.id, type: 'dodge' as const, card: makeCard('fake2', '闪', 'basic') };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    await g.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.hp).toBe(p2.maxHp - 1); // 无双需两闪:第二张伪造 → 杀命中(旧码伪造=完全闪避) → 红
+    expect(g.getDiscardPile().some((c) => c.id === 'd1')).toBe(true); // 第一闪真实消耗
+    expect(g.getDiscardPile().some((c) => c.id === 'fake2')).toBe(false);
+  });
+
+  it('V2-F:决斗攻方伪造杀 id → 攻方认输吃伤', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('dl1', '决斗', 'trick')];
+    p2.hand = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) =>
+        player.id === 'p2'
+          ? { playerId: player.id, type: 'slash' as const, card: makeCard('fake3', '杀', 'basic') }
+          : { playerId: player.id, type: 'none' as const },
+    });
+
+    await game.useCard('p1', 'dl1', ['p2']);
+
+    expect(p2.hp).toBe(p2.maxHp - 1); // 决斗先问目标方:伪造=无杀认输吃伤(旧码免杀续环,反噬 p1) → 红
+    expect(p1.hp).toBe(p1.maxHp); // p1 未受伤(旧码 p1 被判败吃伤) → 红
+  });
+
+  it('V2-F:决斗守方伪造杀 id → 守方认输吃伤,攻方真杀已消耗', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const s1 = makeCard('s1', '杀', 'basic');
+    p1.hand = [makeCard('dl1', '决斗', 'trick')];
+    p2.hand = [s1];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id === 'p2') return { playerId: player.id, type: 'slash' as const, card: s1 };
+        return { playerId: player.id, type: 'slash' as const, card: makeCard('fake4', '杀', 'basic') };
+      },
+    });
+
+    await game.useCard('p1', 'dl1', ['p2']);
+
+    expect(p1.hp).toBe(p1.maxHp - 1); // 守方(p1)伪造=无杀认输吃伤(旧码伪造续环) → 红
+    expect(p2.hp).toBe(p2.maxHp); // p2 未受伤(旧码续环后 p2 无牌认输吃伤) → 红
+    expect(pileHas('s1')).toBe(true); // 攻方真杀在任何分支下都应已消耗(守卫)
+  });
+
+  it('V2-F:南蛮伪造杀 id → 吃伤', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('nb1', '南蛮入侵', 'trick')];
+    p2.hand = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) =>
+        player.id === 'p2'
+          ? { playerId: player.id, type: 'slash' as const, card: makeCard('fake5', '杀', 'basic') }
+          : { playerId: player.id, type: 'none' as const },
+    });
+
+    await game.useCard('p1', 'nb1', []);
+
+    expect(p2.hp).toBe(p2.maxHp - 1); // 旧码:伪造杀=免伤 → 红
+    expect(pileHas('fake5')).toBe(false);
+  });
+
+  it('V2-F:万箭伪造闪 id → 吃伤', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('wj1', '万箭齐发', 'trick')];
+    p2.hand = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) =>
+        player.id === 'p2'
+          ? { playerId: player.id, type: 'dodge' as const, card: makeCard('fake6', '闪', 'basic') }
+          : { playerId: player.id, type: 'none' as const },
+    });
+
+    await game.useCard('p1', 'wj1', []);
+
+    expect(p2.hp).toBe(p2.maxHp - 1); // 旧码:伪造闪=免伤 → 红
+    expect(pileHas('fake6')).toBe(false);
+  });
+
+  it('V2-F:借刀伪造杀 id → 武器被收走,刀不出鞘', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    p1.hand = [makeCard('jd1', '借刀杀人', 'trick')];
+    p2.equipment.weapon = makeCard('wq1', '诸葛连弩', 'equip', 'weapon');
+    p2.hand = [];
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        if (player.id !== 'p2') return { playerId: player.id, type: 'none' as const };
+        if (_prompt.type === 'chooseTarget') {
+          return { playerId: player.id, type: 'chooseTarget' as any, targetId: 'p3' };
+        }
+        return { playerId: player.id, type: 'slash' as const, card: makeCard('fake7', '杀', 'basic') };
+      },
+    });
+
+    await game.useCard('p1', 'jd1', ['p2']);
+
+    expect(p1.hand.some((c) => c.id === 'wq1')).toBe(true); // 旧码:伪造杀=刀出鞘,武器不被收 → 红
+    expect(p3.hp).toBe(p3.maxHp); // 旧码:拿伪造牌对象对 p3 出杀,p3 无闪吃伤 → 红
+    expect(pileHas('fake7')).toBe(false);
+  });
 });
 
 
