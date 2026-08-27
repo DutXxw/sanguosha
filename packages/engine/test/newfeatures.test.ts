@@ -343,35 +343,102 @@ describe('CardEffectResolver - new weapon effects', () => {
   });
 });
 
-describe('CardEffectResolver - zhaba shemao (丈八蛇矛)', () => {
+describe('CardEffectResolver - zhangba spear explicit as-slash entry (F001 #5 redesign)', () => {
   let game: Game;
+  let spear: Card;
 
   beforeEach(() => {
     game = makeGame();
+    spear = makeCard('zb', '丈八蛇矛', 'equip', 'weapon', 'spade', 12, 3);
+    game.getPlayer('p1')!.equipment.weapon = spear;
+    // 目标清空手牌避免闪/八卦干扰伤害断言
+    game.getPlayer('p2')!.hand = [];
   });
 
-  it('zhaba shemao allows playing non-slash cards as slash', () => {
+  it('converts two distinct in-hand cards into a slash: damage dealt and both cards spent', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
-    const zhaba = makeCard('zb', '丈八蛇矛', 'equip', 'weapon', 'spade', 12, 3);
-    p1.equipment.weapon = zhaba;
-    const trick = makeCard('trick1', '无中生有', 'trick');
-    p1.hand = [trick];
+    p1.hand = [
+      makeCard('m1', '闪', 'basic'),
+      makeCard('m2', '顺手牵羊', 'trick'),
+      makeCard('m3', '桃', 'basic'), // 无关牌不应被消耗
+    ];
+    const hpBefore = p2.hp;
 
-    const resolver = game.getCardEffectResolver();
-    expect(resolver.canUseCard(p1, trick, [p2])).toBe(true);
+    const r = await game.useCard('p1', 'm1', ['p2'], { asName: '杀', extraMaterialIds: ['m2'] });
+
+    expect(r.success).toBe(true);
+    expect(p2.hp).toBe(hpBefore - 1);
+    expect(p1.hand.map((c) => c.id)).toEqual(['m3']);
   });
 
-  it('zhaba shemao fails when no other cards to combine', () => {
+  it('accepts an equipment-type hand card as material (any two HAND cards, official wording)', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
-    const zhaba = makeCard('zb', '丈八蛇矛', 'equip', 'weapon', 'spade', 12, 3);
-    p1.equipment.weapon = zhaba;
-    const slash = makeCard('s1', '杀', 'basic');
-    p1.hand = [slash];
+    p1.hand = [
+      makeCard('e1', '诸葛连弩', 'equip', 'weapon'),
+      makeCard('b1', '闪', 'basic'),
+    ];
+    const hpBefore = p2.hp;
 
-    const resolver = game.getCardEffectResolver();
-    expect(resolver.canUseCard(p1, slash, [p2])).toBe(true);
+    const r = await game.useCard('p1', 'b1', ['p2'], { asName: '杀', extraMaterialIds: ['e1'] });
+
+    expect(r.success).toBe(true);
+    expect(p2.hp).toBe(hpBefore - 1);
+    expect(p1.hand.length).toBe(0);
+  });
+
+  it('requires the spear to be equipped', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.equipment.weapon = undefined;
+    p1.hand = [makeCard('m1', '闪', 'basic'), makeCard('m2', '闪', 'basic')];
+
+    const r = await game.useCard('p1', 'm1', ['p2'], { asName: '杀', extraMaterialIds: ['m2'] });
+
+    expect(r.success).toBe(false);
+    expect(p1.hand.length).toBe(2); // 拒绝时不扣任何牌
+  });
+
+  it('rejects when second material is missing or duplicates the lead card', async () => {
+    const p1 = game.getPlayer('p1')!;
+
+    p1.hand = [makeCard('only1', '闪', 'basic')];
+    const noSecond = await game.useCard('p1', 'only1', [], { asName: '杀', extraMaterialIds: [] });
+    expect(noSecond.success).toBe(false);
+
+    p1.hand = [makeCard('a1', '闪', 'basic'), makeCard('a2', '桃', 'basic')];
+    const dup = await game.useCard('p1', 'a1', [], { asName: '杀', extraMaterialIds: ['a1'] });
+    expect(dup.success).toBe(false);
+    expect(p1.hand.length).toBe(2);
+  });
+
+  it('enforces conversion whitelist: only 杀 is allowed', async () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('c1', '杀', 'basic'), makeCard('c2', '闪', 'basic')];
+
+    const r = await game.useCard('p1', 'c1', ['p2'], { asName: '桃', extraMaterialIds: ['c2'] });
+
+    expect(r.success).toBe(false);
+  });
+
+  it('once-per-turn slash limit still applies to converted slash (same-source legality)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [
+      makeCard('k1', '闪', 'basic'),
+      makeCard('k2', '桃', 'basic'),
+      makeCard('k3', '闪', 'basic'),
+      makeCard('k4', '无中生有', 'trick'),
+    ];
+
+    const first = await game.useCard('p1', 'k1', ['p2'], { asName: '杀', extraMaterialIds: ['k2'] });
+    expect(first.success).toBe(true);
+
+    const second = await game.useCard('p1', 'k3', ['p2'], { asName: '杀', extraMaterialIds: ['k4'] });
+    expect(second.success).toBe(false);
+    // 被拒后素材不得被扣
+    expect(p1.hand.map((c) => c.id)).toEqual(['k3', 'k4']);
   });
 });
 

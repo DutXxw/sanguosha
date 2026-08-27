@@ -137,7 +137,11 @@ export class OfflineGameMode {
     switch (action.type) {
       case 'playCard': {
         if (!action.cardId) return false;
-        this.game.useCard(this.humanPlayerId, action.cardId, action.targetIds ?? []).then((result) => {
+        // F001 #5: 透传显式转化出牌(丈八蛇矛两牌当杀)
+        this.game.useCard(this.humanPlayerId, action.cardId, action.targetIds ?? [], {
+          asName: action.asCardName,
+          extraMaterialIds: action.materialCardIds,
+        }).then((result) => {
           this.emitToHuman('game:actionResult', { action, success: result.success, result: result.result });
           this.broadcastGameState();
           if (result.success) {

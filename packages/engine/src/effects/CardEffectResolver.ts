@@ -20,6 +20,12 @@ export interface UseCardResult {
   cancelled: boolean;
 }
 
+/** F001 #5 重设计: 显式转化出牌选项——两牌当杀统一入口(丈八蛇矛) */
+export interface UseAsOptions {
+  asName?: string;
+  extraMaterialIds?: string[];
+}
+
 export class CardEffectResolver {
   private game: Game;
   private responseManager: ResponseManager;
@@ -95,7 +101,22 @@ export class CardEffectResolver {
     this.game.endPlayPhase();
   }
 
-  async resolve(ctx: UseCardContext): Promise<UseCardResult> {
+  async resolve(rawCtx: UseCardContext, opts?: UseAsOptions): Promise<UseCardResult> {
+    let ctx = rawCtx;
+    if (opts?.asName) {
+      // F001 #5 重设计: 显式转化出牌——素材合法性已在 canUseCard 验过, 此处扣第二张
+      // 素材(主卡由调用方扣除)并按转化后的虚拟牌进入标准结算。
+      const virtual = this.prepareAsPlay(rawCtx.source, rawCtx.card, opts);
+      if (!virtual) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+      for (const id of opts.extraMaterialIds ?? []) {
+        const idx = rawCtx.source.hand.findIndex((c) => c.id === id);
+        if (idx !== -1) {
+          rawCtx.source.hand.splice(idx, 1);
+          this.game.discardCards(rawCtx.source.id, [id]);
+        }
+      }
+      ctx = { ...rawCtx, card: virtual };
+    }
     const { card, source, targets } = ctx;
 
     this.game.getEventBus().emit('cardUsed', {
@@ -150,19 +171,10 @@ export class CardEffectResolver {
       case '乐不思蜀':
         return this.resolveIndulgence(ctx);
       default:
+        // F001 #5 重设计: 蛇矛隐式死分支移除(原分支要求非标准牌名, 标准堆下零可达)——
+        // 两牌当杀统一走 Game.useCard 的 opts.asName 显式入口。
         if (card.type === 'equip') {
           return this.resolveEquip(ctx);
-        }
-        // 丈八蛇矛：将任意基本/锦囊牌当杀使用，需额外消耗一张手牌
-        if (source.equipment.weapon?.name === '丈八蛇矛' && (card.type === 'basic' || card.type === 'trick')) {
-          const extraCard = source.hand.find((c) => c.type === 'basic' || c.type === 'trick');
-          if (extraCard) {
-            const extraIdx = source.hand.indexOf(extraCard);
-            source.hand.splice(extraIdx, 1);
-            this.game.discardCards(source.id, [extraCard.id]);
-          }
-          // 按杀结算（仅额外消耗，canUseCard 已确认有第二张牌）
-          return this.resolveSlash({ ...ctx, card: { ...card, name: '杀', type: 'basic' as const } });
         }
         return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
@@ -199,8 +211,28 @@ export class CardEffectResolver {
     return false;
   }
 
-  canUseCard(player: Player, card: Card, targets: Player[]): boolean {
-    switch (card.name) {
+  /**
+   * F001 #5 重设计: 显式转化出牌的公共选项——asName 当前白名单仅 '杀'(丈八蛇矛),
+   * extraMaterialIds 为第二张素材卡 ID(cardId 为第一张)。
+   */
+  private prepareAsPlay(source: Player, rawCard: Card, opts: UseAsOptions): Card | null {
+    if (opts.asName !== '杀') return null; // 白名单: 当前唯一转化目标
+    if (source.equipment.weapon?.name !== '丈八蛇矛') return null;
+    const extras = opts.extraMaterialIds ?? [];
+    if (extras.length !== 1 || extras[0] === rawCard.id) return null; // 恰一张且不与主素材重复
+    if (!source.hand.some((c) => c.id === extras[0])) return null; // 素材必须真实在手
+    // 官方语义: 任意两张手牌当杀(类型不限, 手中装备类卡亦可作素材), 不再按 basic/trick 过滤
+    return { ...rawCard, name: '杀', type: 'basic' };
+  }
+
+  canUseCard(player: Player, card: Card, targets: Player[], opts?: UseAsOptions): boolean {
+    let effective = card;
+    if (opts?.asName) {
+      const virtual = this.prepareAsPlay(player, card, opts);
+      if (!virtual) return false;
+      effective = virtual;
+    }
+    switch (effective.name) {
       case '杀': {
         const slashUsed = this.game.getExtraState('slashUsedThisTurn') as number || 0;
         const hasZhugeCrossbow = player.equipment.weapon?.name === '诸葛连弩';
@@ -240,7 +272,7 @@ export class CardEffectResolver {
         if (targets.length !== 1) return false;
         const target = targets[0];
         const dist = this.getDistance(player, target);
-        const maxDist = card.name === '顺手牵羊' ? 1 : Infinity;
+        const maxDist = effective.name === '顺手牵羊' ? 1 : Infinity;
         return dist <= maxDist && this.hasRemovableCards(target);
       }
       case '无懈可击':
@@ -253,13 +285,11 @@ export class CardEffectResolver {
       case '乐不思蜀':
         return targets.length === 1;
       default:
-        if (card.type === 'equip') {
+        if (effective.type === 'equip') {
           return true;
         }
-        if (player.equipment.weapon?.name === '丈八蛇矛') {
-          const otherBasic = player.hand.filter((c) => c.id !== card.id && (c.type === 'basic' || c.type === 'trick'));
-          return otherBasic.length >= 1;
-        }
+        // F001 #5 重设计: 旧蛇矛隐式死分支移除(要求非标准牌名, 标准堆下零可达)——
+        // 两牌当杀统一走 Game.useCard 的 opts.asName 显式入口
         return false;
     }
   }

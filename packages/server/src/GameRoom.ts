@@ -187,7 +187,11 @@ export class GameRoom {
     switch (action.type) {
       case 'playCard': {
         if (!action.cardId) return false;
-        this.game.useCard(player.playerId, action.cardId, action.targetIds ?? []).then((result) => {
+        // F001 #5: 透传显式转化出牌(丈八蛇矛两牌当杀)
+        this.game.useCard(player.playerId, action.cardId, action.targetIds ?? [], {
+          asName: action.asCardName,
+          extraMaterialIds: action.materialCardIds,
+        }).then((result) => {
           this.emitToPlayer(socketId, 'game:actionResult', {
             action,
             success: result.success,

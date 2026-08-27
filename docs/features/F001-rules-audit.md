@@ -58,7 +58,7 @@ created: 2026-08-27
 | 2 | 击杀奖励 | **真缺**:全仓无 killReward 字样 + killPlayer 全文零奖励分支(只有 dieBefore/dieAfter 事件+清场+checkVictory)。杀反贼摸3/主公杀忠臣弃全均未实现 | Game.killPlayer L293-315(dieAfter 是将来挂奖励的唯一挂点) |
 | 3 | 弃牌手牌上限 | **实装且三处同源**:上限=当前体力 `hand.length - hp` ✓。细节缺口:超限自动弃前 N 张(`slice(0, excess)`),真人玩家无自选弃牌交互(AI 有 discardValue 排序挑选) | Game.endDiscardPhase L159-172 / getDiscardRequirement L174 / AIDecisionEngine L181 |
 | 4 | 装备唯一性替换 | **正确实装**:同栏旧装 → 弃牌堆,新装入栏,官方替换语义一致;equipAfter 事件齐全 | CardEffectResolver.resolveEquip L824-846 |
-| 5 | 丈八蛇矛 | **失效实装(死代码)**:两处蛇矛分支都在 switch default(可卡 L259 / 解算 L157),要求牌名不在 17 种标准名内才可达——而标准堆 108 张全是标准名,**正常游戏路径不可触发**。且素材过滤排除 equip 牌,偏离官方"任意两张手牌" | 详见下方展开 |
+| 5 | 丈八蛇矛 | **失效实装(死代码)→ ✅ 已重设计**:原两处分支在 switch default(可卡 L259 / 解算 L157),要求非标准牌名才可达而标准堆全是标准名=不可触发;已按五节 #2 以显式 `asCardName` 入口重建并删除死分支 | 见下方展开 + 五节 #2 |
 | 6 | AI 合法性同源 | **单源确认**:AI tryPlayCard 直调 `resolver.canUseCard`,杀/决斗选目标亦复用 `isInRange`。server 无第二套合法性实现 | OfflineAIPlayer L36 → AIDecisionEngine.tryPlayCard L258 / findBestTargets L278,L314 |
 
 ### #5 丈八蛇矛失效机理展开
@@ -94,13 +94,13 @@ created: 2026-08-27
   - ❌ **零断言**:濒死求桃链、击杀奖励、装备替换语义(resolveEquip 无直接行为断言,仅经 fixture 间接经过)、AI 合法性单源;
   - ⚠️ **假阳性**:蛇矛两条(newfeatures.test.ts L346-376,详见二节 #5.2);
   - 结论维持 v1 判断成立:**208 绿 ≠ 规则有护栏**,六项疑点中过半无验证。
-- 测试基数更新:**306 total**(engine 210 + server 96;V2-A 修复净增 2 条,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
+- 测试基数更新:**310 total**(engine 214 + server 96;V2-A 净增 2 条、蛇矛重设计净增 4 条,v1 文档成文时的 271 已过时,BACKLOG 同步修正)
 - **5/8 人真实路径下,一至四节的全部逻辑从未 E2E 过**——identity{5,8}.e2e.test.ts 止于 game:start 开局不变量。方向 A 的教训:真实路径首跑曾抓出 game:state 泄漏洞,同族风险适用于本节全部实装面
 
 ## 五、建议开发排序(v2 后刷新,复审定稿)
 
 1. **V2-A 濒死白嫖洞堵漏** —— ✅ 已完成:引擎侧收口(`askForPeach` 校验 `card ∈ hand && card.name==='桃'`)+ provider 找卡域收窄回手牌、无效响应统一按放弃(none)处理;红先绿后——引擎濒死攻守双用例活体复现白嫖(修复前 isDead=false 续命成功)、server 两条既有"特性测试"实为漏洞固化已断言反转。306 全绿
-2. **蛇矛重设计**:触发协议需显式入口(如 playCard 附 as:'杀'+双素材 ID),替换 switch-default 隐式路径;修素材过滤=任意两张手牌;同步把两条僵尸测试改写为真覆盖。复审补充:F003 未来技能牌若引入非标准牌名将**静默激活这条死分支**——显式入口是最硬的预防理由
+2. **蛇矛重设计** —— ✅ 已完成:shared `GameAction` 增 `asCardName`/`materialCardIds` 显式字段;`Game.useCard` 第四参透传;resolver `prepareAsPlay` 校验白名单('杀')/蛇矛在场/双素材真实在手且互不重复,转化后进原生 `case '杀'` 结算(限次/范围/空城全量复用=单源红利);素材语义修正官方口径"任意两张手牌"(手中装备类卡可作素材);旧隐式死分支双删除;server 双转发点透传,AI 路径维持不动。六条真覆盖替换僵尸测试
 3. **击杀奖励实现**:killPlayer dieAfter 处挂身份判断(rebel 被杀→凶手摸3;lord 杀 loyalist→弃全),纯增量
 4. **濒死链升级为座位序全员求桃**(中等工作量,牵 ResponseManager provider 多人询问编排);V2-C(playAs 代救素材自动选取)随此项一并与主链行为对齐
 5. **多人局行动合法性 E2E**(identity-8 骨架扩招):护栏建在 1-4 修复后的实装面上,避免在死代码/漏洞上浪费测试建设

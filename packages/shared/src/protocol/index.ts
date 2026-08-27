@@ -10,6 +10,10 @@ export interface GameAction {
   skillId?: string;
   targetIds?: string[];
   cardIds?: string[];
+  /** F001 丈八蛇矛重设计: 显式转化出牌——将 cardId + materialCardIds 两张手牌当作 asCardName 使用(当前白名单仅 '杀') */
+  asCardName?: string;
+  /** 转化出牌的第二张素材卡 ID(cardId 为第一张,两者都必须真实在手) */
+  materialCardIds?: string[];
 }
 
 export interface GamePrompt {

@@ -3,6 +3,7 @@ import { EventBus } from '../events/EventBus.js';
 import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
 import { CardEffectResolver } from '../effects/CardEffectResolver.js';
+import type { UseAsOptions } from '../effects/CardEffectResolver.js';
 import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManager.js';
 import type { ResponseProvider } from '../effects/ResponseManager.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
@@ -386,7 +387,12 @@ export class Game {
     this.extraState[key] = value;
   }
 
-  async useCard(playerId: string, cardId: string, targetIds: string[] = []): Promise<{ success: boolean; result?: unknown }> {
+  async useCard(
+    playerId: string,
+    cardId: string,
+    targetIds: string[] = [],
+    opts?: UseAsOptions,
+  ): Promise<{ success: boolean; result?: unknown }> {
     const player = this.getPlayer(playerId);
     if (!player || player.isDead) return { success: false };
 
@@ -395,7 +401,7 @@ export class Game {
 
     const targets = targetIds.map((id) => this.getPlayer(id)).filter((p): p is Player => p !== undefined);
 
-    if (!this.cardEffectResolver.canUseCard(player, card, targets)) {
+    if (!this.cardEffectResolver.canUseCard(player, card, targets, opts)) {
       return { success: false };
     }
 
@@ -409,7 +415,7 @@ export class Game {
       responses: [],
     };
 
-    const result = await this.cardEffectResolver.resolve(ctx) as any;
+    const result = await this.cardEffectResolver.resolve(ctx, opts) as any;
     return { success: true, result };
   }
 
