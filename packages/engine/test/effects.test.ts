@@ -2361,6 +2361,70 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(triggered.sort()).toEqual(['guicai', 'guidao']); // 每技能每判定至多一次(sort=字母序,断言集合不比顺序)
     });
 
+    // ===== V2-G 余留①(server prompt 打磨):无合法替换牌的挂技者不发无效询问 =====
+    // 旧码:替换窗对每个挂 replaceJudgeCard 技者无条件 askForJudgeReplace,两轴校验
+    // (在手+颜色)全在响应后——鬼才空手/鬼道全红也收 prompt,AI 落 none 无碍,
+    // 人类对局多一次无效询问。修点=Game.performJudge 询问发起前的前置守卫。
+    it('V2-G 余留①:鬼道手牌全红 → 不发替换询问(prompt 零发放,判定牌不变)', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj10', '杀', 'basic', undefined, 'heart', 3);
+      g.getPlayer('p3')!.hand = [makeCard('gr10', '闪', 'basic', undefined, 'heart', 5)]; // 全红,鬼道无合法牌
+      seedPile(g, seed);
+      const promptsToP3: string[] = [];
+      g.setResponseProvider({
+        askForResponse: async (prompt, player) => {
+          if (player.id === 'p3') promptsToP3.push(prompt.message);
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: isHeart });
+
+      expect(promptsToP3).toEqual([]); // 旧码:无合法牌仍收替换询问 → 红(server prompt 打磨点)
+      expect(r.judgeCard?.id).toBe('vj10'); // 判定牌不变
+    });
+
+    it('V2-G 余留①:鬼才空手牌 → 不发替换询问(空手=无可打牌)', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj11', '杀', 'basic', undefined, 'heart', 3);
+      g.getPlayer('p2')!.hand = []; // 司马懿鬼才:空手
+      seedPile(g, seed);
+      const promptsToP2: string[] = [];
+      g.setResponseProvider({
+        askForResponse: async (prompt, player) => {
+          if (player.id === 'p2') promptsToP2.push(prompt.message);
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: isHeart });
+
+      expect(promptsToP2).toEqual([]); // 旧码:空手仍收询问 → 红
+      expect(r.judgeCard?.id).toBe('vj11');
+    });
+
+    it('V2-G 余留①:鬼道手牌含黑仍正常询问(对照——前置守卫不过度收窄)', async () => {
+      const g = makeV2GGame();
+      const seed = makeCard('vj12', '杀', 'basic', undefined, 'heart', 3);
+      g.getPlayer('p3')!.hand = [
+        makeCard('gr12', '闪', 'basic', undefined, 'heart', 5),
+        makeCard('gb12', '杀', 'basic', undefined, 'club', 6),
+      ]; // 有黑有红 → 询问照发
+      seedPile(g, seed);
+      const promptsToP3: string[] = [];
+      g.setResponseProvider({
+        askForResponse: async (prompt, player) => {
+          if (player.id === 'p3') promptsToP3.push(prompt.message);
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      const r = await g.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: isHeart });
+
+      expect(promptsToP3.length).toBeGreaterThan(0); // 有合法牌 → 询问必须发出(守卫不过度收窄)
+      expect(r.judgeCard?.id).toBe('vj12'); // provider 落 none → 不替换
+    });
+
     it('V2-G:天妒获得判定牌免入堆——判定者本人(judgeAfter owner 过滤,V2-H holder 模式同源)', async () => {
       const g = makeV2GGame();
       const seed = makeCard('vj7', '杀', 'basic', undefined, 'spade', 4);
