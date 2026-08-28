@@ -290,6 +290,15 @@ export class GameRoom {
     return this.players;
   }
 
+  /**
+   * F001 #5 可观察点:只读暴露运行中的引擎实例(对局诊断/E2E 布景——
+   * 行动合法性 E2E 需开局后布置手牌/体力/牌堆顶,动作与响应全走 socket 协议)。
+   * 返回 null=未开局。与 index.ts matchQueue 暴露同款"可观察点"先例,非业务入口。
+   */
+  getGame(): Game | null {
+    return this.game;
+  }
+
   getSocketId(playerId: string): string | undefined {
     return this.players.find((p) => p.playerId === playerId)?.socketId;
   }

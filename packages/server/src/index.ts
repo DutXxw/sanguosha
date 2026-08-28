@@ -25,6 +25,11 @@ export interface ServerHandle {
   io: Server;
   /** F006 匹配队列引用（可观察点：断言排队人数，如断线出队） */
   matchQueue: MatchQueue;
+  /**
+   * F001 #5 可观察点：按 roomId 取房（E2E 布景经 GameRoom.getGame() 触达引擎状态；
+   * 只读语义，调用方不得借道变更房间玩家表）。找不到返回 undefined。
+   */
+  getRoom: (roomId: string) => GameRoom | undefined;
 }
 
 /**
@@ -274,5 +279,5 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     });
   }
 
-  return { app, httpServer, io, matchQueue };
+  return { app, httpServer, io, matchQueue, getRoom: (roomId: string) => rooms.get(roomId) };
 }
