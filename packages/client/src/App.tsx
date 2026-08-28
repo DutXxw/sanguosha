@@ -69,6 +69,7 @@ function App() {
   const enqueuePrompt = useGameStore((state) => state.enqueuePrompt);
   const clearPrompts = useGameStore((state) => state.clearPrompts);
   const resetGame = useGameStore((state) => state.resetGame);
+  const error = useGameStore((state) => state.error);
   const setError = useGameStore((state) => state.setError);
   const selectCard = useGameStore((state) => state.selectCard);
   const togglePlayerSelection = useGameStore((state) => state.togglePlayerSelection);
@@ -88,6 +89,24 @@ function App() {
 
   const addLogEntry = useCallback((entry: string) => {
     setGameLog((prev) => [...prev.slice(-50), entry]);
+  }, []);
+
+  // 砚砚 UX 修单①:挂载时探测本地服务(/health 经 vite 代理),不可达立即挂横幅——
+  // 把「点开始游戏才在日志里炸 Failed to fetch」提前到进页面就明示。
+  // 仅探测一次:服务后起的场景由开局/操作时的可行动错误文案兜底。
+  const [serverUnreachable, setServerUnreachable] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE}/health`)
+      .then((res) => {
+        if (alive) setServerUnreachable(!res.ok);
+      })
+      .catch(() => {
+        if (alive) setServerUnreachable(true);
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   // 武将是静态数据(STANDARD_HEROES,与模式无关):mount 时加载一次。
@@ -577,7 +596,31 @@ function App() {
     return (
       <div style={{ textAlign: 'center', padding: '2rem', fontFamily: 'sans-serif', minHeight: '100vh', background: '#1a1a2e', color: '#eee' }}>
         <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>⚔️ 三国杀 Online</h1>
-        <p style={{ color: '#888', marginBottom: '2rem' }}>规则引擎优先 · 数据驱动 · 自定义武将</p>
+        <p style={{ color: '#888', marginBottom: '1rem' }}>规则引擎优先 · 数据驱动 · 自定义武将</p>
+        {(serverUnreachable || error) && (
+          <div
+            onClick={() => setError(null)}
+            style={{
+              margin: '0 auto 1.5rem',
+              maxWidth: '760px',
+              padding: '10px 16px',
+              borderRadius: '8px',
+              background: '#3d1f2e',
+              border: '1px solid #e94560',
+              color: '#ffb4b4',
+              fontSize: '14px',
+              cursor: 'pointer',
+              textAlign: 'left',
+            }}
+          >
+            {serverUnreachable && (
+              <div style={{ marginBottom: error ? '4px' : 0 }}>
+                ⚠️ 本地服务未启动：请运行 <code>pnpm dev:server</code> 后刷新本页（离线对战与匹配也依赖本地服务）
+              </div>
+            )}
+            {error && <div>❌ {error}（点击本条关闭）</div>}
+          </div>
+        )}
         <div style={{ display: 'flex', gap: '2rem', justifyContent: 'center', flexWrap: 'wrap' }}>
           <div style={{
             background: '#16213e',
@@ -728,7 +771,9 @@ function App() {
             border: '1px solid #0f3460',
           }}>
             <h2 style={{ color: '#53c9b1', marginBottom: '1rem' }}>🤖 单机对战 AI</h2>
-            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>和 AI 对战，无需等待其他玩家</p>
+            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>
+              和 AI 对战，无需等待其他玩家（本地服务模式：由本机 pnpm dev:server 托管对局）
+            </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <input
                 value={name}
@@ -924,7 +969,7 @@ function App() {
             ← 退出
           </button>
           <span style={{ fontSize: '14px', color: '#666', alignSelf: 'center' }}>
-            {appMode === 'online' ? `房间: ${roomId}` : '离线模式'} | 玩家: {playerId || '...'}
+            {appMode === 'online' ? `房间: ${roomId}` : '离线模式（本地服务）'} | 玩家: {playerId || '...'}
           </span>
         </div>
         <div style={{ flex: 1, overflow: 'auto' }}>
