@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { SOCKET_URL } from './apiBase';
 
 export interface Card {
   id: string;
@@ -59,8 +60,8 @@ export class SocketClient {
   constructor(
     roomId: string,
     name: string,
-    serverUrl: string = 'http://localhost:3001',
     onPlayerIdAssigned?: (playerId: string) => void,
+    serverUrl: string = SOCKET_URL,
   ) {
     this.onPlayerIdAssigned = onPlayerIdAssigned;
     this.connect(roomId, name, serverUrl);

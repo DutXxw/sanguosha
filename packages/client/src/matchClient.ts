@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { SOCKET_URL } from './apiBase';
 
 /**
  * F006 Phase 4: 匹配队列客户端。
@@ -24,8 +25,8 @@ export class MatchClient {
   private pendingJoin: (() => void) | null = null;
 
   constructor(
-    serverUrl: string,
     private handlers: MatchClientHandlers,
+    serverUrl: string = SOCKET_URL,
   ) {
     this.socket = io(serverUrl, { path: '/socket.io/' });
     this.bind();

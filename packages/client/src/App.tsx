@@ -5,6 +5,7 @@ import { GameLog } from './components/GameLog';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
+import { API_BASE } from './apiBase';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
 
@@ -93,12 +94,15 @@ function App() {
   // 曾被 appMode==='offline' 门槛锁死,导致在线选将面板(L777)只剩裸 heroId 可渲染
   useEffect(() => {
     let alive = true;
-    fetch('http://localhost:3001/api/heroes')
+    fetch(`${API_BASE}/api/heroes`)
       .then((res) => res.json())
       .then((data) => {
         if (alive && Array.isArray(data)) setHeroes(data);
       })
-      .catch(() => {}); // server 未启动时静默,离线开局下拉框回落 "刘备" fallback(L706)
+      .catch(() => {
+        // server 未启动时回落 "刘备" fallback(L706)——但留诊断痕迹,别让用户无感知到开局才炸
+        console.warn('[App] /api/heroes 加载失败(后端未启动?),武将列表回落默认项');
+      });
     return () => {
       alive = false;
     };
@@ -111,7 +115,7 @@ function App() {
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch('http://localhost:3001/api/rooms');
+        const res = await fetch(`${API_BASE}/api/rooms`);
         if (!res.ok) return;
         const data = await res.json();
         // 过滤 playerCount===0:手动建房必有座,0 人房只会是 GC 待回收的匹配幽灵房
@@ -135,7 +139,7 @@ function App() {
 
     const poll = setInterval(async () => {
       try {
-        const res = await fetch(`http://localhost:3001/api/offline/state/${playerIdRef.current}`);
+        const res = await fetch(`${API_BASE}/api/offline/state/${playerIdRef.current}`);
         if (!res.ok) return;
         const data = await res.json();
 
@@ -353,7 +357,7 @@ function App() {
   const handleConnect = useCallback((roomOverride?: string) => {
     const targetRoom = roomOverride || roomId;
     if (!targetRoom || !name) return;
-    const client = new SocketClient(targetRoom, name, 'http://localhost:3001', (assignedId) => {
+    const client = new SocketClient(targetRoom, name, (assignedId) => {
       playerIdRef.current = assignedId;
       setPlayerId(assignedId);
       setMyPlayerId(assignedId);
@@ -382,7 +386,7 @@ function App() {
     addLogEntry(`🎮 开始离线游戏，选择武将: ${selectedHero}`);
 
     try {
-      const res = await fetch('http://localhost:3001/api/offline/start', {
+      const res = await fetch(`${API_BASE}/api/offline/start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerId: offlinePlayerId, name, heroId: selectedHero, mode: offlineMode }),
@@ -392,21 +396,22 @@ function App() {
         addLogEntry('✅ 离线游戏已启动');
       }
     } catch (err) {
-      setError('无法启动离线游戏');
-      addLogEntry(`❌ 离线游戏启动失败: ${err}`);
+      // 网络层失败(后端未启动/不可达)与服务端错误分开提示,给可行动指引
+      setError('无法连接游戏服务:请确认后端已启动(pnpm dev:server)后重试');
+      addLogEntry(`❌ 离线游戏启动失败: ${err}(后端不可达?请运行 pnpm dev:server)`);
     }
   }, [name, selectedHero, setMyPlayerId, addLogEntry, setError]);
 
   const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; skillId?: string; targetIds?: string[]; cardIds?: string[] }) => {
     if (appMode !== 'offline') return;
     try {
-      await fetch('http://localhost:3001/api/offline/action', {
+      await fetch(`${API_BASE}/api/offline/action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerId: playerIdRef.current, action }),
       });
     } catch (err) {
-      addLogEntry(`❌ 操作失败: ${err}`);
+      addLogEntry(`❌ 操作失败: ${err}(后端不可达?请运行 pnpm dev:server)`);
     }
   }, [appMode, addLogEntry]);
 
@@ -533,7 +538,7 @@ function App() {
   const handleQuickMatch = useCallback((mode: '1v1' | 'identity-5' | 'identity-8') => {
     if (!name || matchStatus === 'queued') return;
     setMatchMessage('');
-    const mc = new MatchClient('http://localhost:3001', {
+    const mc = new MatchClient({
       onQueued: () => setMatchStatus('queued'),
       onMatched: (rid) => {
         teardownMatchClient(mc);
