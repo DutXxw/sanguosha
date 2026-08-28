@@ -546,12 +546,12 @@ describe('F001 #5: identity-8 行动合法性（socket 真实流，护栏建在 
       return p1.judgeCards.length === 1;
     });
 
-    // 三张法播种（R1 同款）：先 push 真判定牌再 push 两张假人——座位1 回合摸牌从尾
-    // pop 吃掉两张假人，判定恰好抽到真播种（黑桃 → 乐命中）
+    // 三张法播种（V2-L 官方序镜像）：判定先于摸牌且从尾 pop——判定牌最后 push（尾=判定位），
+    // 判定吃真播种（黑桃 → 乐命中），座位1 回合摸牌吃掉两张假人（红桃 → 若误判即红）
     const judgeCard = makeCard('e2e_t5_judge', '杀', 'basic', 'spade', 3);
     const dummyA = makeCard('e2e_t5_dummy_a', '闪', 'basic', 'heart', 4);
     const dummyB = makeCard('e2e_t5_dummy_b', '闪', 'basic', 'heart', 5);
-    seedPile(game, judgeCard, dummyA, dummyB);
+    seedPile(game, dummyA, dummyB, judgeCard);
 
     clients[0].emit('game:action', { type: 'pass' }); // 主公结束出牌（弃牌由默认路由）
 
@@ -581,10 +581,11 @@ describe('F001 #5: identity-8 行动合法性（socket 真实流，护栏建在 
     clients[0].emit('game:action', { type: 'playCard', cardId: le.id, targetIds: [playerIds[1]] });
     await waitState(ctxs[0], () => game.getPlayer(playerIds[1])!.judgeCards.length === 1);
 
+    // V2-L 官方序镜像:判定牌最后 push(尾=判定位)——旧序播种下官方判定会吃到 spade 假人 → 假命中
     const judgeCard = makeCard('e2e_t6_judge', '杀', 'basic', 'heart', 3);
     const dummyA = makeCard('e2e_t6_dummy_a', '闪', 'basic', 'spade', 4);
     const dummyB = makeCard('e2e_t6_dummy_b', '闪', 'basic', 'spade', 5);
-    seedPile(game, judgeCard, dummyA, dummyB);
+    seedPile(game, dummyA, dummyB, judgeCard);
 
     clients[0].emit('game:action', { type: 'pass' });
     // 乐不命中 → 座位1 正常进入 play 相位（无 prompt 等输入），须显式 pass 推进到座位2

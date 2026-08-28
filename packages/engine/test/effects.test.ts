@@ -1730,12 +1730,12 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     // 不会被开局摸牌吞掉(start 前播种会被 20+ 次开局摸牌抽走,首轮红测踩过)
     const p2 = g.getPlayer('p2')!;
     p2.judgeCards = [makeCard('lb2', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
-    // 三张法播种(R1):回合摸牌先于判定且从尾 pop,单张播种会被 p2 的 draw-2 摸进手 → 实际判定牌随机(25% 红桃 flake)。
-    // 先 push 真播种再 push 两张假人:假人沉在堆尾被摸牌吃掉,判定恰好抽到真播种。
+    // 三张法播种(V2-L 官方序镜像):判定先于摸牌且从尾 pop → 判定牌最后 push(尾=判定位)。
+    // 先 push 两张假人再 push 真播种:判定恰好抽到真播种,摸牌吃掉两张假人。
     (g.getState().cardPile as unknown as Card[]).push(
-      makeCard('jc9', '杀', 'basic', undefined, 'spade', 7), // 非红桃 → 生效
       makeCard('dm1', '杀', 'basic'),
       makeCard('dm2', '杀', 'basic'),
+      makeCard('jc9', '杀', 'basic', undefined, 'spade', 7), // 非红桃 → 生效
     );
 
     // 驱动真实回合流:p1 出牌→弃牌→回合移交 p2(其判定阶段结算延时锦囊)
@@ -1745,6 +1745,39 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(g.getPhaseMachine().getCurrentPhase()).toBe('discard'); // 跳过出牌,停在弃牌
     expect(p2.hand.length).toBe(6); // 摸牌阶段不跳(4 开局 + 2 回合)
     expect(g.getDiscardPile().some((c) => c.id === 'lb2')).toBe(true); // 结算后入堆
+  });
+
+  it('V2-L:官方相位序——判定消费先于摸牌消费(顶牌喂判定,次序喂摸牌)', async () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const g = new Game({ players, mode: 'identity-5' });
+    g.setResponseProvider({
+      askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' as const }),
+    });
+    await g.start();
+
+    // 顺序判别播种(尾先 pop):官方序(判定先)判定吃 heart杀 → 未命中 → play 相位,
+    // 摸牌吃两张 spade 杀;旧现序(摸牌先)摸牌吃 heart杀+spade杀、判定吃 spade 杀 →
+    // 命中 → discard 相位。断言对旧码红,钉死官方序不被回退(V2-L 设计案 §3.3)。
+    const p2 = g.getPlayer('p2')!;
+    p2.judgeCards = [makeCard('lb9', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
+    (g.getState().cardPile as unknown as Card[]).push(
+      makeCard('vx1', '杀', 'basic', undefined, 'spade', 4),
+      makeCard('vx2', '杀', 'basic', undefined, 'spade', 5),
+      makeCard('vx3', '杀', 'basic', undefined, 'heart', 3),
+    );
+
+    g.endPlayPhase();
+    await g.endDiscardPhase();
+
+    expect(g.getPhaseMachine().getCurrentPhase()).toBe('play'); // 判定吃 heart → 未命中 → 有出牌阶段
+    expect(p2.hand.some((c) => c.id === 'vx1')).toBe(true); // spade 杀被摸牌消费(非判定)
+    expect(p2.hand.some((c) => c.id === 'vx2')).toBe(true);
   });
 
   it('V2-D:真实回合流闪电命中致死可被救,活下来继续出牌阶段', async () => {
@@ -1761,12 +1794,12 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     const p2 = g.getPlayer('p2')!;
     p2.hp = 3; // 3 点雷伤 → hp 0 濒死 → 自桃救回 hp 1(初版 maxHp=1/hp=1 需 3 桃才够救,数学错,R1 修正;曹操 maxHp 4 无需 hack)
     p2.judgeCards = [makeCard('lt4', '闪电', 'trick', 'delay', 'spade', 2)];
-    // 三张法播种(R1):初版单张播种被 p2 的回合 draw-2 摸进手 → 实际判定随机,~85% miss 时三条断言全过但零覆盖。
-    // 先 push 真播种再 push 两张假人沉底,摸牌吃假人,判定必命中。
+    // 三张法播种(V2-L 官方序镜像):判定先于摸牌且从尾 pop → 判定牌最后 push(尾=判定位)。
+    // 判定吃真播种(黑桃2-9 命中),摸牌吃掉两张假人。
     (g.getState().cardPile as unknown as Card[]).push(
-      makeCard('jc10', '杀', 'basic', undefined, 'spade', 7), // 黑桃2-9 → 命中
       makeCard('dm3', '杀', 'basic'),
       makeCard('dm4', '杀', 'basic'),
+      makeCard('jc10', '杀', 'basic', undefined, 'spade', 7), // 黑桃2-9 → 命中
     );
     const peach = makeCard('pt2', '桃', 'basic', undefined, 'heart', 5);
     p2.hand = [peach]; // 濒死链从当前回合角色(p2 自己)问起,自桃可自救(官方口径)
@@ -2079,14 +2112,14 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       const guojia = g.getPlayer('p3')!;
       xiahoudun.judgeCards = [makeCard('lt9', '闪电', 'trick', 'delay', 'spade', 2)];
       const guojiaHandBefore = guojia.hand.length;
-      // 四张法播种(V2-D R1 三张法 + V2-G 判定锚定):回合摸牌从尾 pop 吃掉两张假人,
-      // 第 3 弹=闪电判定恰黑桃 7 → 命中;第 4 弹=刚烈判定恰红桃 → 不反噬(旧码 hand[0]
-      // 占位素材+Math.random stub 随 V2-G 迁移删除,判定随机面=牌堆顶播种即确定)
+      // 四张法播种(V2-L 官方序镜像):判定先于摸牌且从尾 pop → 闪电判定牌最后 push(尾=判定位)
+      // 黑桃 7 → 命中;摸牌吃 dm6/dm5;若判定族误触发(如刚烈误发自伤回归)先吃 dm6(非红)
+      // → 反噬 → hp 断言即红(旧码 hand[0] 占位素材+Math.random stub 随 V2-G 迁移删除)
       (g.getState().cardPile as unknown as Card[]).push(
         makeCard('gh4', '杀', 'basic', undefined, 'heart', 5),
-        makeCard('jc11', '杀', 'basic', undefined, 'spade', 7),
         makeCard('dm5', '杀', 'basic'),
         makeCard('dm6', '杀', 'basic'),
+        makeCard('jc11', '杀', 'basic', undefined, 'spade', 7),
       );
 
       // 驱动真实回合流:p1(主公)回合结束 → 移交 p2 → 判定阶段闪电命中

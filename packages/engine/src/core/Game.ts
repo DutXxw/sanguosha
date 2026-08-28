@@ -262,17 +262,17 @@ export class Game {
   }
 
   /**
-   * V2-D:回合装配 = 摸牌 → 判定(延时锦囊结算) → 出牌。
-   * 无延时锦囊时全同步(零微任务延迟,既有调用方时序不变);
+   * V2-L:回合装配 = 判定(延时锦囊结算) → 摸牌 → 出牌(官方相位序,与 PhaseMachine
+   * PHASE_ORDER 声明序对齐)。设计案:docs/features/F001-V2L-phase-order-design.md §3.1。
+   * 无延时锦囊回合保持 V2-D 同步前缀纪律(判定空转,摸牌+跳转全同步零微任务);
    * 有延时锦囊时返回 Promise,由调用方(start/nextTurn)透传给上层 await。
-   * 摸牌先于判定:乐不思蜀只跳过出牌(官方口径),弃牌阶段的手牌上限计数
-   * 必须含本回合摸牌,GameRoom 的弃牌 prompt 又随 jumpTo('discard') 同步发出,
-   * 故摸牌不能晚于判定结算。
+   * 旧序"摸牌先于判定"的偏离根因:旧装配在乐不思蜀命中时就地 jumpTo('discard'),
+   * 若摸牌在其后会被吞掉、弃牌计数缺牌——现跳转统一收口到摸牌之后,约束消失。
    */
   private beginPlayerTurn(): void | Promise<void> {
     const currentPlayer = this.getCurrentPlayer();
-    this.drawCards(currentPlayer.id, 2);
     if (currentPlayer.judgeCards.length === 0) {
+      this.drawCards(currentPlayer.id, 2);
       this.phaseMachine.jumpTo('play');
       return;
     }
@@ -280,7 +280,7 @@ export class Game {
   }
 
   private async finishTurnSetup(currentPlayer: Player): Promise<void> {
-    await this.handleDelayedTricks();
+    const skipPlay = await this.handleDelayedTricks(); // 判定阶段
     if (this.status !== 'running') return; // 闪电致死可能已终局
     if (currentPlayer.isDead) {
       // 判定阶段死亡(闪电):回合移交下家
@@ -288,8 +288,8 @@ export class Game {
       if (next) await next;
       return;
     }
-    if (this.phaseMachine.getCurrentPhase() === 'discard') return; // 乐不思蜀命中已跳弃牌
-    this.phaseMachine.jumpTo('play');
+    this.drawCards(currentPlayer.id, 2); // 摸牌阶段恒发生(乐不思蜀只跳过出牌,官方口径)
+    this.phaseMachine.jumpTo(skipPlay ? 'discard' : 'play');
   }
 
   drawCards(playerId: string, count: number): Card[] {
@@ -790,8 +790,13 @@ export class Game {
    * 判定阶段:延时锦囊结算。V2-D 起为公开 async 方法——由回合装配
    * (beginPlayerTurn → finishTurnSetup)显式驱动并 await,测试亦直调以确定性等待。
    */
-  async handleDelayedTricks(): Promise<void> {
+  /**
+   * V2-L:返回乐不思蜀命中标记(skipPlay),跳转不再就地发生——官方序下判定后摸牌
+   * 仍要发生,统一由回合装配(finishTurnSetup)摸牌后收口 jumpTo('discard')。
+   */
+  async handleDelayedTricks(): Promise<boolean> {
     const player = this.getCurrentPlayer();
+    let skipPlay = false;
 
     for (let i = player.judgeCards.length - 1; i >= 0; i--) {
       // 闪电致死时 killPlayer 已清空判定区,余下结算无意义,直接终止
@@ -832,15 +837,16 @@ export class Game {
           nextPlayer.judgeCards.push(card);
         }
       } else {
-        // 乐不思蜀:非红桃 → 跳过出牌阶段(官方口径)
+        // 乐不思蜀:非红桃 → 跳过出牌阶段(官方口径)。V2-L:落标记不就地跳转
         if (judge.success) {
-          this.phaseMachine.jumpTo('discard');
+          skipPlay = true;
         }
         player.judgeCards.splice(i, 1);
         // F001 #7-O1 sweep: 同闪电,直入堆
         this.cardPile.discard([card]);
       }
     }
+    return skipPlay;
   }
 }
 
