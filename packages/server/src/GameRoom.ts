@@ -291,9 +291,11 @@ export class GameRoom {
   }
 
   /**
-   * F001 #5 可观察点:只读暴露运行中的引擎实例(对局诊断/E2E 布景——
+   * F001 #5 可观察点:暴露运行中的引擎实例(对局诊断/E2E 布景——
    * 行动合法性 E2E 需开局后布置手牌/体力/牌堆顶,动作与响应全走 socket 协议)。
-   * 返回 null=未开局。与 index.ts matchQueue 暴露同款"可观察点"先例,非业务入口。
+   * 注意返回的是**可变 Game 引用**(E2E 布景恰依赖可写性),非只读快照——
+   * 生产零外部调用方,仅测试/诊断可写。返回 null=未开局。
+   * 与 index.ts matchQueue 暴露同款"可观察点"先例,非业务入口。
    */
   getGame(): Game | null {
     return this.game;
