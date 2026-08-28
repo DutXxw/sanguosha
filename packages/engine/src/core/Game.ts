@@ -376,11 +376,19 @@ export class Game {
     target.hp -= info.amount;
     this.eventBus.emit('damageTaken', { ...info });
 
+    // V2-H 余留②:死亡路径标记——damageAfter 已由 enterDyingState 内前移 emit 时为 true
+    let diedInDying = false;
+
     if (target.hp <= 0) {
-      await this.enterDyingState(target.id, info.source);
+      diedInDying = await this.enterDyingState(target.id, info.source, info);
     }
 
-    this.eventBus.emit('damageAfter', { ...info });
+    // V2-H 余留②(官方遗计口径):死亡路径的 damageAfter 已在 enterDyingState 内、
+    // killPlayer 清牌前 emit(官方"受到伤害后"技能触发资格在伤害时判定,死亡清牌前
+    // 结算——遗计摸入物随死亡清牌自然归弃牌堆,无尸体留牌);存活/救活路径在此 emit。
+    if (!diedInDying) {
+      this.eventBus.emit('damageAfter', { ...info });
+    }
     // V2-G:damageAfter 链(刚烈判定→替换窗→反噬)tracked,等落定再返回——
     // 调用方 await damage() 即观察到全部链式副作用(判定牌随机面已收敛为真牌面)
     await this.drainPendingChains();
@@ -642,9 +650,16 @@ export class Game {
     return { judgeCard, success };
   }
 
-  private async enterDyingState(playerId: string, killerId?: string): Promise<void> {
+  /**
+   * V2-H 余留②:返回值=死亡路径下 damageAfter 是否已在本方法内前移 emit。
+   * 官方"受到伤害后"技能(遗计/刚烈)触发资格在伤害时判定,致死伤害不使其失效——
+   * 触发点定在死亡确认后、killPlayer 清牌前:此时 isDead 仍 false,drawCards 等
+   * effect 守卫不挡,摸入物随死亡清牌自然归弃牌堆(官方流序,无尸体留牌问题);
+   * 若在 killPlayer(isDead=true)后才触发,须再给 drawCards/清尸开洞——补丁摞补丁。
+   */
+  private async enterDyingState(playerId: string, killerId?: string, damageInfo?: DamageInfo): Promise<boolean> {
     const dying = this.getPlayer(playerId);
-    if (!dying) return;
+    if (!dying) return false;
 
     // F001 #4 濒死链升级(经典规则口径):从当前回合角色开始按行动顺序,
     // 每名存活角色依次获得一次使用桃的机会;一轮后仍未脱离濒死则重新询问。
@@ -665,10 +680,16 @@ export class Game {
       }
 
       if (!saved) {
+        // V2-H 余留②:死亡清牌前触发"受到伤害后"技能(官方流序),并告知调用方
+        // damageAfter 已 emit,勿重复。payload 与存活路径 {...info} 同构。
+        if (damageInfo) {
+          this.eventBus.emit('damageAfter', { ...damageInfo });
+        }
         this.killPlayer(playerId, killerId);
-        return;
+        return true;
       }
     }
+    return false;
   }
 
   private async askForPeach(responderId: string, dyingId: string): Promise<boolean> {

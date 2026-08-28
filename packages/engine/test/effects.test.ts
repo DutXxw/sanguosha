@@ -2098,6 +2098,50 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(guojia.hand.length).toBe(guojiaHandBefore); // 旧码:遗计对闪电+自伤两笔伤害各误发 +4 → 红
       expect(xiahoudun.judgeCards.length).toBe(0); // 闪电结算离判定区(双绿)
     });
+
+    // ===== V2-H 余留②(server 打磨后首个自决工作块):致死伤害仍触发被打者 damageAfter 族 =====
+    // 时序根因:damage() 内 enterDyingState(无人救 → killPlayer 置 isDead+清牌)先于
+    // damageAfter 落定,triggerSkills 的 isDead 短路把致死伤害的"受到伤害后"技能一并吞掉;
+    // 官方口径(审计 V2-H 行定案):遗计对致死伤害仍触发。修法=triggerSkills 致死窗口
+    //(damageAfter+target 本人+非终局)+damage 尾部清尸(死者摸入物无归处,随死亡归弃牌堆)。
+    it('V2-H 余留②:致死伤害仍触发遗计(官方口径)——摸入物随死亡归弃牌堆,尸体不留牌', async () => {
+      const g = makeV2HGame();
+      const guojia = g.getPlayer('p3')!;
+      // 播种遗计摸入物(draw 尾弹,push 顺序即摸牌序):旧码遗计不触发,二牌留牌堆
+      (g.getState().cardPile as unknown as Card[]).push(
+        makeCard('yj1', '杀', 'basic', undefined, 'heart', 5),
+        makeCard('yj2', '闪', 'basic', undefined, 'diamond', 6),
+      );
+
+      await g.damage({ source: 'p1', target: 'p3', amount: 3, element: 'normal' }); // 3-3=0 濒死,全员 none → 死亡
+
+      expect(guojia.isDead).toBe(true);
+      expect(g.getDiscardPile().some((c) => c.id === 'yj1')).toBe(true); // 旧码:isDead 短路吞掉遗计,播种牌留牌堆 → 红
+      expect(g.getDiscardPile().some((c) => c.id === 'yj2')).toBe(true);
+      expect(guojia.hand.length).toBe(0); // 摸入物发生在死亡清牌之后,随死亡归弃牌堆(防尸体留牌脏状态)
+    });
+
+    it('V2-H 余留②:濒死被救活后遗计照发(窗口与清尸不波及救活路径,双绿守卫)', async () => {
+      const g = makeV2HGame();
+      const guojia = g.getPlayer('p3')!;
+      guojia.hp = 1;
+      const peach = makeCard('yjp1', '桃', 'basic', undefined, 'heart', 5);
+      guojia.hand = [peach]; // 自救素材(askForPeach 收口:牌必须真实在应答者手中)
+      g.setResponseProvider({
+        askForResponse: async (prompt, player) => {
+          if (player.id === 'p3' && prompt.message.includes('濒死')) {
+            return { playerId: player.id, type: 'peach' as const, card: peach };
+          }
+          return { playerId: player.id, type: 'none' as const };
+        },
+      });
+
+      await g.damage({ source: 'p1', target: 'p3', amount: 1, element: 'normal' });
+
+      expect(guojia.isDead).toBe(false); // 自救成功
+      expect(guojia.hp).toBe(1);
+      expect(guojia.hand.length).toBe(2); // 1(桃耗)-1+2(遗计)= 2;窗口/清尸不误伤救活路径
+    });
   });
 
   // ===== V2-E:顺手牵羊判定区落空修复(canUse 含判定区、resolve 只处理 hand/equipment 的断层) =====
