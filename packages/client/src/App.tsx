@@ -283,8 +283,8 @@ function App() {
     const handleGameOver = (data: { winner?: string }) => {
       clearPrompts();
       if (data?.winner) {
+        // 胜方通知走日志(🏆)——error 通道是错误语义,正常终局走红横幅会误导(砚砚 F1 修单)
         addLogEntry(`🏆 游戏结束！胜方: ${data.winner}`);
-        setError(`游戏结束！胜方: ${data.winner}`);
       }
     };
 
