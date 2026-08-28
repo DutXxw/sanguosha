@@ -362,6 +362,11 @@ export class Game {
   }
 
   async damage(info: DamageInfo): Promise<boolean> {
+    // V2-H 余留② R1(砚砚复审):终局后伤害结算单点切断——死亡路径 damageAfter 前移后,
+    // 刚烈等 fire-and-forget 反噬链经 drainPendingChains 落在已 finished 棋盘上,可把
+    // 主公反噬致死并经 checkVictory 翻转 winner,还会对已终局对局发濒死求桃 prompt。
+    // 正常流中 finished 只出现在末次 killPlayer 之后,本守卫零误伤。
+    if (this.status === 'finished') return false;
     const target = this.getPlayer(info.target);
     if (!target || target.isDead) return false;
 
@@ -718,6 +723,9 @@ export class Game {
   }
 
   private checkVictory(): void {
+    // V2-H 余留② R1 防御双保险:winner 已定局后不再重判(endGame 幂等保护,
+    // 防终局后任何路径再次 endGame 覆盖 winner)
+    if (this.status === 'finished') return;
     const lordAlive = this.players.some((p) => p.identity === 'lord' && !p.isDead);
     const rebelsAlive = this.players.some((p) => p.identity === 'rebel' && !p.isDead);
 

@@ -2099,11 +2099,12 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(xiahoudun.judgeCards.length).toBe(0); // 闪电结算离判定区(双绿)
     });
 
-    // ===== V2-H 余留②(server 打磨后首个自决工作块):致死伤害仍触发被打者 damageAfter 族 =====
+    // ===== V2-H 余留②:致死伤害仍触发被打者 damageAfter 族 =====
     // 时序根因:damage() 内 enterDyingState(无人救 → killPlayer 置 isDead+清牌)先于
     // damageAfter 落定,triggerSkills 的 isDead 短路把致死伤害的"受到伤害后"技能一并吞掉;
-    // 官方口径(审计 V2-H 行定案):遗计对致死伤害仍触发。修法=triggerSkills 致死窗口
-    //(damageAfter+target 本人+非终局)+damage 尾部清尸(死者摸入物无归处,随死亡归弃牌堆)。
+    // 官方口径(审计 V2-H 行定案):遗计对致死伤害仍触发。修法=死亡路径 damageAfter 前移
+    // (enterDyingState 内死亡确认后、killPlayer 清牌前 emit——官方"触发资格在伤害时判定、
+    // 清牌前结算"流序,摸入物随死亡清牌自然归弃牌堆,无尸体留牌问题)。
     it('V2-H 余留②:致死伤害仍触发遗计(官方口径)——摸入物随死亡归弃牌堆,尸体不留牌', async () => {
       const g = makeV2HGame();
       const guojia = g.getPlayer('p3')!;
@@ -2141,6 +2142,39 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(guojia.isDead).toBe(false); // 自救成功
       expect(guojia.hp).toBe(1);
       expect(guojia.hand.length).toBe(2); // 1(桃耗)-1+2(遗计)= 2;窗口/清尸不误伤救活路径
+    });
+
+    // R1 修单(砚砚复审发现):前移 emit 使刚烈链以 fire-and-forget 登记后,killPlayer →
+    // checkVictory 可先 endGame(finished),尾部 drainPendingChains 里反噬 damage 落在已
+    // 终局棋盘——主公被反噬致死 → checkVictory 无守卫再 endGame → winner 翻转。
+    // 修法=damage() 入口 finished 守卫(单点切断终局后伤害结算,兼消终局后濒死 prompt)
+    // + checkVictory 顶部同款守卫(防御双保险)。本用例同时即刚烈致死路径的首条覆盖。
+    it('V2-H 余留② R1:终局后刚烈反噬不结算——winner 不被翻转,终局后零状态变更', async () => {
+      const g = makeV2HGame();
+      // 布景:主公(p1)对最后反贼(p2 夏侯惇)造成致命伤;spy(p5)已死 → p2 死即 endGame('lord')
+      const p1 = g.getPlayer('p1')!;
+      const p2 = g.getPlayer('p2')!;
+      p1.identity = 'lord';
+      p1.hp = 1; // 反噬 1 伤即濒死(旧码:终局后反噬链杀死主公 → winner 翻转)
+      p2.identity = 'rebel';
+      p2.hp = 1;
+      g.getPlayer('p3')!.identity = 'loyalist';
+      g.getPlayer('p4')!.identity = 'loyalist';
+      g.getPlayer('p5')!.identity = 'spy';
+      g.getPlayer('p5')!.isDead = true; // checkVictory:rebel+spy 全灭 → endGame('lord')
+      // 播种刚烈判定牌(非红桃 → 刚烈命中反噬,抽牌堆顶=数组尾)
+      (g.getState().cardPile as unknown as Card[]).push(makeCard('gj1', '杀', 'basic', undefined, 'spade', 7));
+      let capturedWinner: string | undefined;
+      g.getEventBus().on('gameOver', (e) => {
+        capturedWinner = String(e.data.winner);
+      });
+
+      await g.damage({ source: 'p1', target: 'p2', amount: 1, element: 'normal' });
+
+      expect(p2.isDead).toBe(true); // 主公击杀最后反贼
+      expect(capturedWinner).toBe('lord'); // 旧码:终局后反噬链杀死主公 → checkVictory 再 endGame('rebel') → 红
+      expect(p1.isDead).toBe(false); // 终局后反噬不得致死主公(旧码 → 红)
+      expect(p1.hp).toBe(1); // 终局后零状态变更(旧码:反噬 -1 → 红)
     });
   });
 
