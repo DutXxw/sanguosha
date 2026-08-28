@@ -76,7 +76,12 @@ export class CardEffectResolver {
         break;
       }
 
-      const targetIds = response.targetId ? [response.targetId] : [];
+      // F001 #6 / V2-B: 多目标协议——targetIds 数组优先(方天画戟),targetId 单值兜底
+      const targetIds = response.targetIds?.length
+        ? response.targetIds
+        : response.targetId
+          ? [response.targetId]
+          : [];
       const targets = targetIds
         .map((id) => this.game.getPlayer(id))
         .filter((p): p is Player => p !== undefined);

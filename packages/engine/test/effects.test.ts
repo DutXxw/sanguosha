@@ -856,6 +856,50 @@ describe('Game - dying state and peach', () => {
 
       expect(p1.hand.length).toBe(0);
     });
+
+    // F001 #6 / V2-B: 方天画戟多目标在 playPhase 协议层不可达——
+    // 旧码 L79 `response.targetId ? [response.targetId] : []` 单值收窄,
+    // provider 返回 targetIds 数组时被丢弃 → targets=[] → canUseCard false → 杀留在手里。
+    // 新码: targetIds 数组优先、targetId 单值兜底,多目标各自独立结算。
+    it('fangtian halberd multi-target slash via provider targetIds array', async () => {
+      const players: PlayerConfig[] = [
+        { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+        { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+        { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+        { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+      ];
+      const game = new Game({ players, mode: 'identity-5' });
+      game.start();
+
+      const p1 = game.getPlayer('p1')!;
+      const p2 = game.getPlayer('p2')!;
+      const p3 = game.getPlayer('p3')!;
+      // 方天画戟多目标条件: 装备方天画戟 + 杀是最后一张手牌
+      p1.equipment.weapon = makeCard('ft1', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4);
+      const slash = makeCard('ft_slash', '杀', 'basic');
+      p1.hand = [slash];
+      p2.hand = [];
+      p3.hand = [];
+
+      // provider: p1 出牌询问返回 targetIds 数组(两目标);闪询问一律 none(确定性吃伤)
+      game.setResponseProvider({
+        async askForResponse(prompt, player) {
+          if (prompt.type === 'playCard' && player.id === 'p1') {
+            return { playerId: 'p1', type: 'slash', card: slash, targetIds: ['p2', 'p3'] };
+          }
+          return { playerId: player.id, type: 'none' };
+        },
+      });
+
+      const resolver = game.getCardEffectResolver();
+      await resolver.playPhaseLoop(p1);
+
+      // 杀离手 + 两目标各吃 1 伤(4→3,同 maxHp 无跨玩家差值问题)
+      expect(p1.hand.length).toBe(0);
+      expect(p2.hp).toBe(p2.maxHp - 1);
+      expect(p3.hp).toBe(p3.maxHp - 1);
+    });
   });
 
   describe('nullify chain', () => {

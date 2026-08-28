@@ -15,6 +15,11 @@ export interface PlayerState {
   isCurrentPlayer: boolean;
 }
 
+export interface PlayCardOpts {
+  asCardName?: string;
+  materialCardIds?: string[];
+}
+
 export interface GameStore {
   players: PlayerState[];
   phase: string;
@@ -22,8 +27,12 @@ export interface GameStore {
   myPlayerId: string;
   promptQueue: GamePrompt[];
   error: string | null;
-  selectedPlayerId: string | null;
+  /** F001 #6: 多选目标(方天画戟多目标杀;普通牌 UI 层提示性限 1,权威校验在 server) */
+  selectedPlayerIds: string[];
   selectedCardId: string | null;
+  /** F001 #6: 丈八蛇矛"当杀"转化模式——选中主卡后点其他手牌作素材 */
+  asCardMode: boolean;
+  materialCardIds: string[];
   setMyPlayerId: (id: string) => void;
   setPlayers: (players: PlayerState[]) => void;
   addPlayer: (player: PlayerState) => void;
@@ -34,9 +43,12 @@ export interface GameStore {
   dequeuePrompt: () => void;
   clearPrompts: () => void;
   setError: (error: string | null) => void;
-  selectPlayer: (playerId: string | null) => void;
+  togglePlayerSelection: (playerId: string) => void;
+  clearTargetSelection: () => void;
+  toggleAsCardMode: () => void;
+  selectMaterialCard: (cardId: string) => void;
   selectCard: (cardId: string | null) => void;
-  playCard: (cardId: string, targetIds: string[]) => void;
+  playCard: (cardId: string, targetIds: string[], opts?: PlayCardOpts) => void;
   discardCard: (cardIds: string[]) => void;
   pass: () => void;
   resetGame: () => void;
@@ -49,8 +61,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   myPlayerId: '',
   promptQueue: [],
   error: null,
-  selectedPlayerId: null,
+  selectedPlayerIds: [],
   selectedCardId: null,
+  asCardMode: false,
+  materialCardIds: [],
 
   setMyPlayerId: (id) => set({ myPlayerId: id }),
 
@@ -86,35 +100,58 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setError: (error) => set({ error }),
 
-  selectPlayer: (playerId) =>
+  togglePlayerSelection: (playerId) =>
     set((state) => ({
-      selectedPlayerId: state.selectedPlayerId === playerId ? null : playerId,
+      selectedPlayerIds: state.selectedPlayerIds.includes(playerId)
+        ? state.selectedPlayerIds.filter((id) => id !== playerId)
+        : [...state.selectedPlayerIds, playerId],
+    })),
+
+  clearTargetSelection: () => set({ selectedPlayerIds: [] }),
+
+  toggleAsCardMode: () =>
+    set((state) => ({
+      asCardMode: !state.asCardMode,
+      materialCardIds: [],
+    })),
+
+  selectMaterialCard: (cardId) =>
+    set((state) => ({
+      materialCardIds: state.materialCardIds.includes(cardId)
+        ? state.materialCardIds.filter((id) => id !== cardId)
+        : [...state.materialCardIds, cardId],
     })),
 
   selectCard: (cardId) =>
     set((state) => ({
       selectedCardId: state.selectedCardId === cardId ? null : cardId,
+      materialCardIds: [],
     })),
 
-  playCard: (cardId, targetIds) => {
+  playCard: (cardId, targetIds, _opts) => {
     const { promptQueue, dequeuePrompt } = get();
     if (promptQueue.length === 0) return;
     dequeuePrompt();
-    set({ selectedCardId: null, selectedPlayerId: null });
+    set({ selectedCardId: null, selectedPlayerIds: [], asCardMode: false, materialCardIds: [] });
   },
 
   discardCard: (cardIds) => {
     const { promptQueue, dequeuePrompt } = get();
     if (promptQueue.length === 0) return;
     dequeuePrompt();
-    set({ selectedCardId: null });
+    set({ selectedCardId: null, materialCardIds: [], asCardMode: false });
   },
 
   pass: () => {
     const { promptQueue, dequeuePrompt } = get();
     if (promptQueue.length === 0) return;
     dequeuePrompt();
-    set({ selectedCardId: null, selectedPlayerId: null });
+    set({
+      selectedCardId: null,
+      selectedPlayerIds: [],
+      asCardMode: false,
+      materialCardIds: [],
+    });
   },
 
   resetGame: () =>
@@ -124,8 +161,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       currentPlayerId: '',
       promptQueue: [],
       error: null,
-      selectedPlayerId: null,
+      selectedPlayerIds: [],
       selectedCardId: null,
+      asCardMode: false,
+      materialCardIds: [],
     }),
 }));
 

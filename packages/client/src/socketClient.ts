@@ -45,6 +45,9 @@ export interface GameAction {
   skillId?: string;
   targetIds?: string[];
   cardIds?: string[];
+  /** F001 #6: 丈八蛇矛显式转化出牌——cardId + materialCardIds 两张手牌当作 asCardName 使用 */
+  asCardName?: string;
+  materialCardIds?: string[];
 }
 
 export class SocketClient {

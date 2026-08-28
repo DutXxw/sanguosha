@@ -6,6 +6,8 @@ interface HandAreaProps {
   cards: CardType[];
   onCardClick?: (cardId: string) => void;
   selectedCardId?: string | null;
+  /** F001 #6: 蛇矛当杀模式素材卡 ID 列表(紫色虚线高亮) */
+  materialCardIds?: string[];
   disabled?: boolean;
   currentPrompt?: GamePrompt | null;
 }
@@ -14,6 +16,7 @@ export const HandArea: React.FC<HandAreaProps> = ({
   cards,
   onCardClick,
   selectedCardId,
+  materialCardIds,
   disabled,
   currentPrompt,
 }) => {
@@ -36,6 +39,7 @@ export const HandArea: React.FC<HandAreaProps> = ({
           key={card.id}
           card={card}
           selected={selectedCardId === card.id}
+          material={materialCardIds?.includes(card.id) ?? false}
           disabled={disabled}
           onClick={() => onCardClick?.(card.id)}
           filterCard={filterCard}

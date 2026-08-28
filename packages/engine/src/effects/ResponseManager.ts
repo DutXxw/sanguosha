@@ -9,6 +9,8 @@ export interface CardResponse {
   type: ResponseType;
   card?: Card;
   targetId?: string;
+  /** F001 #6 / V2-B: 多目标出牌(方天画戟)。targetIds 数组优先,targetId 单值兜底 */
+  targetIds?: string[];
   cancelled?: boolean;
 }
 

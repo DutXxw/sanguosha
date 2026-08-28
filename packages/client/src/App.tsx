@@ -70,11 +70,19 @@ function App() {
   const resetGame = useGameStore((state) => state.resetGame);
   const setError = useGameStore((state) => state.setError);
   const selectCard = useGameStore((state) => state.selectCard);
-  const selectPlayer = useGameStore((state) => state.selectPlayer);
+  const togglePlayerSelection = useGameStore((state) => state.togglePlayerSelection);
+  const toggleAsCardMode = useGameStore((state) => state.toggleAsCardMode);
+  const selectMaterialCard = useGameStore((state) => state.selectMaterialCard);
   const playCard = useGameStore((state) => state.playCard);
   const pass = useGameStore((state) => state.pass);
   const selectedCardId = useGameStore((state) => state.selectedCardId);
-  const selectedPlayerId = useGameStore((state) => state.selectedPlayerId);
+  const selectedPlayerIds = useGameStore((state) => state.selectedPlayerIds);
+  const asCardMode = useGameStore((state) => state.asCardMode);
+  const materialCardIds = useGameStore((state) => state.materialCardIds);
+  const players = useGameStore((state) => state.players);
+  const phase = useGameStore((state) => state.phase);
+  const currentPlayerId = useGameStore((state) => state.currentPlayerId);
+  const myPlayerId = useGameStore((state) => state.myPlayerId);
   const promptQueue = useGameStore((state) => state.promptQueue);
 
   const addLogEntry = useCallback((entry: string) => {
@@ -403,29 +411,51 @@ function App() {
   }, [appMode, addLogEntry]);
 
   const handleCardClick = useCallback((cardId: string) => {
+    // F001 #6 丈八蛇矛: 当杀模式下,主卡已选时点其他手牌 = 选素材
+    if (asCardMode && selectedCardId && cardId !== selectedCardId) {
+      selectMaterialCard(cardId);
+      return;
+    }
     selectCard(cardId);
-  }, [selectCard]);
+  }, [selectCard, asCardMode, selectedCardId, selectMaterialCard]);
 
   const handlePlayerSelect = useCallback((targetId: string) => {
     const currentPrompt = promptQueue[0];
-    if (!currentPrompt || currentPrompt.type !== 'chooseTarget') return;
-    selectPlayer(targetId);
-  }, [promptQueue, selectPlayer]);
+    const isChooseTarget = currentPrompt?.type === 'chooseTarget';
+    // F001 #6: 出牌阶段放宽——轮到我出牌且已选主卡时允许点选目标(旧码锁死 chooseTarget,
+    // playCard 永远带空 targetIds,在线 UI 根本出不了杀)
+    const isMyPlayPhase = phase === 'play' && currentPlayerId === myPlayerId && !!selectedCardId;
+    if (!isChooseTarget && !isMyPlayPhase) return;
+    // 多选仅对方天画戟多目标杀开放(UI 层宽松提示,合法性权威校验在 server canUseCard):
+    // 装备方天画戟 + 杀是最后一张手牌。其余情况保持至多 1 个目标(再点其他玩家=替换)。
+    const me = players.find((p) => p.id === myPlayerId);
+    const selectedCard = me?.hand.find((c) => c.id === selectedCardId);
+    const hasFangtian = !!me?.equip?.some((c) => c.name === '方天画戟');
+    const fangtianMulti = hasFangtian && me?.hand?.length === 1 && selectedCard?.name === '杀';
+    if (!isChooseTarget && !fangtianMulti && selectedPlayerIds.length >= 1 && !selectedPlayerIds.includes(targetId)) {
+      togglePlayerSelection(selectedPlayerIds[0]); // 先移除旧的
+    }
+    togglePlayerSelection(targetId);
+  }, [promptQueue, phase, currentPlayerId, myPlayerId, selectedCardId, selectedPlayerIds, players, togglePlayerSelection]);
 
   const handlePlayCard = useCallback(() => {
     if (!selectedCardId) return;
-    const currentPrompt = promptQueue[0];
-    const targetIds = currentPrompt?.type === 'chooseTarget' && selectedPlayerId ? [selectedPlayerId] : [];
+    const targetIds = selectedPlayerIds;
+    // F001 #6 丈八蛇矛: 当杀模式出牌携带显式转化字段(server GameRoom 已透传)
+    const opts = asCardMode && materialCardIds.length > 0
+      ? { asCardName: '杀', materialCardIds }
+      : undefined;
 
     if (appMode === 'online' && socketClient) {
-      socketClient.emit({ type: 'playCard', cardId: selectedCardId, targetIds });
+      socketClient.emit({ type: 'playCard', cardId: selectedCardId, targetIds, ...opts });
     } else if (appMode === 'offline') {
-      handleOfflineAction({ type: 'playCard', cardId: selectedCardId, targetIds });
+      handleOfflineAction({ type: 'playCard', cardId: selectedCardId, targetIds, ...opts });
     }
 
-    playCard(selectedCardId, targetIds);
-    addLogEntry(`🃏 出牌: ${selectedCardId}${targetIds.length ? ` → ${targetIds.join(', ')}` : ''}`);
-  }, [socketClient, selectedCardId, selectedPlayerId, promptQueue, playCard, appMode, handleOfflineAction, addLogEntry]);
+    playCard(selectedCardId, targetIds, opts);
+    const asLabel = opts ? '(当杀)' : '';
+    addLogEntry(`🃏 出牌: ${selectedCardId}${asLabel}${targetIds.length ? ` → ${targetIds.join(', ')}` : ''}`);
+  }, [socketClient, selectedCardId, selectedPlayerIds, asCardMode, materialCardIds, playCard, appMode, handleOfflineAction, addLogEntry]);
 
   const handlePass = useCallback(() => {
     if (appMode === 'online' && socketClient) {
@@ -444,7 +474,7 @@ function App() {
 
   const handleUseSkill = useCallback(() => {
     if (!selectedSkill) return;
-    const targetIds = selectedPlayerId ? [selectedPlayerId] : [];
+    const targetIds = selectedPlayerIds;
 
     if (appMode === 'online' && socketClient) {
       socketClient.emit({ type: 'useSkill', skillId: selectedSkill, targetIds });
@@ -453,7 +483,16 @@ function App() {
     }
     addLogEntry(`✨ 使用技能: ${selectedSkill}`);
     setSelectedSkill('');
-  }, [selectedSkill, selectedPlayerId, appMode, socketClient, handleOfflineAction, addLogEntry]);
+  }, [selectedSkill, selectedPlayerIds, appMode, socketClient, handleOfflineAction, addLogEntry]);
+
+  // F001 #6 出牌通道派生态
+  const myState = players.find((p) => p.id === myPlayerId);
+  const isMyPlayPhase = phase === 'play' && currentPlayerId === myPlayerId;
+  const hasSpear = !!myState?.equip?.some((c) => c.name === '丈八蛇矛');
+  // 蛇矛入口:轮到我出牌 + 装备丈八蛇矛 + 手牌至少 2 张(主卡+素材)
+  const canEnterAsCardMode = isMyPlayPhase && hasSpear && (myState?.hand?.length ?? 0) >= 2;
+  // 当杀模式出牌需集齐主卡+恰一张素材;普通出牌只需主卡
+  const canPlaySelected = !!selectedCardId && (!asCardMode || materialCardIds.length === 1);
 
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
@@ -838,9 +877,25 @@ function App() {
           <button onClick={handleReady} disabled={appMode !== 'online' || (heroChoices.length > 0 && !heroConfirmed)}>
             准备
           </button>
-          <button onClick={handlePlayCard} disabled={!selectedCardId}>
-            出牌
+          <button onClick={handlePlayCard} disabled={!canPlaySelected}>
+            出牌{asCardMode ? '(当杀)' : ''}
           </button>
+          {canEnterAsCardMode && (
+            <button
+              onClick={toggleAsCardMode}
+              style={{
+                background: asCardMode ? '#e94560' : '#fff',
+                color: asCardMode ? '#fff' : '#333',
+                border: '1px solid #ccc',
+                borderRadius: '4px',
+                padding: '4px 8px',
+                cursor: 'pointer',
+              }}
+              title="丈八蛇矛:两张手牌当杀使用。先选一张主卡,再点此按钮进入当杀模式,然后点另一张手牌作素材"
+            >
+              {asCardMode ? '退出当杀' : '当杀(蛇矛)'}
+            </button>
+          )}
           <button onClick={handleDiscard} disabled={!selectedCardId}>
             弃牌
           </button>

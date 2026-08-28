@@ -10,6 +10,10 @@ interface PlayerSeatProps {
   isSelf: boolean;
   onCardClick?: (cardId: string) => void;
   selectedCardId?: string | null;
+  /** F001 #6: 该座位被选为出牌目标(绿色高亮) */
+  targeted?: boolean;
+  /** F001 #6: 蛇矛当杀模式素材卡 ID(透传 HandArea 高亮) */
+  materialCardIds?: string[];
   disabled?: boolean;
   onClick?: () => void;
   currentPrompt?: GamePrompt | null;
@@ -36,6 +40,8 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   isSelf,
   onCardClick,
   selectedCardId,
+  targeted,
+  materialCardIds,
   disabled,
   onClick,
   currentPrompt,
@@ -46,10 +52,16 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   return (
     <div
       style={{
-        border: player.isCurrentPlayer ? '2px solid #f39c12' : '1px solid #ddd',
+        border: targeted ? '3px solid #27ae60' : player.isCurrentPlayer ? '2px solid #f39c12' : '1px solid #ddd',
         borderRadius: '8px',
         padding: '12px',
-        background: disconnected ? 'rgba(200, 200, 200, 0.5)' : isSelf ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.85)',
+        background: disconnected
+          ? 'rgba(200, 200, 200, 0.5)'
+          : targeted
+            ? 'rgba(39, 174, 96, 0.12)'
+            : isSelf
+              ? 'rgba(255, 255, 255, 0.95)'
+              : 'rgba(255, 255, 255, 0.85)',
         cursor: onClick ? 'pointer' : 'default',
         transition: 'all 0.2s',
         opacity: disconnected ? 0.6 : 1,
@@ -112,6 +124,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             cards={player.hand}
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
+            materialCardIds={materialCardIds}
             disabled={disabled}
             currentPrompt={currentPrompt}
           />

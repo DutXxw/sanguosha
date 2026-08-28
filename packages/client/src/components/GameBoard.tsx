@@ -18,7 +18,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const myPlayerId = useGameStore((state) => state.myPlayerId);
   const promptQueue = useGameStore((state) => state.promptQueue);
   const selectedCardId = useGameStore((state) => state.selectedCardId);
-  const selectedPlayerId = useGameStore((state) => state.selectedPlayerId);
+  const selectedPlayerIds = useGameStore((state) => state.selectedPlayerIds);
+  const materialCardIds = useGameStore((state) => state.materialCardIds);
 
   const maskedPlayers = maskOpponentHand(players, myPlayerId);
   const playersWithCurrent = maskedPlayers.map((p) => ({
@@ -74,9 +75,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               <span> | 需要选择 {currentPrompt.minTargets}-{currentPrompt.maxTargets} 个目标</span>
             )}
           </div>
-          {needsTarget && selectedPlayerId && (
+          {(needsTarget || selectedPlayerIds.length > 0) && (
             <div style={{ fontSize: '12px', color: '#155724', marginTop: '4px' }}>
-              已选: {selectedPlayerId}
+              {selectedPlayerIds.length > 0 ? `已选目标: ${selectedPlayerIds.join(', ')}` : '点击玩家头像选择目标'}
             </div>
           )}
         </div>
@@ -96,6 +97,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             isSelf={player.id === myPlayerId}
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
+            targeted={selectedPlayerIds.includes(player.id)}
+            materialCardIds={materialCardIds}
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}
             onClick={() => onPlayerSelect?.(player.id)}

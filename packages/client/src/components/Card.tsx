@@ -5,6 +5,8 @@ interface CardProps {
   card: CardType;
   onClick?: () => void;
   selected?: boolean;
+  /** F001 #6: 丈八蛇矛当杀模式下的素材卡(紫色虚线高亮) */
+  material?: boolean;
   disabled?: boolean;
   isBack?: boolean;
   filterCard?: { types?: string[]; suits?: string[] };
@@ -55,6 +57,7 @@ export const Card: React.FC<CardProps> = ({
   card,
   onClick,
   selected,
+  material,
   disabled,
   isBack,
   filterCard,
@@ -94,7 +97,7 @@ export const Card: React.FC<CardProps> = ({
       style={{
         width: '60px',
         height: '90px',
-        border: selected ? '2px solid #f39c12' : '1px solid #ddd',
+        border: material ? '2px dashed #8e44ad' : selected ? '2px solid #f39c12' : '1px solid #ddd',
         borderRadius: '4px',
         background: '#fff',
         display: 'flex',
