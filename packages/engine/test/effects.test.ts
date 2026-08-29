@@ -546,13 +546,16 @@ describe('Game - delayed tricks judge', () => {
     game.start();
 
     const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
     const lightning = makeCard('l1', '闪电', 'trick', 'delay', 'spade', 2);
     p1.hand.push(lightning);
 
-    await game.useCard('p1', 'l1', ['p1']);
+    // bug⑤ 夹具修正:延时锦囊挂判定区走官方合法路径(对他人使用)——自指 useCard
+    // 依赖了被修复的自指校验缺口,不再合法
+    await game.useCard('p1', 'l1', ['p2']);
 
-    expect(p1.judgeCards.length).toBe(1);
-    expect(p1.judgeCards[0].name).toBe('闪电');
+    expect(p2.judgeCards.length).toBe(1);
+    expect(p2.judgeCards[0].name).toBe('闪电');
   });
 
   it('indulgence placed in judge area can be removed by discardCards', async () => {
@@ -567,13 +570,15 @@ describe('Game - delayed tricks judge', () => {
     game.start();
 
     const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
     const indulgence = makeCard('i1', '乐不思蜀', 'trick', 'delay', 'spade', 6);
     p1.hand.push(indulgence);
 
-    await game.useCard('p1', 'i1', ['p1']);
+    // bug⑤ 夹具修正:同闪电——对他人使用,不依赖自指缺口
+    await game.useCard('p1', 'i1', ['p2']);
 
-    expect(p1.judgeCards.length).toBe(1);
-    expect(p1.judgeCards[0].name).toBe('乐不思蜀');
+    expect(p2.judgeCards.length).toBe(1);
+    expect(p2.judgeCards[0].name).toBe('乐不思蜀');
   });
 });
 

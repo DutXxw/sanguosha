@@ -159,3 +159,67 @@ describe('operator bug④ 制衡显式选牌通道', () => {
     expect(p3.hand.length).toBe(before); // 弃 1 摸 1
   });
 });
+
+describe('operator bug⑤ 单目标牌自指校验(决斗可对自己使用, 2026-08-29 红先绿后)', () => {
+  // 官方规则:杀/决斗/过河拆桥/顺手牵羊/借刀杀人/闪电/乐不思蜀 均只能对其他角色使用。
+  // 根因:canUseCard 各分支目标校验均不含"目标≠使用者"轴,单点收口修复。
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  const canUse = (p: string, card: Card, targetIds: string[]) => {
+    const player = game.getPlayer(p)!;
+    const targets = targetIds.map((id) => game.getPlayer(id)!);
+    return game.getCardEffectResolver().canUseCard(player, card, targets);
+  };
+
+  it('红a 决斗对自己被拒,对他人放行(co-creator 实测项)', () => {
+    const duel = makeCard('duel_1', '决斗', 'trick', 'immediate');
+    expect(canUse('p1', duel, ['p1'])).toBe(false);
+    expect(canUse('p1', duel, ['p2'])).toBe(true);
+  });
+
+  it('红b 杀/顺手牵羊/过河拆桥对自己被拒(同族缺口一并收口)', () => {
+    const slash = makeCard('slash_1', '杀', 'basic');
+    const snatch = makeCard('snatch_1', '顺手牵羊', 'trick', 'immediate');
+    const ditch = makeCard('ditch_1', '过河拆桥', 'trick', 'immediate');
+    expect(canUse('p1', slash, ['p1'])).toBe(false);
+    expect(canUse('p1', slash, ['p2'])).toBe(true); // 射程内他人仍放行
+    expect(canUse('p1', snatch, ['p1'])).toBe(false);
+    expect(canUse('p1', ditch, ['p1'])).toBe(false);
+  });
+
+  it('红c 闪电/乐不思蜀对自己被拒(不能给自己贴延时锦囊)', () => {
+    const lightning = makeCard('light_1', '闪电', 'trick', 'delay');
+    const indulgence = makeCard('indul_1', '乐不思蜀', 'trick', 'delay');
+    expect(canUse('p1', lightning, ['p1'])).toBe(false);
+    expect(canUse('p1', indulgence, ['p1'])).toBe(false);
+    expect(canUse('p1', indulgence, ['p2'])).toBe(true);
+  });
+
+  it('红d 借刀杀人对自己被拒(自己有武器也不行);对持械他人仍放行', () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.equipment.weapon = makeCard('weapon_1', '诸葛连弩', 'equip', 'weapon');
+    const p2 = game.getPlayer('p2')!;
+    p2.equipment.weapon = makeCard('weapon_2', '青釭剑', 'equip', 'weapon');
+    const borrow = makeCard('borrow_1', '借刀杀人', 'trick', 'immediate');
+    expect(canUse('p1', borrow, ['p1'])).toBe(false);
+    expect(canUse('p1', borrow, ['p2'])).toBe(true); // 持械他人=合法目标
+  });
+
+  it('红e useCard 端到端:对自己用决斗 success:false 且零副作用(不掉血)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const duel = makeCard('duel_e2e', '决斗', 'trick', 'immediate');
+    p1.hand.push(duel);
+    const hpBefore = p1.hp;
+    const handBefore = p1.hand.length;
+
+    const result = await game.useCard('p1', 'duel_e2e', ['p1']);
+
+    expect(result.success).toBe(false);
+    expect(p1.hp).toBe(hpBefore);
+    expect(p1.hand.length).toBe(handBefore); // 牌留在手里,未进弃牌堆
+  });
+});

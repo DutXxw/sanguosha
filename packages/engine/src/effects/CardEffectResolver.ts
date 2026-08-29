@@ -26,6 +26,11 @@ export interface UseAsOptions {
   extraMaterialIds?: string[];
 }
 
+/** operator bug⑤:单目标进攻/控制类牌——官方口径"其他角色",目标不得含使用者自己 */
+const SELF_TARGET_FORBIDDEN: ReadonlySet<string> = new Set([
+  '杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '闪电', '乐不思蜀',
+]);
+
 export class CardEffectResolver {
   private game: Game;
   private responseManager: ResponseManager;
@@ -251,6 +256,14 @@ export class CardEffectResolver {
       const virtual = this.prepareAsPlay(player, card, opts);
       if (!virtual) return false;
       effective = virtual;
+    }
+    // operator bug⑤:单目标进攻/控制类牌,目标不得含使用者自己(官方"其他角色"口径)。
+    // 单点收口而非逐 case 补丁——七牌同漏同一"其他角色"目标轴(杀自指距离0恒过射程、
+    // 决斗/过拆/顺牵/借刀/闪电/乐不思蜀各分支均无自指校验)。转化出牌(asName)按
+    // effective 名义牌覆盖(蛇矛两牌当杀同受约束)。AOE(南蛮/万箭/桃园/五谷)无显式
+    // 目标参数,效果层自展开,不受此轴影响。
+    if (SELF_TARGET_FORBIDDEN.has(effective.name) && targets.some((t) => t.id === player.id)) {
+      return false;
     }
     switch (effective.name) {
       case '杀': {
