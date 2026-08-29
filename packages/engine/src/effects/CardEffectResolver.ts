@@ -317,10 +317,10 @@ export class CardEffectResolver {
         return !!targets[0].equipment.weapon;
       }
       case '闪电':
-        // 官方:置于你的判定区(自挂=唯一合法用法)。P2 补丁(review 复核抓出):
-        // 移出自指禁用名单≠挂他人被收口——本 case 原本对任意单目标放行,
-        // "可瞄准敌人的雷伤核弹"偏差在此轴真正关闭。未中轮转归 F006b。
-        return targets.length === 1 && targets[0].id === player.id;
+        // F006b 官方化:出牌阶段无需选目标,自动置入你的判定区(空目标=官方路径);
+        // 显式自目标保持兼容(协议过渡期)。挂他人仍拒——P2 补丁收口的"雷伤核弹"
+        // 偏差轴不回退。未中轮转在 Game.handleDelayedTricks(既有机制,F006b 补实证)。
+        return targets.length === 0 || (targets.length === 1 && targets[0].id === player.id);
       case '乐不思蜀':
         return targets.length === 1;
       default:
@@ -782,8 +782,10 @@ export class CardEffectResolver {
   }
 
   private resolveLightning(ctx: UseCardContext): UseCardResult {
-    const { targets } = ctx;
-    const target = targets[0];
+    const { source, targets } = ctx;
+    // F006b:空目标=官方免选路径,回落 source(使用者自己);显式自目标直取。
+    // (canUseCard 已保证 targets 要么空要么恰为自指,不存在挂他人到达此处)
+    const target = targets[0] ?? source;
     if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
 
     target.judgeCards.push(ctx.card);

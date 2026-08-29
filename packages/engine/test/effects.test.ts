@@ -550,7 +550,8 @@ describe('Game - delayed tricks judge', () => {
     p1.hand.push(lightning);
 
     // P1 夹具还原(ddde05e 误把闪电收进自指禁用名单):官方语义"出牌阶段,将闪电置于
-    // 你的判定区"——自挂是唯一合法用法,判定未中 ♠2-9 轮转下家(轮转机制未实装,BACKLOG)
+    // 你的判定区"——自挂是唯一合法用法,判定未中 ♠2-9 轮转下家(轮转机制已在
+    // Game.handleDelayedTricks 实装,F006b-绿c 补实证)
     await game.useCard('p1', 'l1', ['p1']);
 
     expect(p1.judgeCards.length).toBe(1);
@@ -578,6 +579,62 @@ describe('Game - delayed tricks judge', () => {
 
     expect(p2.judgeCards.length).toBe(1);
     expect(p2.judgeCards[0].name).toBe('乐不思蜀');
+  });
+});
+
+// ===== F006b: 闪电完整官方化(bug⑤ review 链收官后排期项, 2026-08-29 红先绿后) =====
+describe('Game - F006b 闪电官方语义(免选目标自动自挂+未中轮转)', () => {
+  const makeLightningGame = () => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+    return game;
+  };
+
+  it('F006b-红a canUse 空目标放行(官方:无需选目标);显式自挂兼容;挂他人仍拒', () => {
+    const game = makeLightningGame();
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const lightning = makeCard('lt_a', '闪电', 'trick', 'delay');
+    const resolver = game.getCardEffectResolver();
+    expect(resolver.canUseCard(p1, lightning, [])).toBe(true); // 官方免选自动置入你的判定区
+    expect(resolver.canUseCard(p1, lightning, [p1])).toBe(true); // 显式自目标保持兼容
+    expect(resolver.canUseCard(p1, lightning, [p2])).toBe(false); // P2 收口不回退
+  });
+
+  it('F006b-红b useCard 空目标端到端:免选自动置入自己判定区', async () => {
+    const game = makeLightningGame();
+    const p1 = game.getPlayer('p1')!;
+    p1.hand.push(makeCard('lt_b', '闪电', 'trick', 'delay'));
+
+    const result = await game.useCard('p1', 'lt_b', []);
+
+    expect(result.success).toBe(true);
+    expect(p1.judgeCards.some((c) => c.id === 'lt_b')).toBe(true);
+    expect(p1.hand.some((c) => c.id === 'lt_b')).toBe(false); // 闪电已离手
+  });
+
+  it('F006b-绿c 判定未中♠2-9轮转至下家判定区(机制实证,零伤害)', async () => {
+    const game = makeLightningGame();
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const lightning = makeCard('lt_c', '闪电', 'trick', 'delay', 'heart', 12);
+    p1.judgeCards.push(lightning);
+    // 播种判定牌(尾=堆顶):红桃 5 非 ♠2-9 → 未命中 → 轮转
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc_c', '杀', 'basic', undefined, 'heart', 5));
+    const hpBefore = p1.hp;
+
+    await (game as unknown as { handleDelayedTricks(): Promise<void> }).handleDelayedTricks();
+
+    expect(p1.hp).toBe(hpBefore); // 未命中零伤害
+    expect(p1.judgeCards.length).toBe(0); // 离开原判定区
+    expect(p2.judgeCards.some((c) => c.id === 'lt_c')).toBe(true); // 轮转至下家
   });
 });
 

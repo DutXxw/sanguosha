@@ -254,6 +254,10 @@ export class AIDecisionEngine {
   }
 
   private tryPlayCard(player: Player, card: Card): AIAction | null {
+    // F006b AI 门禁:闪电免选自挂落地后,canUseCard(闪电,[]) 放行会让 AI 经此路径
+    // 静默开始出闪电(此前空目标被拒,AI 自然出不了)。AI 是否/何时赌闪电是策略
+    // 决策,归 F004 裁定;本批显式跳过,钉死"AI 不出闪电"现状。
+    if (card.name === '闪电') return null;
     const targets = this.findBestTargets(player, card);
     if (!this.cardEffectResolver.canUseCard(player, card, targets)) {
       return null;

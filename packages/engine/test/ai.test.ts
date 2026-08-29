@@ -6,7 +6,12 @@ import { createStandardDeck } from '../src/cards/standardDeck.js';
 import { AIDecisionEngine } from '../src/ai/AIDecisionEngine.js';
 import { decideGuanxingRearrange } from '../src/ai/GuanxingStrategy.js';
 import type { PlayerConfig } from '../src/core/Game.js';
+import type { Card } from '../src/core/types.js';
 import type { PromptCardView } from '@sanguosha/shared';
+
+function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1): Card {
+  return { id, name, suit, number, type, subType };
+}
 
 describe('AI 离线决策', () => {
   it('AIDecisionEngine 应该能决策出牌阶段', () => {
@@ -21,6 +26,23 @@ describe('AI 离线决策', () => {
 
     const action = engine.decidePlayPhase(player);
     expect(['playCard', 'endPhase']).toContain(action.type);
+  });
+
+  it('F006b AI 门禁:闪电免选自挂落地后,AI 仍不主动出闪电(闪电策略归 F004 裁定)', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const p0 = game.getPlayer('p0')!;
+    p0.hand = [makeCard('lt_ai', '闪电', 'trick', 'delay')];
+
+    const engine = new AIDecisionEngine(game);
+    const action = engine.decidePlayPhase(p0);
+
+    // 引擎放开空目标后,若无显式门禁,tryPlayCard 会经 canUseCard(闪电,[]) 放行
+    // → AI 静默开始出闪电(未裁定行为变更)。本断言钉死"AI 不出闪电"现状。
+    expect(action.type).not.toBe('playCard');
   });
 
   it('HeroRegistry 应该能注册和验证自定义武将', () => {
