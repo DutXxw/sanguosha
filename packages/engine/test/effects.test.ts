@@ -365,16 +365,16 @@ describe('CardEffectResolver - delayed tricks', () => {
     game.start();
   });
 
-  it('lightning is placed in target judge area', async () => {
+  it('lightning is placed in own judge area (P2:官方自挂语义,挂他人已收口)', async () => {
     const p1 = game.getPlayer('p1')!;
-    const p2 = game.getPlayer('p2')!;
     const lightning = makeCard('test_lightning', '闪电', 'trick', 'delay');
     p1.hand.push(lightning);
 
-    const result = await game.useCard('p1', 'test_lightning', ['p2']);
+    // P2 夹具勘误:闪电官方语义=置于你的判定区,自挂是唯一合法用法
+    const result = await game.useCard('p1', 'test_lightning', ['p1']);
     expect(result.success).toBe(true);
-    expect(p2.judgeCards.length).toBe(1);
-    expect(p2.judgeCards[0].name).toBe('闪电');
+    expect(p1.judgeCards.length).toBe(1);
+    expect(p1.judgeCards[0].name).toBe('闪电');
   });
 
   it('indulgence is placed in target judge area', async () => {
@@ -1269,14 +1269,13 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(pileHas('wz1')).toBe(true);
   });
 
-  it('守卫:闪电打出后入目标判定区,不进弃牌堆', async () => {
+  it('守卫:闪电打出后入判定区,不进弃牌堆(P2:自挂合法路径)', async () => {
     const p1 = game.getPlayer('p1')!;
-    const p2 = game.getPlayer('p2')!;
     p1.hand = [makeCard('sd1', '闪电', 'trick')];
 
-    await game.useCard('p1', 'sd1', ['p2']);
+    await game.useCard('p1', 'sd1', ['p1']);
 
-    expect(p2.judgeCards.some((c) => c.id === 'sd1')).toBe(true);
+    expect(p1.judgeCards.some((c) => c.id === 'sd1')).toBe(true);
     expect(pileHas('sd1')).toBe(false);
   });
 

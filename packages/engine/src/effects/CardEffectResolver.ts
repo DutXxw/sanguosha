@@ -317,6 +317,10 @@ export class CardEffectResolver {
         return !!targets[0].equipment.weapon;
       }
       case '闪电':
+        // 官方:置于你的判定区(自挂=唯一合法用法)。P2 补丁(review 复核抓出):
+        // 移出自指禁用名单≠挂他人被收口——本 case 原本对任意单目标放行,
+        // "可瞄准敌人的雷伤核弹"偏差在此轴真正关闭。未中轮转归 F006b。
+        return targets.length === 1 && targets[0].id === player.id;
       case '乐不思蜀':
         return targets.length === 1;
       default:
