@@ -34,6 +34,11 @@ export class CardPile {
     return this.drawPile.slice(-count);
   }
 
+  /** F001 #9 观星:从堆顶(数组尾)移除 N 张并返回,供顶/底两组重排后压回 */
+  removeTop(count: number): Card[] {
+    return this.drawPile.splice(Math.max(0, this.drawPile.length - count));
+  }
+
   putBack(card: Card, onTop: boolean = true): void {
     if (onTop) {
       this.drawPile.push(card);

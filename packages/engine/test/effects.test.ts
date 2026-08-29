@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, createStandardDeck, CardEffectResolver, ResponseManager } from '../src/index.js';
 import type { Card, Player, PlayerConfig } from '../src/core/types.js';
-import type { AutoResponseProvider } from '../src/effects/ResponseManager.js';
+import { AutoResponseProvider } from '../src/effects/ResponseManager.js';
 
 function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1, range?: number): Card {
   return { id, name, suit, number, type, subType, range };
@@ -2606,6 +2606,205 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(guojia.hand.length).toBe(1);
       expect(pileHasOf(g, 'vj9')).toBe(false); // 获得则免入弃牌堆(统一入口 gained 语义覆盖八卦阵)
     });
+  });
+});
+
+// ===== F001 #9 观星(viewTopRearrange)——交互型技能第一块 =====
+// 设计案:docs/features/F001-guanxing-design.md。hook=beginPlayerTurn 官方序头部,
+// 引擎权威校验划分,非法/不发动均零副作用回落。红先绿后,断言对无实现旧码红。
+describe('F001 #9 观星(viewTopRearrange)', () => {
+  const makeGuanxingGame = (p2HeroId = 'zhugeliang') => {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '诸葛亮', heroId: p2HeroId, faction: 'shu' },
+      { id: 'p3', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p4', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p5', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    ];
+    return new Game({ players, mode: 'identity-5' });
+  };
+  const seedPileGx = (g: Game, ...cards: Card[]) => {
+    (g.getState().cardPile as unknown as Card[]).push(...cards);
+  };
+
+  it('红①观星者回合开始收到 viewTopRearrange prompt——X=存活数(5人局 cap5),prompt 携带被查看牌面', async () => {
+    const g = makeGuanxingGame();
+    const prompts: { type: string; count?: number; cards?: { id: string }[] }[] = [];
+    g.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'viewTopRearrange') {
+          prompts.push(prompt as unknown as { type: string; count?: number; cards?: { id: string }[] });
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+    await g.start(); // p1(刘备)回合:无观星
+    g.endPlayPhase();
+    await g.endDiscardPhase(); // 回合移交 p2(诸葛亮)→ 官方序头部观星窗
+
+    expect(prompts.length).toBe(1); // 恰一次,且仅观星者回合(p1 无)
+    expect(prompts[0].type).toBe('viewTopRearrange');
+    expect(prompts[0].count).toBe(5); // 5 人局存活 5,cap 5
+    expect(prompts[0].cards?.length).toBe(5);
+  });
+
+  it('红②topIds 定序——重排后顶牌喂判定(spade 命中乐不思蜀),次顶喂摸牌(官方序可达)', async () => {
+    const g = makeGuanxingGame();
+    g.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'viewTopRearrange') {
+          return {
+            playerId: player.id,
+            type: 'none' as const,
+            topIds: ['gx_t2', 'gx_t1'],
+            bottomIds: ['gx_b1', 'gx_b2', 'gx_b3'],
+          } as never;
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+    await g.start(); // 先开局:开局摸牌会抽走 start 前播种(先例同坑),播种必须在开局后
+    // 播种堆尾 5 张=被查看全集(尾=最顶 gx_t1);原序判定吃 gx_t1(heart 解除→play)。
+    // 响应 topIds=[gx_t2, gx_t1](gx_t2 升顶)→ 判定吃 gx_t2(spade 命中→discard),gx_t1 转喂摸牌。
+    seedPileGx(
+      g,
+      makeCard('gx_b1', '闪', 'basic', undefined, 'heart', 1),
+      makeCard('gx_b2', '闪', 'basic', undefined, 'heart', 2),
+      makeCard('gx_b3', '闪', 'basic', undefined, 'heart', 3),
+      makeCard('gx_t2', '杀', 'basic', undefined, 'spade', 4),
+      makeCard('gx_t1', '杀', 'basic', undefined, 'heart', 5),
+    );
+    const p2 = g.getPlayer('p2')!;
+    p2.judgeCards = [makeCard('gx_lb', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
+    g.endPlayPhase();
+    await g.endDiscardPhase();
+
+    expect(g.getPhaseMachine().getCurrentPhase()).toBe('discard'); // 判定吃 gx_t2 → 乐不思蜀命中(旧码原序吃 gx_t1 解除 → play,红)
+    expect(p2.hand.some((c) => c.id === 'gx_t1')).toBe(true); // 次顶 gx_t1 喂摸牌(官方序判别)
+    expect(p2.hand.some((c) => c.id === 'gx_t2')).toBe(false); // gx_t2 被判定消费不入手
+    expect(g.getDiscardPile().some((c) => c.id === 'gx_t2')).toBe(true); // 判定牌结算后入弃牌堆
+  });
+
+  it('红③bottomIds 落堆底——底组四张不被判定/摸牌消费,顶组唯一留顶牌照常喂判定', async () => {
+    const g = makeGuanxingGame();
+    g.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'viewTopRearrange') {
+          return {
+            playerId: player.id,
+            type: 'none' as const,
+            topIds: ['gx_v1'],
+            bottomIds: ['gx_s1', 'gx_s2', 'gx_s3', 'gx_s4'],
+          } as never;
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+    await g.start(); // 播种在开局后(开局摸牌会抽走 start 前播种,先例同坑)
+    // 播种尾 5 张(尾=最顶 gx_v1);响应:gx_v1 留顶,其余四张全落底。
+    seedPileGx(
+      g,
+      makeCard('gx_s1', '闪', 'basic', undefined, 'heart', 1),
+      makeCard('gx_s2', '闪', 'basic', undefined, 'heart', 2),
+      makeCard('gx_s3', '闪', 'basic', undefined, 'heart', 3),
+      makeCard('gx_s4', '闪', 'basic', undefined, 'heart', 4),
+      makeCard('gx_v1', '杀', 'basic', undefined, 'heart', 5),
+    );
+    const p2 = g.getPlayer('p2')!;
+    p2.judgeCards = [makeCard('gx_lb2', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
+    g.endPlayPhase();
+    await g.endDiscardPhase();
+
+    expect(g.getPhaseMachine().getCurrentPhase()).toBe('play'); // 判定吃 gx_v1(heart) → 解除
+    for (const id of ['gx_s1', 'gx_s2', 'gx_s3', 'gx_s4']) {
+      expect(p2.hand.some((c) => c.id === id)).toBe(false); // 底组不被摸(旧码原序摸牌吃 gx_s4/gx_s3 → 红)
+    }
+  });
+
+  it('红④守卫:无观星技零 prompt / 余量<存活数 X 收缩 / 非法响应(外来+重复 ID)回落原序不卡死', async () => {
+    // a. 无观星技 → 零 viewTopRearrange prompt
+    const g0 = makeGuanxingGame('caocao');
+    const prompts0: unknown[] = [];
+    g0.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'viewTopRearrange') prompts0.push(prompt);
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+    await g0.start();
+    g0.endPlayPhase();
+    await g0.endDiscardPhase();
+    expect(prompts0.length).toBe(0);
+
+    // b. 牌堆余量 < 存活数 → X 收缩到余量(清堆在开局后,否则 3 张会被开局摸牌抽光)
+    const g = makeGuanxingGame();
+    let seenCount = -1;
+    g.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'viewTopRearrange') {
+          seenCount = (prompt as unknown as { count?: number }).count ?? -1;
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+    await g.start();
+    const pile = g.getState().cardPile as unknown as Card[];
+    pile.length = 0;
+    pile.push(
+      makeCard('gx_r1', '闪', 'basic', undefined, 'heart', 1),
+      makeCard('gx_r2', '闪', 'basic', undefined, 'heart', 2),
+      makeCard('gx_r3', '杀', 'basic', undefined, 'spade', 3),
+    );
+    g.endPlayPhase();
+    await g.endDiscardPhase();
+    expect(seenCount).toBe(3); // min(存活5, cap5, 余量3) = 3
+
+    // c. 非法响应(外来 ID+组内重复)→ 回落原序:判定吃原最顶(heart 解除→play),次顶喂摸牌,不 crash 不卡窗
+    const g2 = makeGuanxingGame();
+    g2.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'viewTopRearrange') {
+          return {
+            playerId: player.id,
+            type: 'none' as const,
+            topIds: ['foreign_id'],
+            bottomIds: ['gx_f5', 'gx_f5'], // 外来 ID + 组内重复,双非法
+          } as never;
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+    await g2.start(); // 播种在开局后(先例同坑)
+    seedPileGx(
+      g2,
+      makeCard('gx_f1', '闪', 'basic', undefined, 'heart', 1),
+      makeCard('gx_f2', '闪', 'basic', undefined, 'heart', 2),
+      makeCard('gx_f3', '闪', 'basic', undefined, 'heart', 3),
+      makeCard('gx_f4', '杀', 'basic', undefined, 'spade', 4),
+      makeCard('gx_f5', '杀', 'basic', undefined, 'heart', 5),
+    );
+    const p22 = g2.getPlayer('p2')!;
+    p22.judgeCards = [makeCard('gx_lb3', '乐不思蜀', 'trick', 'delay', 'spade', 6)];
+    g2.endPlayPhase();
+    await g2.endDiscardPhase();
+
+    expect(g2.getPhaseMachine().getCurrentPhase()).toBe('play'); // 回落原序:判定吃 gx_f5(heart)解除
+    expect(p22.hand.some((c) => c.id === 'gx_f4')).toBe(true); // 次顶照常喂摸牌
+  });
+
+  it('红⑤AI provider:观星窗确定性落 none(不发动,牌堆原样;判定牌智能留顶留待 v2)', async () => {
+    const g = makeGuanxingGame();
+    await g.start();
+    const provider = new AutoResponseProvider();
+    const p2 = g.getPlayer('p2')!;
+    const resp = await provider.askForResponse(
+      { type: 'viewTopRearrange', message: '观星', count: 5, cards: [] },
+      p2,
+      g,
+    );
+    expect(resp.type).toBe('none');
+    expect(resp.topIds).toBeUndefined();
+    expect(resp.bottomIds).toBeUndefined();
   });
 });
 

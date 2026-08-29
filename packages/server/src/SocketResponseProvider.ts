@@ -49,6 +49,22 @@ export class SocketResponseProvider implements ResponseProvider {
 
     this.pending.delete(playerId);
 
+    // F001 #9 观星:viewTopRearrange 响应通道——透传 topIds/bottomIds 划分,
+    // pass=不发动;合法性(恰为被查看集划分/无重复/无外来 ID)由引擎权威校验。
+    if (pending.prompt.type === 'viewTopRearrange') {
+      if (action.type === 'pass') {
+        pending.resolve({ playerId, type: 'none', cancelled: true });
+      } else {
+        pending.resolve({
+          playerId,
+          type: 'none',
+          topIds: action.topIds ?? [],
+          bottomIds: action.bottomIds ?? [],
+        });
+      }
+      return true;
+    }
+
     if (action.type === 'pass' || (!action.cardId && !action.cardIds?.length)) {
       pending.resolve({ playerId, type: 'none' });
       return true;

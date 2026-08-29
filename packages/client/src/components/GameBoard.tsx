@@ -30,6 +30,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const currentPrompt: GamePrompt | null = promptQueue[0] || null;
   const needsTarget = currentPrompt?.type === 'chooseTarget' ||
     (currentPrompt?.minTargets && currentPrompt.minTargets > 0);
+  // F001 #9:观星窗由 GuanxingPanel 专用渲染(App 层挂载),此处隐藏默认 prompt 条避免重复
+  const showDefaultPrompt = !!currentPrompt && currentPrompt.type !== 'viewTopRearrange';
 
   return (
     <div style={{ padding: '16px', background: '#f5f5f5', minHeight: '100vh' }}>
@@ -48,7 +50,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         <div style={{ fontSize: '14px', color: '#666' }}>当前阶段: {phase}</div>
       </div>
 
-      {currentPrompt && (
+      {showDefaultPrompt && (
         <div
           style={{
             background: '#fff3cd',

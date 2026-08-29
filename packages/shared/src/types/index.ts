@@ -40,6 +40,12 @@ export interface SkillDefinition {
    * 不硬编码每个技能。存在即生效，无需 trigger/cost。
    */
   modify?: SkillModifier;
+  /**
+   * F001 #9: 结构化交互标记——引擎在特定时点按标记主动发起询问窗,
+   * 不硬编码 skill id 字符串(替换窗 V2-G 的 effect 标记同款先例驱动思路)。
+   * viewTopRearrange=观星族:回合开始观看牌堆顶 X 张,任意重排顶/底两组。
+   */
+  interaction?: { type: 'viewTopRearrange' };
 }
 
 /**

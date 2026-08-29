@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { GameBoard } from './components/GameBoard';
+import { GuanxingPanel } from './components/GuanxingPanel';
 import { HeroEditor } from './components/HeroEditor';
 import { GameLog } from './components/GameLog';
 import { useGameStore, PlayerState } from './gameStore';
@@ -86,6 +87,7 @@ function App() {
   const currentPlayerId = useGameStore((state) => state.currentPlayerId);
   const myPlayerId = useGameStore((state) => state.myPlayerId);
   const promptQueue = useGameStore((state) => state.promptQueue);
+  const dequeuePrompt = useGameStore((state) => state.dequeuePrompt);
 
   const addLogEntry = useCallback((entry: string) => {
     setGameLog((prev) => [...prev.slice(-50), entry]);
@@ -421,7 +423,7 @@ function App() {
     }
   }, [name, selectedHero, setMyPlayerId, addLogEntry, setError]);
 
-  const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; skillId?: string; targetIds?: string[]; cardIds?: string[] }) => {
+  const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; skillId?: string; targetIds?: string[]; cardIds?: string[]; topIds?: string[]; bottomIds?: string[] }) => {
     if (appMode !== 'offline') return;
     try {
       await fetch(`${API_BASE}/api/offline/action`, {
@@ -490,6 +492,30 @@ function App() {
     pass();
     addLogEntry('⏭️ 跳过');
   }, [socketClient, pass, appMode, handleOfflineAction, addLogEntry]);
+
+  // F001 #9 观星窗提交:两模式同 GameAction 通道(respond+topIds/bottomIds;pass=不发动),
+  // 划分合法性权威校验在引擎,UI 层零重复校验(非法响应引擎零副作用回落)
+  const handleGuanxingSubmit = useCallback((topIds: string[], bottomIds: string[]) => {
+    const action = { type: 'respond' as const, topIds, bottomIds };
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit(action);
+    } else if (appMode === 'offline') {
+      handleOfflineAction(action);
+    }
+    dequeuePrompt();
+    addLogEntry(`🌟 观星:顶 ${topIds.length} 张 / 底 ${bottomIds.length} 张`);
+  }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
+
+  const handleGuanxingSkip = useCallback(() => {
+    const action = { type: 'pass' as const };
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit(action);
+    } else if (appMode === 'offline') {
+      handleOfflineAction(action);
+    }
+    dequeuePrompt();
+    addLogEntry('🌟 观星:不发动');
+  }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
 
   const handleSelectHero = useCallback((heroId: string) => {
     setSelectedHero(heroId);
@@ -973,6 +999,13 @@ function App() {
           </span>
         </div>
         <div style={{ flex: 1, overflow: 'auto' }}>
+          {promptQueue[0]?.type === 'viewTopRearrange' && (
+            <GuanxingPanel
+              prompt={promptQueue[0]}
+              onSubmit={handleGuanxingSubmit}
+              onSkip={handleGuanxingSkip}
+            />
+          )}
           <GameBoard
             onCardClick={handleCardClick}
             onPlayerSelect={handlePlayerSelect}

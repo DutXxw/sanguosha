@@ -233,7 +233,9 @@ const zhugeLiang: HeroDefinition = {
       description: '回合开始时，你可以观看牌堆顶的X张牌（X为存活角色数且最多为5），将其中任意数量的牌以任意顺序放回牌堆顶，其余以任意顺序放回牌堆底',
       type: 'active',
       trigger: 'roundStart',
-      effect: [{ type: 'drawCards', count: 1 }],
+      // F001 #9:真实观星落地——结构化 interaction 标记驱动引擎询问窗,
+      // 替换旧的 drawCards 占位 stub;引擎权威校验响应划分(F001-guanxing-design.md §2)
+      interaction: { type: 'viewTopRearrange' },
     },
     {
       id: 'kongcheng',

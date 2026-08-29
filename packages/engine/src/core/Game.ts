@@ -1,4 +1,4 @@
-import type { Identity, Phase } from '@sanguosha/shared';
+import type { Identity, Phase, SkillDefinition } from '@sanguosha/shared';
 import { EventBus } from '../events/EventBus.js';
 import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
@@ -268,15 +268,76 @@ export class Game {
    * 有延时锦囊时返回 Promise,由调用方(start/nextTurn)透传给上层 await。
    * 旧序"摸牌先于判定"的偏离根因:旧装配在乐不思蜀命中时就地 jumpTo('discard'),
    * 若摸牌在其后会被吞掉、弃牌计数缺牌——现跳转统一收口到摸牌之后,约束消失。
+   *
+   * F001 #9:装配序头部(判定/摸牌之前)按结构化 interaction 标记发起观星窗
+   * (方案 B 单点显式,设计案 §2)——观星完成后的堆顶即本回合判定牌,堆底重排
+   * 影响摸牌序,这是观星官方战略价值,V2-L 官方序前置保障该序可达。
    */
   private beginPlayerTurn(): void | Promise<void> {
     const currentPlayer = this.getCurrentPlayer();
+    const guanxingSkill = this.findInteractionSkill(currentPlayer, 'viewTopRearrange');
+    if (guanxingSkill) {
+      return this.doGuanxingThenSetup(currentPlayer, guanxingSkill);
+    }
     if (currentPlayer.judgeCards.length === 0) {
       this.drawCards(currentPlayer.id, 2);
       this.phaseMachine.jumpTo('play');
       return;
     }
     return this.finishTurnSetup(currentPlayer);
+  }
+
+  /** F001 #9:按结构化 interaction 标记查找技能(非 skill id 硬编码,两例再抽象惯例) */
+  private findInteractionSkill(player: Player, type: 'viewTopRearrange'): SkillDefinition | undefined {
+    const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
+    return hero?.skills.find((s) => s.interaction?.type === type);
+  }
+
+  /**
+   * F001 #9 观星流程:X=min(存活角色数,5,牌堆余量),X===0 静默跳过;
+   * peek 不 draw → 等待 provider 响应 → 引擎权威校验划分 → 通过则重排,
+   * 不发动(cancelled/无划分)或非法响应(外来 ID/重复/不构成划分)→ 零副作用原样回落
+   * (V2-A provider 不可信原则:不 crash 不卡窗)。完成后继续原回合装配序。
+   */
+  private async doGuanxingThenSetup(player: Player, skill: SkillDefinition): Promise<void> {
+    const aliveCount = this.getAlivePlayers().length;
+    const x = Math.min(aliveCount, 5, this.cardPile.drawPileSize());
+    if (x > 0) {
+      // peek 顶 X 张(不 draw);prompt/UI 序=最顶在前,故 reverse(peek 数组序末位=最顶)
+      const viewed = this.cardPile.removeTop(x);
+      const resp = await this.responseManager.askForGuanxing(player, this, [...viewed].reverse(), skill.name);
+      if (this.status === 'running') {
+        const tops = resp.topIds ?? [];
+        const bottoms = resp.bottomIds ?? [];
+        const all = [...tops, ...bottoms];
+        const viewedIds = new Set(viewed.map((c) => c.id));
+        const isValid =
+          all.length === viewed.length &&
+          new Set(all).size === all.length &&
+          all.every((id) => viewedIds.has(id));
+        if (isValid) {
+          // 顶组逆序压回(队首=最顶先被判定吃);底组顺序 unshift(队首=底组先被摸)
+          for (let i = tops.length - 1; i >= 0; i--) {
+            this.cardPile.putBack(viewed.find((c) => c.id === tops[i])!, true);
+          }
+          for (const id of bottoms) {
+            this.cardPile.putBack(viewed.find((c) => c.id === id)!, false);
+          }
+        } else {
+          // 不发动/非法划分 → 原样放回原位(removeTop 与压回之间无其他堆操作,零副作用)
+          for (const card of viewed) {
+            this.cardPile.putBack(card, true);
+          }
+        }
+      }
+    }
+    if (this.status !== 'running') return;
+    if (player.judgeCards.length === 0) {
+      this.drawCards(player.id, 2);
+      this.phaseMachine.jumpTo('play');
+      return;
+    }
+    await this.finishTurnSetup(player);
   }
 
   private async finishTurnSetup(currentPlayer: Player): Promise<void> {

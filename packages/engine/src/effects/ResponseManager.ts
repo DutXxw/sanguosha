@@ -12,6 +12,13 @@ export interface CardResponse {
   /** F001 #6 / V2-B: 多目标出牌(方天画戟)。targetIds 数组优先,targetId 单值兜底 */
   targetIds?: string[];
   cancelled?: boolean;
+  /**
+   * F001 #9 观星(viewTopRearrange)响应划分:topIds=放回顶部(队首=最顶,先被判定吃),
+   * bottomIds=放回底部(队首=底组先被摸)。合法性(恰为被查看集划分、无重复、无外来 ID)
+   * 由引擎权威校验(V2-A provider 不可信原则),非法/缺省 → 零副作用回落原序。
+   */
+  topIds?: string[];
+  bottomIds?: string[];
 }
 
 export interface BorrowSwordTargetResponse {
@@ -51,6 +58,11 @@ export class AutoResponseProvider implements ResponseProvider {
         return { playerId: player.id, type: 'none' };
       }
       case 'chooseTarget': {
+        return { playerId: player.id, type: 'none' };
+      }
+      case 'viewTopRearrange': {
+        // F001 #9 v1 简化语义:AI 不发动观星(官方"你可以"允许),牌堆零副作用原样。
+        // 判定牌智能留顶/留底启发式留待 v2;显式 case 钉死契约防 default 分支语义漂移。
         return { playerId: player.id, type: 'none' };
       }
       case 'playCard': {
@@ -200,6 +212,23 @@ export class ResponseManager {
       type: 'respondCard',
       message: `${player.name} 是否发动【${skillName}】,打出一张手牌替换判定牌(${judgeCard.name})?`,
       cardFilter: { types: ['all'] as unknown as string[] },
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
+  // F001 #9 观星:单点显式询问窗(viewTopRearrange)。prompt 携带 count 与被查看牌面
+  //(cards,最顶在前)供 UI 渲染;响应划分(topIds/bottomIds)的合法性由引擎权威校验,
+  // 此处只做编组透传(askForJudgeReplace 同款"通道不含规则"分层)。
+  async askForGuanxing(player: Player, game: Game, cards: Card[], skillName: string): Promise<CardResponse> {
+    const listing = cards
+      .map((c, idx) => `${idx + 1}. ${c.suit[0].toUpperCase()}${c.number} ${c.name}`)
+      .join('\n');
+    const prompt: GamePrompt = {
+      type: 'viewTopRearrange',
+      message: `${player.name} 发动【${skillName}】,观看牌堆顶 ${cards.length} 张牌:\n${listing}\n点击牌面分配放回顶部/底部,其余自动归另一组`,
+      count: cards.length,
+      cards: cards.map((c) => ({ id: c.id, name: c.name, suit: c.suit, number: c.number })),
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);

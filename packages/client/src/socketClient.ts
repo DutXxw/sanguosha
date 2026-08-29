@@ -22,8 +22,15 @@ export interface RoomPlayer {
   judgeCards: Card[];
 }
 
+export interface PromptCardView {
+  id: string;
+  name: string;
+  suit: string;
+  number: number;
+}
+
 export interface GamePrompt {
-  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget';
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange';
   message: string;
   cardFilter?: { types?: string[]; suits?: string[] };
   minTargets?: number;
@@ -31,6 +38,10 @@ export interface GamePrompt {
   minCards?: number;
   maxCards?: number;
   timeout?: number;
+  /** F001 #9 观星:viewTopRearrange 专用——本次观看张数 X */
+  count?: number;
+  /** F001 #9 观星:被查看牌面(UI 渲染用),最顶在前 */
+  cards?: PromptCardView[];
 }
 
 export interface GameState {
@@ -49,6 +60,9 @@ export interface GameAction {
   /** F001 #6: 丈八蛇矛显式转化出牌——cardId + materialCardIds 两张手牌当作 asCardName 使用 */
   asCardName?: string;
   materialCardIds?: string[];
+  /** F001 #9 观星响应:放回顶部/底部的牌 ID(有序,合法性权威校验在引擎) */
+  topIds?: string[];
+  bottomIds?: string[];
 }
 
 export class SocketClient {
