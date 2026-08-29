@@ -4,7 +4,9 @@ import { parseHeroDSL, serializeGameState } from '@sanguosha/shared';
 import { Game } from '../src/core/Game.js';
 import { createStandardDeck } from '../src/cards/standardDeck.js';
 import { AIDecisionEngine } from '../src/ai/AIDecisionEngine.js';
+import { decideGuanxingRearrange } from '../src/ai/GuanxingStrategy.js';
 import type { PlayerConfig } from '../src/core/Game.js';
+import type { PromptCardView } from '@sanguosha/shared';
 
 describe('AI 离线决策', () => {
   it('AIDecisionEngine 应该能决策出牌阶段', () => {
@@ -392,5 +394,73 @@ describe('AI findSkillTargets 扩展', () => {
       expect(action.targetIds!.length).toBe(2);
       expect(action.targetIds).not.toContain('p0');
     }
+  });
+});
+// ===== F004 观星 AI v2:智能留顶策略(decideGuanxingRearrange, 纯函数) =====
+// 红先绿后:红相打在 v1 行为基线(空划分=不发动)上,断言"智能划分"必失败。
+describe('F004 观星 AI v2 智能留顶策略', () => {
+  const view = (id: string, name: string, suit: string, number: number, type = 'basic', subType?: string): PromptCardView => ({
+    id, name, suit, number, type, ...(subType ? { subType } : {}),
+  });
+
+  it('红a 乐不思蜀判定保命——红桃升顶组队首(最顶=先被判定吃,判定红桃失效)', () => {
+    const viewed = [
+      view('v1', '杀', 'spade', 7),
+      view('v2', '闪', 'heart', 3),
+      view('v3', '杀', 'club', 8),
+      view('v4', '桃', 'diamond', 2),
+      view('v5', '无中生有', 'heart', 9, 'trick'),
+    ];
+    const r = decideGuanxingRearrange({ viewed, judgeCards: [{ name: '乐不思蜀' }] });
+    expect(r.topIds[0]).toBe('v2'); // heart 垫顶
+    // 划分合法性:恰为全集、无重复
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红b 闪电判定保命——安全度排序(红桃>非黑桃>♠2-9外),♠2-9 必不垫顶', () => {
+    const viewed = [
+      view('v1', '杀', 'spade', 5), // ♠5=闪电命中区,必炸
+      view('v2', '杀', 'club', 6), // 非黑桃,安全度 2
+      view('v3', '闪', 'heart', 4), // 红桃,安全度 3
+      view('v4', '桃', 'spade', 12), // ♠12 点数外,安全度 1
+    ];
+    const r = decideGuanxingRearrange({ viewed, judgeCards: [{ name: '闪电' }] });
+    expect(r.topIds[0]).toBe('v3'); // 红桃最安全垫顶;♠5(必炸)永不占判定位
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红c 无判定需求——桃/无懈优先顶组(喂自己摸牌),延时锦囊沉底', () => {
+    const viewed = [
+      view('v1', '乐不思蜀', 'spade', 6, 'trick', 'delay'),
+      view('v2', '杀', 'spade', 7),
+      view('v3', '桃', 'heart', 2),
+      view('v4', '无懈可击', 'club', 3, 'trick'),
+      view('v5', '八卦阵', 'spade', 2, 'equip'),
+    ];
+    const r = decideGuanxingRearrange({ viewed, judgeCards: [] });
+    // 延时锦囊沉底
+    expect(r.bottomIds).toContain('v1');
+    // 顶组按价值降序:桃(5)>无懈(4)>装备(3)>杀(2)
+    expect(r.topIds).toEqual(['v3', 'v4', 'v5', 'v2']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红d 判定保命+价值序复合——牺牲延时锦囊解判定(闪电♥是唯一红桃),余位按价值降序', () => {
+    // 判定区乐不思蜀;被查看集中唯一红桃是闪电♥1——判定牌可为任意牌,牺牲它解判定更优
+    const viewed = [
+      view('v1', '杀', 'spade', 7),
+      view('v2', '桃', 'diamond', 2),
+      view('v3', '闪电', 'heart', 1, 'trick', 'delay'),
+    ];
+    const r = decideGuanxingRearrange({ viewed, judgeCards: [{ name: '乐不思蜀' }] });
+    expect(r.topIds[0]).toBe('v3'); // 闪电♥1 垫顶解乐不思蜀(红桃失效)
+    expect(r.topIds).toContain('v2'); // 桃按价值升顶喂摸牌
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红e 空输入/单张边界不 throw,划分恒合法', () => {
+    expect(decideGuanxingRearrange({ viewed: [], judgeCards: [] })).toEqual({ topIds: [], bottomIds: [] });
+    const r1 = decideGuanxingRearrange({ viewed: [view('only', '桃', 'heart', 1)], judgeCards: [{ name: '闪电' }] });
+    expect([...r1.topIds, ...r1.bottomIds]).toEqual(['only']);
   });
 });

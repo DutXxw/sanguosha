@@ -228,7 +228,7 @@ export class ResponseManager {
       type: 'viewTopRearrange',
       message: `${player.name} 发动【${skillName}】,观看牌堆顶 ${cards.length} 张牌:\n${listing}\n点击牌面分配放回顶部/底部,其余自动归另一组`,
       count: cards.length,
-      cards: cards.map((c) => ({ id: c.id, name: c.name, suit: c.suit, number: c.number })),
+      cards: cards.map((c) => ({ id: c.id, name: c.name, suit: c.suit, number: c.number, type: c.type, subType: c.subType })),
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);

@@ -1,11 +1,26 @@
 import { Game } from '@sanguosha/engine';
-import type { PlayerConfig } from '@sanguosha/engine';
+import type { PlayerConfig, Player } from '@sanguosha/engine';
 import { AutoResponseProvider } from '@sanguosha/engine';
 import { HeroRegistry } from '@sanguosha/engine';
+import { decideGuanxingRearrange } from '@sanguosha/engine';
 import type { HeroDefinition } from '@sanguosha/shared';
 import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from '../SocketResponseProvider.js';
 import { OfflineAIPlayer } from './OfflineAIPlayer.js';
+
+/**
+ * F004 观星 AI v2:AI 观星窗响应决策(可测薄接线)。
+ * 观星 prompt → 引擎智能留顶策略划分(判定保命优先,好牌留顶喂自己摸牌,延时锦囊沉底);
+ * 其余 prompt → null(回落 AutoResponseProvider 既有通道,杀/闪/桃响应行为不变)。
+ * 划分合法性由引擎权威校验(V2-A provider 不可信原则),策略输出非法也只是零副作用回落。
+ */
+export function aiGuanxingResponse(
+  prompt: GamePrompt,
+  aiPlayer: Player
+): { topIds: string[]; bottomIds: string[] } | null {
+  if (prompt.type !== 'viewTopRearrange') return null;
+  return decideGuanxingRearrange({ viewed: prompt.cards ?? [], judgeCards: aiPlayer.judgeCards });
+}
 
 interface OfflineGameConfig {
   humanPlayerId: string;
@@ -100,6 +115,16 @@ export class OfflineGameMode {
         const aiPlayer = this.game.getPlayer(playerId);
         if (aiPlayer) {
           setTimeout(async () => {
+            // F004 观星 AI v2:观星窗走智能留顶策略,其余 prompt 走既有 autoProvider 通道
+            const rearrange = aiGuanxingResponse(prompt, aiPlayer);
+            if (rearrange) {
+              this.responseProvider.handleResponse(playerId, {
+                type: 'playCard',
+                topIds: rearrange.topIds,
+                bottomIds: rearrange.bottomIds,
+              });
+              return;
+            }
             const response = await autoProvider.askForResponse(prompt, aiPlayer, this.game);
             this.responseProvider.handleResponse(playerId, {
               type: response.type === 'none' ? 'pass' : 'playCard',

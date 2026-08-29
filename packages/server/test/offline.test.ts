@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { OfflineGameMode } from '../src/game/OfflineGameMode.js';
-import type { HeroDefinition } from '@sanguosha/shared';
+import { OfflineGameMode, aiGuanxingResponse } from '../src/game/OfflineGameMode.js';
+import type { HeroDefinition, GamePrompt } from '@sanguosha/shared';
 
 describe('OfflineGameMode 集成', () => {
   it('应该成功初始化并启动离线游戏', () => {
@@ -362,5 +362,44 @@ describe('operator bug 修复回归(离线通道)', () => {
     const polledMe = polled.players.find((p: any) => p.id === 'human');
     expect(Array.isArray(polledMe.equip)).toBe(true);
     expect(polledMe.equip.some((c: any) => c.id === 'eq_test')).toBe(true);
+  });
+});
+
+// ========== F004 观星 AI v2:离线 AI 智能留顶接线(红先绿后) ==========
+
+describe('F004 观星 AI 接线(aiGuanxingResponse)', () => {
+  function makeMode(heroId: string) {
+    return new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: heroId,
+      emitToHuman: () => {},
+    });
+  }
+
+  it('观星 prompt → 策略划分(乐不思蜀判定区,红桃垫顶);非观星 prompt → null 回落', () => {
+    const mode = makeMode('liubei');
+    mode.start();
+    const ai = mode.getGame().getPlayer('ai_1')!;
+    // 判定区挂乐不思蜀(spade 必命中),模拟被贴乐不思蜀后的 AI 回合观星窗
+    ai.judgeCards = [{ id: 'j1', name: '乐不思蜀', suit: 'spade', number: 6, type: 'trick', subType: 'delay' }];
+
+    const guanxingPrompt: GamePrompt = {
+      type: 'viewTopRearrange',
+      message: '观星',
+      count: 2,
+      cards: [
+        { id: 'v1', name: '杀', suit: 'spade', number: 7, type: 'basic' },
+        { id: 'v2', name: '闪', suit: 'heart', number: 3, type: 'basic' },
+      ],
+    };
+    const r = aiGuanxingResponse(guanxingPrompt, ai);
+    expect(r).not.toBeNull();
+    expect(r!.topIds[0]).toBe('v2'); // heart 垫顶解乐不思蜀(最顶=先被判定吃)
+    expect([...r!.topIds, ...r!.bottomIds].sort()).toEqual(['v1', 'v2']); // 恰为全集划分
+
+    // 非观星 prompt → null(走既有 autoProvider 通道,不影响杀/闪响应等)
+    const respondPrompt: GamePrompt = { type: 'respondCard', message: '被杀', cardFilter: { types: ['dodge'] } };
+    expect(aiGuanxingResponse(respondPrompt, ai)).toBeNull();
   });
 });

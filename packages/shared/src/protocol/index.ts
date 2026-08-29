@@ -44,6 +44,10 @@ export interface PromptCardView {
   name: string;
   suit: string;
   number: number;
+  /** F004 观星 AI v2:牌类型(basic/trick/equip)——AI 留顶策略价值分级用,UI 可选消费 */
+  type?: string;
+  /** F004 观星 AI v2:延时锦囊标记('delay')——AI 沉底判定用 */
+  subType?: string;
 }
 
 export interface GameEvent {
