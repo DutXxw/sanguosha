@@ -189,15 +189,32 @@ export class SkillResolver {
       case 'discardCards':
       case 'discard': {
         const min = (cost.min as number) || 1;
-        const max = (cost.max as number) || min;
         if (player.hand.length < min) return false;
 
-        const discardCount = Math.min(max, player.hand.length);
-        // F001 #7-O1 sweep: peek 不预扣——先 splice 会让 discardCards 三区查无(静默 no-op 蒸发)
-        // V2-D 修单(复审非阻塞项):手动 emit('discardBefore') 已删——discardCards 内部
-        // 是 discardBefore 的单点权威,手动+内部 = 双重事件(#7-R4 commit message 曾误称已消)。
-        const cardsToDiscard = player.hand.slice(0, discardCount);
-        const cardIds = cardsToDiscard.map((c) => c.id);
+        // operator bug④:玩家显式选牌通道——server useSkill 透传 event.data.cardIds
+        // (制衡"弃置任意数量的手牌")。提供时权威校验:去重、全部在手牌、min≤n≤max
+        // (max 缺省=手牌数即"任意数量";显式 max 如离间 min:1 max:1 仍生效)。
+        // 整体拒绝不部分执行(provider 不可信,V2-A 原则)。
+        // 不提供(AI/内部路径)回落旧自动 slice——max 缺省塌缩为 min,既有行为零迁移。
+        const chosenIds = Array.isArray(event.data.cardIds)
+          ? (event.data.cardIds as string[])
+          : undefined;
+        let cardIds: string[];
+        if (chosenIds) {
+          const max = (cost.max as number) ?? player.hand.length;
+          const handIds = new Set(player.hand.map((c) => c.id));
+          const unique = [...new Set(chosenIds)];
+          if (unique.length < min || unique.length > max) return false;
+          if (!unique.every((id) => handIds.has(id))) return false;
+          cardIds = unique;
+        } else {
+          const max = (cost.max as number) || min;
+          const discardCount = Math.min(max, player.hand.length);
+          // F001 #7-O1 sweep: peek 不预扣——先 splice 会让 discardCards 三区查无(静默 no-op 蒸发)
+          // V2-D 修单(复审非阻塞项):手动 emit('discardBefore') 已删——discardCards 内部
+          // 是 discardBefore 的单点权威,手动+内部 = 双重事件(#7-R4 commit message 曾误称已消)。
+          cardIds = player.hand.slice(0, discardCount).map((c) => c.id);
+        }
 
         const discarded = game.discardCards(player.id, cardIds);
         event.data.discardedCount = discarded.length;
@@ -206,7 +223,7 @@ export class SkillResolver {
           skillId: def.id,
           skillName: def.name,
           player: player.id,
-          cardsDiscarded: discardCount,
+          cardsDiscarded: discarded.length,
         });
         return true;
       }

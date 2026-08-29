@@ -76,6 +76,10 @@ function App() {
   const togglePlayerSelection = useGameStore((state) => state.togglePlayerSelection);
   const toggleAsCardMode = useGameStore((state) => state.toggleAsCardMode);
   const selectMaterialCard = useGameStore((state) => state.selectMaterialCard);
+  // operator bug④:技能 cost 弃牌多选(制衡)
+  const skillCostCardIds = useGameStore((state) => state.skillCostCardIds);
+  const toggleSkillCostCard = useGameStore((state) => state.toggleSkillCostCard);
+  const clearSkillCostCards = useGameStore((state) => state.clearSkillCostCards);
   const playCard = useGameStore((state) => state.playCard);
   const pass = useGameStore((state) => state.pass);
   const selectedCardId = useGameStore((state) => state.selectedCardId);
@@ -175,6 +179,8 @@ function App() {
             maxHp: p.maxHp,
             hand: p.hand as CardType[],
             handCount: p.hand.length,
+            // operator bug①:server 已补发 client 形状的 equip 数组(离线 REST 轮询通道)
+            equip: (p.equip ?? []) as CardType[],
             judgeCards: p.judgeCards as CardType[],
             isCurrentPlayer: p.id === state.currentPlayerId,
           }));
@@ -437,13 +443,18 @@ function App() {
   }, [appMode, addLogEntry]);
 
   const handleCardClick = useCallback((cardId: string) => {
+    // operator bug④:技能待发动时点手牌 = 技能 cost 多选(制衡等),优先于出牌/素材路径
+    if (selectedSkill) {
+      toggleSkillCostCard(cardId);
+      return;
+    }
     // F001 #6 丈八蛇矛: 当杀模式下,主卡已选时点其他手牌 = 选素材
     if (asCardMode && selectedCardId && cardId !== selectedCardId) {
       selectMaterialCard(cardId);
       return;
     }
     selectCard(cardId);
-  }, [selectCard, asCardMode, selectedCardId, selectMaterialCard]);
+  }, [selectedSkill, toggleSkillCostCard, selectCard, asCardMode, selectedCardId, selectMaterialCard]);
 
   const handlePlayerSelect = useCallback((targetId: string) => {
     const currentPrompt = promptQueue[0];
@@ -525,19 +536,24 @@ function App() {
   const handleUseSkill = useCallback(() => {
     if (!selectedSkill) return;
     const targetIds = selectedPlayerIds;
+    // operator bug④:cost 弃牌类技能(制衡)带上 client 显式多选的牌,引擎权威校验
+    const cardIds = skillCostCardIds;
 
     if (appMode === 'online' && socketClient) {
-      socketClient.emit({ type: 'useSkill', skillId: selectedSkill, targetIds });
+      socketClient.emit({ type: 'useSkill', skillId: selectedSkill, targetIds, cardIds });
     } else if (appMode === 'offline') {
-      handleOfflineAction({ type: 'useSkill', skillId: selectedSkill, targetIds });
+      handleOfflineAction({ type: 'useSkill', skillId: selectedSkill, targetIds, cardIds });
     }
-    addLogEntry(`✨ 使用技能: ${selectedSkill}`);
+    addLogEntry(`✨ 使用技能: ${selectedSkill}${cardIds.length ? `(弃 ${cardIds.length} 张)` : ''}`);
     setSelectedSkill('');
-  }, [selectedSkill, selectedPlayerIds, appMode, socketClient, handleOfflineAction, addLogEntry]);
+    clearSkillCostCards();
+  }, [selectedSkill, selectedPlayerIds, skillCostCardIds, appMode, socketClient, handleOfflineAction, addLogEntry, clearSkillCostCards]);
 
   // F001 #6 出牌通道派生态
   const myState = players.find((p) => p.id === myPlayerId);
   const isMyPlayPhase = phase === 'play' && currentPlayerId === myPlayerId;
+  // operator bug③:主动弃牌只在弃牌阶段且轮到自己(引擎 playerDiscard 权威门禁的 UI 侧镜像)
+  const isMyDiscardPhase = phase === 'discard' && currentPlayerId === myPlayerId;
   const hasSpear = !!myState?.equip?.some((c) => c.name === '丈八蛇矛');
   // 蛇矛入口:轮到我出牌 + 装备丈八蛇矛 + 手牌至少 2 张(主卡+素材)
   const canEnterAsCardMode = isMyPlayPhase && hasSpear && (myState?.hand?.length ?? 0) >= 2;
@@ -972,12 +988,19 @@ function App() {
               {asCardMode ? '退出当杀' : '当杀(蛇矛)'}
             </button>
           )}
-          <button onClick={handleDiscard} disabled={!selectedCardId}>
+          <button
+            onClick={handleDiscard}
+            disabled={!selectedCardId || !isMyDiscardPhase}
+            title="operator bug③:只有弃牌阶段(轮到自己)可以主动弃牌"
+          >
             弃牌
           </button>
           <select
             value={selectedSkill}
-            onChange={(e) => setSelectedSkill(e.target.value)}
+            onChange={(e) => {
+              setSelectedSkill(e.target.value);
+              clearSkillCostCards();
+            }}
             style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
           >
             <option value="">技能...</option>
@@ -987,8 +1010,12 @@ function App() {
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
           </select>
-          <button onClick={handleUseSkill} disabled={!selectedSkill}>
-            使用技能
+          <button
+            onClick={handleUseSkill}
+            disabled={!selectedSkill}
+            title={selectedSkill ? '选牌可多选:点手牌加入/移出(cost 弃牌类技能如制衡)' : undefined}
+          >
+            使用技能{selectedSkill && skillCostCardIds.length > 0 ? `(已选${skillCostCardIds.length}张)` : ''}
           </button>
           <button onClick={handlePass}>跳过</button>
           <button onClick={handleBackToMenu} style={{ marginLeft: 'auto' }}>

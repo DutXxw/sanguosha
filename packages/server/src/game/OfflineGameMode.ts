@@ -158,7 +158,13 @@ export class OfflineGameMode {
       }
       case 'discard': {
         if (!action.cardIds?.length) return false;
-        this.game.discardCards(this.humanPlayerId, action.cardIds);
+        // operator bug③:走引擎权威门禁(仅弃牌阶段+当前回合角色),非法时机零副作用并如实上报
+        const discarded = this.game.playerDiscard(this.humanPlayerId, action.cardIds);
+        if (discarded.length === 0) {
+          this.emitToHuman('game:actionResult', { action, success: false });
+          return false;
+        }
+        this.emitToHuman('game:actionResult', { action, success: true });
         this.broadcastGameState();
         return true;
       }
@@ -172,13 +178,15 @@ export class OfflineGameMode {
         const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
         const event = {
           type: triggerType as any,
-          data: { phase: 'play', targetIds: action.targetIds },
+          // operator bug④:透传 client 显式选牌(cost 弃牌类,如制衡多选)——引擎权威校验
+          data: { phase: 'play', targetIds: action.targetIds, cardIds: action.cardIds },
           timestamp: Date.now(),
           cancelled: false,
         };
         if (resolver.canTrigger(action.skillId, event)) {
-          resolver.resolve(action.skillId, this.game, playerObj, event);
-          this.emitToHuman('game:actionResult', { action, success: true });
+          // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
+          const result = resolver.resolve(action.skillId, this.game, playerObj, event);
+          this.emitToHuman('game:actionResult', { action, success: result.executed });
           this.broadcastGameState();
           return true;
         }
@@ -229,6 +237,9 @@ export class OfflineGameMode {
       ...state,
       players: state.players.map((p) => ({
         ...p,
+        // operator bug①:补发 client 形状的 equip 数组(engine 侧字段是 equipment 槽位对象)。
+        // getHumanState(REST 轮询)与 broadcastGameState(事件流)两条下行通道都走此形状。
+        equip: Object.values(p.equipment ?? {}).filter(Boolean),
         hand: p.id === this.humanPlayerId ? p.hand : p.hand.map((c) => ({
           ...c,
           suit: 'spade' as const,
@@ -289,6 +300,9 @@ export class OfflineGameMode {
       ...state,
       players: state.players.map((p) => ({
         ...p,
+        // operator bug①:补发 client 形状的 equip 数组(engine 侧字段是 equipment 槽位对象)。
+        // getHumanState(REST 轮询)与 broadcastGameState(事件流)两条下行通道都走此形状。
+        equip: Object.values(p.equipment ?? {}).filter(Boolean),
         hand: p.id === this.humanPlayerId ? p.hand : p.hand.map((c) => ({
           ...c,
           suit: 'spade' as const,

@@ -20,6 +20,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const selectedCardId = useGameStore((state) => state.selectedCardId);
   const selectedPlayerIds = useGameStore((state) => state.selectedPlayerIds);
   const materialCardIds = useGameStore((state) => state.materialCardIds);
+  // operator bug④: 技能 cost 弃牌多选(透传手牌高亮)
+  const skillCostCardIds = useGameStore((state) => state.skillCostCardIds);
 
   const maskedPlayers = maskOpponentHand(players, myPlayerId);
   const playersWithCurrent = maskedPlayers.map((p) => ({
@@ -101,6 +103,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             selectedCardId={selectedCardId}
             targeted={selectedPlayerIds.includes(player.id)}
             materialCardIds={materialCardIds}
+            skillCostCardIds={skillCostCardIds}
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}
             onClick={() => onPlayerSelect?.(player.id)}

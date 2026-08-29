@@ -267,3 +267,100 @@ describe('OfflineGameMode 集成', () => {
     expect(ai!.heroId).toBeDefined();
   });
 });
+
+// ========== operator 实测 bug 回归(bug①③④, 2026-08-29 红先绿后) ==========
+
+describe('operator bug 修复回归(离线通道)', () => {
+  function makeMode(heroId: string, emit: (event: string, data: unknown) => void = () => {}) {
+    return new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: heroId,
+      emitToHuman: emit,
+    });
+  }
+
+  it('bug③ 出牌阶段 discard action 被拒(引擎门禁,零副作用)', () => {
+    const game = makeMode('liubei');
+    game.start();
+    const human = game.getGame().getPlayer('human')!;
+    const before = human.hand.length;
+
+    expect(game.handleHumanAction({ type: 'discard', cardIds: [human.hand[0].id] })).toBe(false);
+    expect(human.hand.length).toBe(before);
+  });
+
+  it('bug③ 弃牌阶段 discard action 放行', () => {
+    const game = makeMode('liubei');
+    game.start();
+    game.handleHumanAction({ type: 'pass' }); // play → discard
+    expect(game.getGame().getPhaseMachine().getCurrentPhase()).toBe('discard');
+    const human = game.getGame().getPlayer('human')!;
+    const before = human.hand.length;
+
+    expect(game.handleHumanAction({ type: 'discard', cardIds: [human.hand[0].id] })).toBe(true);
+    expect(human.hand.length).toBe(before - 1);
+  });
+
+  it('bug④ 制衡 useSkill 带 cardIds:精确弃所选牌并等量摸牌', () => {
+    const game = makeMode('sunquan');
+    game.start();
+    const engine = game.getGame();
+    const human = engine.getPlayer('human')!;
+    human.hand.push(
+      { id: 'zh_a', name: '杀', suit: 'spade', number: 7, type: 'basic' } as never,
+      { id: 'zh_b', name: '桃', suit: 'heart', number: 5, type: 'basic' } as never,
+    );
+    const before = human.hand.length;
+
+    expect(game.handleHumanAction({ type: 'useSkill', skillId: 'zhiheng', cardIds: ['zh_a'] })).toBe(true);
+
+    expect(human.hand.some((c) => c.id === 'zh_a')).toBe(false);
+    expect(human.hand.some((c) => c.id === 'zh_b')).toBe(true);
+    expect(human.hand.length).toBe(before); // 弃 1 摸 1
+    expect(engine.getState().discardPile.some((c) => c.id === 'zh_a')).toBe(true);
+  });
+
+  it('bug④ 制衡 useSkill 空 cardIds 上报失败(不再假成功)', () => {
+    const game = makeMode('sunquan');
+    game.start();
+    const human = game.getGame().getPlayer('human')!;
+    const before = human.hand.length;
+
+    expect(game.handleHumanAction({ type: 'useSkill', skillId: 'zhiheng', cardIds: [] })).toBe(true);
+
+    // action 被受理但 resolve 未执行:actionResult 如实 success:false,手牌零变化
+    // (OfflineGameMode 事件走内部 eventQueue,经 drainEvents 排水——构造器 config 回调是死线)
+    const events = game.drainEvents() as Array<{ event: string; data: any }>;
+    const result = events.find((e) => e.event === 'game:actionResult');
+    expect(result).toBeDefined();
+    expect(result!.data.success).toBe(false);
+    expect(human.hand.length).toBe(before);
+  });
+
+  it('bug① 装备牌打出后 game:state 下发 equip 数组(client 形状断层回归)', async () => {
+    const game = makeMode('liubei');
+    game.start();
+    const human = game.getGame().getPlayer('human')!;
+    human.hand.push(
+      { id: 'eq_test', name: '诸葛连弩', suit: 'club', number: 1, type: 'equip', subType: 'weapon' } as never,
+    );
+
+    expect(game.handleHumanAction({ type: 'playCard', cardId: 'eq_test' })).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+
+    // 事件流通道(broadcastGameState → eventQueue)
+    const events = game.drainEvents() as Array<{ event: string; data: any }>;
+    const states = events.filter((e) => e.event === 'game:state');
+    expect(states.length).toBeGreaterThan(0);
+    const me = states[states.length - 1].data.players.find((p: any) => p.id === 'human');
+    expect(Array.isArray(me.equip)).toBe(true);
+    expect(me.equip.some((c: any) => c.id === 'eq_test')).toBe(true);
+
+    // REST 轮询通道(getHumanState)同样下发 equip——离线 UI 状态源就是它
+    const polled = game.getHumanState() as any;
+    const polledMe = polled.players.find((p: any) => p.id === 'human');
+    expect(Array.isArray(polledMe.equip)).toBe(true);
+    expect(polledMe.equip.some((c: any) => c.id === 'eq_test')).toBe(true);
+  });
+});

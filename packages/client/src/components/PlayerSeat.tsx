@@ -14,6 +14,8 @@ interface PlayerSeatProps {
   targeted?: boolean;
   /** F001 #6: 蛇矛当杀模式素材卡 ID(透传 HandArea 高亮) */
   materialCardIds?: string[];
+  /** operator bug④: 技能 cost 弃牌多选已选卡 ID(透传 HandArea 高亮) */
+  skillCostCardIds?: string[];
   disabled?: boolean;
   onClick?: () => void;
   currentPrompt?: GamePrompt | null;
@@ -42,6 +44,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   selectedCardId,
   targeted,
   materialCardIds,
+  skillCostCardIds,
   disabled,
   onClick,
   currentPrompt,
@@ -125,6 +128,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
             materialCardIds={materialCardIds}
+            skillCostCardIds={skillCostCardIds}
             disabled={disabled}
             currentPrompt={currentPrompt}
           />

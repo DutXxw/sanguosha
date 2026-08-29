@@ -210,7 +210,13 @@ export class GameRoom {
       }
       case 'discard': {
         if (!action.cardIds?.length) return false;
-        this.game.discardCards(player.playerId, action.cardIds);
+        // operator bug③:走引擎权威门禁(仅弃牌阶段+当前回合角色),非法时机零副作用并如实上报
+        const discarded = this.game.playerDiscard(player.playerId, action.cardIds);
+        if (discarded.length === 0) {
+          this.emitToPlayer(socketId, 'game:actionResult', { action, success: false });
+          return false;
+        }
+        this.emitToPlayer(socketId, 'game:actionResult', { action, success: true });
         this.broadcastGameState();
         return true;
       }
@@ -224,15 +230,17 @@ export class GameRoom {
         const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
         const event = {
           type: triggerType as any,
-          data: { phase: 'play', targetIds: action.targetIds },
+          // operator bug④:透传 client 显式选牌(cost 弃牌类,如制衡多选)——引擎权威校验
+          data: { phase: 'play', targetIds: action.targetIds, cardIds: action.cardIds },
           timestamp: Date.now(),
           cancelled: false,
         };
         if (resolver.canTrigger(action.skillId, event)) {
-          resolver.resolve(action.skillId, this.game, playerObj, event);
+          // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
+          const result = resolver.resolve(action.skillId, this.game, playerObj, event);
           this.emitToPlayer(socketId, 'game:actionResult', {
             action,
-            success: true,
+            success: result.executed,
           });
           this.broadcastGameState();
           return true;
@@ -467,6 +475,9 @@ export class GameRoom {
                 ? p.identity
                 : ('unknown' as const),
             hand: p.id === player.playerId ? p.hand : p.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const })),
+            // operator bug①:字段/形状断层——engine 与本广播原有字段是 equipment(槽位对象),
+            // client 读的是 equip(数组)→ 装备栏恒空。此处统一补发 client 形状(槽位卡平铺)。
+            equip: Object.values(p.equipment ?? {}).filter(Boolean),
             disconnected: roomPlayer?.disconnected ?? false,
           };
         }),

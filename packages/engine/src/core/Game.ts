@@ -397,6 +397,19 @@ export class Game {
   }
 
   /**
+   * operator bug③:玩家主动弃牌唯一入口(协议面)。仅弃牌阶段、且当前回合角色可弃——
+   * 官方规则"只有在弃牌阶段才需要/可以弃牌"。内部结算(超额自动弃/装备替换/响应消耗/
+   * 技能 cost)一律直走 discardCards 不受此门禁。非法时机零副作用返回 []
+   * (协议层不可信,引擎单点权威,V2-A 原则)。
+   */
+  playerDiscard(playerId: string, cardIds: string[]): Card[] {
+    if (this.status !== 'running') return [];
+    if (this.phaseMachine.getCurrentPhase() !== 'discard') return [];
+    if (this.getCurrentPlayer().id !== playerId) return [];
+    return this.discardCards(playerId, cardIds);
+  }
+
+  /**
    * F001 #7/O1: 已离手卡牌直入弃牌堆(不走三区查找)。
    * 打出的主卡在 useCard/playPhaseLoop 已 splice 离手,三区查无此 id,
    * discardCards 会静默 no-op——主卡落账必须走此直入堆路径。
