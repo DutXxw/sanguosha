@@ -90,7 +90,7 @@ export const GuanxingPanel: React.FC<GuanxingPanelProps> = ({ prompt, onSubmit, 
         🌟 观星(观看牌堆顶 {prompt.count ?? cards.length} 张,最顶在最左)
       </div>
       <div style={{ fontSize: '12px', color: '#456', marginBottom: '8px' }}>
-        点击牌在 顶部/底部 间切换;同组内按点击先后排序。绿框=放回牌堆顶(先被判定/摸到)。
+        点击牌在 顶部/底部 间切换;顶组按点击先后排序(先被判定/摸到),底组保持牌面原序。绿框=放回牌堆顶。
       </div>
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
         {cards.map((c) => renderCard(c.id))}
