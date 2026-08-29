@@ -546,16 +546,15 @@ describe('Game - delayed tricks judge', () => {
     game.start();
 
     const p1 = game.getPlayer('p1')!;
-    const p2 = game.getPlayer('p2')!;
     const lightning = makeCard('l1', '闪电', 'trick', 'delay', 'spade', 2);
     p1.hand.push(lightning);
 
-    // bug⑤ 夹具修正:延时锦囊挂判定区走官方合法路径(对他人使用)——自指 useCard
-    // 依赖了被修复的自指校验缺口,不再合法
-    await game.useCard('p1', 'l1', ['p2']);
+    // P1 夹具还原(ddde05e 误把闪电收进自指禁用名单):官方语义"出牌阶段,将闪电置于
+    // 你的判定区"——自挂是唯一合法用法,判定未中 ♠2-9 轮转下家(轮转机制未实装,BACKLOG)
+    await game.useCard('p1', 'l1', ['p1']);
 
-    expect(p2.judgeCards.length).toBe(1);
-    expect(p2.judgeCards[0].name).toBe('闪电');
+    expect(p1.judgeCards.length).toBe(1);
+    expect(p1.judgeCards[0].name).toBe('闪电');
   });
 
   it('indulgence placed in judge area can be removed by discardCards', async () => {

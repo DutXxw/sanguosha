@@ -26,9 +26,11 @@ export interface UseAsOptions {
   extraMaterialIds?: string[];
 }
 
-/** operator bug⑤:单目标进攻/控制类牌——官方口径"其他角色",目标不得含使用者自己 */
+/** operator bug⑤:单目标进攻/控制类牌——官方口径"其他角色",目标不得含使用者自己。
+ * 闪电不在名单:官方语义"将闪电置于你的判定区",自挂=唯一合法用法(P1 修单,
+ * review 退回项;完整官方化=无目标选择自动自挂+未中轮转下家,BACKLOG 独立工作块) */
 const SELF_TARGET_FORBIDDEN: ReadonlySet<string> = new Set([
-  '杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '闪电', '乐不思蜀',
+  '杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '乐不思蜀',
 ]);
 
 export class CardEffectResolver {

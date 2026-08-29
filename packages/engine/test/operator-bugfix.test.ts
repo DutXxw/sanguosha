@@ -191,10 +191,10 @@ describe('operator bug⑤ 单目标牌自指校验(决斗可对自己使用, 202
     expect(canUse('p1', ditch, ['p1'])).toBe(false);
   });
 
-  it('红c 闪电/乐不思蜀对自己被拒(不能给自己贴延时锦囊)', () => {
+  it('红c-P1 闪电自指放行(官方:置于你的判定区,自挂=唯一合法路径);乐不思蜀自指仍被拒', () => {
     const lightning = makeCard('light_1', '闪电', 'trick', 'delay');
     const indulgence = makeCard('indul_1', '乐不思蜀', 'trick', 'delay');
-    expect(canUse('p1', lightning, ['p1'])).toBe(false);
+    expect(canUse('p1', lightning, ['p1'])).toBe(true); // ddde05e 误禁官方自挂,P1 修单翻正
     expect(canUse('p1', indulgence, ['p1'])).toBe(false);
     expect(canUse('p1', indulgence, ['p2'])).toBe(true);
   });
