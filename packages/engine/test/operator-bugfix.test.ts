@@ -4,8 +4,9 @@
  * bug④ 制衡多选:cost 弃牌无视玩家选择、max??min 塌缩恒 1 → cardIds 显式选牌通道
  * (bug① 装备栏字段断层在 server 测试覆盖;bug② 南蛮引擎链路实机复验本就全通,无码可修)
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Game } from '../src/index.js';
+import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { Card, PlayerConfig } from '../src/core/types.js';
 
 function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1, range?: number): Card {
@@ -362,6 +363,69 @@ describe('operator 6连: 五谷选牌窗/借刀双目标/拆牵选区窗/制衡�
     expect(p2.equipment.weapon).toBeUndefined();
     const discarded = game.getState().discardPile as unknown as Card[];
     expect(discarded.some((c) => c.id === 'wp1')).toBe(true);
+  });
+
+  it('红②-P1(review): 目标只有手牌(visible=0)选区窗照发+哨兵应答生效——通道不留 UI 死角', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.hand = [makeCard('h1', '杀', 'basic'), makeCard('h2', '闪', 'basic')]; // 无装备无判定 → visible=[]
+    p1.hand.push(makeCard('gc1', '过河拆桥', 'trick'));
+    const zonePrompts: Array<{ playerId: string; cardsLen: number; allowHand: boolean }> = [];
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        const p = prompt as unknown as { type: string; cards?: unknown[]; allowHandPick?: boolean };
+        if (p.type === 'chooseFromZone') {
+          zonePrompts.push({ playerId: player.id, cardsLen: p.cards?.length ?? 0, allowHand: !!p.allowHandPick });
+          return { playerId: player.id, type: 'none', chosenCardId: HAND_RANDOM_PICK };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    const result = await game.useCard('p1', 'gc1', ['p2']);
+
+    expect(result.success).toBe(true);
+    // 窗照发:visible=0 也必须下发(这是客户端渲染空态+"随机手牌"按钮的通道前提;
+    // review P1:此场景曾因面板 cards.length===0 早退无 UI → 恒 30s 超时)
+    expect(zonePrompts.length).toBe(1);
+    expect(zonePrompts[0].playerId).toBe('p1');
+    expect(zonePrompts[0].cardsLen).toBe(0);
+    expect(zonePrompts[0].allowHand).toBe(true);
+    // 哨兵应答生效:两张手牌随机拆一(隐藏信息官方随机),剩 1 张
+    expect(p2.hand.length).toBe(1);
+    const discarded = game.getState().discardPile as unknown as Card[];
+    expect(discarded.some((c) => c.id === 'h1') || discarded.some((c) => c.id === 'h2')).toBe(true);
+  });
+
+  it('红②-P3a(review): 显式点名隐藏手牌被引擎权威校验拒绝(只认可见区)→ 全区间随机回落', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.hand = [makeCard('h1', '杀', 'basic'), makeCard('h2', '闪', 'basic')];
+    p2.judgeCards.push(makeCard('js1', '乐不思蜀', 'trick', 'delay'));
+    // removable 全集顺序=[h1,h2,js1](hand 在前);random 桩 0.9 → floor(0.9*3)=2 → 判定区牌
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    p1.hand.push(makeCard('gc1', '过河拆桥', 'trick'));
+    try {
+      game.setResponseProvider({
+        askForResponse: async (prompt, player) => {
+          const p = prompt as unknown as { type?: string };
+          if (player.id === 'p1' && p.type === 'chooseFromZone') {
+            // 恶意载荷:点名不可见手牌 h1(官方协议手牌只能走哨兵随机)
+            return { playerId: player.id, type: 'none', chosenCardId: 'h1' };
+          }
+          return { playerId: player.id, type: 'none' };
+        },
+      });
+
+      const result = await game.useCard('p1', 'gc1', ['p2']);
+
+      expect(result.success).toBe(true);
+      // 收紧生效:h1 点名被拒 → 回落全区间随机(桩落 judge 牌);收紧前 hit 命中 → h1 被确定性拆走
+      expect(p2.hand.some((c) => c.id === 'h1')).toBe(true);
+      expect(p2.judgeCards.some((c) => c.id === 'js1')).toBe(false);
+    } finally {
+      randomSpy.mockRestore();
+    }
   });
 
   it('红② 制衡: cost cardIds 含装备区牌被接受(弃手牌+装备各1,摸2)', () => {

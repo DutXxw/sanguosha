@@ -580,7 +580,8 @@ export class CardEffectResolver {
    * operator 6连:过拆/顺牵选牌流。官方口径=使用者点名目标角色可见牌(装备区/判定区);
    * 手牌不可见,官方=随机一张(HAND_RANDOM_PICK 哨兵,隐藏信息随机保留)。
    * 分层:人类出 chooseFromZone 选区窗,AI 由 AutoResponseProvider 按策略自动应答
-   * (优先拆判定区延时锦囊 > 装备 > 随机手牌);非法/超时回落全区间随机(旧行为兼容)。
+   * (优先拆装备区战斗资产 > 随机手牌 > 判定区垫底——目标判定区的延时锦囊对使用者
+   * 是"已生效的有利牌",拆了反而资敌);非法/超时回落全区间随机(旧行为兼容)。
    */
   private async pickRemovalTarget(
     source: Player,
@@ -611,7 +612,9 @@ export class CardEffectResolver {
     });
 
     if (chosenCardId && chosenCardId !== HAND_RANDOM_PICK) {
-      const hit = removable.find((r) => r.cardId === chosenCardId);
+      // P3a(review 7d49f7e): 显式点名只认可见区(装备/判定)。手牌是隐藏信息,官方只能
+      // 走哨兵随机——removable 含 hand 引用,不收紧则恶意客户端可发手牌 cardId 点名指定。
+      const hit = removable.find((r) => r.cardId === chosenCardId && r.zone !== 'hand');
       if (hit) return hit;
     }
     if (chosenCardId === HAND_RANDOM_PICK && allowHand) {

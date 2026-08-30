@@ -31,9 +31,13 @@ const SUIT_COLORS: Record<string, string> = {
 
 export const ChooseCardPanel: React.FC<ChooseCardPanelProps> = ({ prompt, onChoose }) => {
   const cards = prompt.cards ?? [];
-  if (cards.length === 0) return null;
+  // P1(review 7d49f7e): 空 visible + allowHandPick(目标只有手牌,前期主路径)不可整体早退——
+  // 早退会把"随机手牌"按钮一起吞掉 → 用户无 UI 可点 → 恒 30s 超时引擎随机兜底。
+  // 仅"空且无哨兵选项"(无任何可应答动作)才不渲染。
+  if (cards.length === 0 && !prompt.allowHandPick) return null;
 
   const isZone = prompt.type === 'chooseFromZone';
+  const handPickOnly = isZone && cards.length === 0 && !!prompt.allowHandPick;
 
   return (
     <div
@@ -80,6 +84,11 @@ export const ChooseCardPanel: React.FC<ChooseCardPanelProps> = ({ prompt, onChoo
           </div>
         ))}
       </div>
+      {handPickOnly && (
+        <div style={{ fontSize: '12px', color: '#8a6d3b', marginBottom: '8px' }}>
+          目标没有可见牌（装备区/判定区为空），只能随机抽一张手牌
+        </div>
+      )}
       {isZone && prompt.allowHandPick && (
         <button
           onClick={() => onChoose(HAND_RANDOM_PICK)}
