@@ -65,6 +65,15 @@ export class SocketResponseProvider implements ResponseProvider {
       return true;
     }
 
+    // operator 6连:chooseFromRevealed(五谷选牌)/chooseFromZone(过拆/顺牵选区)响应通道——
+    // 透传 cardId(chooseFromZone 可为 HAND_RANDOM_PICK 哨兵);合法性(∈候选集/哨兵)
+    // 由引擎权威校验,非法/缺省回落确定性兜底。分支必须在通用手牌应答路径之前——
+    // 候选牌不在应答者手牌,通用路径会错误解析为 none。
+    if (pending.prompt.type === 'chooseFromRevealed' || pending.prompt.type === 'chooseFromZone') {
+      pending.resolve({ playerId, type: 'none', chosenCardId: action.cardId });
+      return true;
+    }
+
     if (action.type === 'pass' || (!action.cardId && !action.cardIds?.length)) {
       pending.resolve({ playerId, type: 'none' });
       return true;

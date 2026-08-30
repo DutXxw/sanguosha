@@ -6,11 +6,14 @@ import { GamePrompt } from '../socketClient';
 interface GameBoardProps {
   onCardClick?: (cardId: string) => void;
   onPlayerSelect?: (playerId: string) => void;
+  /** operator 6连:装备牌点选(制衡官方含装备区),App 层按座位过滤仅自己生效 */
+  onEquipClick?: (playerId: string, cardId: string) => void;
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
   onCardClick,
   onPlayerSelect,
+  onEquipClick,
 }) => {
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
@@ -33,7 +36,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const needsTarget = currentPrompt?.type === 'chooseTarget' ||
     (currentPrompt?.minTargets && currentPrompt.minTargets > 0);
   // F001 #9:观星窗由 GuanxingPanel 专用渲染(App 层挂载),此处隐藏默认 prompt 条避免重复
-  const showDefaultPrompt = !!currentPrompt && currentPrompt.type !== 'viewTopRearrange';
+  // operator 6连:选牌窗同款由 ChooseCardPanel 专用渲染
+  const showDefaultPrompt = !!currentPrompt &&
+    currentPrompt.type !== 'viewTopRearrange' &&
+    currentPrompt.type !== 'chooseFromRevealed' &&
+    currentPrompt.type !== 'chooseFromZone';
 
   return (
     <div style={{ padding: '16px', background: '#f5f5f5', minHeight: '100vh' }}>
@@ -104,6 +111,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             targeted={selectedPlayerIds.includes(player.id)}
             materialCardIds={materialCardIds}
             skillCostCardIds={skillCostCardIds}
+            onEquipClick={onEquipClick ? (cardId) => onEquipClick(player.id, cardId) : undefined}
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}
             onClick={() => onPlayerSelect?.(player.id)}

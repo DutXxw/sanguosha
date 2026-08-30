@@ -369,9 +369,11 @@ export class GameRoom {
         if (player) {
           setTimeout(async () => {
             const response = await autoProvider.askForResponse(prompt, player, this.game!);
+            // operator 6连:chooseFromRevealed/chooseFromZone 的 AI 应答携带 chosenCardId
+            //(无 card 对象)——透传 cardId 供 SocketResponseProvider 选牌窗分支解析
             provider.handleResponse(playerId, {
-              type: response.type === 'none' ? 'pass' : 'playCard',
-              cardId: response.card?.id,
+              type: response.type === 'none' && !response.chosenCardId ? 'pass' : 'playCard',
+              cardId: response.card?.id ?? response.chosenCardId,
             });
           }, 500);
         }

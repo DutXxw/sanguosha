@@ -2,6 +2,7 @@ import type { Card, Player, DamageInfo } from '../core/types.js';
 import type { Game } from '../core/Game.js';
 import { ResponseManager, AutoResponseProvider } from './ResponseManager.js';
 import type { CardResponse } from './ResponseManager.js';
+import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt } from '@sanguosha/shared';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
@@ -313,8 +314,15 @@ export class CardEffectResolver {
       case '无懈可击':
         return false;
       case '借刀杀人': {
-        if (targets.length !== 1) return false;
-        return !!targets[0].equipment.weapon;
+        // operator 6连:官方双目标协议——targets=[持械者, 被杀者],被杀者由使用者点名
+        // (旧版"问持械者攻击谁"的窗在协议层不可达:SocketResponseProvider 永不传
+        // targetId → 恒取消 → 武器白收;且官方口径目标选择权在使用者)。
+        if (targets.length !== 2) return false;
+        const [holder, victim] = targets;
+        if (holder.id === player.id) return false; // 对其他角色使用(SELF_TARGET_FORBIDDEN 头部校验同轴兜底)
+        if (!holder.equipment.weapon) return false;
+        if (victim.id === holder.id) return false;
+        return this.isInRange(holder, victim); // 被杀者须在持械者攻击范围内(官方)
       }
       case '闪电':
         // F006b 官方化:出牌阶段无需选目标,自动置入你的判定区(空目标=官方路径);
@@ -568,7 +576,53 @@ export class CardEffectResolver {
     return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
   }
 
-  private resolveDismantle(ctx: UseCardContext): UseCardResult {
+  /**
+   * operator 6连:过拆/顺牵选牌流。官方口径=使用者点名目标角色可见牌(装备区/判定区);
+   * 手牌不可见,官方=随机一张(HAND_RANDOM_PICK 哨兵,隐藏信息随机保留)。
+   * 分层:人类出 chooseFromZone 选区窗,AI 由 AutoResponseProvider 按策略自动应答
+   * (优先拆判定区延时锦囊 > 装备 > 随机手牌);非法/超时回落全区间随机(旧行为兼容)。
+   */
+  private async pickRemovalTarget(
+    source: Player,
+    target: Player,
+    verb: string
+  ): Promise<{ cardId: string; zone: string; slot?: string } | undefined> {
+    const removable = this.getRemovableCards(target);
+    if (removable.length === 0) return undefined;
+
+    const visible = removable
+      .filter((r) => r.zone !== 'hand')
+      .map((r): import('@sanguosha/shared').PromptCardView | null => {
+        const card = r.zone === 'equipment'
+          ? target.equipment[r.slot as keyof typeof target.equipment]
+          : target.judgeCards.find((c) => c.id === r.cardId);
+        return card
+          ? { id: card.id, name: card.name, suit: card.suit, number: card.number, type: card.type, subType: card.subType, zone: r.zone }
+          : null;
+      })
+      .filter((v): v is import('@sanguosha/shared').PromptCardView => !!v);
+    const allowHand = removable.some((r) => r.zone === 'hand');
+
+    const { chosenCardId } = await this.responseManager.askForZoneRemoval(source, this.game, {
+      targetName: target.name,
+      verb,
+      visible,
+      allowHandPick: allowHand,
+    });
+
+    if (chosenCardId && chosenCardId !== HAND_RANDOM_PICK) {
+      const hit = removable.find((r) => r.cardId === chosenCardId);
+      if (hit) return hit;
+    }
+    if (chosenCardId === HAND_RANDOM_PICK && allowHand) {
+      const handRefs = removable.filter((r) => r.zone === 'hand');
+      return handRefs[Math.floor(Math.random() * handRefs.length)]; // 隐藏信息,官方=随机
+    }
+    // 无应答/非法 → 旧行为兜底(全区间随机)
+    return removable[Math.floor(Math.random() * removable.length)];
+  }
+
+  private async resolveDismantle(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, targets, card } = ctx;
     const target = targets[0];
     if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
@@ -580,9 +634,8 @@ export class CardEffectResolver {
       cardName: card.name,
     });
 
-    const removable = this.getRemovableCards(target);
-    if (removable.length > 0) {
-      const toRemove = removable[Math.floor(Math.random() * removable.length)];
+    const toRemove = await this.pickRemovalTarget(source, target, '过河拆桥');
+    if (toRemove) {
       if (toRemove.zone === 'hand') {
         this.game.discardCards(target.id, [toRemove.cardId]);
       } else if (toRemove.zone === 'equipment') {
@@ -604,7 +657,7 @@ export class CardEffectResolver {
     return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
   }
 
-  private resolveSnatch(ctx: UseCardContext): UseCardResult {
+  private async resolveSnatch(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, targets, card } = ctx;
     const target = targets[0];
     if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
@@ -619,9 +672,8 @@ export class CardEffectResolver {
       cardName: card.name,
     });
 
-    const removable = this.getRemovableCards(target);
-    if (removable.length > 0) {
-      const toRemove = removable[Math.floor(Math.random() * removable.length)];
+    const toRemove = await this.pickRemovalTarget(source, target, '顺手牵羊');
+    if (toRemove) {
       if (toRemove.zone === 'hand') {
         const idx = target.hand.findIndex((c) => c.id === toRemove.cardId);
         if (idx !== -1) {
@@ -712,8 +764,10 @@ export class CardEffectResolver {
 
   private async resolveBorrowSword(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, card, targets } = ctx;
+    // operator 6连:官方双目标——targets=[持械者, 被杀者(使用者点名)]。
     const target = targets[0];
-    if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    const victim = targets[1];
+    if (!target || !victim) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
 
     if (!target.equipment.weapon) {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
@@ -725,21 +779,6 @@ export class CardEffectResolver {
       cardId: card.id,
       cardName: card.name,
     });
-
-    const attackTarget = await this.responseManager.askForBorrowSwordTarget(target, this.game);
-    
-    if (attackTarget.cancelled || !attackTarget.targetId) {
-      const weapon = target.equipment.weapon;
-      target.equipment.weapon = undefined as never;
-      source.hand.push(weapon);
-      this.game.getEventBus().emit('cardResolved', {
-        source: source.id,
-        target: target.id,
-        cardName: card.name,
-        weaponTaken: true,
-      });
-      return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
-    }
 
     const slashResponse = await this.responseManager.askForSlashForBorrowSword(target, this.game);
     // V2-F: 单点权威校验——伪造/错名杀 = 未出杀 → 武器被收走
@@ -759,7 +798,7 @@ export class CardEffectResolver {
       return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
 
-    const actualTarget = this.game.getPlayer(attackTarget.targetId);
+    const actualTarget = this.game.getPlayer(victim.id);
     if (actualTarget) {
       const slashCtx: UseCardContext = {
         source: target,
@@ -773,7 +812,7 @@ export class CardEffectResolver {
         target: target.id,
         cardName: card.name,
         slashUsed: true,
-        slashTarget: attackTarget.targetId,
+        slashTarget: victim.id,
       });
       return slashResult;
     }

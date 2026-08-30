@@ -295,10 +295,23 @@ export class AIDecisionEngine {
         const target = this.findRichestEnemy(player, alive);
         return target ? [target] : [];
       }
-      case '决斗':
-      case '借刀杀人': {
+      case '决斗': {
         const target = this.findWeakestEnemy(player, alive);
         return target ? [target] : [];
+      }
+      case '借刀杀人': {
+        // operator 6连:官方双目标协议——[持械者, 被杀者]。持械者=有武器的敌人(最弱优先);
+        // 被杀者=持械者射程内,优先 AI 自己的敌人(借刀令其互杀),排除自己与持械者。
+        const armedEnemies = this.filterEnemies(player, alive).filter((e) => e.equipment.weapon);
+        for (const holder of armedEnemies) {
+          const inRange = this.game
+            .getAlivePlayers()
+            .filter((cand) => cand.id !== holder.id && cand.id !== player.id && this.cardEffectResolver.isInRange(holder, cand));
+          if (inRange.length === 0) continue;
+          const enemyVictim = inRange.find((cand) => this.filterEnemies(player, [cand]).length > 0);
+          return [holder, enemyVictim ?? inRange[0]];
+        }
+        return [];
       }
       case '乐不思蜀': {
         const target = this.findMostDangerousEnemy(player, alive);

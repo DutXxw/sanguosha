@@ -180,11 +180,12 @@ describe('CardEffectResolver - trick cards', () => {
 
     const weapon = makeCard('w1', '诸葛连弩', 'equip', 'weapon', 'spade', 1, 1);
     p2.equipment.weapon = weapon;
+    p2.hand = []; // 无杀 → 武器被收(operator 6连:双目标协议夹具,[持械者,被杀者])
 
     const borrowSword = makeCard('test_bs', '借刀杀人', 'trick', 'immediate');
     p1.hand.push(borrowSword);
 
-    const result = await game.useCard('p1', 'test_bs', ['p2']);
+    const result = await game.useCard('p1', 'test_bs', ['p2', 'p3']);
     expect(result.success).toBe(true);
 
     expect(p2.equipment.weapon).toBeUndefined();
@@ -1475,9 +1476,8 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     game.setResponseProvider({
       askForResponse: async (_prompt, player) => {
         if (player.id !== 'p2') return { playerId: player.id, type: 'none' as const };
-        if (_prompt.type === 'chooseTarget') {
-          return { playerId: player.id, type: 'chooseTarget' as any, targetId: 'p3' };
-        }
+        // operator 6连:双目标协议夹具——被杀者由 useCard 目标数组点名,
+        // 旧"问持械者攻击谁"的 chooseTarget 窗已随协议废弃删除
         if (_prompt.cardFilter?.types?.includes('slash')) {
           return { playerId: player.id, type: 'slash' as const, card: slash };
         }
@@ -1485,7 +1485,7 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       },
     });
 
-    await game.useCard('p1', 'jd1', ['p2']);
+    await game.useCard('p1', 'jd1', ['p2', 'p3']);
 
     expect(pileHas('s1')).toBe(true);
     expect(pileHas('jd1')).toBe(true);
@@ -2040,14 +2040,12 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     game.setResponseProvider({
       askForResponse: async (_prompt, player) => {
         if (player.id !== 'p2') return { playerId: player.id, type: 'none' as const };
-        if (_prompt.type === 'chooseTarget') {
-          return { playerId: player.id, type: 'chooseTarget' as any, targetId: 'p3' };
-        }
+        // operator 6连:双目标协议夹具(chooseTarget 窗已废弃,被杀者由目标数组点名)
         return { playerId: player.id, type: 'slash' as const, card: makeCard('fake7', '杀', 'basic') };
       },
     });
 
-    await game.useCard('p1', 'jd1', ['p2']);
+    await game.useCard('p1', 'jd1', ['p2', 'p3']);
 
     expect(p1.hand.some((c) => c.id === 'wq1')).toBe(true); // 旧码:伪造杀=刀出鞘,武器不被收 → 红
     expect(p3.hp).toBe(p3.maxHp); // 旧码:拿伪造牌对象对 p3 出杀,p3 无闪吃伤 → 红

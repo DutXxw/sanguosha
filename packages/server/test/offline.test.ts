@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { OfflineGameMode, aiGuanxingResponse } from '../src/game/OfflineGameMode.js';
+import { SocketResponseProvider } from '../src/SocketResponseProvider.js';
 import type { HeroDefinition, GamePrompt } from '@sanguosha/shared';
 
 describe('OfflineGameMode 集成', () => {
@@ -401,5 +402,45 @@ describe('F004 观星 AI 接线(aiGuanxingResponse)', () => {
     // 非观星 prompt → null(走既有 autoProvider 通道,不影响杀/闪响应等)
     const respondPrompt: GamePrompt = { type: 'respondCard', message: '被杀', cardFilter: { types: ['dodge'] } };
     expect(aiGuanxingResponse(respondPrompt, ai)).toBeNull();
+  });
+});
+
+describe('operator 6连: 选牌窗响应通道(chooseFromRevealed/chooseFromZone)', () => {
+  // 通道守卫:候选牌不在应答者手牌,通用手牌应答路径会错误解析为 none——
+  // 新窗分支必须在通用路径前透传 cardId(合法性引擎权威校验)。
+  const makePending = async (promptType: 'chooseFromRevealed' | 'chooseFromZone') => {
+    const prompts: GamePrompt[] = [];
+    const provider = new SocketResponseProvider((_playerId, prompt) => {
+      prompts.push(prompt);
+    });
+    const fakePlayer = { id: 'human', hand: [] } as never;
+    const fakeGame = {} as never;
+    const promise = provider.askForResponse(
+      { type: promptType, message: '选牌', cards: [{ id: 'c1', name: '桃', suit: 'heart', number: 5 }] },
+      fakePlayer,
+      fakeGame
+    );
+    return { provider, promise };
+  };
+
+  it('chooseFromRevealed:respond+cardId 透传为 chosenCardId(五谷选牌)', async () => {
+    const { provider, promise } = await makePending('chooseFromRevealed');
+    provider.handleResponse('human', { type: 'respond', cardId: 'c1' });
+    const response = await promise;
+    expect(response.chosenCardId).toBe('c1');
+  });
+
+  it('chooseFromZone:HAND_RANDOM_PICK 哨兵透传(过拆/顺牵随机手牌选项)', async () => {
+    const { provider, promise } = await makePending('chooseFromZone');
+    provider.handleResponse('human', { type: 'respond', cardId: '__HAND_RANDOM__' });
+    const response = await promise;
+    expect(response.chosenCardId).toBe('__HAND_RANDOM__');
+  });
+
+  it('选牌窗 pass/缺 cardId → chosenCardId undefined(引擎确定性兜底)', async () => {
+    const { provider, promise } = await makePending('chooseFromRevealed');
+    provider.handleResponse('human', { type: 'pass' });
+    const response = await promise;
+    expect(response.chosenCardId).toBeUndefined();
   });
 });

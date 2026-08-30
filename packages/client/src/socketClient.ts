@@ -27,10 +27,14 @@ export interface PromptCardView {
   name: string;
   suit: string;
   number: number;
+  /** operator 6连:chooseFromZone 窗中牌所在区域(equipment/judge),UI 分组标注用 */
+  zone?: string;
+  type?: string;
+  subType?: string;
 }
 
 export interface GamePrompt {
-  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange';
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone';
   message: string;
   cardFilter?: { types?: string[]; suits?: string[] };
   minTargets?: number;
@@ -42,6 +46,8 @@ export interface GamePrompt {
   count?: number;
   /** F001 #9 观星:被查看牌面(UI 渲染用),最顶在前 */
   cards?: PromptCardView[];
+  /** operator 6连:chooseFromZone 专用——目标有不可见手牌时提供"随机手牌"选项 */
+  allowHandPick?: boolean;
 }
 
 export interface GameState {

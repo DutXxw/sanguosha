@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { GameBoard } from './components/GameBoard';
 import { GuanxingPanel } from './components/GuanxingPanel';
+import { ChooseCardPanel } from './components/ChooseCardPanel';
 import { HeroEditor } from './components/HeroEditor';
 import { GameLog } from './components/GameLog';
 import { useGameStore, PlayerState } from './gameStore';
@@ -463,13 +464,15 @@ function App() {
     // playCard 永远带空 targetIds,在线 UI 根本出不了杀)
     const isMyPlayPhase = phase === 'play' && currentPlayerId === myPlayerId && !!selectedCardId;
     if (!isChooseTarget && !isMyPlayPhase) return;
-    // 多选仅对方天画戟多目标杀开放(UI 层宽松提示,合法性权威校验在 server canUseCard):
-    // 装备方天画戟 + 杀是最后一张手牌。其余情况保持至多 1 个目标(再点其他玩家=替换)。
+    // 多选仅对方天画戟多目标杀与借刀杀人双目标开放(UI 层宽松提示,合法性权威校验在
+    // server canUseCard):方天=装备方天画戟+杀是最后一张手牌;借刀=官方双目标
+    // [持械者,被杀者]。其余情况保持至多 1 个目标(再点其他玩家=替换)。
     const me = players.find((p) => p.id === myPlayerId);
     const selectedCard = me?.hand.find((c) => c.id === selectedCardId);
     const hasFangtian = !!me?.equip?.some((c) => c.name === '方天画戟');
     const fangtianMulti = hasFangtian && me?.hand?.length === 1 && selectedCard?.name === '杀';
-    if (!isChooseTarget && !fangtianMulti && selectedPlayerIds.length >= 1 && !selectedPlayerIds.includes(targetId)) {
+    const jiedaoDouble = selectedCard?.name === '借刀杀人';
+    if (!isChooseTarget && !fangtianMulti && !jiedaoDouble && selectedPlayerIds.length >= 1 && !selectedPlayerIds.includes(targetId)) {
       togglePlayerSelection(selectedPlayerIds[0]); // 先移除旧的
     }
     togglePlayerSelection(targetId);
@@ -527,6 +530,29 @@ function App() {
     dequeuePrompt();
     addLogEntry('🌟 观星:不发动');
   }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
+
+  // operator 6连:选牌窗应答(五谷 chooseFromRevealed / 过拆顺牵 chooseFromZone)。
+  // 通道同观星:provider 按 pending prompt 类型分支,cardId(或 HAND_RANDOM_PICK 哨兵)
+  // 由引擎权威校验。面板渲染在下方 JSX 条件挂载处。
+  const handleChooseCard = useCallback((cardId: string) => {
+    const action = { type: 'respond' as const, cardId };
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit(action);
+    } else if (appMode === 'offline') {
+      handleOfflineAction(action);
+    }
+    dequeuePrompt();
+    addLogEntry(cardId === '__HAND_RANDOM__' ? '🎯 选牌:随机手牌' : '🎯 选牌完成');
+  }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
+
+  // operator 6连:装备牌点选(技能 cost 选牌模式)——仅自己座位、且技能待发动时生效,
+  // 与手牌 cost 多选同通道(toggleSkillCostCard),引擎侧按 cost.zones 权威校验。
+  const handleEquipClick = useCallback((ownerId: string, cardId: string) => {
+    if (ownerId !== myPlayerId) return;
+    if (selectedSkill) {
+      toggleSkillCostCard(cardId);
+    }
+  }, [myPlayerId, selectedSkill, toggleSkillCostCard]);
 
   const handleSelectHero = useCallback((heroId: string) => {
     setSelectedHero(heroId);
@@ -1033,9 +1059,16 @@ function App() {
               onSkip={handleGuanxingSkip}
             />
           )}
+          {(promptQueue[0]?.type === 'chooseFromRevealed' || promptQueue[0]?.type === 'chooseFromZone') && (
+            <ChooseCardPanel
+              prompt={promptQueue[0]}
+              onChoose={handleChooseCard}
+            />
+          )}
           <GameBoard
             onCardClick={handleCardClick}
             onPlayerSelect={handlePlayerSelect}
+            onEquipClick={handleEquipClick}
           />
         </div>
       </div>

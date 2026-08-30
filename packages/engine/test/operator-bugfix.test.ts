@@ -200,14 +200,15 @@ describe('operator bug⑤ 单目标牌自指校验(决斗可对自己使用, 202
     expect(canUse('p1', indulgence, ['p2'])).toBe(true);
   });
 
-  it('红d 借刀杀人对自己被拒(自己有武器也不行);对持械他人仍放行', () => {
+  it('红d 借刀杀人对自己被拒(自己有武器也不行);单目标协议已废弃(operator 6连改官方双目标)', () => {
     const p1 = game.getPlayer('p1')!;
     p1.equipment.weapon = makeCard('weapon_1', '诸葛连弩', 'equip', 'weapon');
     const p2 = game.getPlayer('p2')!;
     p2.equipment.weapon = makeCard('weapon_2', '青釭剑', 'equip', 'weapon');
     const borrow = makeCard('borrow_1', '借刀杀人', 'trick', 'immediate');
     expect(canUse('p1', borrow, ['p1'])).toBe(false);
-    expect(canUse('p1', borrow, ['p2'])).toBe(true); // 持械他人=合法目标
+    expect(canUse('p1', borrow, ['p1', 'p2'])).toBe(false); // 使用者不得为目标(官方"其他角色"×2)
+    expect(canUse('p1', borrow, ['p2'])).toBe(false); // 旧单目标协议废弃——目标数轴变更留痕
   });
 
   it('红e useCard 端到端:对自己用决斗 success:false 且零副作用(不掉血)', async () => {
@@ -222,5 +223,191 @@ describe('operator bug⑤ 单目标牌自指校验(决斗可对自己使用, 202
     expect(result.success).toBe(false);
     expect(p1.hp).toBe(hpBefore);
     expect(p1.hand.length).toBe(handBefore); // 牌留在手里,未进弃牌堆
+  });
+});
+
+describe('operator 6连: 五谷选牌窗/借刀双目标/拆牵选区窗/制衡装备弃置/AI八卦阵 (2026-08-29 红先绿后)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  const seedPile = (...cards: Card[]) => {
+    (game.getState().cardPile as unknown as Card[]).push(...cards);
+  };
+
+  it('红① 五谷: chooseFromRevealed 结构化选牌窗(带牌面 payload),使用者选中牌真实入手,无应答确定性兜底', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand.push(makeCard('wg1', '五谷丰登', 'trick'));
+    seedPile(
+      makeCard('r1', '桃', 'basic', undefined, 'heart', 5),
+      makeCard('r2', '无懈可击', 'trick', undefined, 'spade', 5),
+      makeCard('r3', '杀', 'basic', undefined, 'spade', 6),
+      makeCard('r4', '闪', 'basic', undefined, 'heart', 6),
+      makeCard('r5', '闪电', 'trick', 'delay', 'spade', 7),
+    );
+    const prompts: Array<{ type: string; playerId: string; cardsLen: number }> = [];
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        const p = prompt as unknown as { type: string; cards?: unknown[] };
+        prompts.push({ type: p.type, playerId: player.id, cardsLen: p.cards?.length ?? 0 });
+        if (player.id === 'p1') return { playerId: player.id, type: 'none', chosenCardId: 'r3' };
+        return { playerId: player.id, type: 'none' }; // 其余人不选 → 确定性兜底
+      },
+    });
+
+    const result = await game.useCard('p1', 'wg1', []);
+
+    expect(result.success).toBe(true);
+    // 结构化选牌窗:每名存活玩家一窗,携带亮出牌面(payload 非手牌,旧 respondCard 语义不可选)
+    const wgPrompts = prompts.filter((p) => p.type === 'chooseFromRevealed');
+    expect(wgPrompts.length).toBe(5);
+    expect(wgPrompts[0].cardsLen).toBe(5);
+    expect(wgPrompts[1].cardsLen).toBe(4); // 使用者已取走一张
+    // 使用者选中牌入手(旧码:respondCard 只查手牌 → 无法应答 → 随机兜底)
+    expect(p1.hand.some((c) => c.id === 'r3')).toBe(true);
+    // 无应答者确定性兜底(官方必选,不得随机化):取剩余亮出集首张
+    //(播种从尾 pop,revealed 首张=r5;p1 已取 r3 → 兜底序列 r5,r4,r2,r1)
+    expect(p2.hand.some((c) => c.id === 'r5')).toBe(true);
+  });
+
+  it('红③ 借刀: 双目标协议 canUseCard(持械者+射程内被杀者),合法/非法三轴', () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    const p5 = game.getPlayer('p5')!;
+    const jiedao = makeCard('jdx', '借刀杀人', 'trick');
+    // 合法:p2 持械 + p3 在 p2 射程内(相邻=1)
+    p2.equipment.weapon = makeCard('wp1', '诸葛连弩', 'equip', 'weapon');
+    expect(game.getCardEffectResolver().canUseCard(p1, jiedao, [p2, p3])).toBe(true);
+    // 非法:持械者无武器
+    p2.equipment.weapon = undefined as never;
+    expect(game.getCardEffectResolver().canUseCard(p1, jiedao, [p2, p3])).toBe(false);
+    // 非法:被杀者不在持械者射程(p2→p5 距离远)
+    p2.equipment.weapon = makeCard('wp2', '青釭剑', 'equip', 'weapon');
+    expect(game.getCardEffectResolver().canUseCard(p1, jiedao, [p2, p5])).toBe(false);
+    // 旧单目标协议废弃
+    expect(game.getCardEffectResolver().canUseCard(p1, jiedao, [p2])).toBe(false);
+  });
+
+  it('红③ 借刀: 端到端——持械者无杀则武器被使用者收走', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    p2.equipment.weapon = makeCard('wp1', '诸葛连弩', 'equip', 'weapon');
+    p2.hand = []; // 无杀
+    p1.hand.push(makeCard('jd1', '借刀杀人', 'trick'));
+
+    const result = await game.useCard('p1', 'jd1', ['p2', 'p3']);
+
+    expect(result.success).toBe(true);
+    expect(p1.hand.some((c) => c.id === 'wp1')).toBe(true); // 武器被收
+    expect(p2.equipment.weapon).toBeUndefined();
+    expect(p3.hp).toBe(p3.maxHp); // 无杀未发起杀
+  });
+
+  it('红③ 借刀: 端到端——持械者出杀,被杀者掉血', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    p2.equipment.weapon = makeCard('wp1', '诸葛连弩', 'equip', 'weapon');
+    const slash = makeCard('sha_p2', '杀', 'basic');
+    p2.hand = [slash];
+    p1.hand.push(makeCard('jd1', '借刀杀人', 'trick'));
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        const filter = (prompt as unknown as { cardFilter?: { types?: string[] } }).cardFilter;
+        if (player.id === 'p2' && filter?.types?.includes('slash')) {
+          return { playerId: player.id, type: 'slash', card: slash };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    const result = await game.useCard('p1', 'jd1', ['p2', 'p3']);
+
+    expect(result.success).toBe(true);
+    expect(p3.hp).toBe(p3.maxHp - 1); // 被杀者无闪掉血
+    expect(p2.equipment.weapon?.id).toBe('wp1'); // 出了杀,武器保留
+  });
+
+  it('红② 过拆: chooseFromZone 选区窗下发(带可见牌 payload),选中具体装备被拆', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.equipment.weapon = makeCard('wp1', '诸葛连弩', 'equip', 'weapon');
+    p2.hand = [makeCard('h1', '杀', 'basic'), makeCard('h2', '闪', 'basic')];
+    p1.hand.push(makeCard('gc1', '过河拆桥', 'trick'));
+    const prompts: Array<{ type: string; playerId: string; cardsLen: number; allowHand: boolean }> = [];
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        const p = prompt as unknown as { type: string; cards?: unknown[]; allowHandPick?: boolean };
+        prompts.push({ type: p.type, playerId: player.id, cardsLen: p.cards?.length ?? 0, allowHand: !!p.allowHandPick });
+        if (player.id === 'p1') return { playerId: player.id, type: 'none', chosenCardId: 'wp1' };
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    const result = await game.useCard('p1', 'gc1', ['p2']);
+
+    expect(result.success).toBe(true);
+    // 选区窗发给使用者(非随机暗选),payload=可见牌(装备/判定区)+可随机手牌选项
+    const zonePrompts = prompts.filter((p) => p.type === 'chooseFromZone');
+    expect(zonePrompts.length).toBe(1);
+    expect(zonePrompts[0].playerId).toBe('p1');
+    expect(zonePrompts[0].cardsLen).toBe(1); // 可见牌=装备区 1 张(手牌不可见)
+    expect(zonePrompts[0].allowHand).toBe(true); // p2 有手牌 → 随机手牌选项可用
+    // 选中具体牌生效(旧码随机暗选,指定选中无从谈起)
+    expect(p2.equipment.weapon).toBeUndefined();
+    const discarded = game.getState().discardPile as unknown as Card[];
+    expect(discarded.some((c) => c.id === 'wp1')).toBe(true);
+  });
+
+  it('红② 制衡: cost cardIds 含装备区牌被接受(弃手牌+装备各1,摸2)', () => {
+    const p3 = game.getPlayer('p3')!; // 孙权
+    p3.hand = [makeCard('zh_a', '杀', 'basic')];
+    p3.equipment.weapon = makeCard('wp_eq', '青釭剑', 'equip', 'weapon');
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', cardIds: ['zh_a', 'wp_eq'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+
+    const result = resolver.resolve('zhiheng', game, p3, event);
+
+    expect(result.executed).toBe(true);
+    expect(p3.hand.some((c) => c.id === 'zh_a')).toBe(false);
+    expect(p3.equipment.weapon).toBeUndefined();
+    expect(p3.hand.length).toBe(2); // 弃 2 摸 2
+  });
+
+  it('绿④ AI 八卦阵: 出牌阶段会装备(探针固化,回归守卫)', async () => {
+    const { AIDecisionEngine } = await import('../src/ai/AIDecisionEngine.js');
+    const engine = new AIDecisionEngine(game);
+    const p = game.getCurrentPlayer()!;
+    p.hand = [makeCard('bg1', '八卦阵', 'equip', 'armor')];
+    const action = engine.decidePlayPhase(p);
+    expect(action.type).toBe('playCard');
+    if (action.type === 'playCard' && action.cardId) {
+      await game.useCard(p.id, action.cardId, action.targetIds ?? []);
+    }
+    expect(p.equipment.armor?.name).toBe('八卦阵');
+  });
+
+  it('绿④ AI 八卦阵: 装备后被杀判定生效(红桃判定视同出闪,零伤害)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.equipment.armor = makeCard('bg2', '八卦阵', 'equip', 'armor');
+    p2.hand = [];
+    p1.hand = [makeCard('sha1', '杀', 'basic')];
+    seedPile(makeCard('jc1', '杀', 'basic', undefined, 'heart', 5)); // 红桃 → 八卦阵生效
+    const hpBefore = p2.hp;
+
+    await game.useCard('p1', 'sha1', ['p2']);
+
+    expect(p2.hp).toBe(hpBefore);
   });
 });

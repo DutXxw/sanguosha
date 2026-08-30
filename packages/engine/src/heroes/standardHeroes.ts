@@ -74,10 +74,11 @@ const sunquan: HeroDefinition = {
     {
       id: 'zhiheng',
       name: '制衡',
-      description: '出牌阶段限一次，你可以弃置任意数量的手牌，然后摸等量的牌',
+      description: '出牌阶段限一次，你可以弃置任意数量的牌（手牌或装备区），然后摸等量的牌',
       type: 'active',
       trigger: 'phaseStart:play',
-      cost: [{ type: 'discardCards', min: 1 }],
+      // operator 6连:官方口径"弃置任意张牌"含装备区——cost.zones 放行,SkillResolver 校验同源
+      cost: [{ type: 'discardCards', min: 1, zones: ['hand', 'equipment'] }],
       effect: [{ type: 'drawCards', count: 'equalDiscarded' }],
     },
     {

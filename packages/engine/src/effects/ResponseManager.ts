@@ -1,5 +1,6 @@
 import type { Game } from '../core/Game.js';
 import type { Player, Card } from '../core/types.js';
+import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt } from '@sanguosha/shared';
 
 export type ResponseType = 'dodge' | 'peach' | 'slash' | 'nullify' | 'none';
@@ -19,11 +20,12 @@ export interface CardResponse {
    */
   topIds?: string[];
   bottomIds?: string[];
-}
-
-export interface BorrowSwordTargetResponse {
-  targetId?: string;
-  cancelled: boolean;
+  /**
+   * operator 6连:chooseFromRevealed(五谷选牌)/chooseFromZone(过拆/顺牵选区)响应——
+   * 被选中牌 ID(chooseFromZone 可为 HAND_RANDOM_PICK 哨兵=随机手牌)。
+   * 合法性(在候选集内)由引擎权威校验,非法/缺省回落确定性兜底。
+   */
+  chosenCardId?: string;
 }
 
 export interface ResponseProvider {
@@ -64,6 +66,32 @@ export class AutoResponseProvider implements ResponseProvider {
         // F001 #9 v1 简化语义:AI 不发动观星(官方"你可以"允许),牌堆零副作用原样。
         // 判定牌智能留顶/留底启发式留待 v2;显式 case 钉死契约防 default 分支语义漂移。
         return { playerId: player.id, type: 'none' };
+      }
+      case 'chooseFromRevealed': {
+        // operator 6连:五谷选牌——确定性价值优先(桃>无懈>装备>首张)。官方必须选一张,
+        // AI 不得弃权;候选牌面由 prompt.cards 携带(引擎权威校验 ∈ 亮出集)。
+        const revealed = prompt.cards ?? [];
+        if (revealed.length === 0) return { playerId: player.id, type: 'none' };
+        const pick = revealed.find((c) => c.name === '桃')
+          ?? revealed.find((c) => c.name === '无懈可击')
+          ?? revealed.find((c) => c.type === 'equip')
+          ?? revealed[0];
+        return { playerId: player.id, type: 'none', chosenCardId: pick.id };
+      }
+      case 'chooseFromZone': {
+        // operator 6连:过拆/顺牵选区(窗发给使用者)。AI 价值序:装备区(拆目标战斗资产,
+        // 武器/防具优先)> 随机手牌 > 判定区垫底——目标判定区的延时锦囊(乐不思蜀/闪电)
+        // 对使用者是"已生效的有利牌",拆了反而资敌,故最低优先。
+        const visible = prompt.cards ?? [];
+        const equip = visible.find((c) => c.zone === 'equipment');
+        if (equip) return { playerId: player.id, type: 'none', chosenCardId: equip.id };
+        if (prompt.allowHandPick) {
+          return { playerId: player.id, type: 'none', chosenCardId: HAND_RANDOM_PICK };
+        }
+        const last = visible[0];
+        return last
+          ? { playerId: player.id, type: 'none', chosenCardId: last.id }
+          : { playerId: player.id, type: 'none' };
       }
       case 'playCard': {
         const hand = player.hand;
@@ -175,19 +203,29 @@ export class ResponseManager {
     return this.provider.askForResponse(prompt, player, game);
   }
 
-  async askForBorrowSwordTarget(player: Player, game: Game): Promise<BorrowSwordTargetResponse> {
+  /**
+   * operator 6连:过拆/顺牵选区窗(chooseFromZone)。官方口径=使用者点名目标角色的
+   * 可见牌(装备区/判定区);手牌不可见,官方=随机一张(HAND_RANDOM_PICK 哨兵)。
+   * 旧实现引擎随机暗选——用户"无法选中装备区的牌"的根因。
+   * 选中合法性(在候选可见牌集内/哨兵合法)由调用方引擎权威校验,此处只编组透传。
+   */
+  async askForZoneRemoval(
+    source: Player,
+    game: Game,
+    opts: { targetName: string; verb: string; visible: import('@sanguosha/shared').PromptCardView[]; allowHandPick: boolean }
+  ): Promise<{ chosenCardId?: string }> {
+    const listing = opts.visible
+      .map((c) => `${c.name}(${c.zone === 'equipment' ? '装备区' : '判定区'})`)
+      .join('、');
     const prompt: GamePrompt = {
-      type: 'chooseTarget',
-      message: `${player.name} 被使用了借刀杀人，需攻击某一名其他玩家或交出武器`,
-      minTargets: 1,
-      maxTargets: 1,
+      type: 'chooseFromZone',
+      message: `【${opts.verb}】请选择 ${opts.targetName} 的牌:${listing}${opts.allowHandPick ? ';或选择"随机手牌"(不可见,官方随机抽一张)' : ''}`,
+      cards: opts.visible,
+      allowHandPick: opts.allowHandPick,
       timeout: 30,
     };
-    const response = await this.provider.askForResponse(prompt, player, game);
-    return {
-      targetId: response.card?.name === '杀' ? undefined : response.targetId,
-      cancelled: response.type === 'none',
-    };
+    const response = await this.provider.askForResponse(prompt, source, game);
+    return { chosenCardId: response.chosenCardId };
   }
 
   async askForSlashForBorrowSword(player: Player, game: Game): Promise<CardResponse> {
@@ -243,20 +281,26 @@ export class ResponseManager {
       return { card: undefined };
     }
 
+    // operator 6连:五谷选牌走结构化选牌窗(chooseFromRevealed,候选=亮出牌面 payload)。
+    // 旧 respondCard 语义="从手牌打出一张"——候选牌不在手牌,人类无法应答(恒超时),
+    // 且随机兜底不可测试。选中合法性(∈亮出集)由引擎权威校验,非法/超时确定性兜底首张
+    //(官方必须选一张,不得随机化)。
     const prompt: GamePrompt = {
-      type: 'respondCard',
-      message: `${player.name}, 请从以下${revealedCards.length}张牌中选择一张：\n${revealedCards.map((c, idx) => `${idx + 1}. ${c.suit[0].toUpperCase()}${c.number} ${c.name}`).join('\n')}`,
-      cardFilter: { types: ['all'] as any },
+      type: 'chooseFromRevealed',
+      message: `五谷丰登:请选择一张获得的牌`,
+      cards: revealedCards.map((c) => ({ id: c.id, name: c.name, suit: c.suit, number: c.number, type: c.type, subType: c.subType })),
       timeout: 30,
     };
 
     const response = await this.provider.askForResponse(prompt, player, game);
-    
-    if (response.card) {
-      return { card: response.card };
+
+    const chosen = response.chosenCardId
+      ? revealedCards.find((c) => c.id === response.chosenCardId)
+      : undefined;
+    if (chosen) {
+      return { card: chosen };
     }
 
-    const randomCard = revealedCards[Math.floor(Math.random() * revealedCards.length)];
-    return { card: randomCard };
+    return { card: revealedCards[0] };
   }
 }

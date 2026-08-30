@@ -188,12 +188,24 @@ export class SkillResolver {
       }
       case 'discardCards':
       case 'discard': {
+        // operator 6连:cost 可声明 zones(缺省 ['hand'] 零迁移)——制衡官方口径
+        // "弃置任意张牌"含装备区,zones:['hand','equipment'] 放行。
+        const zones = Array.isArray(cost.zones) && (cost.zones as string[]).length
+          ? (cost.zones as string[])
+          : ['hand'];
+        const zoneIds = new Set<string>();
+        if (zones.includes('hand')) player.hand.forEach((c) => zoneIds.add(c.id));
+        if (zones.includes('equipment')) {
+          Object.values(player.equipment).forEach((c) => c && zoneIds.add(c.id));
+        }
+        if (zones.includes('judge')) player.judgeCards.forEach((c) => zoneIds.add(c.id));
+
         const min = (cost.min as number) || 1;
-        if (player.hand.length < min) return false;
+        if (zoneIds.size < min) return false;
 
         // operator bug④:玩家显式选牌通道——server useSkill 透传 event.data.cardIds
-        // (制衡"弃置任意数量的手牌")。提供时权威校验:去重、全部在手牌、min≤n≤max
-        // (max 缺省=手牌数即"任意数量";显式 max 如离间 min:1 max:1 仍生效)。
+        // (制衡"弃置任意数量的牌")。提供时权威校验:去重、全部在 zones 集合内、min≤n≤max
+        // (max 缺省=zones 全集即"任意数量";显式 max 如离间 min:1 max:1 仍生效)。
         // 整体拒绝不部分执行(provider 不可信,V2-A 原则)。
         // 不提供(AI/内部路径)回落旧自动 slice——max 缺省塌缩为 min,既有行为零迁移。
         const chosenIds = Array.isArray(event.data.cardIds)
@@ -201,11 +213,10 @@ export class SkillResolver {
           : undefined;
         let cardIds: string[];
         if (chosenIds) {
-          const max = (cost.max as number) ?? player.hand.length;
-          const handIds = new Set(player.hand.map((c) => c.id));
+          const max = (cost.max as number) ?? zoneIds.size;
           const unique = [...new Set(chosenIds)];
           if (unique.length < min || unique.length > max) return false;
-          if (!unique.every((id) => handIds.has(id))) return false;
+          if (!unique.every((id) => zoneIds.has(id))) return false;
           cardIds = unique;
         } else {
           const max = (cost.max as number) || min;

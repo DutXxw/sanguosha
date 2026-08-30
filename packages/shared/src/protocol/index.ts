@@ -20,8 +20,14 @@ export interface GameAction {
   bottomIds?: string[];
 }
 
+/**
+ * operator 6连:chooseFromRevealed/chooseFromZone 选牌窗的"随机手牌"哨兵值——
+ * 过拆/顺手牵羊对不可见手牌官方=随机一张;客户端选择窗与引擎校验共用同一字面量。
+ */
+export const HAND_RANDOM_PICK = '__HAND_RANDOM__';
+
 export interface GamePrompt {
-  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange';
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone';
   message: string;
   cardFilter?: {
     types?: string[];
@@ -36,6 +42,8 @@ export interface GamePrompt {
   count?: number;
   /** F001 #9 观星:被查看牌面(UI 渲染用),最顶在前(队首=最先被判定/摸牌吃) */
   cards?: PromptCardView[];
+  /** operator 6连:chooseFromZone 专用——目标有不可见手牌时提供"随机手牌"选项(HAND_RANDOM_PICK) */
+  allowHandPick?: boolean;
 }
 
 /** F001 #9 观星:prompt 携带的最小牌面视图(shared 不依赖 engine 的 Card 全量形状) */
@@ -48,6 +56,8 @@ export interface PromptCardView {
   type?: string;
   /** F004 观星 AI v2:延时锦囊标记('delay')——AI 沉底判定用 */
   subType?: string;
+  /** operator 6连:chooseFromZone 窗中牌所在区域(hand/equipment/judge),UI 分组标注用 */
+  zone?: string;
 }
 
 export interface GameEvent {

@@ -144,23 +144,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
     })),
 
   playCard: (cardId, targetIds, _opts) => {
+    // operator bug⑦:原实现 promptQueue 为空时整段 return——正常出牌(通常无 prompt)导致
+    // 选区状态永不清理,残留 selectedPlayerIds 遇 toggle 语义(点已选=移除)使下一次点击
+    // 同一目标变成"取消选择",表现为"经常无法选中武将"(operator 实测)。修法:出牌类
+    // 动作永远清理选区;dequeue 仅在有 prompt 时执行。
     const { promptQueue, dequeuePrompt } = get();
-    if (promptQueue.length === 0) return;
-    dequeuePrompt();
+    if (promptQueue.length > 0) dequeuePrompt();
     set({ selectedCardId: null, selectedPlayerIds: [], asCardMode: false, materialCardIds: [], skillCostCardIds: [] });
   },
 
   discardCard: (cardIds) => {
     const { promptQueue, dequeuePrompt } = get();
-    if (promptQueue.length === 0) return;
-    dequeuePrompt();
-    set({ selectedCardId: null, materialCardIds: [], asCardMode: false, skillCostCardIds: [] });
+    if (promptQueue.length > 0) dequeuePrompt();
+    set({ selectedCardId: null, selectedPlayerIds: [], materialCardIds: [], asCardMode: false, skillCostCardIds: [] });
   },
 
   pass: () => {
     const { promptQueue, dequeuePrompt } = get();
-    if (promptQueue.length === 0) return;
-    dequeuePrompt();
+    if (promptQueue.length > 0) dequeuePrompt();
     set({
       selectedCardId: null,
       selectedPlayerIds: [],
