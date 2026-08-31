@@ -8,6 +8,7 @@ import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
+import { canTargetSelf } from './targeting';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
 
@@ -469,6 +470,14 @@ function App() {
     // [持械者,被杀者]。其余情况保持至多 1 个目标(再点其他玩家=替换)。
     const me = players.find((p) => p.id === myPlayerId);
     const selectedCard = me?.hand.find((c) => c.id === selectedCardId);
+    // 丙·UI镜像:自指出牌单源门控(引擎 SELF_TARGET_FORBIDDEN 镜像)——出牌轴
+    // 误选自己直接拒绝并留日志,不再等引擎 useCard 静默吞。chooseTarget 选区窗
+    // 不涉出牌自指轴(技能目标合法性引擎权威校验),不受此限。
+    const effectiveCardName = asCardMode ? '杀' : selectedCard?.name;
+    if (!isChooseTarget && effectiveCardName && !canTargetSelf(effectiveCardName) && targetId === myPlayerId) {
+      addLogEntry(`⚠️ ${effectiveCardName} 不能对自己使用`);
+      return;
+    }
     const hasFangtian = !!me?.equip?.some((c) => c.name === '方天画戟');
     const fangtianMulti = hasFangtian && me?.hand?.length === 1 && selectedCard?.name === '杀';
     const jiedaoDouble = selectedCard?.name === '借刀杀人';
@@ -476,7 +485,7 @@ function App() {
       togglePlayerSelection(selectedPlayerIds[0]); // 先移除旧的
     }
     togglePlayerSelection(targetId);
-  }, [promptQueue, phase, currentPlayerId, myPlayerId, selectedCardId, selectedPlayerIds, players, togglePlayerSelection]);
+  }, [promptQueue, phase, currentPlayerId, myPlayerId, selectedCardId, selectedPlayerIds, players, togglePlayerSelection, asCardMode, addLogEntry]);
 
   const handlePlayCard = useCallback(() => {
     if (!selectedCardId) return;

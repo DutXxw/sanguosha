@@ -28,10 +28,14 @@ export interface UseAsOptions {
 }
 
 /** operator bug⑤:单目标进攻/控制类牌——官方口径"其他角色",目标不得含使用者自己。
- * 闪电不在名单:官方语义"将闪电置于你的判定区",自挂=唯一合法用法(P1 修单,
- * review 退回项;完整官方化=无目标选择自动自挂+未中轮转下家,BACKLOG 独立工作块) */
-const SELF_TARGET_FORBIDDEN: ReadonlySet<string> = new Set([
-  '杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '乐不思蜀',
+ * 丙·UI镜像(2026-08-31):导出跨包单源——client 出牌目标轴镜像同一名单,把
+ * "误选自己→出牌被引擎吞"的无效交互消灭在选择发生前(canUseCard 权威校验保留为
+ * 纵深防御)。兵粮寸断收编入名单 = review 复核点名的风格分叉统一(六牌走名单 vs
+ * 兵粮 case 内自校验 → 单源一处);借刀 case 内冗余自校验同批移除。
+ * 闪电不在名单:官方语义"将闪电置于你的判定区",自挂=唯一合法用法(反轴,case 内
+ * 单点收口;F006b 免选自动自挂为主路径,显式自目标协议过渡兼容)。 */
+export const SELF_TARGET_FORBIDDEN: ReadonlySet<string> = new Set([
+  '杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '乐不思蜀', '兵粮寸断',
 ]);
 
 export class CardEffectResolver {
@@ -325,7 +329,7 @@ export class CardEffectResolver {
         // targetId → 恒取消 → 武器白收;且官方口径目标选择权在使用者)。
         if (targets.length !== 2) return false;
         const [holder, victim] = targets;
-        if (holder.id === player.id) return false; // 对其他角色使用(SELF_TARGET_FORBIDDEN 头部校验同轴兜底)
+        // 使用者自指轴由 SELF_TARGET_FORBIDDEN 头部校验单源收口(原 case 内冗余兜底移除)
         if (!holder.equipment.weapon) return false;
         if (victim.id === holder.id) return false;
         return this.isInRange(holder, victim); // 被杀者须在持械者攻击范围内(官方)
@@ -339,12 +343,12 @@ export class CardEffectResolver {
         // 官方:判定区不能有同名牌——已有乐不思蜀时不可再置入
         return targets.length === 1 && !targets[0].judgeCards.some((c) => c.name === '乐不思蜀');
       case '兵粮寸断': {
-        // 军争延时:距离1以内的一名其他角色(官方,不可自挂);判定区不能有同名牌。
+        // 军争延时:距离1以内的一名其他角色(官方);判定区不能有同名牌。
+        // 自指轴由 SELF_TARGET_FORBIDDEN 头部校验单源收口(本 case 不再重复)。
         // 命中语义(非♣跳摸牌)在 Game.handleDelayedTricks 判定阶段结算。
         if (targets.length !== 1) return false;
         const target = targets[0];
         return (
-          target.id !== player.id &&
           !target.judgeCards.some((c) => c.name === '兵粮寸断') &&
           this.getDistance(player, target) <= 1
         );

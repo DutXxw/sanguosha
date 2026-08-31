@@ -5,7 +5,7 @@
  * (bug① 装备栏字段断层在 server 测试覆盖;bug② 南蛮引擎链路实机复验本就全通,无码可修)
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { Game } from '../src/index.js';
+import { Game, SELF_TARGET_FORBIDDEN } from '../src/index.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { Card, PlayerConfig } from '../src/core/types.js';
 
@@ -210,6 +210,18 @@ describe('operator bug⑤ 单目标牌自指校验(决斗可对自己使用, 202
     expect(canUse('p1', borrow, ['p1'])).toBe(false);
     expect(canUse('p1', borrow, ['p1', 'p2'])).toBe(false); // 使用者不得为目标(官方"其他角色"×2)
     expect(canUse('p1', borrow, ['p2'])).toBe(false); // 旧单目标协议废弃——目标数轴变更留痕
+  });
+
+  it('红f 丙·UI镜像:名单跨包导出(单源)且收编兵粮寸断;闪电反轴不入名单', () => {
+    // 丙(Packet):client 出牌目标轴镜像同一名单——先钉"名单可被 client 消费"
+    // (engine index 再导出)。收编兵粮寸断 = review 复核点名的风格分叉统一
+    // (六牌名单 vs 兵粮 case 内自校验 → 单源一处)。闪电是反轴(官方唯一合法
+    // 目标=自己),永不该进"禁自指"名单,负断言防未来误收。
+    expect(SELF_TARGET_FORBIDDEN.has('兵粮寸断')).toBe(true);
+    for (const name of ['杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '乐不思蜀']) {
+      expect(SELF_TARGET_FORBIDDEN.has(name), `${name} 应在名单`).toBe(true);
+    }
+    expect(SELF_TARGET_FORBIDDEN.has('闪电'), '闪电反轴不入名单').toBe(false);
   });
 
   it('红e useCard 端到端:对自己用决斗 success:false 且零副作用(不掉血)', async () => {

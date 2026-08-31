@@ -11,7 +11,7 @@ export type { TimingEvent, GameEvent, EventHandler } from './events/EventBus.js'
 export { SkillResolver } from './skills/SkillResolver.js';
 export type { SkillHandler, SkillResult } from './skills/SkillResolver.js';
 
-export { CardEffectResolver } from './effects/CardEffectResolver.js';
+export { CardEffectResolver, SELF_TARGET_FORBIDDEN } from './effects/CardEffectResolver.js';
 export type { UseCardContext, UseCardResult } from './effects/CardEffectResolver.js';
 
 export { ResponseManager, AutoResponseProvider } from './effects/ResponseManager.js';
