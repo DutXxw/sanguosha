@@ -154,11 +154,15 @@ export class CardEffectResolver {
 
     const result = await this.routeResolve(ctx);
 
-    // F001 #7/O1: 消耗型主卡结算后入弃牌堆。keeper 三类不弃(换区/留场):
-    // 装备→装备区;闪电/乐不思蜀→目标判定区。中央收口覆盖 useCard 与
+    // F001 #7/O1: 消耗型主卡结算后入弃牌堆。keeper 不弃(换区/留场):
+    // 装备→装备区;闪电/乐不思蜀/兵粮寸断→目标判定区。中央收口覆盖 useCard 与
     // playPhaseLoop 两个 splice 主卡的入口;新分支默认消耗入堆,keeper 需显式加白。
     // 注意必须 discardToPile 直入堆——此时主卡已离手,discardCards 三区查无会静默 no-op。
-    const isKeeper = card.type === 'equip' || card.name === '闪电' || card.name === '乐不思蜀';
+    const isKeeper =
+      card.type === 'equip' ||
+      card.name === '闪电' ||
+      card.name === '乐不思蜀' ||
+      card.name === '兵粮寸断';
     if (!isKeeper) {
       this.game.discardToPile(card);
     }
@@ -197,7 +201,9 @@ export class CardEffectResolver {
       case '闪电':
         return this.resolveLightning(ctx);
       case '乐不思蜀':
-        return this.resolveIndulgence(ctx);
+      case '兵粮寸断':
+        // 延时锦囊置入同构:进目标判定区(命中语义各自在判定阶段结算)
+        return this.placeDelayedTrick(ctx);
       default:
         // F001 #5 重设计: 蛇矛隐式死分支移除(原分支要求非标准牌名, 标准堆下零可达)——
         // 两牌当杀统一走 Game.useCard 的 opts.asName 显式入口。
@@ -330,7 +336,19 @@ export class CardEffectResolver {
         // 偏差轴不回退。未中轮转在 Game.handleDelayedTricks(既有机制,F006b 补实证)。
         return targets.length === 0 || (targets.length === 1 && targets[0].id === player.id);
       case '乐不思蜀':
-        return targets.length === 1;
+        // 官方:判定区不能有同名牌——已有乐不思蜀时不可再置入
+        return targets.length === 1 && !targets[0].judgeCards.some((c) => c.name === '乐不思蜀');
+      case '兵粮寸断': {
+        // 军争延时:距离1以内的一名其他角色(官方,不可自挂);判定区不能有同名牌。
+        // 命中语义(非♣跳摸牌)在 Game.handleDelayedTricks 判定阶段结算。
+        if (targets.length !== 1) return false;
+        const target = targets[0];
+        return (
+          target.id !== player.id &&
+          !target.judgeCards.some((c) => c.name === '兵粮寸断') &&
+          this.getDistance(player, target) <= 1
+        );
+      }
       default:
         if (effective.type === 'equip') {
           return true;
@@ -834,7 +852,7 @@ export class CardEffectResolver {
     return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
   }
 
-  private resolveIndulgence(ctx: UseCardContext): UseCardResult {
+  private placeDelayedTrick(ctx: UseCardContext): UseCardResult {
     const { targets } = ctx;
     const target = targets[0];
     if (!target) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };

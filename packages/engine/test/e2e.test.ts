@@ -361,7 +361,7 @@ describe('F001 Phase 4: 端到端集成测试', () => {
       const state = game.getState();
       // 5人各摸4张 = 20张在手上，剩余在牌堆
       const totalCards = state.cardPile.length + state.discardPile.length + state.players.reduce((sum, p) => sum + p.hand.length, 0);
-      expect(totalCards).toBe(108);
+      expect(totalCards).toBe(111); // 标准108 + 军争兵粮寸断×3
     });
   });
 });

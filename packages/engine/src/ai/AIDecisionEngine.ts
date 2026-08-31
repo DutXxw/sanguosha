@@ -225,6 +225,7 @@ export class AIDecisionEngine {
       '无懈可击': 2,
       '闪电': 1,
       '乐不思蜀': 6,
+      '兵粮寸断': 6,
     };
 
     return [...hand].sort((a, b) => {
@@ -315,6 +316,13 @@ export class AIDecisionEngine {
       }
       case '乐不思蜀': {
         const target = this.findMostDangerousEnemy(player, alive);
+        return target ? [target] : [];
+      }
+      case '兵粮寸断': {
+        // 军争延时:官方距离1轴——先按距离过滤再选最危险敌人
+        // (canUseCard 的距离轴兜底,先过滤避免 AI 对距离外目标浪费出牌尝试)
+        const inRange = alive.filter((e) => this.cardEffectResolver.getDistance(player, e) <= 1);
+        const target = this.findMostDangerousEnemy(player, inRange);
         return target ? [target] : [];
       }
       case '闪电': {

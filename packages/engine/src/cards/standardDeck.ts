@@ -34,7 +34,7 @@ add('闪', 'club', [13], 'basic');                                 // 1
 add('桃', 'heart', [3, 4, 6, 7, 8, 9, 12], 'basic');          // 7
 add('桃', 'diamond', [12], 'basic');                            // 1
 
-// === 锦囊牌 (35) ===
+// === 锦囊牌 (39) ===
 // 即时锦囊
 add('无中生有', 'heart', [7, 8, 9, 11], 'trick', 'immediate');  // 4
 add('过河拆桥', 'spade', [3, 4, 12], 'trick', 'immediate');     // 3
@@ -63,6 +63,9 @@ add('闪电', 'heart', [12], 'trick', 'delay');                   // 1
 add('乐不思蜀', 'spade', [6], 'trick', 'delay');                // 1
 add('乐不思蜀', 'heart', [6], 'trick', 'delay');                // 1
 add('乐不思蜀', 'club', [6], 'trick', 'delay');                 // 1
+// 兵粮寸断(军争篇):♠10 + ♣4 + ♣5 共 3 张(2012珍藏版点数速查表口径;♣6 属乐不思蜀)
+add('兵粮寸断', 'spade', [10], 'trick', 'delay');               // 1
+add('兵粮寸断', 'club', [4, 5], 'trick', 'delay');              // 2
 
 // === 装备牌 (17) ===
 // 武器 (9): 不含EX扩展(寒冰剑/仁王盾)

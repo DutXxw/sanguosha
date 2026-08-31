@@ -341,7 +341,8 @@ export class Game {
   }
 
   private async finishTurnSetup(currentPlayer: Player): Promise<void> {
-    const skipPlay = await this.handleDelayedTricks(); // 判定阶段
+    // 判定阶段:乐不思蜀命中跳过出牌(skipPlay);兵粮寸断命中跳过摸牌(skipDraw,军争口径)
+    const { skipPlay, skipDraw } = await this.handleDelayedTricks();
     if (this.status !== 'running') return; // 闪电致死可能已终局
     if (currentPlayer.isDead) {
       // 判定阶段死亡(闪电):回合移交下家
@@ -349,7 +350,9 @@ export class Game {
       if (next) await next;
       return;
     }
-    this.drawCards(currentPlayer.id, 2); // 摸牌阶段恒发生(乐不思蜀只跳过出牌,官方口径)
+    if (!skipDraw) {
+      this.drawCards(currentPlayer.id, 2); // 兵粮命中=摸牌阶段被跳过,不摸牌
+    }
     this.phaseMachine.jumpTo(skipPlay ? 'discard' : 'play');
   }
 
@@ -867,10 +870,13 @@ export class Game {
   /**
    * V2-L:返回乐不思蜀命中标记(skipPlay),跳转不再就地发生——官方序下判定后摸牌
    * 仍要发生,统一由回合装配(finishTurnSetup)摸牌后收口 jumpTo('discard')。
+   * 丁·兵粮寸断:命中标记扩为 { skipPlay, skipDraw }——兵粮命中(非♣)跳过的是
+   * 摸牌阶段(军争口径),同样由回合装配收口(命中则不摸牌)。
    */
-  async handleDelayedTricks(): Promise<boolean> {
+  async handleDelayedTricks(): Promise<{ skipPlay: boolean; skipDraw: boolean }> {
     const player = this.getCurrentPlayer();
     let skipPlay = false;
+    let skipDraw = false;
 
     for (let i = player.judgeCards.length - 1; i >= 0; i--) {
       // 闪电致死时 killPlayer 已清空判定区,余下结算无意义,直接终止
@@ -879,7 +885,7 @@ export class Game {
       const card = player.judgeCards[i];
 
       // V2-G:判定走统一入口 performJudge(真抽牌堆顶/judgeBefore/替换窗/judgeAfter/天妒)。
-      // success 语义:闪电=♠2-9 命中;乐不思蜀=非红桃命中(跳弃牌)。
+      // success 语义:闪电=♠2-9 命中;兵粮寸断=非♣命中(♣无效);乐不思蜀=非红桃命中(跳弃牌)。
       // 牌堆耗尽 → 判定取消(空抽守卫同层保留,洗牌机制不扩本批)。
       const isLightning = card.name === '闪电';
       const judge = await this.performJudge({
@@ -887,7 +893,9 @@ export class Game {
         source: card.name,
         settleSuccess: isLightning
           ? (c) => c.suit === 'spade' && c.number >= 2 && c.number <= 9
-          : (c) => c.suit !== 'heart',
+          : card.name === '兵粮寸断'
+            ? (c) => c.suit !== 'club'
+            : (c) => c.suit !== 'heart',
       });
       if (!judge.judgeCard) continue;
 
@@ -911,16 +919,20 @@ export class Game {
           nextPlayer.judgeCards.push(card);
         }
       } else {
-        // 乐不思蜀:非红桃 → 跳过出牌阶段(官方口径)。V2-L:落标记不就地跳转
-        if (judge.success) {
+        // 乐不思蜀:非红桃 → 跳过出牌阶段;兵粮寸断:非♣ → 跳过摸牌阶段(军争口径)。
+        // 落标记不就地跳转(V2-L 口径),由回合装配统一收口。
+        if (card.name === '乐不思蜀' && judge.success) {
           skipPlay = true;
+        }
+        if (card.name === '兵粮寸断' && judge.success) {
+          skipDraw = true;
         }
         player.judgeCards.splice(i, 1);
         // F001 #7-O1 sweep: 同闪电,直入堆
         this.cardPile.discard([card]);
       }
     }
-    return skipPlay;
+    return { skipPlay, skipDraw };
   }
 }
 
