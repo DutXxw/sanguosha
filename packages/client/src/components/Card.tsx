@@ -33,6 +33,7 @@ const CARD_NAME_ALIASES: Record<string, string> = {
   slash: '杀',
   dodge: '闪',
   peach: '桃',
+  nullify: '无懈可击', // operator 实测:无懈询问窗(types:nullify)原全灰选不中
   Equip: 'equip',
   Trick: 'trick',
   Basic: 'basic',
@@ -43,7 +44,8 @@ export const isCardAllowed = (
   filterCard?: { types?: string[]; suits?: string[] }
 ): boolean => {
   if (!filterCard) return true;
-  if (filterCard.types && filterCard.types.length > 0) {
+  // 'all' 通配(贯石斧强制命中/鬼才替换窗):types 维度放行,suits 轴仍独立生效
+  if (filterCard.types && filterCard.types.length > 0 && !filterCard.types.includes('all')) {
     const matched = filterCard.types.some(
       (t) => card.type === t || card.name === t || card.name === CARD_NAME_ALIASES[t]
     );
