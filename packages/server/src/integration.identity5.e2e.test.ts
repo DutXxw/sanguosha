@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
 import type { AddressInfo } from 'net';
 import { startServer, ServerHandle } from './index.js';
@@ -11,6 +11,11 @@ import { startServer, ServerHandle } from './index.js';
  */
 
 process.env.JWT_SECRET ??= 'test-secret-for-identity5-e2e';
+
+// flake 第4次观测(2026-08-31 连跑复现实锤):vitest 默认测试级超时 5s,本文件全链
+// (connect×5+match+join+选将+ready+开局)在资源竞争下贴边——主因。放宽到 20s,
+// 与 offline.test.ts 显式预算先例对齐;失败判定逻辑不变,只是不再把竞争慢轮误判为红。
+vi.setConfig({ testTimeout: 20_000 });
 
 const CLIENTS: ClientSocket[] = [];
 let handle: ServerHandle;
@@ -34,7 +39,8 @@ function connect(): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const c = ioClient(url, { transports: ['websocket'], reconnection: false });
     CLIENTS.push(c);
-    const timer = setTimeout(() => reject(new Error('connect timeout')), 3000);
+    // 5s:连跑 engine 后资源竞争放大建连耗时(flake 第3次观测线索,2026-08-30 对齐)
+    const timer = setTimeout(() => reject(new Error('connect timeout')), 5000);
     c.on('connect', () => {
       clearTimeout(timer);
       resolve(c);

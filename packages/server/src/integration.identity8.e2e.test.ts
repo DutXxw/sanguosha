@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
 import type { AddressInfo } from 'net';
 import type { Card, Game } from '@sanguosha/engine';
@@ -23,6 +23,10 @@ import { startServer, ServerHandle } from './index.js';
 
 process.env.JWT_SECRET ??= 'test-secret-for-identity8-e2e';
 
+// flake 第4次观测同族护栏:vitest 默认测试级超时 5s,本文件多回合流程(逐 prompt 驱动
+// +AI 500ms 应答延迟×8 座)竞争下必贴边——放宽到 20s(与 identity5 同批对齐)。
+vi.setConfig({ testTimeout: 20_000 });
+
 const CLIENTS: ClientSocket[] = [];
 let handle: ServerHandle;
 let url: string;
@@ -45,7 +49,8 @@ function connect(): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const c = ioClient(url, { transports: ['websocket'], reconnection: false });
     CLIENTS.push(c);
-    const timer = setTimeout(() => reject(new Error('connect timeout')), 3000);
+    // 5s:连跑 engine 后资源竞争放大建连耗时(flake 第3次观测线索,2026-08-30 对齐)
+    const timer = setTimeout(() => reject(new Error('connect timeout')), 5000);
     c.on('connect', () => {
       clearTimeout(timer);
       resolve(c);

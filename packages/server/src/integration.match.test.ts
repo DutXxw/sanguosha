@@ -6,6 +6,9 @@ import { startServer, ServerHandle } from './index.js';
 // AuthService (AC-6) 要求 JWT_SECRET 才肯启动——测试进程不读 .env，就地提供
 process.env.JWT_SECRET ??= 'test-secret-for-f006-integration';
 
+// flake 第4次观测同族护栏:队列级链路较轻,预算 10s( heavy E2E 文件为 20s)
+vi.setConfig({ testTimeout: 10_000 });
+
 /**
  * F006 P4: socket 级集成测试。
  * index.ts 可测化后（startServer({port})），这里用真实 socket.io 客户端
@@ -37,7 +40,8 @@ function connect(): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const c = ioClient(url, { transports: ['websocket'], reconnection: false });
     ACTIVE_CLIENTS.push(c);
-    const timer = setTimeout(() => reject(new Error('connect timeout')), 3000);
+    // 5s:与 identity 系 E2E 惯例对齐——连跑 engine 后资源竞争会放大真实 socket 建连耗时(flake 第3次观测线索)
+    const timer = setTimeout(() => reject(new Error('connect timeout')), 5000);
     c.on('connect', () => {
       clearTimeout(timer);
       resolve(c);
@@ -51,7 +55,8 @@ function connect(): Promise<ClientSocket> {
 
 function waitFor(socket: ClientSocket, event: string): Promise<Record<string, any>> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timeout waiting "${event}"`)), 3000);
+    // 5s:与 identity 系 waitFor 预算对齐(match 原为全仓最紧的 3s 事件预算)
+    const timer = setTimeout(() => reject(new Error(`timeout waiting "${event}"`)), 5000);
     socket.once(event, (data: Record<string, any>) => {
       clearTimeout(timer);
       resolve(data ?? {});

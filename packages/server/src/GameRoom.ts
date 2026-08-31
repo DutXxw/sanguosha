@@ -365,9 +365,12 @@ export class GameRoom {
       if (socketId) {
         this.emitToPlayer(socketId, 'game:prompt', prompt);
       } else {
-        const player = this.game!.getPlayer(playerId);
+        if (!this.game) return; // flake 第4次观测同类守卫:弃房后不再补 AI 应答
+        const player = this.game.getPlayer(playerId);
         if (player) {
           setTimeout(async () => {
+            // 500ms 延迟窗内房间可能已 destroy(全员断线),静默跳过防 null 解引用
+            if (!this.game) return;
             const response = await autoProvider.askForResponse(prompt, player, this.game!);
             // operator 6连:chooseFromRevealed/chooseFromZone 的 AI 应答携带 chosenCardId
             //(无 card 对象)——透传 cardId 供 SocketResponseProvider 选牌窗分支解析
@@ -397,7 +400,11 @@ export class GameRoom {
     this.game.getEventBus().on('phaseStart', (event) => {
       this.emitToRoom('game:phaseStart', event.data);
 
-      const currentPlayer = this.game!.getCurrentPlayer();
+      // flake 第4次观测根因(2026-08-31 实锤):destroy() 置 null 后,本房仍在装配中的
+      // start() 异步链会继续发 phaseStart → 此处 this.game! 裸奔 → 'game start failed'。
+      // 弃房事件是发给已消亡房间的噪音,静默跳过。
+      if (!this.game) return;
+      const currentPlayer = this.game.getCurrentPlayer();
       const roomPlayer = this.players.find((p) => p.playerId === currentPlayer.id);
 
       if (roomPlayer?.disconnected) {

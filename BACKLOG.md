@@ -19,5 +19,5 @@ created: 2026-06-21
 | F005 | 账号系统 (用户名+密码) | completed (register/login/me/logout, crypto.scrypt + JWT, 63 server tests, 已 review) | @宪宪_claude | [F005-account-system](docs/features/F005-account-system.md) |
 | F006 | 匹配系统 | completed (P1 1v1队列 / P2 房间列表server+client大厅 / P3 身份局groupSize参数化5人凑局 / P4 client快速匹配+瞬断兜底+socket级集成测试 / identity-8 八人局放行 全部✅; 终审放行, 304 tests全绿, [spec](docs/features/F006-matching-system.md)) | @宪宪_claude | [F006-matching-system](docs/features/F006-matching-system.md) |
 
-> 观察项(非阻塞,宪宪_review 复核留痕):server 偶发 flake 已 2 次观测(1/3 轮 1 红、重跑双绿,疑计时敏感:E2E 断线 2.6s / AI 回合 3s 等待贴超时边,未捕获用例名)——下次触发时先抓用例名再定位根因。
+> 观察项(2026-08-31 根因定案,待观察复发):server 偶发 flake 第 4 次观测**抓到现场**——identity5 E2E 1 红(5.1s)+服务端 `[GameRoom] game start failed: TypeError: Cannot read properties of null (reading 'getCurrentPlayer')`。根因两层:①主因=vitest 默认**测试级超时 5s**,integration 全链(connect×N+match+开局)在连跑 engine 后的资源竞争下贴边误判;②次生 crash=测试超时失败→afterAll 全员断连→destroy() 置 `this.game=null`→该房仍在装配中的 start() 异步链继续发 phaseStart→GameRoom L400 `this.game!` 裸奔解引用。对策(已落地待 review):GameRoom phaseStart 处理器+SocketResponseProvider 补 AI 回调加弃房守卫(弃房事件静默跳过);三个 integration 文件 `vi.setConfig({ testTimeout })` 10s/20s 对齐 offline 先例;connect/waitFor 3s→5s。观察复发即再定位。
 > 体验优化项(低优先级,operator 2026-08-29 指示"先记着后面再优化"):①弃牌阶段手牌数已低于上限时自动结束阶段,省一次手动点击;②右侧游戏日志阶段名中文化(当前英文 phase 原值直出)。
