@@ -63,14 +63,14 @@ describe('甲·离间——强制视为使用【决斗】(review P1 修单 红�
     const victim = game.getPlayer('p3')!;
     duelist.hand = [];
     victim.hand = []; // 目标先出杀,无杀 → 目标受 1 伤(伤害来源=出决斗者)
-    const hpBefore = victim.hp;
+    const baselineHp = victim.hp; // 双方同血量,作 victim/duelist 两断言的共同基准
     const pileBefore = game.getDiscardPile().length;
 
     const result = await useLijian(game, 'p1', ['p2', 'p3'], ['cost1']);
 
     expect(result.executed).toBe(true);
-    expect(victim.hp).toBe(hpBefore - 1);
-    expect(duelist.hp).toBe(hpBefore); // 出决斗者无伤
+    expect(victim.hp).toBe(baselineHp - 1);
+    expect(duelist.hp).toBe(baselineHp); // 出决斗者无伤
     // 弃置的 cost 牌入堆;虚拟决斗本身不产生第二张
     expect(game.getDiscardPile().length).toBe(pileBefore + 1);
     expect(game.getDiscardPile().filter((c) => c.id === 'cost1').length).toBe(1);

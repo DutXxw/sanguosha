@@ -377,7 +377,8 @@ export class CardEffectResolver {
    * 虚拟决斗不入任何牌区/牌堆(它从未存在);决斗博弈链(目标先出杀、双方轮流、
    * 先不出者受对方 1 伤)复用 duelLoop 单点;决斗非杀,不计入杀次数。
    * 无懈窗口:标准版离间决斗可被无懈响应(界貂蝉明示"不能被无懈响应"是加限制,
-   * 反证标准版可响应)——与真实锦囊主分发入口的 checkNullify 同构(单层,无反无懈)。
+   * 反证标准版可响应)——与真实锦囊主分发入口同一 checkNullify 函数,
+   * 反无懈层(L243 counterNullified)天然继承,行为与真实锦囊完全一致。
    * 调用方:lijian handler(await——响应链必须落定才能返回,server actionResult
    * 承接的是链落后的真相)。
    */
