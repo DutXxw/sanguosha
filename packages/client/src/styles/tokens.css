@@ -1,0 +1,73 @@
+/**
+ * 三国杀 Online——设计令牌(批②自 game.css 拆出,2026-09-02)。
+ * 单一令牌源:亮色牌桌(sg-*)+ 暗色入口大厅(sg-ink-*)共用一套变量体系,
+ * 主题统一 = 组件类只引用变量,不写裸色值(动态势力色除外)。
+ */
+
+:root {
+  /* 字体 */
+  --sg-font-ui: system-ui, -apple-system, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+
+  /* 品牌与功能色 */
+  --sg-color-primary: #c0392b;        /* 三国朱红——主操作/品牌 */
+  --sg-color-primary-dark: #96281b;
+  --sg-color-selected: #f39c12;       /* 选中琥珀 */
+  --sg-color-targeted: #27ae60;       /* 目标绿 */
+  --sg-color-cost: #2471a3;           /* 技能 cost 选牌蓝 */
+  --sg-color-material: #8e44ad;       /* 蛇矛素材紫 */
+  --sg-color-danger: #e74c3c;
+  --sg-color-muted: #999;
+
+  /* 中性色阶 */
+  --sg-gray-1: #f5f5f5;
+  --sg-gray-2: #ddd;
+  --sg-gray-3: #666;
+  --sg-gray-4: #495057;
+  --sg-gray-5: #343a40;
+  --sg-white: #fff;
+
+  /* 表面(亮色牌桌) */
+  --sg-surface: var(--sg-white);
+  --sg-surface-alt: #f8f9fa;          /* 侧栏/次级面板底 */
+  --sg-surface-translucent: rgba(255, 255, 255, 0.9);
+  --sg-surface-dim: rgba(255, 255, 255, 0.7);
+
+  /* 暗色入口大厅(主菜单/选将遮罩)——保留原深蓝夜色身份 */
+  --sg-ink-bg: #1a1a2e;
+  --sg-ink-surface: #16213e;
+  --sg-ink-line: #0f3460;
+  --sg-ink-accent: #e94560;           /* 大厅朱砂(多人/警示) */
+  --sg-ink-teal: #53c9b1;             /* 单机/开放对局 */
+  --sg-ink-gold: #f0a500;             /* 编辑器/等待 */
+  --sg-ink-purple: #533483;           /* 身份局 5 */
+  --sg-ink-violet: #6a3d9a;           /* 身份局 8 */
+  --sg-ink-text: #eee;
+  --sg-ink-dim: #999;
+  --sg-ink-faint: #666;
+
+  /* 投影 */
+  --sg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --sg-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.12);
+  --sg-shadow-lg: 0 6px 16px rgba(0, 0, 0, 0.16);
+  --sg-glow-targeted: 0 0 0 3px rgba(39, 174, 96, 0.25);
+  --sg-glow-current: 0 0 0 3px rgba(243, 156, 18, 0.22);
+  --sg-glow-accent: 0 0 0 3px rgba(233, 69, 96, 0.3);
+
+  /* 圆角与间距 */
+  --sg-radius-sm: 4px;
+  --sg-radius-md: 8px;
+  --sg-radius-lg: 10px;
+  --sg-radius-xl: 12px;
+  --sg-space-1: 4px;
+  --sg-space-2: 8px;
+  --sg-space-3: 12px;
+  --sg-space-4: 16px;
+
+  /* 卡牌规格 */
+  --sg-card-w: 60px;
+  --sg-card-h: 90px;
+
+  /* 动效 */
+  --sg-transition: 0.15s ease;
+}

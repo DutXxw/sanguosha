@@ -1,61 +1,10 @@
 /**
- * 三国杀 Online——游戏桌面面样式层(批①,2026-09-02)。
- * 背景:operator 反馈"前端太粗糙"——全项目 0 className/~155 处内联 style/零 CSS 文件。
- * 批①范围:设计令牌(:root 变量)+ 游戏桌面 7 组件(GameBoard/PlayerSeat/Card/Hand/
- * Equip/Judge/GameLog)从内联样式迁移到语义类;亮色系精细化(层次/投影/hover/排版),
- * 暗色主题与 App.tsx(菜单/技能栏)留给批②组件拆分时统一。
+ * 三国杀 Online——游戏桌面组件样式(批①,2026-09-02;批②拆出 tokens.css/screens.css)。
+ * 范围:游戏桌面 7 组件(GameBoard/PlayerSeat/Card/Hand/Equip/Judge/GameLog)
+ * + 响应窗提示条。主菜单/工具栏/遮罩等屏幕级样式见 screens.css。
  * 命名:sg- 前缀(sanguosha)+ BEM-lite(块__元素--修饰);状态类 is-*。
  * 原则:只动表现不改行为;动态值(势力色)保留内联。
  */
-
-/* ── 设计令牌 ─────────────────────────────────────────── */
-:root {
-  /* 品牌与功能色 */
-  --sg-color-primary: #c0392b;        /* 三国朱红——主操作/品牌 */
-  --sg-color-primary-dark: #96281b;
-  --sg-color-selected: #f39c12;       /* 选中琥珀 */
-  --sg-color-targeted: #27ae60;       /* 目标绿 */
-  --sg-color-cost: #2471a3;           /* 技能 cost 选牌蓝 */
-  --sg-color-material: #8e44ad;       /* 蛇矛素材紫 */
-  --sg-color-danger: #e74c3c;
-  --sg-color-muted: #999;
-
-  /* 中性色阶 */
-  --sg-gray-1: #f5f5f5;
-  --sg-gray-2: #ddd;
-  --sg-gray-3: #666;
-  --sg-gray-4: #495057;
-  --sg-gray-5: #343a40;
-  --sg-white: #fff;
-
-  /* 表面 */
-  --sg-surface: var(--sg-white);
-  --sg-surface-translucent: rgba(255, 255, 255, 0.9);
-  --sg-surface-dim: rgba(255, 255, 255, 0.7);
-
-  /* 投影 */
-  --sg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
-  --sg-shadow-md: 0 2px 6px rgba(0, 0, 0, 0.12);
-  --sg-shadow-lg: 0 6px 16px rgba(0, 0, 0, 0.16);
-  --sg-glow-targeted: 0 0 0 3px rgba(39, 174, 96, 0.25);
-  --sg-glow-current: 0 0 0 3px rgba(243, 156, 18, 0.22);
-
-  /* 圆角与间距 */
-  --sg-radius-sm: 4px;
-  --sg-radius-md: 8px;
-  --sg-radius-lg: 10px;
-  --sg-space-1: 4px;
-  --sg-space-2: 8px;
-  --sg-space-3: 12px;
-  --sg-space-4: 16px;
-
-  /* 卡牌规格 */
-  --sg-card-w: 60px;
-  --sg-card-h: 90px;
-
-  /* 动效 */
-  --sg-transition: 0.15s ease;
-}
 
 /* ── 牌桌布局(GameBoard) ─────────────────────────────── */
 .sg-board {

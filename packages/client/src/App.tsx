@@ -1,49 +1,28 @@
+/**
+ * App 根组件——状态/网络/处理器容器(批②拆分后,2026-09-02)。
+ * 三屏组合:主菜单 MenuScreen(暗色大厅)/ 编辑器 / 对局屏(GameToolbar +
+ * HeroSelectOverlay + GameBoard + GameLog 侧栏)。
+ * 批②只动表现:JSX 迁往 components/{MenuScreen,GameToolbar,HeroSelectOverlay},
+ * 内联样式迁往 styles/screens.css;全部状态、副作用与处理器保持原语义。
+ */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { GameBoard } from './components/GameBoard';
 import { GuanxingPanel } from './components/GuanxingPanel';
 import { ChooseCardPanel } from './components/ChooseCardPanel';
 import { HeroEditor } from './components/HeroEditor';
 import { GameLog } from './components/GameLog';
+import { MenuScreen } from './components/MenuScreen';
+import { GameToolbar } from './components/GameToolbar';
+import { HeroSelectOverlay } from './components/HeroSelectOverlay';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
+import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
-
-interface RoomSummary {
-  roomId: string;
-  mode: string;
-  playerCount: number;
-  maxPlayers: number;
-  gameStarted: boolean;
-}
-
-const MODE_LABELS: Record<string, string> = {
-  '1v1': '单挑',
-  'identity-5': '5人身份',
-  'identity-8': '8人身份',
-};
-
-type MatchStatus = 'idle' | 'queued' | 'rejected';
-
-interface HeroInfo {
-  id: string;
-  name: string;
-  faction: string;
-  maxHp: number;
-  skills: { id: string; name: string; description: string; type: string }[];
-}
-
-const FACTION_NAMES: Record<string, string> = {
-  wei: '魏',
-  shu: '蜀',
-  wu: '吴',
-  qun: '群',
-  god: '神',
-};
 
 function App() {
   const [appMode, setAppMode] = useState<GameMode>('menu');
@@ -51,7 +30,7 @@ function App() {
   const [playerId, setPlayerId] = useState<string>('');
   const [name, setName] = useState<string>(`玩家${Math.floor(Math.random() * 1000)}`);
   const [roomId, setRoomId] = useState<string>('');
-  const [offlineMode, setOfflineMode] = useState<'identity-5' | 'identity-8' | '1v1'>('identity-5');
+  const [offlineMode, setOfflineMode] = useState<OfflineMode>('identity-5');
   const [connected, setConnected] = useState(false);
   const [heroes, setHeroes] = useState<HeroInfo[]>([]);
   const [selectedHero, setSelectedHero] = useState<string>('liubei');
@@ -121,7 +100,7 @@ function App() {
   }, []);
 
   // 武将是静态数据(STANDARD_HEROES,与模式无关):mount 时加载一次。
-  // 曾被 appMode==='offline' 门槛锁死,导致在线选将面板(L777)只剩裸 heroId 可渲染
+  // 曾被 appMode==='offline' 门槛锁死,导致在线选将面板只剩裸 heroId 可渲染
   useEffect(() => {
     let alive = true;
     fetch(`${API_BASE}/api/heroes`)
@@ -130,7 +109,7 @@ function App() {
         if (alive && Array.isArray(data)) setHeroes(data);
       })
       .catch(() => {
-        // server 未启动时回落 "刘备" fallback(L706)——但留诊断痕迹,别让用户无感知到开局才炸
+        // server 未启动时回落 "刘备" fallback——但留诊断痕迹,别让用户无感知到开局才炸
         console.warn('[App] /api/heroes 加载失败(后端未启动?),武将列表回落默认项');
       });
     return () => {
@@ -432,7 +411,7 @@ function App() {
       setError('无法连接游戏服务:请确认后端已启动(pnpm dev:server)后重试');
       addLogEntry(`❌ 离线游戏启动失败: ${err}(后端不可达?请运行 pnpm dev:server)`);
     }
-  }, [name, selectedHero, setMyPlayerId, addLogEntry, setError]);
+  }, [name, selectedHero, offlineMode, setMyPlayerId, addLogEntry, setError]);
 
   const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; skillId?: string; targetIds?: string[]; cardIds?: string[]; topIds?: string[]; bottomIds?: string[] }) => {
     if (appMode !== 'offline') return;
@@ -559,7 +538,7 @@ function App() {
 
   // operator 6连:选牌窗应答(五谷 chooseFromRevealed / 过拆顺牵 chooseFromZone)。
   // 通道同观星:provider 按 pending prompt 类型分支,cardId(或 HAND_RANDOM_PICK 哨兵)
-  // 由引擎权威校验。面板渲染在下方 JSX 条件挂载处。
+  // 由引擎权威校验。面板渲染在对局屏 JSX 条件挂载处。
   const handleChooseCard = useCallback((cardId: string) => {
     const action = { type: 'respond' as const, cardId };
     if (appMode === 'online' && socketClient) {
@@ -674,7 +653,7 @@ function App() {
     if (matchClientRef.current === mc) matchClientRef.current = null;
   }, []);
 
-  const handleQuickMatch = useCallback((mode: '1v1' | 'identity-5' | 'identity-8') => {
+  const handleQuickMatch = useCallback((mode: OfflineMode) => {
     if (!name || matchStatus === 'queued') return;
     setMatchMessage('');
     const mc = new MatchClient({
@@ -714,290 +693,36 @@ function App() {
 
   if (appMode === 'menu') {
     return (
-      <div style={{ textAlign: 'center', padding: '2rem', fontFamily: 'sans-serif', minHeight: '100vh', background: '#1a1a2e', color: '#eee' }}>
-        <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>⚔️ 三国杀 Online</h1>
-        <p style={{ color: '#888', marginBottom: '1rem' }}>规则引擎优先 · 数据驱动 · 自定义武将</p>
-        {(serverUnreachable || error) && (
-          <div
-            onClick={() => setError(null)}
-            style={{
-              margin: '0 auto 1.5rem',
-              maxWidth: '760px',
-              padding: '10px 16px',
-              borderRadius: '8px',
-              background: '#3d1f2e',
-              border: '1px solid #e94560',
-              color: '#ffb4b4',
-              fontSize: '14px',
-              cursor: 'pointer',
-              textAlign: 'left',
-            }}
-          >
-            {serverUnreachable && (
-              <div style={{ marginBottom: error ? '4px' : 0 }}>
-                ⚠️ 本地服务未启动：请运行 <code>pnpm dev:server</code> 后刷新本页（离线对战与匹配也依赖本地服务）
-              </div>
-            )}
-            {error && <div>❌ {error}（点击本条关闭）</div>}
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: '2rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <div style={{
-            background: '#16213e',
-            borderRadius: '12px',
-            padding: '2rem',
-            width: '320px',
-            border: '1px solid #0f3460',
-          }}>
-            <h2 style={{ color: '#e94560', marginBottom: '1rem' }}>🌐 多人对战</h2>
-            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>和其他玩家在线对战</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="昵称"
-                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
-              />
-              <input
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value)}
-                placeholder="房间号"
-                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
-              />
-              <button
-                onClick={() => handleConnect()}
-                disabled={!roomId || !name}
-                style={{
-                  padding: '10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: roomId && name ? '#e94560' : '#333',
-                  color: '#fff',
-                  cursor: roomId && name ? 'pointer' : 'not-allowed',
-                  fontSize: '16px',
-                }}
-              >
-                进入房间
-              </button>
-              {matchStatus === 'queued' ? (
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
-                  <span style={{ fontSize: '14px', color: '#f0a500' }}>⏳ 匹配中…</span>
-                  <button
-                    onClick={handleCancelMatch}
-                    style={{ padding: '4px 12px', borderRadius: '6px', border: '1px solid #333', background: 'transparent', color: '#999', cursor: 'pointer', fontSize: '13px' }}
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
-                /* F006 P3+: 三模式匹配入口（点击即入对应队列；身份局按 groupSize 凑满成局）*/
-                /* 纵向两行布局：256px 卡片横排三按钮会折行 */
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <button
-                    onClick={() => handleQuickMatch('1v1')}
-                    disabled={!name}
-                    style={{
-                      padding: '10px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      background: name ? '#0f3460' : '#333',
-                      color: '#fff',
-                      cursor: name ? 'pointer' : 'not-allowed',
-                      fontSize: '15px',
-                    }}
-                  >
-                    ⚡ 快速匹配 (1v1)
-                  </button>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => handleQuickMatch('identity-5')}
-                      disabled={!name}
-                      style={{
-                        flex: 1,
-                        padding: '10px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        background: name ? '#533483' : '#333',
-                        color: '#fff',
-                        cursor: name ? 'pointer' : 'not-allowed',
-                        fontSize: '14px',
-                      }}
-                    >
-                      🀄 身份局 (5人)
-                    </button>
-                    <button
-                      onClick={() => handleQuickMatch('identity-8')}
-                      disabled={!name}
-                      style={{
-                        flex: 1,
-                        padding: '10px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        background: name ? '#6a3d9a' : '#333',
-                        color: '#fff',
-                        cursor: name ? 'pointer' : 'not-allowed',
-                        fontSize: '14px',
-                      }}
-                    >
-                      🀄 身份局 (8人)
-                    </button>
-                  </div>
-                </div>
-              )}
-              {/* F006 P4: 匹配相关提示（拒绝原因 / 瞬断提醒），queued 期间不显示避免闪动 */}
-              {matchStatus !== 'queued' && matchMessage && (
-                <div style={{ fontSize: '13px', color: '#e94560' }}>{matchMessage}</div>
-              )}
-
-              {/* F006 P2: 房间大厅 */}
-              <div style={{ borderTop: '1px solid #333', paddingTop: '10px', textAlign: 'left' }}>
-                <div style={{ fontSize: '13px', color: '#888', marginBottom: '6px' }}>
-                  开放房间（点击填入房间号）
-                </div>
-                {roomSummaries.length === 0 && (
-                  <div style={{ fontSize: '13px', color: '#666' }}>暂无房间，输入房间号创建一个吧</div>
-                )}
-                {roomSummaries.map((r) => (
-                  <div
-                    key={r.roomId}
-                    onClick={() => setRoomId(r.roomId)}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: '8px',
-                      padding: '6px 8px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: roomId === r.roomId ? '#0f3460' : 'transparent',
-                      fontSize: '14px',
-                    }}
-                  >
-                    <span>{r.roomId}</span>
-                    <span style={{ color: r.gameStarted ? '#e94560' : '#53c9b1' }}>
-                      {MODE_LABELS[r.mode] || r.mode} {r.playerCount}/{r.maxPlayers}
-                      {r.gameStarted ? ' · 对局中' : ''}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div style={{
-            background: '#16213e',
-            borderRadius: '12px',
-            padding: '2rem',
-            width: '320px',
-            border: '1px solid #0f3460',
-          }}>
-            <h2 style={{ color: '#53c9b1', marginBottom: '1rem' }}>🤖 单机对战 AI</h2>
-            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>
-              和 AI 对战，无需等待其他玩家（本地服务模式：由本机 pnpm dev:server 托管对局）
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="昵称"
-                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
-              />
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  onClick={() => setOfflineMode('identity-5')}
-                  style={{
-                    flex: 1, padding: '6px', borderRadius: '6px', border: '1px solid #333',
-                    background: offlineMode === 'identity-5' ? '#53c9b1' : '#1a1a2e',
-                    color: '#fff', cursor: 'pointer', fontSize: '14px',
-                  }}
-                >
-                  5人局
-                </button>
-                <button
-                  onClick={() => setOfflineMode('identity-8')}
-                  style={{
-                    flex: 1, padding: '6px', borderRadius: '6px', border: '1px solid #333',
-                    background: offlineMode === 'identity-8' ? '#53c9b1' : '#1a1a2e',
-                    color: '#fff', cursor: 'pointer', fontSize: '14px',
-                  }}
-                >
-                  8人局
-                </button>
-                <button
-                  onClick={() => setOfflineMode('1v1')}
-                  style={{
-                    flex: 1, padding: '6px', borderRadius: '6px', border: '1px solid #333',
-                    background: offlineMode === '1v1' ? '#53c9b1' : '#1a1a2e',
-                    color: '#fff', cursor: 'pointer', fontSize: '14px',
-                  }}
-                >
-                  1v1
-                </button>
-              </div>
-              <select
-                value={selectedHero}
-                onChange={(e) => setSelectedHero(e.target.value)}
-                style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #333', background: '#1a1a2e', color: '#eee' }}
-              >
-                {heroes.length === 0 && <option value="liubei">刘备</option>}
-                {heroes.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name} ({FACTION_NAMES[h.faction] || h.faction}) - {h.maxHp}HP
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={handleStartOffline}
-                disabled={!name}
-                style={{
-                  padding: '10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: name ? '#53c9b1' : '#333',
-                  color: '#fff',
-                  cursor: name ? 'pointer' : 'not-allowed',
-                  fontSize: '16px',
-                }}
-              >
-                开始游戏
-              </button>
-            </div>
-          </div>
-
-          <div style={{
-            background: '#16213e',
-            borderRadius: '12px',
-            padding: '2rem',
-            width: '320px',
-            border: '1px solid #0f3460',
-          }}>
-            <h2 style={{ color: '#f0a500', marginBottom: '1rem' }}>📝 武将编辑器</h2>
-            <p style={{ fontSize: '14px', color: '#999', marginBottom: '1.5rem' }}>自定义武将和技能</p>
-            <button
-              onClick={() => setAppMode('editor')}
-              style={{
-                padding: '10px',
-                borderRadius: '6px',
-                border: 'none',
-                background: '#f0a500',
-                color: '#fff',
-                cursor: 'pointer',
-                fontSize: '16px',
-                width: '100%',
-              }}
-            >
-              打开编辑器
-            </button>
-          </div>
-        </div>
-      </div>
+      <MenuScreen
+        name={name}
+        roomId={roomId}
+        offlineMode={offlineMode}
+        selectedHero={selectedHero}
+        heroes={heroes}
+        roomSummaries={roomSummaries}
+        matchStatus={matchStatus}
+        matchMessage={matchMessage}
+        serverUnreachable={serverUnreachable}
+        error={error}
+        onNameChange={setName}
+        onRoomIdChange={setRoomId}
+        onConnect={() => handleConnect()}
+        onOfflineModeChange={setOfflineMode}
+        onHeroChange={setSelectedHero}
+        onStartOffline={handleStartOffline}
+        onQuickMatch={handleQuickMatch}
+        onCancelMatch={handleCancelMatch}
+        onOpenEditor={() => setAppMode('editor')}
+        onDismissError={() => setError(null)}
+      />
     );
   }
 
   if (appMode === 'editor') {
     return (
-      <div style={{ fontFamily: 'sans-serif' }}>
-        <div style={{ padding: '8px', background: '#fff', borderBottom: '1px solid #ddd' }}>
-          <button onClick={() => setAppMode('menu')} style={{ padding: '8px 16px' }}>
+      <div className="sg-editor">
+        <div className="sg-editor-bar">
+          <button className="sg-editor-bar__back" onClick={() => setAppMode('menu')}>
             ← 返回主菜单
           </button>
         </div>
@@ -1007,111 +732,43 @@ function App() {
   }
 
   return (
-    <div style={{ fontFamily: 'sans-serif', display: 'flex', height: '100vh' }}>
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+    <div className="sg-game">
+      <div className="sg-game__main">
         {appMode === 'online' && heroChoices.length > 0 && !heroConfirmed && (
-          <div style={{
-            position: 'absolute', top: 0, left: 0, right: '300px', bottom: 0,
-            background: 'rgba(0,0,0,0.85)', zIndex: 100,
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            color: '#eee',
-          }}>
-            <h2 style={{ marginBottom: '1rem' }}>选择武将</h2>
-            <div style={{ display: 'flex', gap: '1rem' }}>
-              {heroChoices.map((hid) => {
-                const hero = heroes.find((h) => h.id === hid);
-                return (
-                  <div
-                    key={hid}
-                    onClick={() => handleSelectHero(hid)}
-                    style={{
-                      width: '180px', padding: '1rem', borderRadius: '12px',
-                      border: selectedHero === hid ? '3px solid #e94560' : '2px solid #333',
-                      background: selectedHero === hid ? '#1a1a3e' : '#16213e',
-                      cursor: 'pointer', textAlign: 'center',
-                    }}
-                  >
-                    <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{hero?.name ?? hid}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#888' }}>{FACTION_NAMES[hero?.faction ?? ''] ?? hero?.faction} · {hero?.maxHp}HP</div>
-                    <div style={{ fontSize: '0.75rem', color: '#aaa', marginTop: '0.5rem' }}>
-                      {hero?.skills.map((s) => s.name).join(' / ')}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <p style={{ marginTop: '1rem', color: '#888' }}>点击武将确认选择</p>
-          </div>
+          <HeroSelectOverlay
+            heroChoices={heroChoices}
+            heroes={heroes}
+            selectedHero={selectedHero}
+            onSelect={handleSelectHero}
+          />
         )}
-        <div style={{ display: 'flex', gap: '8px', padding: '8px', background: '#fff', borderBottom: '1px solid #ddd' }}>
-          <button onClick={handleReady} disabled={appMode !== 'online' || (heroChoices.length > 0 && !heroConfirmed)}>
-            准备
-          </button>
-          <button onClick={handlePlayCard} disabled={!canPlaySelected}>
-            出牌{asCardMode ? '(当杀)' : ''}
-          </button>
-          {canEnterAsCardMode && (
-            <button
-              onClick={toggleAsCardMode}
-              style={{
-                background: asCardMode ? '#e94560' : '#fff',
-                color: asCardMode ? '#fff' : '#333',
-                border: '1px solid #ccc',
-                borderRadius: '4px',
-                padding: '4px 8px',
-                cursor: 'pointer',
-              }}
-              title="丈八蛇矛:两张手牌当杀使用。先选一张主卡,再点此按钮进入当杀模式,然后点另一张手牌作素材"
-            >
-              {asCardMode ? '退出当杀' : '当杀(蛇矛)'}
-            </button>
-          )}
-          <button
-            onClick={handleDiscard}
-            disabled={!selectedCardId || !isMyDiscardPhase}
-            title="operator bug③:只有弃牌阶段(轮到自己)可以主动弃牌"
-          >
-            弃牌
-          </button>
-          <select
-            value={selectedSkill}
-            onChange={(e) => {
-              setSelectedSkill(e.target.value);
-              clearSkillCostCards();
-              clearTargetSelection();
-            }}
-            style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
-          >
-            <option value="">技能...</option>
-            {heroes.find((h) => h.id === selectedHero)?.skills
-              .filter((s) => s.type === 'active' || s.type === 'limited')
-              .map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-          </select>
-          <button
-            onClick={handleUseSkill}
-            disabled={!selectedSkill}
-            title={selectedSkill ? '选牌可多选:点手牌加入/移出(cost 弃牌类技能如制衡)' : undefined}
-          >
-            使用技能{selectedSkill && skillCostCardIds.length > 0 ? `(已选${skillCostCardIds.length}张)` : ''}
-            {selectedSkill && selectedPlayerIds.length > 0 ? `(目标${selectedPlayerIds.length}个)` : ''}
-          </button>
-          {/* 甲·离间:带目标规格技能的操作提示(点击序即协议序) */}
-          {getSkillTargetSpec(selectedSkill) && (
-            <span style={{ fontSize: '12px', color: '#e94560', alignSelf: 'center' }}>
-              {getSkillTargetSpec(selectedSkill)!.hint}
-            </span>
-          )}
-          <button onClick={handlePass}>跳过</button>
-          <button onClick={handleBackToMenu} style={{ marginLeft: 'auto' }}>
-            ← 退出
-          </button>
-          <span style={{ fontSize: '14px', color: '#666', alignSelf: 'center' }}>
-            {appMode === 'online' ? `房间: ${roomId}` : '离线模式（本地服务）'} | 玩家: {playerId || '...'}
-          </span>
-        </div>
-        <div style={{ flex: 1, overflow: 'auto' }}>
+        <GameToolbar
+          modeLabel={appMode === 'online' ? `房间: ${roomId}` : '离线模式（本地服务）'}
+          playerId={playerId}
+          canReady={appMode === 'online' && (heroChoices.length === 0 || heroConfirmed)}
+          canPlay={canPlaySelected}
+          asCardMode={asCardMode}
+          showSpear={canEnterAsCardMode}
+          canDiscard={!!selectedCardId && isMyDiscardPhase}
+          skills={heroes.find((h) => h.id === selectedHero)?.skills
+            .filter((s) => s.type === 'active' || s.type === 'limited') ?? []}
+          selectedSkill={selectedSkill}
+          costCount={skillCostCardIds.length}
+          targetCount={selectedPlayerIds.length}
+          onReady={handleReady}
+          onPlayCard={handlePlayCard}
+          onToggleAsCard={toggleAsCardMode}
+          onDiscard={handleDiscard}
+          onSkillChange={(skillId) => {
+            setSelectedSkill(skillId);
+            clearSkillCostCards();
+            clearTargetSelection();
+          }}
+          onUseSkill={handleUseSkill}
+          onPass={handlePass}
+          onExit={handleBackToMenu}
+        />
+        <div className="sg-game__stage">
           {promptQueue[0]?.type === 'viewTopRearrange' && (
             <GuanxingPanel
               prompt={promptQueue[0]}
@@ -1132,7 +789,7 @@ function App() {
           />
         </div>
       </div>
-      <div style={{ width: '300px', borderLeft: '1px solid #ddd', background: '#f8f9fa' }}>
+      <div className="sg-sidebar">
         <GameLog entries={gameLog} />
       </div>
     </div>
