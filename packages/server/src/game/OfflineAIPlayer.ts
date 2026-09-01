@@ -57,7 +57,7 @@ export class OfflineAIPlayer {
         const triggerType = (def.trigger?.split(':')[0] || 'phaseStart') as TimingEvent;
         const event: GameEvent = {
           type: triggerType,
-          data: { phase: 'play', targetIds: action.targetIds },
+          data: { phase: 'play', targetIds: action.targetIds, cardIds: action.cardIds },
           timestamp: Date.now(),
           cancelled: false,
         };

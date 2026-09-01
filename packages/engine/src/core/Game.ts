@@ -6,7 +6,9 @@ import { CardEffectResolver } from '../effects/CardEffectResolver.js';
 import type { UseAsOptions } from '../effects/CardEffectResolver.js';
 import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManager.js';
 import type { ResponseProvider } from '../effects/ResponseManager.js';
-import { registerLijianHandler, ONCE_PER_TURN_KEY } from '../skills/lijian.js';
+import { registerLijianHandler } from '../skills/lijian.js';
+import { registerDimengHandler } from '../skills/dimeng.js';
+import { ONCE_PER_TURN_KEY } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
 import type { Card, Player, GameState, DamageInfo, HealInfo, PerformJudgeResult, PlayerConfig } from '../core/types.js';
@@ -98,6 +100,9 @@ export class Game {
     // 甲·离间:声明式 def 无法表达"强制视为使用"(applyCost.chooseTarget 只验候选
     // 不收集目标)——自定义 handler 统一在构造器注册(自定义武将同名技能同样收编)
     registerLijianHandler(this.skillResolver);
+
+    // 乙·缔盟:动态成本 X=两名目标手牌数之差,声明式 cost DSL 无此表达——同上注册
+    registerDimengHandler(this.skillResolver);
 
     this.eventBus.on('damageAfter', (event) => {
       this.triggerSkills(event);

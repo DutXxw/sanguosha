@@ -14,6 +14,26 @@ export interface SkillResult {
   data?: Record<string, unknown>;
 }
 
+/** 通用"出牌阶段限一次"态——键为 `${playerId}:${skillId}`,nextTurn 整体重置。
+ *  离间/缔盟等限一次技能共用,不再各自造轮子。
+ *  (乙·缔盟起自 lijian.ts 晋升共享——第二个消费者到位,单一真相源兑现) */
+export const ONCE_PER_TURN_KEY = 'oncePerTurnSkills';
+
+export function markOncePerTurn(game: Game, playerId: string, skillId: string): void {
+  const set = new Set<string>(
+    ((game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? []) as Iterable<string>,
+  );
+  set.add(`${playerId}:${skillId}`);
+  game.setExtraState(ONCE_PER_TURN_KEY, set);
+}
+
+/** 轴0 持有权守卫:发动者武将必须真的拥有此技能。server useSkill 路由不校验
+ *  持有者(V2-A provider 不可信)——权威校验收口在引擎 handler,离间/缔盟共用。 */
+export function heroHasSkill(game: Game, player: Player, skillId: string): boolean {
+  const hero = getHeroById(player.heroId) ?? game.getHeroRegistry()?.getHero(player.heroId);
+  return !!hero?.skills.some((s) => s.id === skillId);
+}
+
 interface RegisteredSkill {
   definition: SkillDefinition;
   handler?: SkillHandler;

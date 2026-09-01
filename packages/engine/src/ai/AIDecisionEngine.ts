@@ -9,6 +9,9 @@ export interface AIAction {
   targetIds?: string[];
   discardCardIds?: string[];
   skillId?: string;
+  /** useSkill cost 弃牌(乙·缔盟起:AI action 必须携带 handler 要求的 cost 牌,
+   *  否则被引擎 handler 权威拒绝——离间曾因缺此字段成"死分支") */
+  cardIds?: string[];
 }
 
 export class AIDecisionEngine {
@@ -43,6 +46,23 @@ export class AIDecisionEngine {
 
       const canUse = this.canUseSkill(player, skill);
       if (canUse) {
+        // 甲·离间/乙·缔盟:handler 要求 cost 牌——AI 必须随 action 携带,否则引擎
+        // 权威拒绝成死分支。付不起(离间无手牌/缔盟 hand<X)则跳过该技能。
+        if (skill.id === 'lijian') {
+          const targets = this.findSkillTargets(player, skill);
+          const payment = this.cheapestHandCards(player, 1);
+          if (targets.length === 2 && payment.length === 1) {
+            return { type: 'useSkill', skillId: skill.id, targetIds: targets, cardIds: payment };
+          }
+          continue;
+        }
+        if (skill.id === 'dimeng') {
+          const plan = this.planDimeng(player);
+          if (plan) {
+            return { type: 'useSkill', skillId: skill.id, ...plan };
+          }
+          continue;
+        }
         const targets = this.findSkillTargets(player, skill);
         return { type: 'useSkill', skillId: skill.id, targetIds: targets };
       }
@@ -139,12 +159,56 @@ export class AIDecisionEngine {
     }
 
     if (skill.id === 'dimeng') {
-      const others = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
-      if (others.length < 2) return [];
-      return [others[0].id, others[1].id];
+      // 乙·缔盟:目标+付款联合规划在 planDimeng(decideSkillUsage 专用分支),
+      // 此处不再返回裸目标对(缺付款牌会被引擎 handler 拒绝)
+      return [];
     }
 
     return [];
+  }
+
+  /**
+   * 乙·缔盟 AI 联合规划:选目标对 + 凑付款牌,一体产出合法 action 载荷。
+   * 启发式(保持简单可测,非最优):
+   * - 恰一名队友的对:score = 敌方手牌数 − 队友手牌数(队友净得越多越好)
+   * - 双敌/双友对:score = −手牌差(倾向不动,避免资敌/资友的随机再分配)
+   * - score ≤ 0 不发动;付款用手牌按 discardValue 最低优先,hand 不足 X 则放弃
+   *   (不动装备区——AI 弃装备通常亏损,保守策略留档 v2 迭代)
+   */
+  private planDimeng(player: Player): { targetIds: string[]; cardIds: string[] } | null {
+    const others = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+    if (others.length < 2) return null;
+
+    let best: { a: Player; b: Player; score: number } | null = null;
+    for (let i = 0; i < others.length; i++) {
+      for (let j = i + 1; j < others.length; j++) {
+        const a = others[i]!;
+        const b = others[j]!;
+        const aAlly = this.areAllies(player, a);
+        const bAlly = this.areAllies(player, b);
+        let score: number;
+        if (aAlly && !bAlly) score = b.hand.length - a.hand.length;
+        else if (bAlly && !aAlly) score = a.hand.length - b.hand.length;
+        else score = -Math.abs(a.hand.length - b.hand.length);
+        if (!best || score > best.score) best = { a, b, score };
+      }
+    }
+    if (!best || best.score <= 0) return null;
+
+    const x = Math.abs(best.a.hand.length - best.b.hand.length);
+    const payment = this.cheapestHandCards(player, x);
+    if (payment.length < x) return null; // 付不起(不足支付不能发动)
+    return { targetIds: [best.a.id, best.b.id], cardIds: payment };
+  }
+
+  /** 付款/弃置选牌:discardValue 最低优先(低血量语义同弃牌阶段,保杀/闪/桃) */
+  private cheapestHandCards(player: Player, n: number): string[] {
+    if (player.hand.length < n) return [];
+    const lowHp = player.hp <= 2;
+    return [...player.hand]
+      .sort((a, b) => this.discardValue(a, lowHp) - this.discardValue(b, lowHp))
+      .slice(0, n)
+      .map((c) => c.id);
   }
 
   decidePlayPhase(player: Player): AIAction {

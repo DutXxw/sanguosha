@@ -18,31 +18,17 @@ import type { Player } from '../core/types.js';
 import type { GameEvent } from '../events/EventBus.js';
 import type { SkillDefinition } from '@sanguosha/shared';
 import type { SkillHandler, SkillResolver } from './SkillResolver.js';
-import { getHeroById } from '../heroes/standardHeroes.js';
+import { heroHasSkill, markOncePerTurn, ONCE_PER_TURN_KEY } from './SkillResolver.js';
 
 export const LIJIAN_SKILL_ID = 'lijian';
 
-/** 通用"出牌阶段限一次"态——键为 `${playerId}:${skillId}`,nextTurn 整体重置。
- *  制衡等后续限一次技能可直接复用,不再各自造轮子。 */
-export const ONCE_PER_TURN_KEY = 'oncePerTurnSkills';
-
-export function markOncePerTurn(game: Game, playerId: string, skillId: string): void {
-  const set = new Set<string>(
-    ((game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? []) as Iterable<string>,
-  );
-  set.add(`${playerId}:${skillId}`);
-  game.setExtraState(ONCE_PER_TURN_KEY, set);
-}
-
-function holderHasSkill(game: Game, player: Player, skillId: string): boolean {
-  const hero = getHeroById(player.heroId) ?? game.getHeroRegistry()?.getHero(player.heroId);
-  return !!hero?.skills.some((s) => s.id === skillId);
-}
+// ONCE_PER_TURN_KEY / markOncePerTurn / heroHasSkill 已晋升 SkillResolver 共享
+// (乙·缔盟为第二个消费者,单一真相源;本文件仅消费不再本地定义)
 
 export function createLijianHandler(): SkillHandler {
   return async (game: Game, player: Player, event: GameEvent, def: SkillDefinition) => {
     // 轴0 持有权:发动者武将必须真的拥有此技能(server 不校验持有者)
-    if (!holderHasSkill(game, player, def.id)) return { executed: false };
+    if (!heroHasSkill(game, player, def.id)) return { executed: false };
 
     // 轴1 回合与存活:自己的出牌阶段(当前回合角色)+未阵亡
     if (player.isDead || game.getCurrentPlayer()?.id !== player.id) return { executed: false };

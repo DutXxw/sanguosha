@@ -1,7 +1,7 @@
-// 甲·离间:client 技能目标轴——有序多选的纯函数规格与选区推演(2026-09-01)。
-// 技能目标规格是 UX 提示层,合法性权威校验在引擎(lijian handler 五轴)。
+// 甲·离间/乙·缔盟:client 技能目标轴——有序多选的纯函数规格与选区推演。
+// 技能目标规格是 UX 提示层,合法性权威校验在引擎(lijian/dimeng handler 五轴)。
 import { describe, it, expect } from 'vitest';
-import { getSkillTargetSpec, applySkillTargetPick } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 
 describe('getSkillTargetSpec 技能目标规格', () => {
   it('离间:双目标有序,限男性,需 1 张 cost', () => {
@@ -13,10 +13,41 @@ describe('getSkillTargetSpec 技能目标规格', () => {
     expect(spec!.needCostCards).toBe(1);
   });
 
+  it('缔盟(乙·缔盟):双目标无序,动态成本=手牌差', () => {
+    const spec = getSkillTargetSpec('dimeng');
+    expect(spec).toBeDefined();
+    expect(spec!.count).toBe(2);
+    expect(spec!.ordered).toBe(false);
+    expect(spec!.gender).toBeUndefined(); // 官方无性别轴
+    expect(spec!.dynamicCost).toBe('handCountDiff');
+  });
+
   it('无目标规格技能(制衡)与未选技能:undefined', () => {
     expect(getSkillTargetSpec('zhiheng')).toBeUndefined();
     expect(getSkillTargetSpec(undefined)).toBeUndefined();
     expect(getSkillTargetSpec('ghost_skill')).toBeUndefined();
+  });
+});
+
+describe('resolveSkillCostCount cost 牌数求值(乙·缔盟动态轴)', () => {
+  it('缔盟:cost=两名已点目标手牌数的差', () => {
+    const dimeng = getSkillTargetSpec('dimeng')!;
+    expect(resolveSkillCostCount(dimeng, [3, 1])).toBe(2);
+    expect(resolveSkillCostCount(dimeng, [1, 3])).toBe(2); // 与点击序无关
+    expect(resolveSkillCostCount(dimeng, [0, 4])).toBe(4);
+  });
+
+  it('缔盟:手牌数相同 X=0(免弃牌可发动);未点满目标回落 0(目标门控先行)', () => {
+    const dimeng = getSkillTargetSpec('dimeng')!;
+    expect(resolveSkillCostCount(dimeng, [2, 2])).toBe(0);
+    expect(resolveSkillCostCount(dimeng, [])).toBe(0);
+    expect(resolveSkillCostCount(dimeng, [3])).toBe(0);
+  });
+
+  it('静态规格(离间):回落 needCostCards,与目标手牌无关', () => {
+    const lijian = getSkillTargetSpec('lijian')!;
+    expect(resolveSkillCostCount(lijian, [])).toBe(1);
+    expect(resolveSkillCostCount(lijian, [5, 7])).toBe(1);
   });
 });
 

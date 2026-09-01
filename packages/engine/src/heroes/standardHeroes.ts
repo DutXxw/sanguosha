@@ -392,7 +392,7 @@ const lusu: HeroDefinition = {
     {
       id: 'dimeng',
       name: '缔盟',
-      description: '出牌阶段限一次，你可以令两名其他角色交换手牌',
+      description: '出牌阶段限一次，你可以选择两名其他角色并弃置X张牌（X为这两名角色手牌数的差），然后令这两名角色交换手牌',
       type: 'active',
       trigger: 'phaseStart:play',
       cost: [{ type: 'chooseTarget', count: 2 }],

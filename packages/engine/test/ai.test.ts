@@ -417,6 +417,102 @@ describe('AI findSkillTargets 扩展', () => {
       expect(action.targetIds).not.toContain('p0');
     }
   });
+
+  it('缔盟 AI(乙·缔盟):action 携带付款 cardIds=手牌差张数,目标对=队友+富敌', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: '鲁肃', heroId: 'lusu', faction: 'wu' },
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+
+    const lusu = game.getPlayer('p0')!;
+    lusu.identity = 'rebel';
+    game.getPlayer('p1')!.identity = 'rebel'; // 队友(空手)
+    game.getPlayer('p2')!.identity = 'lord'; // 富敌
+    lusu.hand.push(
+      { id: 'c1', name: '杀', suit: 'spade', number: 7, type: 'basic' },
+      { id: 'c2', name: '闪', suit: 'heart', number: 7, type: 'basic' },
+      { id: 'c3', name: '桃', suit: 'diamond', number: 7, type: 'basic' },
+    );
+    game.getPlayer('p1')!.hand = [];
+    game.getPlayer('p2')!.hand = [
+      { id: 'e1', name: '杀', suit: 'spade', number: 3, type: 'basic' },
+      { id: 'e2', name: '闪', suit: 'heart', number: 3, type: 'basic' },
+      { id: 'e3', name: '桃', suit: 'diamond', number: 3, type: 'basic' },
+    ];
+
+    const action = engine.decideSkillUsage(lusu);
+    expect(action.type).toBe('useSkill');
+    expect(action.skillId).toBe('dimeng');
+    // 队友 0 张 + 富敌 3 张 = 净送队友 3 张,score 3 压倒一切零和对
+    expect(action.targetIds).toEqual(['p1', 'p2']);
+    // X=|0-3|=3,付款=自己 3 张手牌(缺此字段会被引擎 handler 权威拒绝)
+    expect(action.cardIds!.length).toBe(3);
+    for (const cid of action.cardIds!) {
+      expect(['c1', 'c2', 'c3']).toContain(cid);
+    }
+  });
+
+  it('缔盟 AI:手牌不足以支付手牌差时不发动(不足支付不能发动)', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: '鲁肃', heroId: 'lusu', faction: 'wu' },
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+
+    const lusu = game.getPlayer('p0')!;
+    lusu.identity = 'rebel';
+    game.getPlayer('p1')!.identity = 'rebel';
+    game.getPlayer('p2')!.identity = 'lord';
+    lusu.hand.push(
+      { id: 'c1', name: '杀', suit: 'spade', number: 7, type: 'basic' },
+    );
+    game.getPlayer('p1')!.hand = [];
+    game.getPlayer('p2')!.hand = [
+      { id: 'e1', name: '杀', suit: 'spade', number: 3, type: 'basic' },
+      { id: 'e2', name: '闪', suit: 'heart', number: 3, type: 'basic' },
+      { id: 'e3', name: '桃', suit: 'diamond', number: 3, type: 'basic' },
+    ];
+
+    const action = engine.decideSkillUsage(lusu);
+    // X=3 > 手牌 1 → AI 放弃(不动装备区,保守策略)
+    expect(action.skillId).not.toBe('dimeng');
+  });
+
+  it('离间 AI 顺修:action 携带 cost cardIds(乙·缔盟同通道,死分支闭环)', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: '貂蝉', heroId: 'diaochan', faction: 'qun' },
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+
+    const diaochan = game.getPlayer('p0')!;
+    diaochan.hand.push(
+      { id: 'c1', name: '杀', suit: 'spade', number: 7, type: 'basic' },
+    );
+
+    const action = engine.decideSkillUsage(diaochan);
+    expect(action.type).toBe('useSkill');
+    expect(action.skillId).toBe('lijian');
+    expect(action.targetIds!.length).toBe(2);
+    // 修复前:action 无 cardIds → handler 轴4 必拒 → AI 离间从未真发动
+    expect(action.cardIds).toEqual(['c1']);
+  });
 });
 // ===== F004 观星 AI v2:智能留顶策略(decideGuanxingRearrange, 纯函数) =====
 // 红先绿后:红相打在 v1 行为基线(空划分=不发动)上,断言"智能划分"必失败。

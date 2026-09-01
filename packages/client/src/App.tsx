@@ -9,7 +9,7 @@ import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketC
 import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
 
@@ -590,16 +590,25 @@ function App() {
     const targetIds = selectedPlayerIds;
     // operator bug④:cost 弃牌类技能(制衡)带上 client 显式多选的牌,引擎权威校验
     const cardIds = skillCostCardIds;
-    // 甲·离间:带目标规格技能的前置完整性引导(引擎仍权威校验,此处省一次必败往返)
+    // 甲·离间/乙·缔盟:带目标规格技能的前置完整性引导(引擎仍权威校验,此处省一次必败往返)
     const spec = getSkillTargetSpec(selectedSkill);
     if (spec) {
-      const needCost = spec.needCostCards ?? 0;
-      if (skillCostCardIds.length !== needCost) {
-        addLogEntry(`⚠️ ${spec.name}:需先点选 ${needCost} 张手牌作弃置`);
-        return;
-      }
       if (selectedPlayerIds.length !== spec.count) {
         addLogEntry(`⚠️ ${spec.hint}`);
+        return;
+      }
+      // 乙·缔盟:cost 牌数动态=两名目标手牌数之差,须点满目标后求值
+      // (handCount 与引擎同式;差为 0 时免弃牌可直接发动)
+      const handCounts = selectedPlayerIds.map(
+        (id) => players.find((p) => p.id === id)?.handCount ?? 0,
+      );
+      const needCost = resolveSkillCostCount(spec, handCounts);
+      if (skillCostCardIds.length !== needCost) {
+        addLogEntry(
+          needCost === 0
+            ? `⚠️ ${spec.name}:两名目标手牌数相同,无需弃牌,可直接发动`
+            : `⚠️ ${spec.name}:需弃置 ${needCost} 张牌(两名角色手牌数之差,手牌或装备均可)`,
+        );
         return;
       }
     }
@@ -616,7 +625,7 @@ function App() {
     setSelectedSkill('');
     clearSkillCostCards();
     clearTargetSelection();
-  }, [selectedSkill, selectedPlayerIds, skillCostCardIds, appMode, socketClient, handleOfflineAction, addLogEntry, clearSkillCostCards, clearTargetSelection]);
+  }, [selectedSkill, selectedPlayerIds, skillCostCardIds, appMode, socketClient, handleOfflineAction, addLogEntry, clearSkillCostCards, clearTargetSelection, players]);
 
   // F001 #6 出牌通道派生态
   const myState = players.find((p) => p.id === myPlayerId);

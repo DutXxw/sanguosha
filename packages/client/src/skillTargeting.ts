@@ -12,8 +12,11 @@ export interface SkillTargetSpec {
   ordered: boolean;
   /** 目标性别过滤(引擎同样权威校验,此处仅前置引导) */
   gender?: 'male' | 'female';
-  /** 需要先点选的 cost 手牌数(0=无 cost 选牌) */
+  /** 需要先点选的 cost 手牌数(0=无 cost 选牌;与 dynamicCost 互斥,静态值) */
   needCostCards?: number;
+  /** 动态 cost 牌数(乙·缔盟:'handCountDiff'=两名目标手牌数的差,
+   *  需先点满目标才能算出;引擎同式权威校验,此处仅省必败往返) */
+  dynamicCost?: 'handCountDiff';
   /** 操作提示文案 */
   hint: string;
 }
@@ -27,11 +30,31 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     needCostCards: 1,
     hint: '先点出杀者,再点被杀者(两名男性角色),并点一张手牌作弃置',
   },
+  dimeng: {
+    name: '缔盟',
+    count: 2,
+    ordered: false,
+    dynamicCost: 'handCountDiff',
+    hint: '点选两名其他角色,弃置其手牌数之差数量的牌(手牌或装备均可),两人交换手牌',
+  },
 };
 
 export function getSkillTargetSpec(skillId: string | undefined): SkillTargetSpec | undefined {
   if (!skillId) return undefined;
   return SKILL_TARGET_SPECS[skillId];
+}
+
+/**
+ * 求值当前应弃置的 cost 牌数(乙·缔盟):动态规格按已点目标手牌数算差,
+ * 未点满目标时返回 0(目标数门控先行拦截,不会以 0 成本误发);静态规格回落 needCostCards。
+ * 纯函数:输入 pickedHandCounts(与点击序一致),输出 cost 张数。
+ */
+export function resolveSkillCostCount(spec: SkillTargetSpec, pickedHandCounts: number[]): number {
+  if (spec.dynamicCost === 'handCountDiff') {
+    if (pickedHandCounts.length < 2) return 0;
+    return Math.abs(pickedHandCounts[0] - pickedHandCounts[1]);
+  }
+  return spec.needCostCards ?? 0;
 }
 
 /**
