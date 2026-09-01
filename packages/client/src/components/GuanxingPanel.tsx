@@ -6,6 +6,7 @@ import type { GamePrompt } from '../socketClient';
  * 交互口径(v1):prompt.cards 最顶在前;点击牌在 顶部/底部 两组间切换归属,
  * 组内顺序=点击进入该组的先后序(可表达"任意顺序放回"官方语义,拖拽重排留待后续)。
  * 划分合法性权威校验在引擎(非法响应零副作用回落),UI 层不做重复校验。
+ * 批③:内联样式迁往 styles/game.css(sg-panel/sg-pick-card,与选牌窗共用小卡类)。
  */
 
 interface GuanxingPanelProps {
@@ -20,12 +21,8 @@ const SUIT_SYMBOLS: Record<string, string> = {
   club: '♣',
   diamond: '♦',
 };
-const SUIT_COLORS: Record<string, string> = {
-  spade: '#222',
-  club: '#222',
-  heart: '#c0392b',
-  diamond: '#c0392b',
-};
+
+const isRedSuit = (suit: string) => suit === 'heart' || suit === 'diamond';
 
 export const GuanxingPanel: React.FC<GuanxingPanelProps> = ({ prompt, onSubmit, onSkip }) => {
   const cards = useMemo(() => prompt.cards ?? [], [prompt]);
@@ -54,76 +51,43 @@ export const GuanxingPanel: React.FC<GuanxingPanelProps> = ({ prompt, onSubmit, 
     return (
       <div
         key={cardId}
+        className={`sg-pick-card${isTop ? ' sg-pick-card--top' : ''}`}
         onClick={() => toggle(cardId)}
-        style={{
-          minWidth: '64px',
-          padding: '8px 6px',
-          borderRadius: '6px',
-          border: `2px solid ${isTop ? '#27ae60' : '#999'}`,
-          background: isTop ? '#eafaf1' : '#fff',
-          textAlign: 'center',
-          cursor: 'pointer',
-          userSelect: 'none',
-        }}
         title={isTop ? '点击移到牌堆底' : '点击移到牌堆顶'}
       >
-        <div style={{ fontSize: '11px', color: '#888' }}>{posLabel}</div>
-        <div style={{ fontSize: '18px', color: SUIT_COLORS[card.suit] ?? '#222' }}>
+        <div className="sg-pick-card__pos">{posLabel}</div>
+        <div className={`sg-pick-card__suit${isRedSuit(card.suit) ? ' sg-pick-card__suit--red' : ''}`}>
           {SUIT_SYMBOLS[card.suit] ?? '?'}{card.number}
         </div>
-        <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{card.name}</div>
+        <div className="sg-pick-card__name">{card.name}</div>
       </div>
     );
   };
 
   return (
-    <div
-      style={{
-        background: '#eef4ff',
-        border: '1px solid #4a90d9',
-        borderRadius: '8px',
-        padding: '12px',
-        marginBottom: '16px',
-      }}
-    >
-      <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>
+    <div className="sg-panel sg-panel--guanxing">
+      <div className="sg-panel__title">
         🌟 观星(观看牌堆顶 {prompt.count ?? cards.length} 张,最顶在最左)
       </div>
-      <div style={{ fontSize: '12px', color: '#456', marginBottom: '8px' }}>
+      <div className="sg-panel__hint">
         点击牌在 顶部/底部 间切换;顶组按点击先后排序(先被判定/摸到),底组保持牌面原序。绿框=放回牌堆顶。
       </div>
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+      <div className="sg-panel__row sg-panel__row--gap-md">
         {cards.map((c) => renderCard(c.id))}
       </div>
-      <div style={{ fontSize: '12px', color: '#456', marginBottom: '10px' }}>
+      <div className="sg-panel__summary">
         顶组({topIds.length}): {topIds.map((id) => cards.find((c) => c.id === id)?.name).join('、') || '无'}
-        <span style={{ margin: '0 8px' }}>|</span>
+        <span className="sg-panel__summary-sep">|</span>
         底组({bottomIds.length}): {bottomIds.map((id) => cards.find((c) => c.id === id)?.name).join('、') || '无'}
       </div>
-      <div style={{ display: 'flex', gap: '8px' }}>
+      <div className="sg-panel__actions">
         <button
+          className="sg-panel-btn sg-panel-btn--confirm"
           onClick={() => onSubmit(topIds, bottomIds)}
-          style={{
-            padding: '6px 16px',
-            borderRadius: '6px',
-            border: '1px solid #27ae60',
-            background: '#27ae60',
-            color: '#fff',
-            cursor: 'pointer',
-          }}
         >
           确认观星
         </button>
-        <button
-          onClick={onSkip}
-          style={{
-            padding: '6px 16px',
-            borderRadius: '6px',
-            border: '1px solid #999',
-            background: '#fff',
-            cursor: 'pointer',
-          }}
-        >
+        <button className="sg-panel-btn" onClick={onSkip}>
           不发动
         </button>
       </div>

@@ -302,6 +302,152 @@
   margin-top: 2px;
 }
 
+/* ── 响应面板(批③:观星 GuanxingPanel / 选牌窗 ChooseCardPanel) ── */
+.sg-panel {
+  border-radius: var(--sg-radius-md);
+  padding: var(--sg-space-3);
+  margin-bottom: var(--sg-space-4);
+}
+
+.sg-panel--guanxing {
+  background: #eef4ff;
+  border: 1px solid #4a90d9;
+}
+
+.sg-panel--choose {
+  background: #fff8e6;
+  border: 1px solid #e67e22;
+}
+
+.sg-panel__title {
+  font-weight: bold;
+  margin-bottom: var(--sg-space-1);
+}
+
+.sg-panel__hint {
+  font-size: 12px;
+  margin-bottom: var(--sg-space-2);
+}
+
+.sg-panel--guanxing .sg-panel__hint {
+  color: #445566;
+}
+
+.sg-panel--choose .sg-panel__hint {
+  color: #665522;
+}
+
+.sg-panel__note {
+  font-size: 12px;
+  color: #8a6d3b;
+  margin-bottom: var(--sg-space-2);
+}
+
+.sg-panel__row {
+  display: flex;
+  gap: var(--sg-space-2);
+  flex-wrap: wrap;
+}
+
+.sg-panel__row--gap-sm {
+  margin-bottom: var(--sg-space-2);
+}
+
+.sg-panel__row--gap-md {
+  margin-bottom: 10px;
+}
+
+.sg-panel__summary {
+  font-size: 12px;
+  color: #445566;
+  margin-bottom: 10px;
+}
+
+.sg-panel__summary-sep {
+  margin: 0 var(--sg-space-3);
+}
+
+.sg-panel__actions {
+  display: flex;
+  gap: var(--sg-space-2);
+}
+
+/* 可点选牌(选牌窗/观星共用小卡) */
+.sg-pick-card {
+  min-width: 64px;
+  padding: var(--sg-space-2) 6px;
+  border: 2px solid #999;
+  border-radius: 6px;
+  background: var(--sg-white);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  transition: transform var(--sg-transition), box-shadow var(--sg-transition),
+    border-color var(--sg-transition), background var(--sg-transition);
+}
+
+.sg-pick-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sg-shadow-md);
+}
+
+.sg-pick-card--top {
+  border-color: var(--sg-color-targeted);
+  background: #eafaf1;
+}
+
+.sg-pick-card__pos {
+  font-size: 11px;
+  color: #888;
+}
+
+.sg-pick-card__zone {
+  font-size: 10px;
+  color: #888;
+}
+
+.sg-pick-card__suit {
+  font-size: 18px;
+  color: #222;
+}
+
+.sg-pick-card__suit--red {
+  color: var(--sg-color-primary);
+}
+
+.sg-pick-card__name {
+  font-size: 13px;
+  font-weight: bold;
+}
+
+/* 面板动作按钮 */
+.sg-panel-btn {
+  padding: 6px 16px;
+  border: 1px solid #999;
+  border-radius: 6px;
+  background: var(--sg-white);
+  cursor: pointer;
+  font-size: 14px;
+  transition: filter var(--sg-transition), box-shadow var(--sg-transition),
+    border-color var(--sg-transition);
+}
+
+.sg-panel-btn:hover {
+  border-color: #777;
+  box-shadow: var(--sg-shadow-sm);
+}
+
+.sg-panel-btn--confirm {
+  border-color: var(--sg-color-targeted);
+  background: var(--sg-color-targeted);
+  color: var(--sg-white);
+}
+
+.sg-panel-btn--confirm:hover {
+  border-color: var(--sg-color-targeted);
+  filter: brightness(1.08);
+}
+
 /* ── 日志(GameLog) ────────────────────────────────────── */
 .sg-log {
   height: 100%;

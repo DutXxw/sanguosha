@@ -9,6 +9,7 @@ import { HAND_RANDOM_PICK } from '@sanguosha/shared';
  * - chooseFromZone(过河拆桥/顺手牵羊):点名目标角色可见牌(装备区/判定区);手牌不可见,
  *   官方=随机一张 → "随机手牌"选项(HAND_RANDOM_PICK 哨兵)。
  * 选中合法性(∈候选集/哨兵合法)由引擎权威校验,UI 不做重复校验。
+ * 批③:内联样式迁往 styles/game.css(sg-panel/sg-pick-card,与观星面板共用小卡类)。
  */
 
 interface ChooseCardPanelProps {
@@ -22,12 +23,8 @@ const SUIT_SYMBOLS: Record<string, string> = {
   club: '♣',
   diamond: '♦',
 };
-const SUIT_COLORS: Record<string, string> = {
-  spade: '#222',
-  club: '#222',
-  heart: '#c0392b',
-  diamond: '#c0392b',
-};
+
+const isRedSuit = (suit: string) => suit === 'heart' || suit === 'diamond';
 
 export const ChooseCardPanel: React.FC<ChooseCardPanelProps> = ({ prompt, onChoose }) => {
   const cards = prompt.cards ?? [];
@@ -40,65 +37,42 @@ export const ChooseCardPanel: React.FC<ChooseCardPanelProps> = ({ prompt, onChoo
   const handPickOnly = isZone && cards.length === 0 && !!prompt.allowHandPick;
 
   return (
-    <div
-      style={{
-        background: '#fff8e6',
-        border: '1px solid #e67e22',
-        borderRadius: '8px',
-        padding: '12px',
-        marginBottom: '16px',
-      }}
-    >
-      <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>
+    <div className="sg-panel sg-panel--choose">
+      <div className="sg-panel__title">
         {isZone ? '🎯 选择一张牌' : '🌾 五谷丰登:选择一张获得的牌'}
       </div>
-      <div style={{ fontSize: '12px', color: '#665522', marginBottom: '8px' }}>
+      <div className="sg-panel__hint">
         {prompt.message}
       </div>
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: isZone && prompt.allowHandPick ? '8px' : '0' }}>
+      <div className={`sg-panel__row${isZone && prompt.allowHandPick ? ' sg-panel__row--gap-sm' : ''}`}>
         {cards.map((card) => (
           <div
             key={card.id}
+            className="sg-pick-card"
             onClick={() => onChoose(card.id)}
-            style={{
-              minWidth: '64px',
-              padding: '8px 6px',
-              borderRadius: '6px',
-              border: '2px solid #999',
-              background: '#fff',
-              textAlign: 'center',
-              cursor: 'pointer',
-              userSelect: 'none',
-            }}
             title={card.zone === 'equipment' ? '装备区' : card.zone === 'judge' ? '判定区' : '点击选择'}
           >
             {isZone && card.zone && (
-              <div style={{ fontSize: '10px', color: '#888' }}>
+              <div className="sg-pick-card__zone">
                 {card.zone === 'equipment' ? '装备区' : '判定区'}
               </div>
             )}
-            <div style={{ fontSize: '18px', color: SUIT_COLORS[card.suit] ?? '#222' }}>
+            <div className={`sg-pick-card__suit${isRedSuit(card.suit) ? ' sg-pick-card__suit--red' : ''}`}>
               {SUIT_SYMBOLS[card.suit] ?? '?'}{card.number}
             </div>
-            <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{card.name}</div>
+            <div className="sg-pick-card__name">{card.name}</div>
           </div>
         ))}
       </div>
       {handPickOnly && (
-        <div style={{ fontSize: '12px', color: '#8a6d3b', marginBottom: '8px' }}>
+        <div className="sg-panel__note">
           目标没有可见牌（装备区/判定区为空），只能随机抽一张手牌
         </div>
       )}
       {isZone && prompt.allowHandPick && (
         <button
+          className="sg-panel-btn"
           onClick={() => onChoose(HAND_RANDOM_PICK)}
-          style={{
-            padding: '6px 16px',
-            borderRadius: '6px',
-            border: '1px solid #999',
-            background: '#fff',
-            cursor: 'pointer',
-          }}
           title="手牌不可见,官方规则=随机抽一张"
         >
           🎲 随机手牌
