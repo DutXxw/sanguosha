@@ -212,9 +212,12 @@ export class OfflineGameMode {
         };
         if (resolver.canTrigger(action.skillId, event)) {
           // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
-          const result = resolver.resolve(action.skillId, this.game, playerObj, event);
-          this.emitToHuman('game:actionResult', { action, success: result.executed });
-          this.broadcastGameState();
+          // 甲·离间起 handler 可 async——同 GameRoom:.then 承接链落定后的真相
+          Promise.resolve(resolver.resolve(action.skillId, this.game, playerObj, event))
+            .then((result) => {
+              this.emitToHuman('game:actionResult', { action, success: result.executed });
+              this.broadcastGameState();
+            });
           return true;
         }
         return false;

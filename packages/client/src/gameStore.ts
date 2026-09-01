@@ -13,6 +13,8 @@ export interface PlayerState {
   equip?: Card[];
   judgeCards: Card[];
   isCurrentPlayer: boolean;
+  /** 甲·离间:技能目标轴前置引导用(game:state 随 engine Player 全量 spread 已下发,此处显式声明) */
+  gender?: string;
 }
 
 export interface PlayCardOpts {
@@ -46,6 +48,8 @@ export interface GameStore {
   clearPrompts: () => void;
   setError: (error: string | null) => void;
   togglePlayerSelection: (playerId: string) => void;
+  /** 甲·离间:技能目标轴有序选区整组替换 */
+  setSelectedPlayers: (ids: string[]) => void;
   clearTargetSelection: () => void;
   toggleAsCardMode: () => void;
   selectMaterialCard: (cardId: string) => void;
@@ -113,6 +117,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     })),
 
   clearTargetSelection: () => set({ selectedPlayerIds: [] }),
+
+  /** 甲·离间:技能目标轴有序选区(点击序=协议序),整组替换 */
+  setSelectedPlayers: (ids: string[]) => set({ selectedPlayerIds: ids }),
 
   toggleAsCardMode: () =>
     set((state) => ({

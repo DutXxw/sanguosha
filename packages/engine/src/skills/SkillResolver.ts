@@ -5,7 +5,9 @@ import type { GameEvent, TimingEvent } from '../events/EventBus.js';
 import type { CardSuit } from '@sanguosha/shared';
 import { getHeroById } from '../heroes/standardHeroes.js';
 
-export type SkillHandler = (game: Game, player: Player, event: GameEvent, skill: SkillDefinition) => SkillResult;
+/** 甲·离间起 handler 可为 async(强制视为使用的闪响应链必须 await,V2-K await 闭环
+ *  同族)——resolve() 相应升级 Promise,事件分发侧经 trackPendingChain 跟踪 */
+export type SkillHandler = (game: Game, player: Player, event: GameEvent, skill: SkillDefinition) => SkillResult | Promise<SkillResult>;
 
 export interface SkillResult {
   executed: boolean;
@@ -70,7 +72,7 @@ export class SkillResolver {
     return true;
   }
 
-  resolve(skillId: string, game: Game, player: Player, event: GameEvent): SkillResult {
+  async resolve(skillId: string, game: Game, player: Player, event: GameEvent): Promise<SkillResult> {
     const registered = this.skills.get(skillId);
     if (!registered) return { executed: false };
 

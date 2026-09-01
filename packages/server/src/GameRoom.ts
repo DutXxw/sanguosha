@@ -237,12 +237,17 @@ export class GameRoom {
         };
         if (resolver.canTrigger(action.skillId, event)) {
           // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
-          const result = resolver.resolve(action.skillId, this.game, playerObj, event);
-          this.emitToPlayer(socketId, 'game:actionResult', {
-            action,
-            success: result.executed,
-          });
-          this.broadcastGameState();
+          // 甲·离间起 handler 可 async(强制视为使用的闪响应链)——resolve 返回 Promise。
+          // 本方法契约保持同步 boolean(调用方含 server.test),actionResult/broadcast
+          // 移入 .then:结果语义=技能链落定后的真相(比"弃牌瞬间"更准,引擎权威不变)。
+          Promise.resolve(resolver.resolve(action.skillId, this.game, playerObj, event))
+            .then((result) => {
+              this.emitToPlayer(socketId, 'game:actionResult', {
+                action,
+                success: result.executed,
+              });
+              this.broadcastGameState();
+            });
           return true;
         }
         return false;

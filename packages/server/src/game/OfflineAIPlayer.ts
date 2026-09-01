@@ -62,7 +62,8 @@ export class OfflineAIPlayer {
           cancelled: false,
         };
         if (resolver.canTrigger(action.skillId, event)) {
-          resolver.resolve(action.skillId, this.game, player, event);
+          // 甲·离间起 resolve 可返回 Promise——AI 侧在 async 上下文,await 链落定
+          await resolver.resolve(action.skillId, this.game, player, event);
         }
       } else {
         this.game.endPlayPhase();

@@ -86,7 +86,7 @@ describe('operator bug④ 制衡显式选牌通道', () => {
     );
   }
 
-  it('指定 cardIds:精确弃所选 2 张并等量摸 2 张', () => {
+  it('指定 cardIds:精确弃所选 2 张并等量摸 2 张', async () => {
     seedSunquanHand(game);
     const p3 = game.getPlayer('p3')!;
     const before = p3.hand.length;
@@ -99,7 +99,7 @@ describe('operator bug④ 制衡显式选牌通道', () => {
     };
 
     expect(resolver.canTrigger('zhiheng', event)).toBe(true);
-    const result = resolver.resolve('zhiheng', game, p3, event);
+    const result = await resolver.resolve('zhiheng', game, p3, event);
 
     expect(result.executed).toBe(true);
     expect(p3.hand.some((c) => c.id === 'zh_a')).toBe(false);
@@ -108,7 +108,7 @@ describe('operator bug④ 制衡显式选牌通道', () => {
     expect(p3.hand.length).toBe(before); // 弃 2 摸 2 净变化 0
   });
 
-  it('空 cardIds 不发动零副作用(客户端未选牌不得静默弃第一张)', () => {
+  it('空 cardIds 不发动零副作用(客户端未选牌不得静默弃第一张)', async () => {
     seedSunquanHand(game);
     const p3 = game.getPlayer('p3')!;
     const before = p3.hand.length;
@@ -120,11 +120,11 @@ describe('operator bug④ 制衡显式选牌通道', () => {
       cancelled: false,
     };
 
-    expect(resolver.resolve('zhiheng', game, p3, event).executed).toBe(false);
+    expect((await resolver.resolve('zhiheng', game, p3, event)).executed).toBe(false);
     expect(p3.hand.length).toBe(before);
   });
 
-  it('cardIds 含不在手牌的伪造 id 整体拒绝零副作用(provider 不可信,不允许部分弃)', () => {
+  it('cardIds 含不在手牌的伪造 id 整体拒绝零副作用(provider 不可信,不允许部分弃)', async () => {
     seedSunquanHand(game);
     const p3 = game.getPlayer('p3')!;
     const before = p3.hand.length;
@@ -136,12 +136,12 @@ describe('operator bug④ 制衡显式选牌通道', () => {
       cancelled: false,
     };
 
-    expect(resolver.resolve('zhiheng', game, p3, event).executed).toBe(false);
+    expect((await resolver.resolve('zhiheng', game, p3, event)).executed).toBe(false);
     expect(p3.hand.length).toBe(before);
     expect(p3.hand.some((c) => c.id === 'zh_a')).toBe(true);
   });
 
-  it('缺省 cardIds(AI/内部路径)回落旧行为:自动弃 1 摸 1(兼容不破)', () => {
+  it('缺省 cardIds(AI/内部路径)回落旧行为:自动弃 1 摸 1(兼容不破)', async () => {
     seedSunquanHand(game);
     const p3 = game.getPlayer('p3')!;
     const before = p3.hand.length;
@@ -153,7 +153,7 @@ describe('operator bug④ 制衡显式选牌通道', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('zhiheng', game, p3, event);
+    const result = await resolver.resolve('zhiheng', game, p3, event);
 
     expect(result.executed).toBe(true);
     expect(event.data.discardedCount).toBe(1);
@@ -440,7 +440,7 @@ describe('operator 6连: 五谷选牌窗/借刀双目标/拆牵选区窗/制衡�
     }
   });
 
-  it('红② 制衡: cost cardIds 含装备区牌被接受(弃手牌+装备各1,摸2)', () => {
+  it('红② 制衡: cost cardIds 含装备区牌被接受(弃手牌+装备各1,摸2)', async () => {
     const p3 = game.getPlayer('p3')!; // 孙权
     p3.hand = [makeCard('zh_a', '杀', 'basic')];
     p3.equipment.weapon = makeCard('wp_eq', '青釭剑', 'equip', 'weapon');
@@ -452,7 +452,7 @@ describe('operator 6连: 五谷选牌窗/借刀双目标/拆牵选区窗/制衡�
       cancelled: false,
     };
 
-    const result = resolver.resolve('zhiheng', game, p3, event);
+    const result = await resolver.resolve('zhiheng', game, p3, event);
 
     expect(result.executed).toBe(true);
     expect(p3.hand.some((c) => c.id === 'zh_a')).toBe(false);

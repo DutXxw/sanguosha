@@ -363,6 +363,40 @@ export class CardEffectResolver {
     }
   }
 
+  /**
+   * 甲·离间:强制视为使用原语的合法性查询——target 是否可被"视为使用"的杀指定。
+   * 空城族(cannotBeTarget 修改器)不可为被杀者,官方离间 FAQ 同口径。
+   */
+  canBeSlashTargetForced(target: Player): boolean {
+    return !this.hasCannotBeTargetModifier(target, '杀');
+  }
+
+  /**
+   * 甲·离间:强制视为使用原语——令 source 视为对 target 使用一张【杀】。
+   * 虚拟杀不入任何牌区/牌堆(它从未存在);闪/八卦阵/贯石斧/青龙偃月刀/雌雄
+   * 双股剑/麒麟弓响应链照常走 resolveSlashSingleTarget 单点。
+   * 该杀计入出杀者本回合杀次数(官方 FAQ:视为使用计入)。
+   * 调用方:lijian handler(await——响应链必须落定才能返回,server actionResult
+   * 承接的是链落后的真相)。
+   */
+  async resolveForcedSlash(source: Player, target: Player): Promise<UseCardResult> {
+    if (!this.canBeSlashTargetForced(target)) {
+      return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+    const virtualSlash: Card = {
+      id: `forced-slash-${source.id}-${target.id}`,
+      name: '杀',
+      suit: 'spade',
+      number: 0,
+      type: 'basic',
+    };
+    this.game.setExtraState(
+      'slashUsedThisTurn',
+      ((this.game.getExtraState('slashUsedThisTurn') as number) || 0) + 1,
+    );
+    return this.resolveSlashSingleTarget(source, virtualSlash, target);
+  }
+
   private async resolveSlash(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, card, targets } = ctx;
     if (targets.length === 0) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };

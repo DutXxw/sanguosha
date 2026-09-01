@@ -1715,7 +1715,7 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     p3.hand = [makeCard('zh1', '杀', 'basic')];
 
     const event = { type: 'phaseStart' as const, data: { phase: 'play' }, timestamp: Date.now(), cancelled: false };
-    const result = game.getSkillResolver().resolve('zhiheng', game, p3, event);
+    const result = await game.getSkillResolver().resolve('zhiheng', game, p3, event);
 
     expect(result.executed).toBe(true);
     // 制衡=弃 N 摸 N:手牌数不变但换牌,zh1 应真实入弃牌堆

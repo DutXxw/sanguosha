@@ -9,6 +9,7 @@ import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketC
 import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { canTargetSelf } from './targeting';
+import { getSkillTargetSpec, applySkillTargetPick } from './skillTargeting';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
 
@@ -76,12 +77,14 @@ function App() {
   const setError = useGameStore((state) => state.setError);
   const selectCard = useGameStore((state) => state.selectCard);
   const togglePlayerSelection = useGameStore((state) => state.togglePlayerSelection);
+  const setSelectedPlayers = useGameStore((state) => state.setSelectedPlayers);
   const toggleAsCardMode = useGameStore((state) => state.toggleAsCardMode);
   const selectMaterialCard = useGameStore((state) => state.selectMaterialCard);
   // operator bug④:技能 cost 弃牌多选(制衡)
   const skillCostCardIds = useGameStore((state) => state.skillCostCardIds);
   const toggleSkillCostCard = useGameStore((state) => state.toggleSkillCostCard);
   const clearSkillCostCards = useGameStore((state) => state.clearSkillCostCards);
+  const clearTargetSelection = useGameStore((state) => state.clearTargetSelection);
   const playCard = useGameStore((state) => state.playCard);
   const pass = useGameStore((state) => state.pass);
   const selectedCardId = useGameStore((state) => state.selectedCardId);
@@ -459,6 +462,20 @@ function App() {
   }, [selectedSkill, toggleSkillCostCard, selectCard, asCardMode, selectedCardId, selectMaterialCard]);
 
   const handlePlayerSelect = useCallback((targetId: string) => {
+    // 甲·离间:技能目标轴优先——选中带目标规格的技能时,点座位=按序选技能目标
+    // (点击序即协议序:[出杀者,被杀者]);合法性权威校验在引擎,此处仅前置引导
+    const skillSpec = getSkillTargetSpec(selectedSkill);
+    if (skillSpec) {
+      if (currentPlayerId !== myPlayerId || phase !== 'play') return;
+      const target = players.find((p) => p.id === targetId);
+      if (!target || target.id === myPlayerId) return;
+      if (skillSpec.gender && target.gender !== skillSpec.gender) {
+        addLogEntry(`⚠️ ${skillSpec.name}:目标须为${skillSpec.gender === 'male' ? '男性' : '女性'}角色`);
+        return;
+      }
+      setSelectedPlayers(applySkillTargetPick(selectedPlayerIds, targetId, skillSpec.count));
+      return;
+    }
     const currentPrompt = promptQueue[0];
     const isChooseTarget = currentPrompt?.type === 'chooseTarget';
     // F001 #6: 出牌阶段放宽——轮到我出牌且已选主卡时允许点选目标(旧码锁死 chooseTarget,
@@ -485,7 +502,7 @@ function App() {
       togglePlayerSelection(selectedPlayerIds[0]); // 先移除旧的
     }
     togglePlayerSelection(targetId);
-  }, [promptQueue, phase, currentPlayerId, myPlayerId, selectedCardId, selectedPlayerIds, players, togglePlayerSelection, asCardMode, addLogEntry]);
+  }, [promptQueue, phase, currentPlayerId, myPlayerId, selectedCardId, selectedPlayerIds, players, togglePlayerSelection, asCardMode, addLogEntry, selectedSkill, setSelectedPlayers]);
 
   const handlePlayCard = useCallback(() => {
     if (!selectedCardId) return;
@@ -573,16 +590,33 @@ function App() {
     const targetIds = selectedPlayerIds;
     // operator bug④:cost 弃牌类技能(制衡)带上 client 显式多选的牌,引擎权威校验
     const cardIds = skillCostCardIds;
+    // 甲·离间:带目标规格技能的前置完整性引导(引擎仍权威校验,此处省一次必败往返)
+    const spec = getSkillTargetSpec(selectedSkill);
+    if (spec) {
+      const needCost = spec.needCostCards ?? 0;
+      if (skillCostCardIds.length !== needCost) {
+        addLogEntry(`⚠️ ${spec.name}:需先点选 ${needCost} 张手牌作弃置`);
+        return;
+      }
+      if (selectedPlayerIds.length !== spec.count) {
+        addLogEntry(`⚠️ ${spec.hint}`);
+        return;
+      }
+    }
 
     if (appMode === 'online' && socketClient) {
       socketClient.emit({ type: 'useSkill', skillId: selectedSkill, targetIds, cardIds });
     } else if (appMode === 'offline') {
       handleOfflineAction({ type: 'useSkill', skillId: selectedSkill, targetIds, cardIds });
     }
-    addLogEntry(`✨ 使用技能: ${selectedSkill}${cardIds.length ? `(弃 ${cardIds.length} 张)` : ''}`);
+    addLogEntry(
+      `✨ 使用技能: ${selectedSkill}${cardIds.length ? `(弃 ${cardIds.length} 张)` : ''}` +
+        (targetIds.length ? ` → ${targetIds.join(' → ')}` : ''),
+    );
     setSelectedSkill('');
     clearSkillCostCards();
-  }, [selectedSkill, selectedPlayerIds, skillCostCardIds, appMode, socketClient, handleOfflineAction, addLogEntry, clearSkillCostCards]);
+    clearTargetSelection();
+  }, [selectedSkill, selectedPlayerIds, skillCostCardIds, appMode, socketClient, handleOfflineAction, addLogEntry, clearSkillCostCards, clearTargetSelection]);
 
   // F001 #6 出牌通道派生态
   const myState = players.find((p) => p.id === myPlayerId);
@@ -1035,6 +1069,7 @@ function App() {
             onChange={(e) => {
               setSelectedSkill(e.target.value);
               clearSkillCostCards();
+              clearTargetSelection();
             }}
             style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
           >
@@ -1051,7 +1086,14 @@ function App() {
             title={selectedSkill ? '选牌可多选:点手牌加入/移出(cost 弃牌类技能如制衡)' : undefined}
           >
             使用技能{selectedSkill && skillCostCardIds.length > 0 ? `(已选${skillCostCardIds.length}张)` : ''}
+            {selectedSkill && selectedPlayerIds.length > 0 ? `(目标${selectedPlayerIds.length}个)` : ''}
           </button>
+          {/* 甲·离间:带目标规格技能的操作提示(点击序即协议序) */}
+          {getSkillTargetSpec(selectedSkill) && (
+            <span style={{ fontSize: '12px', color: '#e94560', alignSelf: 'center' }}>
+              {getSkillTargetSpec(selectedSkill)!.hint}
+            </span>
+          )}
           <button onClick={handlePass}>跳过</button>
           <button onClick={handleBackToMenu} style={{ marginLeft: 'auto' }}>
             ← 退出

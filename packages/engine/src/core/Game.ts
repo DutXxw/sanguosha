@@ -6,6 +6,7 @@ import { CardEffectResolver } from '../effects/CardEffectResolver.js';
 import type { UseAsOptions } from '../effects/CardEffectResolver.js';
 import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManager.js';
 import type { ResponseProvider } from '../effects/ResponseManager.js';
+import { registerLijianHandler, ONCE_PER_TURN_KEY } from '../skills/lijian.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
 import type { Card, Player, GameState, DamageInfo, HealInfo, PerformJudgeResult, PlayerConfig } from '../core/types.js';
@@ -93,6 +94,10 @@ export class Game {
         }
       }
     }
+
+    // 甲·离间:声明式 def 无法表达"强制视为使用"(applyCost.chooseTarget 只验候选
+    // 不收集目标)——自定义 handler 统一在构造器注册(自定义武将同名技能同样收编)
+    registerLijianHandler(this.skillResolver);
 
     this.eventBus.on('damageAfter', (event) => {
       this.triggerSkills(event);
@@ -241,6 +246,8 @@ export class Game {
     this.eventBus.emit('roundEnd', { player: prevPlayer.id, round: this.roundNumber });
 
     this.setExtraState('slashUsedThisTurn', 0);
+    // 甲·离间:通用"出牌阶段限一次"态随回合移交重置(制衡等后续限一次技能同源复用)
+    this.setExtraState(ONCE_PER_TURN_KEY, new Set<string>());
 
     const nextIndex = this.findNextAlivePlayer(this.currentTurnIndex);
     if (nextIndex === this.currentTurnIndex) {
@@ -857,7 +864,13 @@ export class Game {
       for (const skill of hero.skills) {
         // V2-H:传入持有者 id——canTrigger 据此对 damageAfter 族做"被打者本人"过滤
         if (this.skillResolver.canTrigger(skill.id, event, player.id)) {
-          this.skillResolver.resolve(skill.id, this, player, event);
+          // 甲·离间起 resolve 可返回 Promise(async handler)——本分发上下文是同步
+          // EventBus 回调,fire-and-forget 链 trackPendingChain 跟踪,由
+          // damage()/useCard() 终点 drain(V2-K await 闭环同族)
+          const pending = this.skillResolver.resolve(skill.id, this, player, event);
+          if (pending && typeof (pending as Promise<unknown>).then === 'function') {
+            this.trackPendingChain(pending as Promise<unknown>);
+          }
         }
       }
     }

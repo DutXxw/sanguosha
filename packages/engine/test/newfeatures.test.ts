@@ -26,7 +26,7 @@ describe('SkillResolver - cost processing', () => {
     game = makeGame();
   });
 
-  it('rende giveCards cost gives cards to ally and tracks count', () => {
+  it('rende giveCards cost gives cards to ally and tracks count', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p1.identity = 'lord';
@@ -41,13 +41,13 @@ describe('SkillResolver - cost processing', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('rende', game, p1, event);
+    const result = await resolver.resolve('rende', game, p1, event);
     expect(result.executed).toBe(true);
     expect(p2.hand.length).toBeGreaterThan(0);
     expect(game.getExtraState('givenCards_p1')).toBe(1);
   });
 
-  it('rende cost fails when player has no cards', () => {
+  it('rende cost fails when player has no cards', async () => {
     const p1 = game.getPlayer('p1')!;
     p1.identity = 'lord';
     p1.hand = [];
@@ -60,11 +60,11 @@ describe('SkillResolver - cost processing', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('rende', game, p1, event);
+    const result = await resolver.resolve('rende', game, p1, event);
     expect(result.executed).toBe(false);
   });
 
-  it('zhiheng discardCards cost discards and draws equal count', () => {
+  it('zhiheng discardCards cost discards and draws equal count', async () => {
     const p3 = game.getPlayer('p3')!;
     p3.hand = [makeCard('c1', '杀', 'basic'), makeCard('c2', '闪', 'basic')];
     const before = p3.hand.length;
@@ -77,12 +77,12 @@ describe('SkillResolver - cost processing', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('zhiheng', game, p3, event);
+    const result = await resolver.resolve('zhiheng', game, p3, event);
     expect(result.executed).toBe(true);
     expect(p3.hand.length).toBe(before);
   });
 
-  it('zhiheng fails when hand is empty', () => {
+  it('zhiheng fails when hand is empty', async () => {
     const p3 = game.getPlayer('p3')!;
     p3.hand = [];
 
@@ -94,7 +94,7 @@ describe('SkillResolver - cost processing', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('zhiheng', game, p3, event);
+    const result = await resolver.resolve('zhiheng', game, p3, event);
     expect(result.executed).toBe(false);
   });
 });
@@ -106,7 +106,7 @@ describe('SkillResolver - rende conditional heal', () => {
     game = makeGame();
   });
 
-  it('rende heals when givenCards >= 2', () => {
+  it('rende heals when givenCards >= 2', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p1.identity = 'lord';
@@ -124,7 +124,7 @@ describe('SkillResolver - rende conditional heal', () => {
       cancelled: false,
     };
 
-    resolver.resolve('rende', game, p1, event);
+    await resolver.resolve('rende', game, p1, event);
     expect(p1.hp).toBe(p1.maxHp);
   });
 });
@@ -136,7 +136,7 @@ describe('SkillResolver - replaceJudgeCard (鬼道)', () => {
     game = makeGame();
   });
 
-  it('replaceJudgeCard finds black card in hand', () => {
+  it('replaceJudgeCard finds black card in hand', async () => {
     const p4 = game.getPlayer('p4')!;
     p4.hand = [makeCard('bc1', '杀', 'basic', undefined, 'spade')];
 
@@ -148,11 +148,11 @@ describe('SkillResolver - replaceJudgeCard (鬼道)', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('guidao', game, p4, event);
+    const result = await resolver.resolve('guidao', game, p4, event);
     expect(result.executed).toBe(true);
   });
 
-  it('replaceJudgeCard fails when no black card available', () => {
+  it('replaceJudgeCard fails when no black card available', async () => {
     const p4 = game.getPlayer('p4')!;
     p4.hand = [makeCard('rc1', '桃', 'basic', undefined, 'heart')];
 
@@ -164,7 +164,7 @@ describe('SkillResolver - replaceJudgeCard (鬼道)', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('guidao', game, p4, event);
+    const result = await resolver.resolve('guidao', game, p4, event);
     expect(result.executed).toBe(false);
   });
 });
@@ -176,7 +176,7 @@ describe('SkillResolver - qingnang (青囊)', () => {
     game = makeGame();
   });
 
-  it('qingnang heals injured target', () => {
+  it('qingnang heals injured target', async () => {
     const p5 = game.getPlayer('p5')!;
     const p1 = game.getPlayer('p1')!;
     p1.hp = p1.maxHp - 2;
@@ -190,12 +190,12 @@ describe('SkillResolver - qingnang (青囊)', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('qingnang', game, p5, event);
+    const result = await resolver.resolve('qingnang', game, p5, event);
     expect(result.executed).toBe(true);
     expect(p1.hp).toBe(p1.maxHp - 1);
   });
 
-  it('qingnang fails when hand empty', () => {
+  it('qingnang fails when hand empty', async () => {
     const p5 = game.getPlayer('p5')!;
     p5.hand = [];
 
@@ -207,7 +207,7 @@ describe('SkillResolver - qingnang (青囊)', () => {
       cancelled: false,
     };
 
-    const result = resolver.resolve('qingnang', game, p5, event);
+    const result = await resolver.resolve('qingnang', game, p5, event);
     expect(result.executed).toBe(false);
   });
 });
@@ -219,7 +219,7 @@ describe('SkillResolver - askFactionPlay effect', () => {
     game = makeGame();
   });
 
-  it('askFactionPlay emits skillTriggered event', () => {
+  it('askFactionPlay emits skillTriggered event', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p2.faction = 'shu';
@@ -236,7 +236,7 @@ describe('SkillResolver - askFactionPlay effect', () => {
       cancelled: false,
     };
 
-    resolver.resolve('jijiang', game, p1, event);
+    await resolver.resolve('jijiang', game, p1, event);
     expect(triggered).toBe(true);
   });
 });
@@ -775,13 +775,13 @@ describe('SkillResolver - jijiu playAs real-deduction (F001 #4/V2-C)', () => {
     cancelled: false,
   };
 
-  it('急救代救:红牌当桃真扣(离手+入弃牌堆)且濒死目标回血', () => {
+  it('急救代救:红牌当桃真扣(离手+入弃牌堆)且濒死目标回血', async () => {
     const p3 = game.getPlayer('p3')!;
     const huatou = game.getPlayer('p5')!; // 华佗
     p3.hp = 0; // 濒死(未死)
     huatou.hand = [makeCard('jr1', '杀', 'basic', undefined, 'diamond', 5)]; // 红色素材
 
-    const result = game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
+    const result = await game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
 
     expect(result.executed).toBe(true);
     expect(p3.hp).toBe(1);
@@ -790,7 +790,7 @@ describe('SkillResolver - jijiu playAs real-deduction (F001 #4/V2-C)', () => {
     expect(game.getDiscardPile().some((c) => c.id === 'jr1')).toBe(true);
   });
 
-  it('急救素材按 cost 红色过滤:黑牌不背扣(原实现扣任意第一张手牌)', () => {
+  it('急救素材按 cost 红色过滤:黑牌不背扣(原实现扣任意第一张手牌)', async () => {
     const p3 = game.getPlayer('p3')!;
     const huatou = game.getPlayer('p5')!;
     p3.hp = 0;
@@ -798,18 +798,18 @@ describe('SkillResolver - jijiu playAs real-deduction (F001 #4/V2-C)', () => {
     const red = makeCard('jr3', '杀', 'basic', undefined, 'diamond', 5);
     huatou.hand = [black, red];
 
-    game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
+    await game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
 
     expect(huatou.hand.map((c) => c.id)).toEqual(['jb1']);
     expect(game.getDiscardPile().some((c) => c.id === 'jr3')).toBe(true);
     expect(p3.hp).toBe(1);
   });
 
-  it('无濒死目标时不消耗素材(原实现白扣红牌)', () => {
+  it('无濒死目标时不消耗素材(原实现白扣红牌)', async () => {
     const huatou = game.getPlayer('p5')!;
     huatou.hand = [makeCard('jr2', '杀', 'basic', undefined, 'diamond', 5)];
 
-    game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
+    await game.getSkillResolver().resolve('jijiu', game, huatou, cardUsedEvent);
 
     expect(huatou.hand.length).toBe(1);
     expect(game.getDiscardPile().some((c) => c.id === 'jr2')).toBe(false);

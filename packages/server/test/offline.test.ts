@@ -322,7 +322,7 @@ describe('operator bug 修复回归(离线通道)', () => {
     expect(engine.getState().discardPile.some((c) => c.id === 'zh_a')).toBe(true);
   });
 
-  it('bug④ 制衡 useSkill 空 cardIds 上报失败(不再假成功)', () => {
+  it('bug④ 制衡 useSkill 空 cardIds 上报失败(不再假成功)', async () => {
     const game = makeMode('sunquan');
     game.start();
     const human = game.getGame().getPlayer('human')!;
@@ -332,6 +332,9 @@ describe('operator bug 修复回归(离线通道)', () => {
 
     // action 被受理但 resolve 未执行:actionResult 如实 success:false,手牌零变化
     // (OfflineGameMode 事件走内部 eventQueue,经 drainEvents 排水——构造器 config 回调是死线)
+    // 甲·离间起 useSkill 的 resolve 可返回 Promise(actionResult/broadcast 移入 .then,
+    // 语义=技能链落定后的真相)——等一个宏任务让 .then 落地再排水
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const events = game.drainEvents() as Array<{ event: string; data: any }>;
     const result = events.find((e) => e.event === 'game:actionResult');
     expect(result).toBeDefined();
