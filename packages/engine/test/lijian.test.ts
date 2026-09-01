@@ -1,9 +1,12 @@
 /**
- * 甲·离间(貂蝉技)——Decision Packet 甲项,2026-09-01 红先绿后。
- * 官方语义:出牌阶段限一次,你可以弃置一张牌并选择两名男性角色,
- * 视为对其中一名男性角色使用一张【杀】。
- * 约定:targetIds[0]=出杀者(被迫视为使用杀),targetIds[1]=被杀者——点击序即角色序。
- * 核心新原语:强制视为使用(resolveForcedSlash,虚拟杀不入堆)+ 通用限一次态。
+ * 甲·离间(貂蝉技)——review P1 退回修单,2026-09-02 红先绿后。
+ * 官方语义(三国杀官网貂蝉页一手,review 双源核实):
+ *   出牌阶段限一次,你可以弃置一张牌并选择两名其他男性角色,
+ *   然后令其中一名男性角色视为对另一名男性角色使用一张【决斗】。
+ * 与退回版(杀)的机制差:决斗=双方轮流打出杀、先不出者受对方 1 伤
+ * (出决斗者自己有风险);杀=单向攻击+闪。决斗非杀,不计入杀次数。
+ * 约定:targetIds[0]=出决斗者(被迫视为使用决斗),targetIds[1]=决斗目标。
+ * 核心原语:resolveForcedDuel(虚拟决斗不入堆+无懈窗口同真实锦囊)+ 通用限一次态。
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game } from '../src/index.js';
@@ -46,20 +49,20 @@ async function useLijian(
   return resolver.resolve('lijian', game, player, event);
 }
 
-describe('甲·离间——强制视为使用原语(2026-09-01 红先绿后)', () => {
+describe('甲·离间——强制视为使用【决斗】(review P1 修单 红先绿后)', () => {
   let game: Game;
 
   beforeEach(() => {
     game = makeGame();
   });
 
-  it('红a happy path:弃一张牌,出杀者视为对被杀者用杀(无闪→1伤);虚拟杀不入弃牌堆', async () => {
+  it('红a 主效果=决斗:双方无杀→决斗目标先出杀不出,受出决斗者 1 伤;虚拟决斗不入堆;不增杀次数', async () => {
     const diaochan = game.getPlayer('p1')!;
     diaochan.hand = [makeCard('cost1', '杀', 'basic')];
-    const attacker = game.getPlayer('p2')!;
+    const duelist = game.getPlayer('p2')!;
     const victim = game.getPlayer('p3')!;
-    attacker.hand = [];
-    victim.hand = []; // 无闪 → 杀命中
+    duelist.hand = [];
+    victim.hand = []; // 目标先出杀,无杀 → 目标受 1 伤(伤害来源=出决斗者)
     const hpBefore = victim.hp;
     const pileBefore = game.getDiscardPile().length;
 
@@ -67,29 +70,35 @@ describe('甲·离间——强制视为使用原语(2026-09-01 红先绿后)', (
 
     expect(result.executed).toBe(true);
     expect(victim.hp).toBe(hpBefore - 1);
-    // 弃置的 cost 牌入堆;虚拟杀本身不产生第二张
+    expect(duelist.hp).toBe(hpBefore); // 出决斗者无伤
+    // 弃置的 cost 牌入堆;虚拟决斗本身不产生第二张
     expect(game.getDiscardPile().length).toBe(pileBefore + 1);
     expect(game.getDiscardPile().filter((c) => c.id === 'cost1').length).toBe(1);
-    // 强制杀计入出杀者本回合杀次数(官方 FAQ:视为使用计入)
-    expect(game.getExtraState('slashUsedThisTurn')).toBe(1);
+    // 决斗非杀:不递增出杀者本回合杀次数(P1 语义轴)
+    expect(game.getExtraState('slashUsedThisTurn') ?? 0).toBe(0);
   });
 
-  it('红b 被杀者有闪:闪被消耗,零伤害', async () => {
+  it('红b 轮流打杀:目标先出杀、出决斗者跟上,出决斗者先断→受对方(目标)1 伤', async () => {
     game.getPlayer('p1')!.hand = [makeCard('cost2', '桃', 'basic')];
+    const duelist = game.getPlayer('p2')!;
     const victim = game.getPlayer('p3')!;
-    victim.hand = [makeCard('dodge1', '闪', 'basic')];
-    const hpBefore = victim.hp;
-    const dodgeBefore = game.getDiscardPile().length;
+    victim.hand = [makeCard('s1', '杀', 'basic')]; // 目标先出
+    duelist.hand = [makeCard('s2', '杀', 'basic')]; // 出决斗者跟上,再轮到出决斗者时断杀
+    const duelistHp = duelist.hp;
+    const victimHp = victim.hp;
 
     const result = await useLijian(game, 'p1', ['p2', 'p3'], ['cost2']);
 
     expect(result.executed).toBe(true);
-    expect(victim.hp).toBe(hpBefore);
-    expect(victim.hand.some((c) => c.id === 'dodge1')).toBe(false); // 闪已消耗
-    expect(game.getDiscardPile().length).toBe(dodgeBefore + 2); // cost牌+闪
+    // 先断者=出决斗者,伤害来源=对方(最后出杀者=目标)
+    expect(duelist.hp).toBe(duelistHp - 1);
+    expect(victim.hp).toBe(victimHp);
+    // 两张杀都被决斗消耗(真实牌出牌,入弃牌堆)
+    expect(game.getDiscardPile().filter((c) => c.id === 's1').length).toBe(1);
+    expect(game.getDiscardPile().filter((c) => c.id === 's2').length).toBe(1);
   });
 
-  it('红c 限一次:同回合第二次发动被拒;nextTurn 后重置可再发', async () => {
+  it('红c 限一次:同回合第二次发动被拒;nextTurn 后限一次态重置', async () => {
     const diaochan = game.getPlayer('p1')!;
     diaochan.hand = [makeCard('c1', '杀', 'basic'), makeCard('c2', '杀', 'basic')];
     game.getPlayer('p2')!.hand = [];
@@ -100,16 +109,16 @@ describe('甲·离间——强制视为使用原语(2026-09-01 红先绿后)', (
     expect((await useLijian(game, 'p1', ['p2', 'p3'], ['c2'])).executed).toBe(false);
     expect(game.getPlayer('p3')!.hp).toBe(hpFirst - 1); // 第二次未生效
 
-    await game.nextTurn(); // 移交下家(李典无;通用限一次态应重置)
-    // 轮转两轮回到貂蝉再验成本高——直接验状态键重置:下一回合任意持有者可再发。
-    // 用 extraState 直证(白盒可观测点):
+    await game.nextTurn(); // 移交下家;通用限一次态应重置
     const once = game.getExtraState('oncePerTurnSkills') as Set<string>;
     expect(once.size).toBe(0);
   });
 
-  it('红d 拒绝轴全零副作用:非貂蝉/非当前回合角色/目标数≠2/重复目标/含女性或自己/缺 cost/伪 cost id', async () => {
+  it('红d 拒绝轴全零副作用:非貂蝉/非当前回合角色/目标数≠2/重复目标/含自己/缺 cost/伪 cost id/他人装备牌', async () => {
     const diaochan = game.getPlayer('p1')!;
     diaochan.hand = [makeCard('d1', '杀', 'basic')];
+    // p2 手里一张装备牌 id——非貂蝉所有,不得作为 cost
+    game.getPlayer('p2')!.hand = [makeCard('others_equip', '青龙偃月刀', 'equip', 'weapon')];
     const hpP2 = game.getPlayer('p2')!.hp;
     const hpP3 = game.getPlayer('p3')!.hp;
     const handBefore = diaochan.hand.length;
@@ -118,43 +127,112 @@ describe('甲·离间——强制视为使用原语(2026-09-01 红先绿后)', (
     expect((await useLijian(game, 'p2', ['p1', 'p3'], ['d1'])).executed).toBe(false);
     // 非当前回合角色(貂蝉是当前,伪造他人回合:直接用 p3 身份调)
     expect((await useLijian(game, 'p3', ['p2', 'p5'], ['d1'])).executed).toBe(false);
-    // 目标数≠2 / 重复 / 含女性(貂蝉自己)/ 出杀者=被杀者
+    // 目标数≠2 / 重复 / 含自己(貂蝉自己为男性目标轴外)/ 出决斗者=目标
     expect((await useLijian(game, 'p1', ['p2'], ['d1'])).executed).toBe(false);
     expect((await useLijian(game, 'p1', ['p2', 'p2'], ['d1'])).executed).toBe(false);
     expect((await useLijian(game, 'p1', ['p2', 'p1'], ['d1'])).executed).toBe(false);
-    // 缺 cost / 伪 cost id(不在手)
+    // 缺 cost / 伪 cost id(不在自己任何区) / 他人手牌 id
     expect((await useLijian(game, 'p1', ['p2', 'p3'])).executed).toBe(false);
     expect((await useLijian(game, 'p1', ['p2', 'p3'], ['ghost_id'])).executed).toBe(false);
+    expect((await useLijian(game, 'p1', ['p2', 'p3'], ['others_equip'])).executed).toBe(false);
 
     expect(diaochan.hand.length).toBe(handBefore); // 零部分执行:cost 牌全程未动
     expect(game.getPlayer('p2')!.hp).toBe(hpP2);
     expect(game.getPlayer('p3')!.hp).toBe(hpP3);
   });
 
-  it('红e 空城(诸葛亮无手牌)不可为被杀者:拒绝且零副作用', async () => {
-    game.getPlayer('p1')!.hand = [makeCard('e1', '杀', 'basic')];
+  it('红e 空城轴=决斗目标轴:空城者不可为决斗目标(拒绝零副作用);有手牌时可为目标', async () => {
+    const diaochan = game.getPlayer('p1')!;
+    diaochan.hand = [makeCard('e1', '杀', 'basic'), makeCard('e2', '杀', 'basic')];
     const kongcheng = game.getPlayer('p4')!;
-    kongcheng.hand = []; // 空城条件:无手牌
-    const hpBefore = kongcheng.hp;
+    const victim = game.getPlayer('p3')!;
+    victim.hand = [];
 
-    const result = await useLijian(game, 'p1', ['p2', 'p4'], ['e1']);
+    // 空城(无手牌)不可为决斗目标
+    kongcheng.hand = [];
+    expect((await useLijian(game, 'p1', ['p2', 'p4'], ['e1'])).executed).toBe(false);
+    expect(diaochan.hand.length).toBe(2); // cost 未扣
 
-    expect(result.executed).toBe(false);
-    expect(kongcheng.hp).toBe(hpBefore);
-    expect(game.getPlayer('p1')!.hand.length).toBe(1); // cost 未扣
+    // 有手牌时空城条件不成立,可为决斗目标
+    kongcheng.hand = [makeCard('e3', '闪', 'basic')];
+    expect((await useLijian(game, 'p1', ['p2', 'p4'], ['e1'])).executed).toBe(true);
   });
 
-  it('红f 强制杀计入出杀者次数:离间后出杀者本回合再自己出杀被拒', async () => {
+  it('红e2 出决斗者轴不受空城限制:空城者被迫出决斗(是使用者非目标)合法', async () => {
+    // 独立 game 实例:避免与红e 共回合消耗限一次态
+    const g = makeGame();
+    g.getPlayer('p1')!.hand = [makeCard('e4', '杀', 'basic')];
+    const kongcheng = g.getPlayer('p4')!;
+    kongcheng.hand = []; // 空城条件成立
+    const victim = g.getPlayer('p3')!;
+    victim.hand = [];
+    const hpBefore = victim.hp;
+
+    // [出决斗者=空城者, 目标=他人]——空城只禁"成为目标",不禁作为使用者
+    const result = await useLijian(g, 'p1', ['p4', 'p3'], ['e4']);
+
+    expect(result.executed).toBe(true);
+    expect(victim.hp).toBe(hpBefore - 1);
+  });
+
+  it('红f 决斗不计杀次数:离间后出决斗者本回合仍可正常出杀', async () => {
     game.getPlayer('p1')!.hand = [makeCard('f1', '桃', 'basic')];
-    const attacker = game.getPlayer('p2')!;
-    attacker.hand = [makeCard('f2', '杀', 'basic')];
+    const duelist = game.getPlayer('p2')!;
+    duelist.hand = [makeCard('f2', '杀', 'basic')];
     game.getPlayer('p3')!.hand = [];
 
     expect((await useLijian(game, 'p1', ['p2', 'p3'], ['f1'])).executed).toBe(true);
 
+    // 目标取 p3(距离1 内)——距离轴不得掩蔽杀次数轴(旧版此测被 p5 距离2 空转绿)
     const resolver = game.getCardEffectResolver();
-    const slash = attacker.hand.find((c) => c.id === 'f2')!;
-    const canStillSlash = resolver.canUseCard(attacker, slash, [game.getPlayer('p5')!]);
-    expect(canStillSlash).toBe(false); // 视为使用已计入次数
+    const slash = duelist.hand.find((c) => c.id === 'f2')!;
+    expect(resolver.canUseCard(duelist, slash, [game.getPlayer('p3')!])).toBe(true);
+  });
+
+  it('红g cost 含装备区(P2a):弃自己的装备牌合法,装备离场;判定区不参与', async () => {
+    const diaochan = game.getPlayer('p1')!;
+    const equip = makeCard('eq1', '青龙偃月刀', 'equip', 'weapon');
+    diaochan.hand = [];
+    diaochan.equipment.weapon = equip;
+    game.getPlayer('p2')!.hand = [];
+    game.getPlayer('p3')!.hand = [];
+    const hpBefore = game.getPlayer('p3')!.hp;
+
+    const result = await useLijian(game, 'p1', ['p2', 'p3'], ['eq1']);
+
+    expect(result.executed).toBe(true);
+    expect(diaochan.equipment.weapon).toBeUndefined(); // 装备离场
+    expect(game.getDiscardPile().some((c) => c.id === 'eq1')).toBe(true);
+    expect(game.getPlayer('p3')!.hp).toBe(hpBefore - 1);
+  });
+
+  it('红h 无懈可响应(标准版口径,界版"不能被响应"为加限制的反证):无懈抵消决斗效果,离间本身已发动', async () => {
+    const diaochan = game.getPlayer('p1')!;
+    diaochan.hand = [makeCard('cost3', '杀', 'basic')];
+    const victim = game.getPlayer('p3')!;
+    const wuxie = makeCard('wx1', '无懈可击', 'trick');
+    victim.hand = [wuxie];
+    const hpBefore = victim.hp;
+    const pileBefore = game.getDiscardPile().length;
+
+    // 桩 provider(兵粮同款范式):仅对无懈询问应答,其余 none
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (player.id === 'p3' && prompt.cardFilter?.types?.includes('nullify')) {
+          return { playerId: player.id, type: 'nullify', card: wuxie };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    const result = await useLijian(game, 'p1', ['p2', 'p3'], ['cost3']);
+
+    // 离间已发动(限一次已消耗/cost 已弃);无懈只抵决斗效果
+    expect(result.executed).toBe(true);
+    expect(victim.hp).toBe(hpBefore); // 决斗被抵消,零伤害
+    expect(victim.hand.some((c) => c.id === 'wx1')).toBe(false); // 无懈被消耗
+    // cost 牌 + 被消耗的无懈均入堆(takeResponseCard→discardCards);虚拟决斗不存在
+    expect(game.getDiscardPile().length).toBe(pileBefore + 2);
+    expect(game.getDiscardPile().some((c) => c.id === 'wx1')).toBe(true);
   });
 });

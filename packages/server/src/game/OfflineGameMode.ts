@@ -221,6 +221,11 @@ export class OfflineGameMode {
             .then((result) => {
               this.emitToHuman('game:actionResult', { action, success: result.executed });
               this.broadcastGameState();
+            })
+            .catch((err) => {
+              // P2b:与 useCard 路径对称的防漂保护(同 GameRoom 注释)
+              console.error(`[OfflineGameMode] useSkill failed:`, err);
+              this.emitToHuman('game:error', { action, error: 'unknown', message: err instanceof Error ? err.message : 'error' });
             });
           return true;
         }

@@ -364,37 +364,63 @@ export class CardEffectResolver {
   }
 
   /**
-   * 甲·离间:强制视为使用原语的合法性查询——target 是否可被"视为使用"的杀指定。
-   * 空城族(cannotBeTarget 修改器)不可为被杀者,官方离间 FAQ 同口径。
+   * 甲·离间:强制视为使用原语的合法性查询——target 是否可被"视为使用"的决斗指定。
+   * 空城族(cannotBeTarget 修改器)不可为决斗目标,官方离间 FAQ 同口径
+   * (review P1 退回修正:离间主效果是【决斗】非【杀】,合法性轴查决斗)。
    */
-  canBeSlashTargetForced(target: Player): boolean {
-    return !this.hasCannotBeTargetModifier(target, '杀');
+  canBeForcedDuelTarget(target: Player): boolean {
+    return !this.hasCannotBeTargetModifier(target, '决斗');
   }
 
   /**
-   * 甲·离间:强制视为使用原语——令 source 视为对 target 使用一张【杀】。
-   * 虚拟杀不入任何牌区/牌堆(它从未存在);闪/八卦阵/贯石斧/青龙偃月刀/雌雄
-   * 双股剑/麒麟弓响应链照常走 resolveSlashSingleTarget 单点。
-   * 该杀计入出杀者本回合杀次数(官方 FAQ:视为使用计入)。
+   * 甲·离间:强制视为使用原语——令 source 视为对 target 使用一张【决斗】。
+   * 虚拟决斗不入任何牌区/牌堆(它从未存在);决斗博弈链(目标先出杀、双方轮流、
+   * 先不出者受对方 1 伤)复用 duelLoop 单点;决斗非杀,不计入杀次数。
+   * 无懈窗口:标准版离间决斗可被无懈响应(界貂蝉明示"不能被无懈响应"是加限制,
+   * 反证标准版可响应)——与真实锦囊主分发入口的 checkNullify 同构(单层,无反无懈)。
    * 调用方:lijian handler(await——响应链必须落定才能返回,server actionResult
    * 承接的是链落后的真相)。
    */
-  async resolveForcedSlash(source: Player, target: Player): Promise<UseCardResult> {
-    if (!this.canBeSlashTargetForced(target)) {
+  async resolveForcedDuel(source: Player, target: Player): Promise<UseCardResult> {
+    if (!this.canBeForcedDuelTarget(target)) {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
-    const virtualSlash: Card = {
-      id: `forced-slash-${source.id}-${target.id}`,
-      name: '杀',
+    const virtualDuel: Card = {
+      id: `forced-duel-${source.id}-${target.id}`,
+      name: '决斗',
       suit: 'spade',
       number: 0,
-      type: 'basic',
+      type: 'trick',
     };
-    this.game.setExtraState(
-      'slashUsedThisTurn',
-      ((this.game.getExtraState('slashUsedThisTurn') as number) || 0) + 1,
-    );
-    return this.resolveSlashSingleTarget(source, virtualSlash, target);
+    const nullified = await this.checkNullify(source, [target]);
+    if (nullified) {
+      this.game.getEventBus().emit('cardResolved', {
+        source: source.id,
+        cardName: virtualDuel.name,
+        nullified: true,
+      });
+      return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
+    }
+    this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: target.id,
+      cardId: virtualDuel.id,
+      cardName: virtualDuel.name,
+    });
+    const damageDealt: DamageInfo[] = [];
+    const loser = await this.duelLoop(source, target); // attacker=target 先出杀
+    if (loser) {
+      // 伤害来源=对方(最后出杀者),与真实决斗 resolveDuel 同口径
+      const dmg: DamageInfo = {
+        source: loser.id === source.id ? target.id : source.id,
+        target: loser.id,
+        amount: 1,
+        element: 'normal',
+      };
+      await this.game.damage(dmg);
+      damageDealt.push(dmg);
+    }
+    return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
   }
 
   private async resolveSlash(ctx: UseCardContext): Promise<UseCardResult> {

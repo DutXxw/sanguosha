@@ -1,15 +1,18 @@
 /**
- * 甲·离间(貂蝉技)——Decision Packet 甲项,2026-09-01。
- * 官方语义:出牌阶段限一次,你可以弃置一张牌并选择两名男性角色,
- * 视为对其中一名男性角色使用一张【杀】。
+ * 甲·离间(貂蝉技)——Decision Packet 甲项;review P1 退回修单,2026-09-02。
+ * 官方语义(三国杀官网貂蝉页一手,review 双源核实):
+ *   出牌阶段限一次,你可以弃置一张牌并选择两名其他男性角色,
+ *   然后令其中一名男性角色视为对另一名男性角色使用一张【决斗】。
+ * (退回版曾实现为"视为使用杀"——pre-existing def 描述写错,主效果未做双源核实;
+ *   决斗=双方轮流打出杀先断者受伤,杀=单向攻击+闪,机制级差异。)
  *
  * 实现要点:
- * - def 在 standardHeroes L448 在案但 applyCost 的 chooseTarget 只验候选不收集目标,
- *   强制出牌链也非声明式 effect 可表达——走自定义 handler(本文件)。
- * - 协议约定:targetIds[0]=出杀者(被迫视为使用杀),targetIds[1]=被杀者。
+ * - def 在 standardHeroes 在案但 applyCost 的 chooseTarget 只验候选不收集目标,
+ *   决斗博弈链也非声明式 effect 可表达——走自定义 handler(本文件)。
+ * - 协议约定:targetIds[0]=出决斗者(被迫视为使用决斗),targetIds[1]=决斗目标。
  *   点击序即角色序,client 有同序提示。
- * - handler 为 async:杀的闪/八卦阵/贯石斧/青龙偃月刀响应链必须 await
- *   (V2-K await 闭环教训——fire-and-forget 会让 server 拿到中间态)。
+ * - handler 为 async:决斗轮流打杀链必须 await(V2-K await 闭环教训)。
+ * - cost 官方口径"弃置一张牌"含装备区(P2a 修正,同缔盟 ownIds 范式)。
  * - V2-A provider 不可信原则:server useSkill 路由不校验持有者/回合——
  *   全部权威校验收口在本 handler,先验证后变更(零部分执行)。
  */
@@ -37,25 +40,31 @@ export function createLijianHandler(): SkillHandler {
     const once = (game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
     if (once.has(`${player.id}:${def.id}`)) return { executed: false };
 
-    // 轴3 目标:恰两名互异的存活男性"其他角色";[0]=出杀者 [1]=被杀者
+    // 轴3 目标:恰两名互异的存活男性"其他角色";[0]=出决斗者 [1]=决斗目标
     const targetIds = (event.data.targetIds as string[]) ?? [];
     if (targetIds.length !== 2) return { executed: false };
-    const [strikerId, victimId] = targetIds;
-    if (strikerId === victimId) return { executed: false };
-    if (strikerId === player.id || victimId === player.id) return { executed: false };
-    const striker = game.getPlayer(strikerId);
+    const [duelistId, victimId] = targetIds;
+    if (duelistId === victimId) return { executed: false };
+    if (duelistId === player.id || victimId === player.id) return { executed: false };
+    const duelist = game.getPlayer(duelistId);
     const victim = game.getPlayer(victimId);
-    if (!striker || !victim || striker.isDead || victim.isDead) return { executed: false };
-    if (striker.gender !== 'male' || victim.gender !== 'male') return { executed: false };
-    // 空城族:被杀者不能成为杀的目标(cannotBeTarget 修改器,官方离间 FAQ 同口径)
+    if (!duelist || !victim || duelist.isDead || victim.isDead) return { executed: false };
+    if (duelist.gender !== 'male' || victim.gender !== 'male') return { executed: false };
+    // 空城族:决斗目标不能成为决斗的目标(cannotBeTarget 决斗轴;
+    // 出决斗者是使用者非目标,不受空城限制)
     const effectResolver = game.getCardEffectResolver();
-    if (!effectResolver.canBeSlashTargetForced(victim)) return { executed: false };
+    if (!effectResolver.canBeForcedDuelTarget(victim)) return { executed: false };
 
-    // 轴4 cost:恰一张手牌(先验证,尚未变更)
+    // 轴4 cost:恰一张自己的牌(手牌或装备区;官方"弃置一张牌"任意牌口径,
+    // 判定区不参与)。provider 不可信:外来/他人 id 一律拒绝。
     const cardIds = (event.data.cardIds as string[]) ?? [];
     if (cardIds.length !== 1) return { executed: false };
     const costId = cardIds[0];
-    if (!player.hand.some((c) => c.id === costId)) return { executed: false };
+    const ownIds = new Set<string>(player.hand.map((c) => c.id));
+    for (const equip of Object.values(player.equipment)) {
+      if (equip) ownIds.add(equip.id);
+    }
+    if (!ownIds.has(costId)) return { executed: false };
 
     // ── 变更段(校验全过,零部分执行自此向下)──
     const discarded = game.discardCards(player.id, [costId]);
@@ -66,14 +75,16 @@ export function createLijianHandler(): SkillHandler {
       skillId: def.id,
       skillName: def.name,
       player: player.id,
-      slashSource: striker.id,
-      slashTarget: victim.id,
+      duelSource: duelist.id,
+      duelTarget: victim.id,
     });
 
-    await effectResolver.resolveForcedSlash(striker, victim);
+    // 无懈只抵决斗效果,不回滚离间本身(限一次已消耗/cost 已弃)——
+    // resolveForcedDuel 返回 cancelled 时技能仍算发动成功
+    await effectResolver.resolveForcedDuel(duelist, victim);
     return {
       executed: true,
-      data: { slashSource: striker.id, slashTarget: victim.id, discardedCount: 1 },
+      data: { duelSource: duelist.id, duelTarget: victim.id, discardedCount: 1 },
     };
   };
 }

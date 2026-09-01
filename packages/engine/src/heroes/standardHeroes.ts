@@ -448,7 +448,7 @@ const diaochan: HeroDefinition = {
     {
       id: 'lijian',
       name: '离间',
-      description: '出牌阶段限一次，你可以弃置一张牌并选择两名男性角色，令其中一名对另一名使用杀',
+      description: '出牌阶段限一次，你可以弃置一张牌并选择两名其他男性角色，然后令其中一名男性角色视为对另一名男性角色使用一张【决斗】',
       type: 'active',
       trigger: 'phaseStart:play',
       cost: [{ type: 'discardCards', min: 1, max: 1 }, { type: 'chooseTarget', count: 2, filter: { gender: 'male' } }],

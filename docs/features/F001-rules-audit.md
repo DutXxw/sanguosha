@@ -92,7 +92,7 @@ created: 2026-08-27
 
 ## 三、缺失面(F001 doc 未勾选扩展 + 本审计确认)
 
-- ~~交互型技能 handler:观星/缔盟/离间(F001 doc "尚未实现复杂效果"清单仍有效)~~ ✅ **三项全闭环**:观星(#9 viewTopRearrange 交互窗+AI v2 智能留顶)、离间(甲项 `23b6dce`,resolveForcedSlash 强制视为使用+SkillHandler async 化)、缔盟(乙项,手牌差动态弃牌 X=|两目标手牌差|+交换原语+AI 联合规划 planDimeng,离间 AI 缺 cardIds 死分支同批顺修)
+- ~~交互型技能 handler:观星/缔盟/离间(F001 doc "尚未实现复杂效果"清单仍有效)~~ ✅ **三项全闭环**:观星(#9 viewTopRearrange 交互窗+AI v2 智能留顶)、离间(甲项 `23b6dce`,强制视为使用+SkillHandler async 化;**P1 退回修单 2026-09-02**:主效果纠正为【决斗】——官网一手双源核实,pre-existing def 写"杀"未经核实即实现,review 抓出;`resolveForcedDuel` 原语=虚拟决斗+复用 duelLoop 轮流打杀+无懈窗口同真实锦囊(标准版可响应,界版"不能被响应"为加限制反证)+不计杀次数;P2a cost 含装备区(ownIds 范式);P2b GameRoom/OfflineGameMode useSkill `.then` 链补 `.catch` 对称 useCard)、缔盟(乙项,手牌差动态弃牌 X=|两目标手牌差|+交换原语+AI 联合规划 planDimeng,离间 AI 缺 cardIds 死分支同批顺修)。离间修单测试 9 例:5 红 4 绿(红f 曾被 p5 距离 2 掩蔽成空转绿,修单换距离 1 目标钉真轴)
 - 特殊机制:翻面/连环/兵粮寸断(doc 已列;兵粮寸断已闭环,丁项)
 - 1v1 三武将轮换制(当前 1v1=普通对局,无轮换)
 - 英雄杀(酒)、火攻等 EX 牌堆(有意排除,非遗漏)

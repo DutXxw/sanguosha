@@ -28,7 +28,7 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     ordered: true,
     gender: 'male',
     needCostCards: 1,
-    hint: '先点出杀者,再点被杀者(两名男性角色),并点一张手牌作弃置',
+    hint: '先点出决斗者,再点决斗目标(两名男性角色),点一张手牌或装备作弃置——目标先出杀,轮流打出,先断者受伤',
   },
   dimeng: {
     name: '缔盟',

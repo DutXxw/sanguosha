@@ -247,6 +247,17 @@ export class GameRoom {
                 success: result.executed,
               });
               this.broadcastGameState();
+            })
+            .catch((err) => {
+              // P2b:与 useCard 路径对称的防漂保护——provider 常规链不 reject
+              // (超时/断连均 resolve none),但引擎链内潜在 throw 不得成为
+              // 漂浮 rejection(Node ≥15 默认 crash 进程),优雅降级同 useCard。
+              console.error(`[GameRoom] useSkill failed for player ${player.playerId}:`, err);
+              this.emitToPlayer(socketId, 'game:error', {
+                action,
+                error: 'unknown',
+                message: err instanceof Error ? err.message : 'Internal server error',
+              });
             });
           return true;
         }
