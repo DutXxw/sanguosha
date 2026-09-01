@@ -142,7 +142,11 @@ export class OfflineGameMode {
 
     for (let i = 1; i < players.length; i++) {
       const aiId = players[i].id;
-      this.aiPlayers.set(aiId, new OfflineAIPlayer(aiId, this.game));
+      this.aiPlayers.set(aiId, new OfflineAIPlayer(aiId, this.game, {
+        // operator UX(2026-09-02):AI 每个动作落定即广播全量状态——旧流中间状态
+        // 憋到回合末,hp/手牌数变化全程不可见;配合 pacing 间隔构成可读节奏
+        onAction: () => this.broadcastGameState(),
+      }));
     }
 
     this.setupEventListeners();

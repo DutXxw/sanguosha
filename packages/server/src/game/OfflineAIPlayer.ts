@@ -4,15 +4,57 @@ import type { Game } from '@sanguosha/engine';
 import type { Card } from '@sanguosha/engine';
 import type { GameEvent, TimingEvent } from '@sanguosha/engine';
 
+/**
+ * AI 行动节奏(2026-09-02 operator UX 反馈):
+ * "ai的每步操作/每个阶段之间/每个动作之间都加一点点延时吧, 体验上会好很多"
+ *
+ * 现状盘点:AI 回合开始前 500ms(OfflineGameMode.runAITurn)与被动应答 500ms
+ * (prompt 回调)已有,但回合内部零停顿——出牌循环/技能/弃牌瞬时爆发,且
+ * game:state 全量广播憋到回合结束,玩家全程看不到 hp/手牌数变化。
+ *
+ * 交付:
+ * - actionMs:每个动作(出牌/技能)落定后的间隔;phaseMs:出牌→弃牌阶段间隔
+ * - onAction 钩子:每个动作落定即回调(OfflineGameMode 传 broadcastGameState,
+ *   中间状态即时可见),与间隔一起构成"动作→看到→下一动作"的可读节奏
+ * - 测试注入 {actionMs:0, phaseMs:0} 零拖慢;缺省值对齐既有 500ms 应答延时量级
+ */
+export interface AIPacingOptions {
+  /** 每个动作(出牌/技能)落定后的间隔 ms(缺省 600) */
+  actionMs?: number;
+  /** 出牌阶段→弃牌阶段切换间隔 ms(缺省 800) */
+  phaseMs?: number;
+  /** 动作落定回调(缺省无;OfflineGameMode 传 broadcastGameState) */
+  onAction?: (info: { playerId: string; action: 'playCard' | 'useSkill' }) => void;
+}
+
+const DEFAULT_ACTION_MS = 600;
+const DEFAULT_PHASE_MS = 800;
+
 export class OfflineAIPlayer {
   private playerId: string;
   private game: Game;
   private engine: AIDecisionEngine;
+  private actionMs: number;
+  private phaseMs: number;
+  private onAction?: AIPacingOptions['onAction'];
 
-  constructor(playerId: string, game: Game) {
+  constructor(playerId: string, game: Game, options?: AIPacingOptions) {
     this.playerId = playerId;
     this.game = game;
     this.engine = new AIDecisionEngine(game);
+    this.actionMs = options?.actionMs ?? DEFAULT_ACTION_MS;
+    this.phaseMs = options?.phaseMs ?? DEFAULT_PHASE_MS;
+    this.onAction = options?.onAction;
+  }
+
+  /** 观测点:缺省节奏值(测试/运维用) */
+  getDefaultPacing(): { actionMs: number; phaseMs: number } {
+    return { actionMs: DEFAULT_ACTION_MS, phaseMs: DEFAULT_PHASE_MS };
+  }
+
+  private pause(ms: number): Promise<void> {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   async takeTurn(): Promise<void> {
@@ -20,7 +62,10 @@ export class OfflineAIPlayer {
     if (!player || player.isDead) return;
 
     await this.playPhase();
-    
+
+    // 阶段间隔:出牌→弃牌的切换留出可感知的节奏
+    await this.pause(this.phaseMs);
+
     const phase = this.game.getPhaseMachine().getCurrentPhase();
     if (phase === 'discard') {
       await this.discardPhase();
@@ -34,7 +79,7 @@ export class OfflineAIPlayer {
     let maxIterations = 20;
     while (maxIterations-- > 0) {
       const action = this.engine.decidePlayPhase(player);
-      
+
       if (action.type === 'endPhase') {
         this.game.endPlayPhase();
         return;
@@ -46,7 +91,13 @@ export class OfflineAIPlayer {
           this.game.endPlayPhase();
           return;
         }
-        await this.game.useCard(this.playerId, action.cardId, action.targetIds ?? []);
+        const result = await this.game.useCard(this.playerId, action.cardId, action.targetIds ?? []);
+        // 动作节奏:先广播(钩子)再等待——状态可见与间隔构成可读节奏;
+        // 失败动作零状态变更(V2-A 零部分执行),不广播不等待
+        if (result.success) {
+          this.onAction?.({ playerId: this.playerId, action: 'playCard' });
+          await this.pause(this.actionMs);
+        }
       } else if (action.type === 'useSkill' && action.skillId) {
         const resolver = this.game.getSkillResolver();
         const def = resolver.getSkill(action.skillId);
@@ -63,7 +114,11 @@ export class OfflineAIPlayer {
         };
         if (resolver.canTrigger(action.skillId, event)) {
           // 甲·离间起 resolve 可返回 Promise——AI 侧在 async 上下文,await 链落定
-          await resolver.resolve(action.skillId, this.game, player, event);
+          const result = await resolver.resolve(action.skillId, this.game, player, event);
+          if (result.executed) {
+            this.onAction?.({ playerId: this.playerId, action: 'useSkill' });
+            await this.pause(this.actionMs);
+          }
         }
       } else {
         this.game.endPlayPhase();
