@@ -487,7 +487,7 @@
   color: var(--sg-ink-accent);
 }
 
-/* ── 编辑器屏(App 内联返回条迁出) ────────────────────── */
+/* ── 编辑器屏(批④:App 返回条 + HeroEditor 表单层) ────── */
 .sg-editor {
   font-family: var(--sg-font-ui);
 }
@@ -511,4 +511,232 @@
 .sg-editor-bar__back:hover {
   border-color: #b9bdc4;
   box-shadow: var(--sg-shadow-sm);
+}
+
+/* HeroEditor 页面骨架 */
+.sg-editor__page {
+  padding: 20px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.sg-editor__title {
+  margin: 0 0 20px;
+}
+
+.sg-editor__section {
+  margin: 0 0 var(--sg-space-3);
+}
+
+.sg-editor__row {
+  display: flex;
+  gap: var(--sg-space-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--sg-space-4);
+}
+
+/* 技能卡内字段行(无外边距;--mt 顶部贴 8px) */
+.sg-editor__fields {
+  display: flex;
+  gap: var(--sg-space-2);
+  flex-wrap: wrap;
+}
+
+.sg-editor__fields--mt {
+  margin-top: var(--sg-space-2);
+}
+
+.sg-editor__block--mt {
+  margin-top: var(--sg-space-2);
+}
+
+.sg-editor__field {
+  min-width: 0;
+}
+
+.sg-editor__field--grow {
+  flex: 1;
+  min-width: 200px;
+}
+
+.sg-editor__field--grow-sm {
+  flex: 1;
+  min-width: 120px;
+}
+
+.sg-editor__field--center {
+  display: flex;
+  align-items: center;
+}
+
+.sg-editor__label {
+  display: block;
+  margin-bottom: var(--sg-space-1);
+  font-weight: bold;
+  font-size: 13px;
+  color: #555;
+}
+
+.sg-editor__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.sg-editor__check-text {
+  font-size: 14px;
+}
+
+/* 表单控件(输入/下拉/文本域共用) */
+.sg-editor__input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--sg-gray-2);
+  border-radius: var(--sg-radius-sm);
+  font-size: 14px;
+  box-sizing: border-box;
+  transition: border-color var(--sg-transition);
+}
+
+.sg-editor__input:focus {
+  outline: none;
+  border-color: var(--sg-color-cost);
+}
+
+.sg-editor__input--hp {
+  width: 80px;
+}
+
+.sg-editor__input--code {
+  min-height: 60px;
+  font-family: monospace;
+  font-size: 12px;
+}
+
+.sg-editor__input--tall {
+  min-height: 80px;
+  font-family: monospace;
+  font-size: 12px;
+}
+
+/* 技能卡 */
+.sg-editor__skill-card {
+  border: 1px solid var(--sg-gray-2);
+  border-radius: var(--sg-radius-md);
+  padding: var(--sg-space-4);
+  margin-bottom: var(--sg-space-3);
+  background: #fafafa;
+}
+
+.sg-editor__skill-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--sg-space-2);
+}
+
+.sg-editor__skill-name {
+  font-size: 14px;
+}
+
+/* 按钮体系 */
+.sg-editor__btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  color: var(--sg-white);
+  font-size: 14px;
+  cursor: pointer;
+  transition: filter var(--sg-transition);
+}
+
+.sg-editor__btn:hover {
+  filter: brightness(1.08);
+}
+
+.sg-editor__btn--export {
+  background: var(--sg-color-info);
+}
+
+.sg-editor__btn--download {
+  background: var(--sg-color-targeted);
+}
+
+.sg-editor__btn--import {
+  margin-top: var(--sg-space-2);
+  padding: 6px 12px;
+  border-radius: var(--sg-radius-sm);
+  background: var(--sg-color-selected);
+  font-size: 14px;
+}
+
+.sg-editor__btn--del {
+  padding: 2px var(--sg-space-2);
+  border-radius: var(--sg-radius-sm);
+  background: var(--sg-color-danger);
+  font-size: 12px;
+}
+
+.sg-editor__btn-add {
+  padding: 8px 16px;
+  border: 1px dashed #999;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sg-gray-3);
+  cursor: pointer;
+  margin-bottom: var(--sg-space-4);
+  transition: border-color var(--sg-transition), color var(--sg-transition);
+}
+
+.sg-editor__btn-add:hover {
+  border-color: var(--sg-color-cost);
+  color: var(--sg-color-cost);
+}
+
+/* 校验错误面板 */
+.sg-editor__errors {
+  background: #ffebee;
+  border-radius: var(--sg-radius-md);
+  padding: var(--sg-space-3);
+  margin-bottom: var(--sg-space-4);
+}
+
+.sg-editor__error {
+  color: #c62828;
+  font-size: 13px;
+}
+
+/* 导出结果 */
+.sg-editor__output {
+  margin-bottom: var(--sg-space-4);
+}
+
+.sg-editor__h3 {
+  margin: 0 0 var(--sg-space-2);
+  font-size: 14px;
+  color: var(--sg-gray-3);
+}
+
+.sg-editor__pre {
+  margin: 0;
+  background: #1e1e2e;
+  color: #a6e3a1;
+  padding: var(--sg-space-3);
+  border-radius: var(--sg-radius-md);
+  font-size: 12px;
+  overflow: auto;
+}
+
+/* 导入卡 */
+.sg-editor__import-card {
+  border: 1px solid var(--sg-gray-2);
+  border-radius: var(--sg-radius-md);
+  padding: var(--sg-space-4);
+  background: var(--sg-gray-1);
+}
+
+.sg-editor__actions {
+  display: flex;
+  gap: var(--sg-space-2);
+  margin-bottom: var(--sg-space-4);
 }

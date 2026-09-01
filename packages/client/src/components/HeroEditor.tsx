@@ -1,6 +1,13 @@
 import React, { useState, useCallback } from 'react';
 import type { HeroDefinition, SkillDefinition, Faction, Gender, SkillType } from '@sanguosha/shared';
 
+/**
+ * 武将编辑器(批④:38 处内联样式迁往 styles/screens.css 的 sg-editor__* 类,2026-09-02)。
+ * 表单/导出/导入逻辑零变更;共享 inputStyle/labelStyle 对象由 .sg-editor__input/
+ * .sg-editor__label 类承载。色值收敛:删除红→--sg-color-danger、下载绿→--sg-color-targeted、
+ * 导入橙→--sg-color-selected、导出蓝→--sg-color-info(新令牌)。
+ */
+
 const FACTIONS: { value: Faction; label: string }[] = [
   { value: 'shu', label: '蜀' },
   { value: 'wei', label: '魏' },
@@ -167,109 +174,94 @@ export function HeroEditor() {
     }
   }, [importJson]);
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%', padding: '6px 10px', borderRadius: '4px',
-    border: '1px solid #ddd', fontSize: '14px', boxSizing: 'border-box',
-  };
-
-  const labelStyle: React.CSSProperties = {
-    display: 'block', marginBottom: '4px', fontWeight: 'bold', fontSize: '13px', color: '#555',
-  };
-
   return (
-    <div style={{ fontFamily: 'sans-serif', padding: '20px', maxWidth: '900px', margin: '0 auto' }}>
-      <h1 style={{ marginBottom: '20px' }}>📝 武将编辑器</h1>
+    <div className="sg-editor__page">
+      <h1 className="sg-editor__title">📝 武将编辑器</h1>
 
-      <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '16px' }}>
-        <div style={{ flex: '1', minWidth: '200px' }}>
-          <label style={labelStyle}>武将 ID</label>
-          <input style={inputStyle} value={hero.id} onChange={(e) => updateHero('id', e.target.value)} placeholder="例: custom-hero" />
+      <div className="sg-editor__row">
+        <div className="sg-editor__field sg-editor__field--grow">
+          <label className="sg-editor__label">武将 ID</label>
+          <input className="sg-editor__input" value={hero.id} onChange={(e) => updateHero('id', e.target.value)} placeholder="例: custom-hero" />
         </div>
-        <div style={{ flex: '1', minWidth: '200px' }}>
-          <label style={labelStyle}>武将名称</label>
-          <input style={inputStyle} value={hero.name} onChange={(e) => updateHero('name', e.target.value)} placeholder="例: 奉孝" />
+        <div className="sg-editor__field sg-editor__field--grow">
+          <label className="sg-editor__label">武将名称</label>
+          <input className="sg-editor__input" value={hero.name} onChange={(e) => updateHero('name', e.target.value)} placeholder="例: 奉孝" />
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '16px' }}>
-        <div>
-          <label style={labelStyle}>势力</label>
-          <select style={inputStyle} value={hero.faction} onChange={(e) => updateHero('faction', e.target.value as Faction)}>
+      <div className="sg-editor__row">
+        <div className="sg-editor__field">
+          <label className="sg-editor__label">势力</label>
+          <select className="sg-editor__input" value={hero.faction} onChange={(e) => updateHero('faction', e.target.value as Faction)}>
             {FACTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
           </select>
         </div>
-        <div>
-          <label style={labelStyle}>体力</label>
-          <input type="number" min={1} max={10} style={{ ...inputStyle, width: '80px' }} value={hero.maxHp} onChange={(e) => updateHero('maxHp', Number(e.target.value))} />
+        <div className="sg-editor__field">
+          <label className="sg-editor__label">体力</label>
+          <input type="number" min={1} max={10} className="sg-editor__input sg-editor__input--hp" value={hero.maxHp} onChange={(e) => updateHero('maxHp', Number(e.target.value))} />
         </div>
-        <div>
-          <label style={labelStyle}>性别</label>
-          <select style={inputStyle} value={hero.gender || 'male'} onChange={(e) => updateHero('gender', e.target.value as Gender)}>
+        <div className="sg-editor__field">
+          <label className="sg-editor__label">性别</label>
+          <select className="sg-editor__input" value={hero.gender || 'male'} onChange={(e) => updateHero('gender', e.target.value as Gender)}>
             <option value="male">男</option>
             <option value="female">女</option>
           </select>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+        <div className="sg-editor__field sg-editor__field--center">
+          <label className="sg-editor__check">
             <input type="checkbox" checked={hero.isLord || false} onChange={(e) => updateHero('isLord', e.target.checked)} />
-            <span style={{ fontSize: '14px' }}>主公</span>
+            <span className="sg-editor__check-text">主公</span>
           </label>
         </div>
       </div>
 
-      <h2 style={{ marginBottom: '12px' }}>技能列表</h2>
+      <h2 className="sg-editor__section">技能列表</h2>
       {skills.map((skill, index) => (
-        <div key={index} style={{
-          border: '1px solid #ddd', borderRadius: '8px', padding: '16px',
-          marginBottom: '12px', background: '#fafafa',
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <strong style={{ fontSize: '14px' }}>技能 {index + 1}</strong>
+        <div key={index} className="sg-editor__skill-card">
+          <div className="sg-editor__skill-head">
+            <strong className="sg-editor__skill-name">技能 {index + 1}</strong>
             {skills.length > 1 && (
-              <button onClick={() => removeSkill(index)} style={{
-                padding: '2px 8px', borderRadius: '4px', border: 'none',
-                background: '#e74c3c', color: '#fff', cursor: 'pointer', fontSize: '12px',
-              }}>删除</button>
+              <button className="sg-editor__btn sg-editor__btn--del" onClick={() => removeSkill(index)}>删除</button>
             )}
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <div style={{ flex: '1', minWidth: '120px' }}>
-              <label style={labelStyle}>技能 ID</label>
-              <input style={inputStyle} value={skill.id || ''} onChange={(e) => updateSkill(index, 'id', e.target.value)} placeholder="tiance" />
+          <div className="sg-editor__fields">
+            <div className="sg-editor__field sg-editor__field--grow-sm">
+              <label className="sg-editor__label">技能 ID</label>
+              <input className="sg-editor__input" value={skill.id || ''} onChange={(e) => updateSkill(index, 'id', e.target.value)} placeholder="tiance" />
             </div>
-            <div style={{ flex: '1', minWidth: '120px' }}>
-              <label style={labelStyle}>技能名称</label>
-              <input style={inputStyle} value={skill.name || ''} onChange={(e) => updateSkill(index, 'name', e.target.value)} placeholder="天策" />
+            <div className="sg-editor__field sg-editor__field--grow-sm">
+              <label className="sg-editor__label">技能名称</label>
+              <input className="sg-editor__input" value={skill.name || ''} onChange={(e) => updateSkill(index, 'name', e.target.value)} placeholder="天策" />
             </div>
-            <div>
-              <label style={labelStyle}>类型</label>
-              <select style={inputStyle} value={skill.type || 'active'} onChange={(e) => updateSkill(index, 'type', e.target.value)}>
+            <div className="sg-editor__field">
+              <label className="sg-editor__label">类型</label>
+              <select className="sg-editor__input" value={skill.type || 'active'} onChange={(e) => updateSkill(index, 'type', e.target.value)}>
                 {SKILL_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
           </div>
-          <div style={{ marginTop: '8px' }}>
-            <label style={labelStyle}>描述</label>
-            <input style={inputStyle} value={skill.description || ''} onChange={(e) => updateSkill(index, 'description', e.target.value)} placeholder="出牌阶段限一次，你可以..." />
+          <div className="sg-editor__block--mt">
+            <label className="sg-editor__label">描述</label>
+            <input className="sg-editor__input" value={skill.description || ''} onChange={(e) => updateSkill(index, 'description', e.target.value)} placeholder="出牌阶段限一次，你可以..." />
           </div>
-          <div style={{ marginTop: '8px' }}>
-            <label style={labelStyle}>触发时机 (trigger)</label>
-            <input style={inputStyle} value={skill.trigger || ''} onChange={(e) => updateSkill(index, 'trigger', e.target.value)} placeholder="phaseStart:play" />
+          <div className="sg-editor__block--mt">
+            <label className="sg-editor__label">触发时机 (trigger)</label>
+            <input className="sg-editor__input" value={skill.trigger || ''} onChange={(e) => updateSkill(index, 'trigger', e.target.value)} placeholder="phaseStart:play" />
           </div>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-            <div style={{ flex: '1' }}>
-              <label style={labelStyle}>Cost (JSON)</label>
+          <div className="sg-editor__fields sg-editor__fields--mt">
+            <div className="sg-editor__field sg-editor__field--grow">
+              <label className="sg-editor__label">Cost (JSON)</label>
               <textarea
-                style={{ ...inputStyle, minHeight: '60px', fontFamily: 'monospace', fontSize: '12px' }}
+                className="sg-editor__input sg-editor__input--code"
                 value={skill.costJson || ''}
                 onChange={(e) => updateSkill(index, 'costJson', e.target.value)}
                 placeholder='[{"type":"discardCards","min":1,"filter":{"color":"black"}}]'
               />
             </div>
-            <div style={{ flex: '1' }}>
-              <label style={labelStyle}>Effect (JSON)</label>
+            <div className="sg-editor__field sg-editor__field--grow">
+              <label className="sg-editor__label">Effect (JSON)</label>
               <textarea
-                style={{ ...inputStyle, minHeight: '60px', fontFamily: 'monospace', fontSize: '12px' }}
+                className="sg-editor__input sg-editor__input--code"
                 value={skill.effectJson || ''}
                 onChange={(e) => updateSkill(index, 'effectJson', e.target.value)}
                 placeholder='[{"type":"drawCards","count":2}]'
@@ -279,52 +271,35 @@ export function HeroEditor() {
         </div>
       ))}
 
-      <button onClick={addSkill} style={{
-        padding: '8px 16px', borderRadius: '6px', border: '1px dashed #999',
-        background: 'transparent', cursor: 'pointer', marginBottom: '16px', color: '#666',
-      }}>+ 添加技能</button>
+      <button className="sg-editor__btn-add" onClick={addSkill}>+ 添加技能</button>
 
       {errors.length > 0 && (
-        <div style={{ background: '#ffebee', borderRadius: '8px', padding: '12px', marginBottom: '16px' }}>
-          {errors.map((err, i) => <div key={i} style={{ color: '#c62828', fontSize: '13px' }}>⚠️ {err}</div>)}
+        <div className="sg-editor__errors">
+          {errors.map((err, i) => <div key={i} className="sg-editor__error">⚠️ {err}</div>)}
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-        <button onClick={handleExport} style={{
-          padding: '8px 16px', borderRadius: '6px', border: 'none',
-          background: '#2196f3', color: '#fff', cursor: 'pointer',
-        }}>📋 导出 JSON</button>
-        <button onClick={handleDownload} style={{
-          padding: '8px 16px', borderRadius: '6px', border: 'none',
-          background: '#4caf50', color: '#fff', cursor: 'pointer',
-        }}>💾 下载文件</button>
+      <div className="sg-editor__actions">
+        <button className="sg-editor__btn sg-editor__btn--export" onClick={handleExport}>📋 导出 JSON</button>
+        <button className="sg-editor__btn sg-editor__btn--download" onClick={handleDownload}>💾 下载文件</button>
       </div>
 
       {jsonOutput && (
-        <div style={{ marginBottom: '16px' }}>
-          <h3 style={{ fontSize: '14px', color: '#666' }}>导出结果</h3>
-          <pre style={{
-            background: '#1e1e2e', color: '#a6e3a1', padding: '12px',
-            borderRadius: '8px', fontSize: '12px', overflow: 'auto',
-          }}>{jsonOutput}</pre>
+        <div className="sg-editor__output">
+          <h3 className="sg-editor__h3">导出结果</h3>
+          <pre className="sg-editor__pre">{jsonOutput}</pre>
         </div>
       )}
 
-      <div style={{
-        border: '1px solid #ddd', borderRadius: '8px', padding: '16px', background: '#f5f5f5',
-      }}>
-        <h3 style={{ marginBottom: '8px' }}>📥 导入 JSON</h3>
+      <div className="sg-editor__import-card">
+        <h3 className="sg-editor__h3">📥 导入 JSON</h3>
         <textarea
-          style={{ ...inputStyle, minHeight: '80px', fontFamily: 'monospace', fontSize: '12px' }}
+          className="sg-editor__input sg-editor__input--tall"
           value={importJson}
           onChange={(e) => setImportJson(e.target.value)}
           placeholder='{"id":"yj-fengxiao","name":"奉孝","faction":"wei","maxHp":3,...}'
         />
-        <button onClick={handleImport} style={{
-          marginTop: '8px', padding: '6px 12px', borderRadius: '4px',
-          border: 'none', background: '#ff9800', color: '#fff', cursor: 'pointer',
-        }}>导入</button>
+        <button className="sg-editor__btn sg-editor__btn--import" onClick={handleImport}>导入</button>
       </div>
     </div>
   );

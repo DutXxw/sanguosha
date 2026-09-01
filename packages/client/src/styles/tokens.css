@@ -17,6 +17,7 @@
   --sg-color-cost: #2471a3;           /* 技能 cost 选牌蓝 */
   --sg-color-material: #8e44ad;       /* 蛇矛素材紫 */
   --sg-color-danger: #e74c3c;
+  --sg-color-info: #2196f3;           /* 编辑器导出等中性操作蓝 */
   --sg-color-muted: #999;
 
   /* 中性色阶 */
