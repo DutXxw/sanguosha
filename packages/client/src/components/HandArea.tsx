@@ -26,17 +26,7 @@ export const HandArea: React.FC<HandAreaProps> = ({
   const filterCard = currentPrompt?.cardFilter;
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        gap: '8px',
-        padding: '8px',
-        background: 'rgba(255, 255, 255, 0.9)',
-        borderRadius: '8px',
-        flexWrap: 'wrap',
-        maxWidth: '500px',
-      }}
-    >
+    <div className="sg-hand">
       {cards.map((card) => (
         <Card
           key={card.id}

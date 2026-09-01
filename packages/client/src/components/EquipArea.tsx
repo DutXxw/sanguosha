@@ -12,19 +12,9 @@ interface EquipAreaProps {
 
 export const EquipArea: React.FC<EquipAreaProps> = ({ equip, onCardClick, skillCostCardIds }) => {
   return (
-    <div
-      style={{
-        display: 'flex',
-        gap: '4px',
-        padding: '4px',
-        background: 'rgba(255, 255, 255, 0.7)',
-        borderRadius: '4px',
-        minHeight: '100px',
-        alignItems: 'center',
-      }}
-    >
+    <div className="sg-zone">
       {!equip || equip.length === 0 ? (
-        <div style={{ color: '#999', fontSize: '12px' }}>装备区（空）</div>
+        <div className="sg-zone--empty-label">装备区（空）</div>
       ) : (
         equip.map((card) => (
           <Card

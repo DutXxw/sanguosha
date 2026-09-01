@@ -73,20 +73,7 @@ export const Card: React.FC<CardProps> = ({
   if (isBack || card.name === 'card_back') {
     return (
       <div
-        style={{
-          width: '60px',
-          height: '90px',
-          border: '1px solid #ddd',
-          borderRadius: '4px',
-          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: '#fff',
-          fontSize: '24px',
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          opacity: disabled ? 0.5 : 1,
-        }}
+        className={`sg-card sg-card--back${disabled ? ' sg-card--disabled' : ''}`}
         onClick={disabled ? undefined : onClick}
       >
         ?
@@ -96,37 +83,26 @@ export const Card: React.FC<CardProps> = ({
 
   const suitSymbol = SUIT_SYMBOLS[card.suit];
   const suitColor = SUIT_COLORS[card.suit];
+  const suitClass = suitColor === SUIT_COLORS.heart || suitColor === SUIT_COLORS.diamond
+    ? ' sg-card__suit--red'
+    : '';
+
+  const stateClasses = [
+    selected ? ' sg-card--selected' : '',
+    material ? ' sg-card--material' : '',
+    skillCost ? ' sg-card--cost' : '',
+    disabled || greyed ? ' sg-card--disabled' : '',
+  ].join('');
 
   return (
-    <div
-      style={{
-        width: '60px',
-        height: '90px',
-        border: material
-          ? '2px dashed #8e44ad'
-          : skillCost
-            ? '2px dashed #2471a3'
-            : selected
-              ? '2px solid #f39c12'
-              : '1px solid #ddd',
-        borderRadius: '4px',
-        background: '#fff',
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '4px',
-        cursor: disabled || greyed ? 'not-allowed' : 'pointer',
-        opacity: disabled || greyed ? 0.4 : 1,
-        boxSizing: 'border-box',
-      }}
-      onClick={disabled || greyed ? undefined : onClick}
-    >
-      <div style={{ fontSize: '12px', color: suitColor, fontWeight: 'bold' }}>
+    <div className={`sg-card${stateClasses}`} onClick={disabled || greyed ? undefined : onClick}>
+      <div className={`sg-card__suit${suitClass}`}>
         {suitSymbol} {card.number}
       </div>
-      <div style={{ fontSize: '10px', marginTop: 'auto', wordBreak: 'break-all' }}>
+      <div className="sg-card__name">
         {card.name}
       </div>
-      <div style={{ fontSize: '8px', color: '#999', marginTop: '2px' }}>
+      <div className="sg-card__type">
         {card.type}
       </div>
     </div>

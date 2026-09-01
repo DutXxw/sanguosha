@@ -43,41 +43,23 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     currentPrompt.type !== 'chooseFromZone';
 
   return (
-    <div style={{ padding: '16px', background: '#f5f5f5', minHeight: '100vh' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '16px',
-          padding: '8px',
-          background: '#fff',
-          borderRadius: '8px',
-        }}
-      >
-        <h2 style={{ margin: 0 }}>三国杀 Online</h2>
-        <div style={{ fontSize: '14px', color: '#666' }}>当前阶段: {phase}</div>
+    <div className="sg-board">
+      <div className="sg-board__header">
+        <h2>三国杀 Online</h2>
+        <div className="sg-board__phase">当前阶段: <strong>{phase}</strong></div>
       </div>
 
       {showDefaultPrompt && (
-        <div
-          style={{
-            background: '#fff3cd',
-            border: '1px solid #ffc107',
-            borderRadius: '8px',
-            padding: '12px',
-            marginBottom: '16px',
-          }}
-        >
-          <div style={{ fontWeight: 'bold', marginBottom: '8px' }}>
+        <div className="sg-prompt">
+          <div className="sg-prompt__title">
             {currentPrompt.message}
             {promptQueue.length > 1 && (
-              <span style={{ fontSize: '12px', color: '#856404', marginLeft: '8px' }}>
+              <span className="sg-prompt__queue">
                 (队列: {promptQueue.length})
               </span>
             )}
           </div>
-          <div style={{ fontSize: '12px', color: '#856404' }}>
+          <div className="sg-prompt__meta">
             类型: {currentPrompt.type}
             {currentPrompt.cardFilter && (
               <span> | 筛选: {JSON.stringify(currentPrompt.cardFilter)}</span>
@@ -87,20 +69,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             )}
           </div>
           {(needsTarget || selectedPlayerIds.length > 0) && (
-            <div style={{ fontSize: '12px', color: '#155724', marginTop: '4px' }}>
+            <div className="sg-prompt__meta-hint">
               {selectedPlayerIds.length > 0 ? `已选目标: ${selectedPlayerIds.join(', ')}` : '点击玩家头像选择目标'}
             </div>
           )}
         </div>
       )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '16px',
-        }}
-      >
+      <div className="sg-board__grid">
         {playersWithCurrent.map((player) => (
           <PlayerSeat
             key={player.id}
