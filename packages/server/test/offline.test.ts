@@ -73,6 +73,34 @@ describe('OfflineGameMode 集成', () => {
     expect(phaseAfter).toBe('discard');
   });
 
+  it('体验优化①: 弃牌无需弃(requirement=0)时弃牌阶段自动跳过,零点击移交下一回合', async () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+    });
+
+    game.start();
+
+    // human 是 lord,pass 出牌阶段进入弃牌阶段(起手 4+2=6 张,req=hand-hp≥1)
+    game.handleHumanAction({ type: 'pass' });
+    expect(game.getGame().getPhaseMachine().getCurrentPhase()).toBe('discard');
+
+    // 逐张弃到 req=0(弃牌交互本体不变)
+    const gameCore = game.getGame();
+    let guard = 0;
+    while (gameCore.getDiscardRequirement('human') > 0 && guard++ < 20) {
+      const human = gameCore.getPlayer('human')!;
+      game.handleHumanAction({ type: 'discard', cardIds: [human.hand[0].id] });
+    }
+    expect(gameCore.getDiscardRequirement('human')).toBe(0);
+
+    // 修前:停回 discard 等玩家手点"过";修后:最后一张弃完自动移交回合
+    expect(gameCore.getPhaseMachine().getCurrentPhase()).not.toBe('discard');
+    expect(gameCore.getCurrentPlayer().id).not.toBe('human');
+  }, 10000);
+
   it('应该处理 playCard action', () => {
     const game = new OfflineGameMode({
       humanPlayerId: 'human',

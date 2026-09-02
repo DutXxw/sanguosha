@@ -21,6 +21,7 @@ import { API_BASE } from './apiBase';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
+import { PHASE_LABELS } from './types';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
 
@@ -179,7 +180,8 @@ function App() {
               enqueuePrompt(ev.data as GamePrompt);
             } else if (ev.event === 'game:phaseStart') {
               const d = ev.data as { phase?: string; player?: string };
-              if (d.phase) addLogEntry(`📖 ${d.player || ''} 进入 ${d.phase} 阶段`);
+              // 体验优化②(BACKLOG): 阶段名中文化,未知值回退引擎原值
+              if (d.phase) addLogEntry(`📖 ${d.player || ''} 进入 ${PHASE_LABELS[d.phase] ?? d.phase} 阶段`);
             } else if (ev.event === 'game:cardUsed') {
               const d = ev.data as { source?: string; cardName?: string };
               addLogEntry(`🃏 ${d.source || ''} 使用 ${d.cardName || ''}`);
@@ -240,7 +242,8 @@ function App() {
 
     const handlePhaseStart = (data: { phase: string; player?: string }) => {
       if (data.phase) setPhase(data.phase);
-      if (data.player) addLogEntry(`📖 ${data.player} 进入 ${data.phase} 阶段`);
+      // 体验优化②(BACKLOG): 阶段名中文化,未知值回退引擎原值
+      if (data.player) addLogEntry(`📖 ${data.player} 进入 ${PHASE_LABELS[data.phase] ?? data.phase} 阶段`);
     };
 
     const handlePrompt = (prompt: GamePrompt) => {

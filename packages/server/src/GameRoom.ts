@@ -218,6 +218,9 @@ export class GameRoom {
         }
         this.emitToPlayer(socketId, 'game:actionResult', { action, success: true });
         this.broadcastGameState();
+        // 体验优化①(BACKLOG 2026-08-29): 弃够(req=0)即自动移交下一回合,
+        // 不等玩家再点一次"过"
+        this.autoEndDiscardIfSettled(player.playerId);
         return true;
       }
       case 'useSkill': {
@@ -289,6 +292,26 @@ export class GameRoom {
       default:
         return false;
     }
+  }
+
+  /**
+   * 体验优化①(BACKLOG 2026-08-29,operator 08-31 实测再次确认): 弃牌阶段无需弃
+   * (手牌≤体力,官方语义本无动作)时自动结束弃牌阶段,省一次手动"过"。
+   * 两个触发面:phaseStart(discard) 进入时 req=0 / discard action 弃够时。
+   * 防双跑:引擎 endDiscardPhase 相位门禁(非 discard 相位直接 return)天然兜底——
+   * 玩家同帧 pass 与本自动推进竞态时,后到者零副作用。
+   */
+  private autoEndDiscardIfSettled(playerId: string): void {
+    if (!this.game) return;
+    if (this.game.getCurrentPlayer().id !== playerId) return;
+    if (this.game.getPhaseMachine().getCurrentPhase() !== 'discard') return;
+    if (this.game.getDiscardRequirement(playerId) > 0) return;
+    // V2-D 同理由:endDiscardPhase 异步含下一回合装配,广播随装配完成
+    this.game.endDiscardPhase().then(() => {
+      this.broadcastGameState();
+    }).catch((err) => {
+      console.error(`[GameRoom] auto endDiscardPhase failed:`, err);
+    });
   }
 
   getPlayerCount(): number {
@@ -439,6 +462,9 @@ export class GameRoom {
             timeout: 30,
           };
           this.responseProvider?.askForResponse(discardPrompt, currentPlayer, this.game!);
+        } else {
+          // 体验优化①: 无需弃牌时不发弃牌窗,直接自动移交下一回合
+          this.autoEndDiscardIfSettled(currentPlayer.id);
         }
       }
     });

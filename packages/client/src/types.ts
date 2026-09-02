@@ -36,3 +36,13 @@ export const FACTION_NAMES: Record<string, string> = {
   qun: '群',
   god: '神',
 };
+
+/** 引擎 PhaseMachine.PHASE_ORDER 的阶段中文名(日志展示用,未知值回退原值) */
+export const PHASE_LABELS: Record<string, string> = {
+  prepare: '准备',
+  judge: '判定',
+  draw: '摸牌',
+  play: '出牌',
+  discard: '弃牌',
+  end: '结束',
+};

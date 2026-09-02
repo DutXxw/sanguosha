@@ -197,6 +197,9 @@ export class OfflineGameMode {
         }
         this.emitToHuman('game:actionResult', { action, success: true });
         this.broadcastGameState();
+        // 体验优化①(BACKLOG 2026-08-29): 弃够(req=0)即自动移交下一回合,
+        // 不等玩家再点一次"过"
+        this.autoEndDiscardIfSettled();
         return true;
       }
       case 'useSkill': {
@@ -292,6 +295,28 @@ export class OfflineGameMode {
     };
   }
 
+  /**
+   * 体验优化①(BACKLOG 2026-08-29,operator 08-31 实测再次确认): 弃牌阶段无需弃
+   * (手牌≤体力,官方语义本无动作)时自动结束弃牌阶段,省一次手动"过"。
+   * 两个触发面:phaseStart(discard) 进入时 req=0 / discard action 弃够时。
+   * 仅限人类回合——AI 回合由 OfflineAIPlayer.discardPhase 自行推进,此处介入
+   * 会双重移交。防双跑:引擎 endDiscardPhase 相位门禁(非 discard 相位直接
+   * return)天然兜底,玩家同帧 pass 与本自动推进竞态时后到者零副作用。
+   */
+  private autoEndDiscardIfSettled(): void {
+    if (this.game.getCurrentPlayer().id !== this.humanPlayerId) return;
+    if (this.game.getPhaseMachine().getCurrentPhase() !== 'discard') return;
+    if (this.game.getDiscardRequirement(this.humanPlayerId) > 0) return;
+    // V2-D 同理由:endDiscardPhase 异步含下一回合装配,广播+AI 推进随装配完成,
+    // 否则 AI 会在相位就绪前 takeTurn 而 no-op 卡死回合
+    this.game.endDiscardPhase().then(() => {
+      this.broadcastGameState();
+      this.runAITurn();
+    }).catch((err) => {
+      console.error(`[OfflineGameMode] auto endDiscardPhase failed:`, err);
+    });
+  }
+
   private setupEventListeners(): void {
     const bus = this.game.getEventBus();
 
@@ -305,6 +330,11 @@ export class OfflineGameMode {
 
     bus.on('phaseStart', (event) => {
       this.emitToHuman('game:phaseStart', event.data);
+      // 体验优化①: 人类回合进入弃牌阶段且无需弃牌时,自动移交下一回合
+      // (AI 回合方法内自查跳过,由 OfflineAIPlayer 自行推进)
+      if (event.data.phase === 'discard') {
+        this.autoEndDiscardIfSettled();
+      }
     });
 
     bus.on('cardUsed', (event) => {
