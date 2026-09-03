@@ -501,20 +501,35 @@ export class GameRoom {
 
     // V2-D:开局回合装配含判定阶段(延时锦囊结算/闪电濒死链,异步),
     // 状态广播等装配完成,保证客户端见到的首个 state 已含回合摸牌与判定结果
+    // flake #10 定位仪表(2026-09-04):「慢 vs 丢」判据。装配完成时长+送达计数一行日志——
+    // 「丢」形态里只有 start() 拒绝原本有日志,挂起/断线误跳过均无痕迹。判读表(预注册):
+    // 日志在且时长<1s sent=N skipped=0 → 广播已发,丢在传输/客户端面;
+    // 时长>10s → 装配慢,预算再议;skipped>0 → disconnected 误标真 bug 面;
+    // 日志不在且无 failed → start() await 挂死,engine 装配真 bug 面;
+    // failed 日志在 → start() 拒绝。
+    const startT0 = Date.now();
     this.game.start().then(() => {
-      this.broadcastGameState();
+      const { sent, skipped } = this.broadcastGameState();
+      console.log(
+        `[GameRoom] game ${this.id} start assembly done in ${Date.now() - startT0}ms, state sent to ${sent} players (skipped ${skipped} disconnected)`,
+      );
     }).catch((err) => {
-      console.error(`[GameRoom] game start failed:`, err);
+      console.error(`[GameRoom] game start failed after ${Date.now() - startT0}ms:`, err);
     });
   }
 
-  private broadcastGameState(): void {
-    if (!this.game) return;
+  private broadcastGameState(): { sent: number; skipped: number } {
+    if (!this.game) return { sent: 0, skipped: 0 };
 
     const state = this.game.getState();
+    let sent = 0;
+    let skipped = 0;
 
     for (const player of this.players) {
-      if (player.disconnected) continue;
+      if (player.disconnected) {
+        skipped += 1;
+        continue;
+      }
 
       const playerState = {
         ...state,
@@ -542,7 +557,9 @@ export class GameRoom {
       };
 
       this.emitToPlayer(player.socketId, 'game:state', playerState);
+      sent += 1;
     }
+    return { sent, skipped };
   }
 
   private destroy(): void {
