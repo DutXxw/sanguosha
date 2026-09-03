@@ -2,7 +2,7 @@
 // 根因:filter types:['nullify'] 在 isCardAllowed 匹配链(card.type/card.name/英中别名)全不命中。
 // 同族:'all' 通配(贯石斧强制命中/鬼才替换窗)无特判,任意手牌全灰。
 import { describe, it, expect } from 'vitest';
-import { isCardAllowed } from './Card';
+import { isCardAllowed, cardTipOf } from './Card';
 import type { Card as CardType } from '../socketClient';
 
 const wuxie: CardType = { id: 'wx1', name: '无懈可击', suit: 'spade', number: 11, type: 'trick' };
@@ -33,5 +33,24 @@ describe('isCardAllowed 响应窗手牌门控', () => {
 
   it('无 filter(出牌阶段):全部可选', () => {
     expect(isCardAllowed(wuxie, undefined)).toBe(true);
+  });
+});
+
+// 批④(体验优化④):牌面悬停 tooltip——client CardType → engine 文案表的集成契约
+describe('cardTipOf 悬停文案', () => {
+  it('牌堆已知牌名返回 engine 官方文案(麒麟弓=双源核实语义)', () => {
+    const qilin: CardType = { id: 'q1', name: '麒麟弓', suit: 'heart', number: 5, type: 'equip' };
+    expect(cardTipOf(qilin)).toContain('弃置其装备区里的一张坐骑牌');
+    expect(cardTipOf(slash)).toContain('攻击范围');
+  });
+
+  it('背面卡不渲染 tooltip(未知牌面)', () => {
+    const back: CardType = { id: 'b1', name: 'card_back', suit: 'spade', number: 1, type: 'basic' };
+    expect(cardTipOf(back)).toBeUndefined();
+  });
+
+  it('未知牌名容错回退 undefined(数据表遗漏时静默降级不崩)', () => {
+    const ghost: CardType = { id: 'g1', name: '幽灵牌', suit: 'heart', number: 1, type: 'basic' };
+    expect(cardTipOf(ghost)).toBeUndefined();
   });
 });

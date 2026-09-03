@@ -1,4 +1,5 @@
 import React from 'react';
+import { getCardDescription } from '@sanguosha/engine';
 import { Card as CardType } from '../socketClient';
 
 interface CardProps {
@@ -57,6 +58,15 @@ export const isCardAllowed = (
   return true;
 };
 
+/**
+ * 批④(体验优化④):牌面悬停 tooltip 文案。
+ * 单源=engine cardText 表;未知名/背面卡回退 undefined → 不渲染 data-tip 静默降级。
+ */
+export const cardTipOf = (card: CardType): string | undefined => {
+  if (card.name === 'card_back') return undefined;
+  return getCardDescription(card.name);
+};
+
 export const Card: React.FC<CardProps> = ({
   card,
   onClick,
@@ -95,7 +105,11 @@ export const Card: React.FC<CardProps> = ({
   ].join('');
 
   return (
-    <div className={`sg-card${stateClasses}`} onClick={disabled || greyed ? undefined : onClick}>
+    <div
+      className={`sg-card${stateClasses}`}
+      onClick={disabled || greyed ? undefined : onClick}
+      data-tip={cardTipOf(card)}
+    >
       <div className={`sg-card__suit${suitClass}`}>
         {suitSymbol} {card.number}
       </div>

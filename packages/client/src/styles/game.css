@@ -491,3 +491,38 @@
   text-align: center;
   margin-top: 20px;
 }
+
+/* ── 批④(体验优化④):悬停 tooltip(牌面效果/武将技能) ───────────────────
+   纯 CSS attr() 方案:文案经 data-tip 属性下发(引擎 cardText/standardHeroes 单源),
+   无 JS 状态、零渲染开销。默认朝上(手牌/装备/判定区);武将名特例朝下
+   (座位纵向堆叠时顶部座位朝上会出屏)。pre-line 支持文案内 \n 多段。 */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--sg-gray-5);
+  color: var(--sg-white);
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: pre-line;
+  box-shadow: var(--sg-shadow-lg);
+  pointer-events: none;
+  z-index: 100;
+}
+
+/* 武将名:朝下弹出,避免顶部座位 tooltip 出屏 */
+.sg-seat__hero[data-tip]:hover::after {
+  bottom: auto;
+  top: calc(100% + 6px);
+}

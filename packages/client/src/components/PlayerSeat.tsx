@@ -1,4 +1,5 @@
 import React from 'react';
+import { getHeroById } from '@sanguosha/engine';
 import { HandArea } from './HandArea';
 import { JudgeArea } from './JudgeArea';
 import { EquipArea } from './EquipArea';
@@ -32,11 +33,16 @@ const FACTION_COLORS: Record<string, string> = {
   god: '#f1c40f',
 };
 
-const HERO_NAMES: Record<string, string> = {
-  liubei: '刘备', caocao: '曹操', sunquan: '孙权', zhangjiao: '张角', huatuo: '华佗',
-  guanyu: '关羽', zhangfei: '张飞', zhaoyun: '赵云', zhugeliang: '诸葛亮', huangzhong: '黄忠',
-  simayi: '司马懿', xiahoudun: '夏侯惇', guojia: '郭嘉', zhouyu: '周瑜', lusu: '鲁肃',
-  ganning: '甘宁', lvbu: '吕布', diaochan: '貂蝉',
+/**
+ * 批④(体验优化④):武将悬停 tooltip。
+ * 单源=engine standardHeroes 技能描述(F003 DSL 数据),client 零拷贝;
+ * 武将中文名同源取自 registry(收编旧 client 本地 HERO_NAMES 冗余映射,防两处漂移);
+ * 未知 heroId 回退 undefined/原 id → 静默降级。
+ */
+export const formatHeroTip = (heroId: string): string | undefined => {
+  const hero = getHeroById(heroId);
+  if (!hero) return undefined;
+  return hero.skills.map((s) => `【${s.name}】${s.description}`).join('\n');
 };
 
 export const PlayerSeat: React.FC<PlayerSeatProps> = ({
@@ -54,6 +60,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   disconnected,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
+  const heroName = getHeroById(player.heroId)?.name ?? player.heroId;
 
   // 批①样式层迁移:状态走语义类(is-*),表现收敛到 styles/game.css;
   // 势力色是动态值,avatar 背景保留内联
@@ -73,7 +80,9 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
           </div>
           <div>
             <div className="sg-seat__name">{player.name}</div>
-            <div className="sg-seat__hero">{HERO_NAMES[player.heroId] ?? player.heroId}</div>
+            <div className="sg-seat__hero" data-tip={formatHeroTip(player.heroId)}>
+              {heroName}
+            </div>
           </div>
         </div>
         <div className="sg-seat__status">
