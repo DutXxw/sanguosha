@@ -3,7 +3,7 @@ import { HeroRegistry, validateHeroDefinition } from '../src/heroes/HeroRegistry
 import { parseHeroDSL, serializeGameState } from '@sanguosha/shared';
 import { Game } from '../src/core/Game.js';
 import { createStandardDeck } from '../src/cards/standardDeck.js';
-import { AIDecisionEngine, AI_WEAPON_VALUES, equipValue } from '../src/ai/AIDecisionEngine.js';
+import { AIDecisionEngine, AI_WEAPON_VALUES, AI_ARMOR_VALUES, equipValue } from '../src/ai/AIDecisionEngine.js';
 import { decideGuanxingRearrange } from '../src/ai/GuanxingStrategy.js';
 import type { PlayerConfig } from '../src/core/Game.js';
 import type { Card } from '../src/core/types.js';
@@ -236,6 +236,41 @@ describe('AI 离线决策', () => {
     for (const e of others) {
       expect(equipValue(e)).toBeGreaterThan(0);
     }
+  });
+
+  it('F004 防具价值表完整性护栏:牌堆唯一防具牌名全部有值(新防具漏定义即红)', () => {
+    // 观察②消化:防具从常量 6 升级为显式表(与武器价值表同款单源+护栏思维)。
+    // 牌堆防具普查:唯一名 = 八卦阵(仁王盾属 EX 未入堆)——未来 EX/军争防具
+    // (仁王盾/藤甲/白银狮子)入堆时,差异化建模由本护栏强制激活,不再静默降级。
+    const armors = createStandardDeck().filter((c) => c.subType === 'armor');
+    expect(armors.length).toBeGreaterThan(0);
+    for (const a of armors) {
+      expect(Object.keys(AI_ARMOR_VALUES)).toContain(a.name);
+      expect(equipValue(a)).toBeGreaterThan(0);
+    }
+  });
+
+  it('F004 防具唯一可达替换面:重复八卦阵同价不换(纯浪费面钉死)', () => {
+    // 牌堆防具普查:同名双八卦阵——「第二张防具同价不换」的可达面只有同名重复:
+    // 同名换装 = -1 手牌零属性变化,价值门 6≤6 拒绝是正确语义非缺陷。异名防具
+    // 不在堆,差异化替换面留护栏激活。夹具:无主动技曹操(gotcha #3)避技能
+    // fallback 干扰拒绝断言;已装八卦阵+手牌仅第二张 → endPhase(不白拆在装)。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'caocao', faction: 'wei' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'rebel';
+
+    p0.equipment.armor = makeCard('equip_bagua_a', '八卦阵', 'equip', 'armor');
+    p0.hand = [makeCard('hand_bagua_b', '八卦阵', 'equip', 'armor')];
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('endPhase');
   });
 
   it('F004 制衡载荷:action 携带废牌 cardIds(旧路径缺载荷→引擎回落 slice 恒弃1张)', () => {

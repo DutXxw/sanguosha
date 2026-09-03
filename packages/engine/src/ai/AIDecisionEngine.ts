@@ -36,11 +36,23 @@ export const AI_WEAPON_VALUES: Record<string, number> = {
   '麒麟弓': 4,
 };
 
-/** 装备价值:武器查表(表外新武器保守给最低档,护栏测试会先拦),防具/马为常量分支 */
+/**
+ * F004 AI 防具价值表(装备批非阻塞观察②消化):防具从常量升级为显式表,与武器
+ * 价值表同款单源+护栏。牌堆防具普查:唯一名 = 八卦阵(仁王盾属 EX 未入堆)——
+ * 「第二张防具同价不换」的可达面只有同名重复(同名换装 = -1 手牌零属性变化,
+ * 价值门同价拒绝是正确语义非缺陷),异名防具差异化建模暂无决策面,不为不存在的
+ * 对比先造值。护栏保证未来 EX/军争防具(仁王盾/藤甲/白银狮子)入堆时必须显式
+ * 定义价值(漏定义即红),表外保守兜底与武器同款。
+ */
+export const AI_ARMOR_VALUES: Record<string, number> = {
+  '八卦阵': 6,
+};
+
+/** 装备价值:武器/防具查表(表外新装备保守给最低档,护栏测试会先拦),马为常量分支 */
 export function equipValue(card: Pick<Card, 'type' | 'subType' | 'name'>): number {
   if (card.type !== 'equip') return 0;
   if (card.subType === 'weapon') return AI_WEAPON_VALUES[card.name] ?? 4;
-  if (card.subType === 'armor') return 6;
+  if (card.subType === 'armor') return AI_ARMOR_VALUES[card.name] ?? 4;
   return 5; // 坐骑:攻防马同槽内无可比替代品,中性值
 }
 
