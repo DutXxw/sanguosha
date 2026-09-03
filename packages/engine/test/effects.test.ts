@@ -746,6 +746,30 @@ describe('Game - F006b 闪电官方语义(免选目标自动自挂+未中轮转)
     expect(p1.hand.some((c) => c.id === 'lt_d')).toBe(true); // 牌仍在手,未消耗
   });
 
+  it('F001-红e 官方FAQ:轮转遇下家判定区已有同名牌跳过传再下一家(不叠双雷)', async () => {
+    // 官方标准版FAQ逐字:「是否可以在同一个角色面前放置多个【闪电】?——不能。
+    // 如果上一个【闪电】判定结束之后下家(按照行动顺序)的判定区里已经有【闪电】,
+    // 那么直接跳过下家传给再下一家(按照行动顺序)。」——同名限制覆盖移动路径,
+    // 与置入路径(canUseCard 0a8fc28 收口)同构。F218 source-audit 一手核实后修。
+    const game = makeLightningGame();
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    const lightningA = makeCard('lt_e0', '闪电', 'trick', 'delay', 'heart', 12);
+    const lightningB = makeCard('lt_e1', '闪电', 'trick', 'delay');
+    p1.judgeCards.push(lightningA);
+    p2.judgeCards.push(lightningB); // 下家已有闪电
+    // 播种判定牌(尾=堆顶):红桃 5 非 ♠2-9 → 未命中 → 轮转
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('jc_e', '杀', 'basic', undefined, 'heart', 5));
+
+    await (game as unknown as { handleDelayedTricks(): Promise<void> }).handleDelayedTricks();
+
+    expect(p1.judgeCards.length).toBe(0); // 离开原判定区
+    expect(p2.judgeCards.some((c) => c.id === 'lt_e0')).toBe(false); // 不叠下家
+    expect(p3.judgeCards.some((c) => c.id === 'lt_e0')).toBe(true); // 跳过 p2 传 p3
+    expect(p2.judgeCards.some((c) => c.id === 'lt_e1')).toBe(true); // p2 原有闪电不动
+  });
+
   it('F006b-绿c 判定未中♠2-9轮转至下家判定区(机制实证,零伤害)', async () => {
     const game = makeLightningGame();
     const p1 = game.getPlayer('p1')!;

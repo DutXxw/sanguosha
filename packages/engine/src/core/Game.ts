@@ -932,9 +932,20 @@ export class Game {
           }
         } else {
           player.judgeCards.splice(i, 1);
-          const nextPlayerIdx = this.findNextAlivePlayer(this.players.indexOf(player));
-          const nextPlayer = this.players[nextPlayerIdx];
-          nextPlayer.judgeCards.push(card);
+          // F001 延时锦囊审计(F218 source-audit,官方标准版FAQ逐字):「如果上一个
+          // 【闪电】判定结束之后下家(按照行动顺序)的判定区里已经有【闪电】,那么
+          // 直接跳过下家传给再下一家」——同名限制覆盖移动路径,与置入路径
+          // (canUseCard 同名校验)同构,双雷不叠。牌堆闪电≤2 → 遍历必终止;
+          // 自回环守卫兜底不变量破防(未来EX扩堆)。
+          const selfIdx = this.players.indexOf(player);
+          let nextPlayerIdx = this.findNextAlivePlayer(selfIdx);
+          while (
+            nextPlayerIdx !== selfIdx &&
+            this.players[nextPlayerIdx].judgeCards.some((c) => c.name === '闪电')
+          ) {
+            nextPlayerIdx = this.findNextAlivePlayer(nextPlayerIdx);
+          }
+          this.players[nextPlayerIdx].judgeCards.push(card);
         }
       } else {
         // 乐不思蜀:非红桃 → 跳过出牌阶段;兵粮寸断:非♣ → 跳过摸牌阶段(军争口径)。
