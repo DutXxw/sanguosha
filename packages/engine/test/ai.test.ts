@@ -3,7 +3,7 @@ import { HeroRegistry, validateHeroDefinition } from '../src/heroes/HeroRegistry
 import { parseHeroDSL, serializeGameState } from '@sanguosha/shared';
 import { Game } from '../src/core/Game.js';
 import { createStandardDeck } from '../src/cards/standardDeck.js';
-import { AIDecisionEngine } from '../src/ai/AIDecisionEngine.js';
+import { AIDecisionEngine, AI_WEAPON_VALUES, equipValue } from '../src/ai/AIDecisionEngine.js';
 import { decideGuanxingRearrange } from '../src/ai/GuanxingStrategy.js';
 import type { PlayerConfig } from '../src/core/Game.js';
 import type { Card } from '../src/core/types.js';
@@ -145,6 +145,74 @@ describe('AI 离线决策', () => {
     const action = engine.decidePlayPhase(player);
     expect(action.type).toBe('playCard');
     expect(action.cardId).toBe('weapon_1');
+  });
+
+  it('F004 AI 装备替换:高价值武器压低价值在装——先弩后杀(装弩解锁后续多杀连发)', () => {
+    // p0 已装备麒麟弓(价值4),手握诸葛连弩(价值9)+杀。
+    // 出牌阶段循环决策:先装弩 → 后续杀不受1次限 → 连发;先杀则第一刀后即受限。
+    // 时序即战力:替换有利的装备应排在杀之前,而非占槽即垫底。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'rebel';
+
+    p0.equipment.weapon = makeCard('equip_kirin', '麒麟弓', 'equip', 'weapon');
+    p0.hand.push(
+      makeCard('hand_crossbow', '诸葛连弩', 'equip', 'weapon'),
+      makeCard('hand_slash', '杀', 'basic'),
+    );
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('playCard');
+    expect(action.cardId).toBe('hand_crossbow');
+  });
+
+  it('F004 AI 装备替换:低价值替换牌不抢出牌窗口(已装连弩,麒麟弓排杀后)', () => {
+    // 反轴:麒麟弓(4)替换诸葛连弩(9)不值 → 替换优先级 0,杀(5)先出。
+    // 旧码同绿(保序轴)——钉死改进不引入低价值替换抢窗口的新回归。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'rebel';
+
+    p0.equipment.weapon = makeCard('equip_crossbow', '诸葛连弩', 'equip', 'weapon');
+    p0.hand.push(
+      makeCard('hand_kirin', '麒麟弓', 'equip', 'weapon'),
+      makeCard('hand_slash', '杀', 'basic'),
+    );
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('playCard');
+    expect(action.cardId).toBe('hand_slash');
+  });
+
+  it('F004 装备价值表完整性护栏:牌堆唯一武器牌名全部有值(新武器漏定义即红)', () => {
+    // 批④ tooltip 护栏同款思维:新装备进牌堆忘写价值 → 从静默降级变红灯拦截。
+    // 防具/马为常量分支轴:非武器装备价值必须为正(可正常参与空槽装配)。
+    const equips = createStandardDeck().filter((c) => c.type === 'equip');
+    const weapons = equips.filter((c) => c.subType === 'weapon');
+    const others = equips.filter((c) => c.subType !== 'weapon');
+
+    expect(weapons.length).toBeGreaterThan(0);
+    for (const w of weapons) {
+      expect(Object.keys(AI_WEAPON_VALUES)).toContain(w.name);
+    }
+    expect(others.length).toBeGreaterThan(0);
+    for (const e of others) {
+      expect(equipValue(e)).toBeGreaterThan(0);
+    }
   });
 
   it('AI 应该识别身份选择敌人', () => {

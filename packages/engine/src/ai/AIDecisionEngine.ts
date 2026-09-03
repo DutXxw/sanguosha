@@ -14,6 +14,37 @@ export interface AIAction {
   cardIds?: string[];
 }
 
+/**
+ * F004 AI 武器价值表:同槽位替换决策的启发式排序(简单可测非最优)。
+ * 排序依据 = 引擎已实现效果面的实战价值:
+ * - 诸葛连弩 9:无限杀——先装弩解锁后续多杀连发,时序即战力(替换收益最高)
+ * - 青釭剑 8:无视防具,克制八卦阵
+ * - 贯石斧 7:被闪后可弃两牌强中
+ * - 青龙偃月刀 6 / 方天画戟 6:闪后追杀 / 多目标(方天需空手触发,窗口窄同档)
+ * - 丈八蛇矛 5 / 雌雄双股剑 5:烧手牌换杀 / 条件性交换
+ * - 麒麟弓 4:命中才拆马,条件触发最弱
+ * 完整性护栏测试钉死:牌堆唯一武器牌名 ⊆ 本表,新武器漏定义即红。
+ */
+export const AI_WEAPON_VALUES: Record<string, number> = {
+  '诸葛连弩': 9,
+  '青釭剑': 8,
+  '贯石斧': 7,
+  '青龙偃月刀': 6,
+  '方天画戟': 6,
+  '丈八蛇矛': 5,
+  '雌雄双股剑': 5,
+  '麒麟弓': 4,
+};
+
+/** 装备价值:武器查表(表外新武器保守给最低档,护栏测试会先拦),防具/马为常量分支 */
+export function equipValue(card: Pick<Card, 'type' | 'subType' | 'name'>): number {
+  if (card.type !== 'equip') return 0;
+  if (card.subType === 'weapon') return AI_WEAPON_VALUES[card.name] ?? 4;
+  if (card.subType === 'armor') return 6;
+  return 5; // 坐骑:攻防马同槽内无可比替代品,中性值
+}
+
+
 export class AIDecisionEngine {
   private game: Game;
   private cardEffectResolver: CardEffectResolver;
@@ -305,7 +336,11 @@ export class AIDecisionEngine {
     const slot = this.getEquipSlot(card);
     if (!slot) return 9;
     const current = player.equipment[slot as keyof typeof player.equipment];
-    return current ? 0 : 10;
+    if (!current) return 10;
+    // F004: 同槽替换——新装备价值严格更高才值得出手(相等不换,防同价抖动循环);
+    // 优先级 8 与顶级锦囊同档:替换有利的装备排在杀(5)之前(先弩后杀解锁连发),
+    // 但不抢无中生有/南蛮/万箭等高价值锦囊的出牌窗口(secondary key 牌名表装备垫底)
+    return equipValue(card) > equipValue(current) ? 8 : 0;
   }
 
   private getEquipSlot(card: Card): string | undefined {
