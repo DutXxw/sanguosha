@@ -461,7 +461,12 @@ export class GameRoom {
             maxCards: req,
             timeout: 30,
           };
-          this.responseProvider?.askForResponse(discardPrompt, currentPlayer, this.game!);
+          // P2(review 729482e 复审处方): 弃牌窗 resolve(响应/超时)后接一次
+          // autoEnd 自查——req=1 时唯一一张走 handleResponse 弃牌窗路径(直接
+          // splice+resolve,无推进点),不接则残留手动"过";req>0 或超时未弃时
+          // autoEnd 门禁自查 no-op,安全。天然覆盖"多张一次弃"未来缺口。
+          this.responseProvider?.askForResponse(discardPrompt, currentPlayer, this.game!)
+            ?.then(() => this.autoEndDiscardIfSettled(currentPlayer.id));
         } else {
           // 体验优化①: 无需弃牌时不发弃牌窗,直接自动移交下一回合
           this.autoEndDiscardIfSettled(currentPlayer.id);

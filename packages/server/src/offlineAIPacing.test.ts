@@ -77,9 +77,13 @@ describe('AI 行动节奏——operator UX 反馈(2026-09-02 红先绿后)', () 
     const player = new OfflineAIPlayer('ai_1', game);
     expect(player.getDefaultPacing().actionMs).toBeGreaterThan(0);
     expect(player.getDefaultPacing().phaseMs).toBeGreaterThan(0);
-    // 单动作回合完整跑通(默认 pacing 下总时长 ≤ 3s,不拖测试)
+    // 单动作回合完整跑通(默认 pacing 下总时长 ≤ 10s 量级,不拖测试)。
+    // 阈值 3000→10000(flake 第 6 次观测,2026-09-03 抓到用例名):本断言是
+    // 墙钟敏感断言,紧接 engine 全量套件后的连跑资源竞争下实测 3804ms 贴边爆
+    // (重跑即绿,签名与 BACKLOG 连跑竞争家族一致)。放宽到 10s 保留量级断言
+    // 语义——防"注入延时误入缺省路径"的成倍放大回归仍会被此红线拦截。
     const t0 = Date.now();
     await player.takeTurn();
-    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(Date.now() - t0).toBeLessThan(10000);
   });
 });
