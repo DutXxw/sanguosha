@@ -730,6 +730,22 @@ describe('Game - F006b 闪电官方语义(免选目标自动自挂+未中轮转)
     expect(p1.hand.some((c) => c.id === 'lt_b')).toBe(false); // 闪电已离手
   });
 
+  it('F006b-红d 判定区已有闪电时不可再置(官方:判定区不能有同名牌——F001 双挂缺口收口)', async () => {
+    const game = makeLightningGame();
+    const p1 = game.getPlayer('p1')!;
+    p1.judgeCards.push(makeCard('lt_d0', '闪电', 'trick', 'delay'));
+    const lightning = makeCard('lt_d', '闪电', 'trick', 'delay');
+    p1.hand.push(lightning);
+    const resolver = game.getCardEffectResolver();
+
+    expect(resolver.canUseCard(p1, lightning, [])).toBe(false); // 免选自挂路径同拒
+    expect(resolver.canUseCard(p1, lightning, [p1])).toBe(false); // 显式自指路径同拒
+
+    const result = await game.useCard('p1', 'lt_d', []);
+    expect(result.success).toBe(false); // e2e 出牌轴被门禁拦截
+    expect(p1.hand.some((c) => c.id === 'lt_d')).toBe(true); // 牌仍在手,未消耗
+  });
+
   it('F006b-绿c 判定未中♠2-9轮转至下家判定区(机制实证,零伤害)', async () => {
     const game = makeLightningGame();
     const p1 = game.getPlayer('p1')!;

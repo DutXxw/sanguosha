@@ -334,11 +334,17 @@ export class CardEffectResolver {
         if (victim.id === holder.id) return false;
         return this.isInRange(holder, victim); // 被杀者须在持械者攻击范围内(官方)
       }
-      case '闪电':
+      case '闪电': {
         // F006b 官方化:出牌阶段无需选目标,自动置入你的判定区(空目标=官方路径);
         // 显式自目标保持兼容(协议过渡期)。挂他人仍拒——P2 补丁收口的"雷伤核弹"
         // 偏差轴不回退。未中轮转在 Game.handleDelayedTricks(既有机制,F006b 补实证)。
-        return targets.length === 0 || (targets.length === 1 && targets[0].id === player.id);
+        // F001 收口:官方"判定区不能有同名牌"(乐不思蜀/兵粮寸断同构)——已有闪电
+        // 不可再置。空目标生效目标=自己(resolveLightning 回落 source),查自己判定区。
+        if (targets.length !== 0 && !(targets.length === 1 && targets[0].id === player.id)) {
+          return false;
+        }
+        return !player.judgeCards.some((c) => c.name === '闪电');
+      }
       case '乐不思蜀':
         // 官方:判定区不能有同名牌——已有乐不思蜀时不可再置入
         return targets.length === 1 && !targets[0].judgeCards.some((c) => c.name === '乐不思蜀');
