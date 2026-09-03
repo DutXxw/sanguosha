@@ -8,7 +8,7 @@ created: 2026-07-12
 
 # F002: 多人对战 (Socket.io 在线模式)
 
-> Status: in-progress | Owner: @宪宪
+> Status: completed (2026-09-04 收官审计——待完成两项均已被后续工作覆盖,详见「当前状态」) | Owner: @宪宪
 
 ## Why
 
@@ -60,8 +60,8 @@ interface RoomPlayer {
 
 ### 支持的游戏模式
 - `identity-5` — 5人身份局 (主公+忠臣+反贼×2+内奸)
-- `identity-8` — 8人身份局 (占位)
-- `1v1` — 单挑模式 (占位)
+- `identity-8` — 8人身份局 (F006 groupSize 参数化,E2E 放行)
+- `1v1` — 单挑模式 (F006 P1 队列 + client 快速匹配+瞬断兜底)
 
 ## 通信协议 (Socket.io)
 
@@ -167,7 +167,10 @@ GameRoom 根据 action.type 分四路：
 - offline.test.ts: 离线模式集成、AI 自动回合
 - auth.test.ts: F005 账号系统
 
-**总计: 274 tests ✅** (engine 208 + server 66)
+**总计: 529 tests ✅** (engine 389 + client 25 + server 115, 2026-09-04 时点——覆盖明细以各包测试文件为准,上列分类为历史快照)
+
+### Client 测试 (25 tests)
+- 组件层: Card 组件 / PlayerSeat tooltip / skillTargeting / targeting 自指门控镜像(引擎 SELF_TARGET_FORBIDDEN 跨包单源)
 
 ## 当前状态
 
@@ -188,8 +191,13 @@ GameRoom 根据 action.type 分四路：
 - [x] 断线重连 E2E 验证 (专属视角 state 隐私 / 中途断线不死锁 / 全员断线房间销毁)
 
 ### 待完成
-- [ ] 房间列表/匹配系统 (依赖 F006)
-- [ ] client 组件层测试（当前 client 无测试文件, 已配置 --passWithNoTests 保证 pnpm -r test 链路畅通）
+
+（2026-09-04 收官审计:原两项均已被后续工作覆盖,无剩余项——）
+
+- [x] ~~房间列表/匹配系统 (依赖 F006)~~ — **F006 已终审放行**(1v1 队列/房间列表 server+client 大厅/identity-8 八人局,304 tests),client 侧 MenuScreen 大厅+快速匹配在案
+- [x] ~~client 组件层测试~~ — client 现有 4 测试文件 25 用例(组件/门控镜像层),--passWithNoTests 兜底成为历史
+
+**收官已知非目标**(记录在案,operator 需要时再开):服务端无状态化(rooms/offlineGames 内存 Map,重启丢局)/持久化(Open Questions 遗留)/多人并发竞态的深度压测(现有 E2E 覆盖断线死锁与重连,未做并发压力审计)
 
 ## 依赖关系
 
@@ -205,6 +213,6 @@ GameRoom 根据 action.type 分四路：
 
 ## Open Questions
 
-- 是否需要独立的房间 ID 生成策略？当前直接复用 socket 传入的 roomId
-- 是否需要匹配系统？还是先手工建房间
-- 是否需要持久化(MySQL/SQLite)？目前全部在内存
+- ~~是否需要独立的房间 ID 生成策略？当前直接复用 socket 传入的 roomId~~ — F006 匹配系统已落地房间管理链,现状满足 MVP
+- ~~是否需要匹配系统？还是先手工建房间~~ — **已答**:F006 匹配系统(队列+房间列表+快速匹配)终审放行
+- 是否需要持久化(MySQL/SQLite)？目前全部在内存 — **保持开放,记录为 MVP 非目标**:产品化部署前需 operator 拍板(重启丢局面)
