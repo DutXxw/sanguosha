@@ -41,7 +41,8 @@ describe('AI 离线决策', () => {
     const action = engine.decidePlayPhase(p0);
 
     // 引擎放开空目标后,若无显式门禁,tryPlayCard 会经 canUseCard(闪电,[]) 放行
-    // → AI 静默开始出闪电(未裁定行为变更)。本断言钉死"AI 不出闪电"现状。
+    // → AI 静默开始出闪电。F004 v1 闪电策略化后本夹具(2人局敌我不占优)同样不挂
+    // ——断言保持,语义从"无条件门禁"升级为"策略拒绝面的子集验证"。
     expect(action.type).not.toBe('playCard');
   });
 
@@ -300,6 +301,102 @@ describe('AI 离线决策', () => {
     expect(action.type).toBe('useSkill');
     expect(action.skillId).toBe('zhiheng');
     expect(action.cardIds).toEqual(['zh_lt']);
+  });
+
+  it('F004 闪电策略 v1:敌众我寡+血量充足——AI 赌闪电(空目标官方自挂)', () => {
+    // F006b 显式门禁的策略化:闪电轮转炸给谁≈均匀,敌方多于我方全体时炸敌期望占优;
+    // hp≥3 扛得住 3 点雷伤不濒死。旧码无条件 return null → endPhase → 红。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'caocao', faction: 'wei' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: 'Player 2', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: 'Player 3', heroId: 'caocao', faction: 'wei' },
+      { id: 'p4', name: 'Player 4', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'loyalist';
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.getPlayer('p3')!.identity = 'rebel';
+    game.getPlayer('p4')!.identity = 'spy';
+    p0.hand = [makeCard('lt_v1', '闪电', 'trick', 'delay')];
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('playCard');
+    expect(action.cardId).toBe('lt_v1');
+    expect(action.targetIds).toEqual([]);
+  });
+
+  it('F004 闪电策略 v1:我方占优——不赌闪电(炸盟友期望占优)', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'caocao', faction: 'wei' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: 'Player 2', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: 'Player 3', heroId: 'caocao', faction: 'wei' },
+      { id: 'p4', name: 'Player 4', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'loyalist';
+    game.getPlayer('p2')!.identity = 'loyalist';
+    game.getPlayer('p3')!.identity = 'loyalist';
+    game.getPlayer('p4')!.identity = 'rebel';
+    p0.hand = [makeCard('lt_v1', '闪电', 'trick', 'delay')];
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('endPhase');
+  });
+
+  it('F004 闪电策略 v1:hp≤2 扛不住雷——不赌(自炸即濒死风险)', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'caocao', faction: 'wei' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: 'Player 2', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: 'Player 3', heroId: 'caocao', faction: 'wei' },
+      { id: 'p4', name: 'Player 4', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'loyalist';
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.getPlayer('p3')!.identity = 'rebel';
+    game.getPlayer('p4')!.identity = 'spy';
+    p0.hp = 2;
+    p0.hand = [makeCard('lt_v1', '闪电', 'trick', 'delay')];
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('endPhase');
+  });
+
+  it('F004 闪电策略 v1:判定区已有闪电——不重复挂(AI 侧自防御)', () => {
+    // 官方"判定区不能有同名牌"语义;引擎 canUseCard 闪电分支暂无同名校验
+    // (F001 缺口记 BACKLOG 观察),AI 侧先自防御不重复挂。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'caocao', faction: 'wei' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: 'Player 2', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: 'Player 3', heroId: 'caocao', faction: 'wei' },
+      { id: 'p4', name: 'Player 4', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'loyalist';
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.getPlayer('p3')!.identity = 'rebel';
+    game.getPlayer('p4')!.identity = 'spy';
+    p0.judgeCards = [makeCard('lt_judge', '闪电', 'trick', 'delay')];
+    p0.hand = [makeCard('lt_v1', '闪电', 'trick', 'delay')];
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('endPhase');
   });
 
   it('AI 应该识别身份选择敌人', () => {

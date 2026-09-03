@@ -379,10 +379,12 @@ export class AIDecisionEngine {
   }
 
   private tryPlayCard(player: Player, card: Card): AIAction | null {
-    // F006b AI 门禁:闪电免选自挂落地后,canUseCard(闪电,[]) 放行会让 AI 经此路径
-    // 静默开始出闪电(此前空目标被拒,AI 自然出不了)。AI 是否/何时赌闪电是策略
-    // 决策,归 F004 裁定;本批显式跳过,钉死"AI 不出闪电"现状。
-    if (card.name === '闪电') return null;
+    // F004 闪电策略 v1(F006b 显式门禁的策略化):满足 shouldPlayLightning 三条件
+    // 才赌雷,否则维持拒绝。空目标=官方免选自挂路径(canUseCard 已保证)。
+    if (card.name === '闪电') {
+      if (!this.shouldPlayLightning(player)) return null;
+      return { type: 'playCard', cardId: card.id, targetIds: [] };
+    }
     const targets = this.findBestTargets(player, card);
     if (!this.cardEffectResolver.canUseCard(player, card, targets)) {
       return null;
@@ -393,6 +395,24 @@ export class AIDecisionEngine {
       cardId: card.id,
       targetIds: targets.map((t) => t.id),
     };
+  }
+
+  /**
+   * F004 闪电策略 v1:身份面+血量面门禁(简单可测非最优,概率细化留 v2)。
+   * - 敌方存活 > 我方全体(自己+盟友):雷轮转最终炸给谁≈均匀,敌多则炸敌期望占优
+   * - hp ≥ 3:判定 ♠2-9 直接吃 3 点雷伤,2 血挂雷=自炸濒死风险不可接受
+   * - 判定区无闪电:官方"判定区不能有同名牌"语义的 AI 侧自防御
+   *   (引擎 canUseCard 闪电分支暂无同名校验——F001 缺口记 BACKLOG 观察,不扩本批)
+   * 优先级面:闪电 priority 1 垫底——先出完有用的牌,最后才赌(挂上后每回合自吃
+   * 7.4% 雷判,不宜抢窗口)。
+   */
+  private shouldPlayLightning(player: Player): boolean {
+    if (player.hp < 3) return false;
+    if (player.judgeCards.some((c) => c.name === '闪电')) return false;
+    const others = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+    const enemies = this.filterEnemies(player, others).length;
+    const allies = others.length - enemies;
+    return enemies > allies + 1;
   }
 
   private findBestTargets(player: Player, card: Card): Player[] {
