@@ -502,11 +502,14 @@ export class GameRoom {
     // V2-D:开局回合装配含判定阶段(延时锦囊结算/闪电濒死链,异步),
     // 状态广播等装配完成,保证客户端见到的首个 state 已含回合摸牌与判定结果
     // flake #10 定位仪表(2026-09-04):「慢 vs 丢」判据。装配完成时长+送达计数一行日志——
-    // 「丢」形态里只有 start() 拒绝原本有日志,挂起/断线误跳过均无痕迹。判读表(预注册):
-    // 日志在且时长<1s sent=N skipped=0 → 广播已发,丢在传输/客户端面;
-    // 时长>10s → 装配慢,预算再议;skipped>0 → disconnected 误标真 bug 面;
+    // 「丢」形态里只有 start() 拒绝原本有日志,挂起/断线误跳过均无痕迹。
+    // 判读表(预注册,reviewer 三观察精化 2026-09-04):
+    // 主判据「广播已发」= sent>0 且 skipped=0(与时长解绑,Gap A:时长只是「慢」轴辅助——
+    //   时长≈死点时长才落「装配慢,预算再议」;广播已发而红仍在 → 丢在传输/客户端面);
+    // skipped>0 → disconnected 误标真 bug 面;
     // 日志不在且无 failed → start() await 挂死,engine 装配真 bug 面;
-    // failed 日志在 → start() 拒绝。
+    // failed 日志在 → 先看 err 归因(Gap C):装配错=拒绝面;then 内广播抛错≠装配面;
+    // 已知盲区(Gap B):!this.game 守卫静默返回 {0,0} 可误读「未发」——开局点不可达,低风险留档。
     const startT0 = Date.now();
     this.game.start().then(() => {
       const { sent, skipped } = this.broadcastGameState();
