@@ -218,15 +218,30 @@ export class CardEffectResolver {
     }
   }
 
-  private async checkNullify(source: Player, targets: Player[]): Promise<boolean> {
+  /**
+   * F001 §七:checkNullify 晋升 public + skipPlayerId 参数化——判定阶段无懈窗
+   * (Game.handleDelayedTricks)复用同一原语,不再自造第二套询问循环(P4 单一真相源)。
+   * @param opts.skipPlayerId 缺省=source.id(主动锦囊窗既有语义:使用者不能无懈自己);
+   *   显式 null=延时判定窗全员可表态,含受害者本人——官方口径5「任意持牌角色均可」,
+   *   受害者自救权(§7.3坑③,旧 skip-source 会把最大利益相关者排除在窗外)。
+   * @param opts.judgeTrickName 判定阶段窗话术语境(「X 判定阶段【Y】生效前」),
+   *   反无懈递归层透传保持同一窗叙事。
+   */
+  async checkNullify(
+    source: Player,
+    targets: Player[],
+    opts?: { skipPlayerId?: string | null; judgeTrickName?: string },
+  ): Promise<boolean> {
+    const skipId = opts && opts.skipPlayerId !== undefined ? opts.skipPlayerId : source.id;
+    const judgeCtx = opts?.judgeTrickName ? { judgeTrickName: opts.judgeTrickName } : undefined;
     const alivePlayers = this.game.getAlivePlayers();
 
     for (const player of alivePlayers) {
-      if (player.id === source.id) continue;
+      if (skipId !== null && player.id === skipId) continue;
       if (player.hand.findIndex((c) => c.name === '无懈可击') === -1) continue;
 
       const target = targets.length > 0 ? targets[0] : source;
-      const response = await this.responseManager.askForNullify(player, this.game, target, source);
+      const response = await this.responseManager.askForNullify(player, this.game, target, source, judgeCtx);
 
       if (response.type === 'nullify' && response.card) {
         // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
@@ -240,7 +255,8 @@ export class CardEffectResolver {
           nullifyTarget: source.id,
         });
 
-        const counterNullified = await this.checkNullify(player, [source]);
+        // 反无懈递归:skip 回本层无懈使用者(牌不能无懈自己),judgeCtx 透传
+        const counterNullified = await this.checkNullify(player, [source], judgeCtx);
         return !counterNullified;
       }
     }

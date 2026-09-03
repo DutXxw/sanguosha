@@ -901,11 +901,35 @@ export class Game {
       if (player.isDead) break;
 
       const card = player.judgeCards[i];
+      const isLightning = card.name === '闪电';
+
+      // F001 §七 判定阶段无懈窗(官方标准版FAQ逐字,claim ledger §7.1 全一手):
+      // 「要对延时类锦囊使用【无懈可击】,必须在被影响角色判定阶段翻开判定牌之前」
+      // ——窗挂逐牌层而非 performJudge(技能判定不可无懈,§7.3坑①);skipPlayerId=null
+      // 全员可表态含受害者自救(官方口径5,§7.3坑③);复用 respondCard+nullify 既有
+      // 通道,协议/三 provider/AI 零改动(§7.2侦察收窄)。零持牌者由 checkNullify
+      // 既有快路径跳过,零 prompt(红6护栏)。
+      const nullified = await this
+        .getCardEffectResolver()
+        .checkNullify(player, [player], { skipPlayerId: null, judgeTrickName: card.name });
+      if (nullified) {
+        player.judgeCards.splice(i, 1);
+        if (isLightning) {
+          // 官方口径2:「若它被抵消,则将它直接移动到下家的判定区里(而不是判定后
+          // 再移动)」+「【闪电】不会被弃置,而是继续传递给下家」——不判定、同名跳过
+          // 移动、不弃置(§7.3坑②)。同名跳过语义与轮转路径单源(moveLightningToNext)。
+          this.moveLightningToNext(card, player);
+        } else {
+          // 官方口径3:乐被抵消=效果抵消即弃置,不判定,skip 标记不落(§7.3坑⑤);
+          // 兵粮同构(无懈通用规则+乐同构,§7.1 兵粮条)。
+          this.cardPile.discard([card]);
+        }
+        continue;
+      }
 
       // V2-G:判定走统一入口 performJudge(真抽牌堆顶/judgeBefore/替换窗/judgeAfter/天妒)。
       // success 语义:闪电=♠2-9 命中;兵粮寸断=非♣命中(♣无效);乐不思蜀=非红桃命中(跳弃牌)。
       // 牌堆耗尽 → 判定取消(空抽守卫同层保留,洗牌机制不扩本批)。
-      const isLightning = card.name === '闪电';
       const judge = await this.performJudge({
         ownerId: player.id,
         source: card.name,
@@ -935,17 +959,9 @@ export class Game {
           // F001 延时锦囊审计(F218 source-audit,官方标准版FAQ逐字):「如果上一个
           // 【闪电】判定结束之后下家(按照行动顺序)的判定区里已经有【闪电】,那么
           // 直接跳过下家传给再下一家」——同名限制覆盖移动路径,与置入路径
-          // (canUseCard 同名校验)同构,双雷不叠。牌堆闪电≤2 → 遍历必终止;
-          // 自回环守卫兜底不变量破防(未来EX扩堆)。
-          const selfIdx = this.players.indexOf(player);
-          let nextPlayerIdx = this.findNextAlivePlayer(selfIdx);
-          while (
-            nextPlayerIdx !== selfIdx &&
-            this.players[nextPlayerIdx].judgeCards.some((c) => c.name === '闪电')
-          ) {
-            nextPlayerIdx = this.findNextAlivePlayer(nextPlayerIdx);
-          }
-          this.players[nextPlayerIdx].judgeCards.push(card);
+          // (canUseCard 同名校验)同构,双雷不叠。移动逻辑单源于 moveLightningToNext
+          // (§7.2-3:轮转/被无懈直移双触发点共享)。
+          this.moveLightningToNext(card, player);
         }
       } else {
         // 乐不思蜀:非红桃 → 跳过出牌阶段;兵粮寸断:非♣ → 跳过摸牌阶段(军争口径)。
@@ -962,6 +978,24 @@ export class Game {
       }
     }
     return { skipPlay, skipDraw };
+  }
+
+  /**
+   * F001 §七:闪电移动单源(§7.2-3)——判定未中轮转 + 判定阶段被无懈直接移动,
+   * 双触发点共享同一实现。同名跳过语义出处:dd64c77(F218 source-audit,官方
+   * 标准版FAQ逐字「下家的判定区里已经有【闪电】,那么直接跳过下家传给再下一家」)。
+   * 牌堆闪电≤2 → 遍历必终止;自回环守卫兜底不变量破防(未来EX扩堆)。
+   */
+  private moveLightningToNext(card: Card, fromPlayer: Player): void {
+    const selfIdx = this.players.indexOf(fromPlayer);
+    let nextPlayerIdx = this.findNextAlivePlayer(selfIdx);
+    while (
+      nextPlayerIdx !== selfIdx &&
+      this.players[nextPlayerIdx].judgeCards.some((c) => c.name === '闪电')
+    ) {
+      nextPlayerIdx = this.findNextAlivePlayer(nextPlayerIdx);
+    }
+    this.players[nextPlayerIdx].judgeCards.push(card);
   }
 }
 

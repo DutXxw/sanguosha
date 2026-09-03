@@ -192,11 +192,17 @@ export class ResponseManager {
     player: Player,
     game: Game,
     targetPlayer: Player,
-    sourcePlayer: Player
+    sourcePlayer: Player,
+    opts?: { judgeTrickName?: string }
   ): Promise<CardResponse> {
+    // F001 §七:判定阶段延时锦囊窗话术语境化——「X 判定阶段【Y】生效前」替代
+    // 主动锦囊的「对 X 使用了锦囊」模板(官方口径1:判定牌翻开前为唯一合法窗)。
+    const message = opts?.judgeTrickName
+      ? `${targetPlayer.name} 判定阶段【${opts.judgeTrickName}】生效前，${player.name} 是否使用无懈可击？`
+      : `${sourcePlayer.name} 对 ${targetPlayer.name} 使用了锦囊牌，${player.name} 是否使用无懈可击？`;
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${sourcePlayer.name} 对 ${targetPlayer.name} 使用了锦囊牌，${player.name} 是否使用无懈可击？`,
+      message,
       cardFilter: { types: ['nullify'] },
       timeout: 30,
     };
