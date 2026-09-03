@@ -270,6 +270,115 @@ describe('CardEffectResolver - equipment', () => {
   });
 });
 
+describe('CardEffectResolver - 麒麟弓(体验优化③:可选发动+使用者选马)', () => {
+  /**
+   * 官方口径双源(2026-09-03 核实,百度百科引官方原文+三国杀官方国站国战页同文):
+   * 「当你使用【杀】对目标角色造成伤害时,你可以弃置其装备区里的一张坐骑牌。」
+   * Wiki FAQ 钉死争议轴:双马并存时弃哪张由装备麒麟弓的使用者选择。
+   * 现状偏差两处:无条件自动发动(官方"可以"=可选)、固定弃 +1 马(官方使用者任选)。
+   */
+  function setupGame() {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+    return game;
+  }
+
+  function setupQilinSlash(game: Game, weaponId: string) {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.equipment.weapon = makeCard(weaponId, '麒麟弓', 'equip', 'weapon', 'heart', 5, 5);
+    p1.hand = [makeCard(`slash_${weaponId}`, '杀', 'basic')];
+    p2.hand = []; // 空手无闪,闪询问 none → 确定性吃伤
+    return { p1, p2 };
+  }
+
+  it('双马并存:由使用者选择弃哪匹(点 -1 马则 +1 马保留)', async () => {
+    const game = setupGame();
+    const { p1, p2 } = setupQilinSlash(game, 'qilin_a');
+    const plusHorse = makeCard('horse_a_p', '绝影', 'equip', 'horsePlus', 'spade', 5);
+    const minusHorse = makeCard('horse_a_m', '赤兔', 'equip', 'horseMinus', 'heart', 5);
+    p2.equipment.horsePlus = plusHorse;
+    p2.equipment.horseMinus = minusHorse;
+
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'chooseFromZone' && player.id === 'p1') {
+          return { playerId: 'p1', type: 'none', chosenCardId: minusHorse.id };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.useCard('p1', `slash_qilin_a`, ['p2']);
+
+    expect(p2.equipment.horseMinus).toBeUndefined(); // 使用者点名的马被弃
+    expect(p2.equipment.horsePlus).toBeDefined();    // 未选中的马保留
+  });
+
+  it('官方"可以":使用者放弃发动则坐骑全保留', async () => {
+    const game = setupGame();
+    const { p1, p2 } = setupQilinSlash(game, 'qilin_b');
+    p2.equipment.horsePlus = makeCard('horse_b_p', '绝影', 'equip', 'horsePlus', 'spade', 5);
+    p2.equipment.horseMinus = makeCard('horse_b_m', '赤兔', 'equip', 'horseMinus', 'heart', 5);
+
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' }),
+    });
+
+    await game.useCard('p1', 'slash_qilin_b', ['p2']);
+
+    expect(p2.equipment.horsePlus).toBeDefined();
+    expect(p2.equipment.horseMinus).toBeDefined();
+  });
+
+  it('单马:询问后发动弃置该马(伤害先结算)', async () => {
+    const game = setupGame();
+    const { p1, p2 } = setupQilinSlash(game, 'qilin_c');
+    const horse = makeCard('horse_c', '大宛', 'equip', 'horsePlus', 'spade', 13);
+    p2.equipment.horsePlus = horse;
+
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'chooseFromZone' && player.id === 'p1') {
+          return { playerId: 'p1', type: 'none', chosenCardId: horse.id };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    const hpBefore = p2.hp;
+    await game.useCard('p1', 'slash_qilin_c', ['p2']);
+
+    expect(p2.hp).toBe(hpBefore - 1); // 伤害照常
+    expect(p2.equipment.horsePlus).toBeUndefined();
+    expect(game.getDiscardPile().some((c) => c.id === 'horse_c')).toBe(true);
+  });
+
+  it('目标无坐骑:不发起麒麟弓询问', async () => {
+    const game = setupGame();
+    const { p1, p2 } = setupQilinSlash(game, 'qilin_d');
+    const askedPrompts: string[] = [];
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        askedPrompts.push(`${player.id}:${prompt.type}`);
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.useCard('p1', 'slash_qilin_d', ['p2']);
+
+    expect(askedPrompts.some((p) => p.startsWith('p1:chooseFromZone'))).toBe(false);
+    expect(p2.hp).toBe(p2.maxHp - 1);
+  });
+});
+
 describe('CardEffectResolver - distance calculation', () => {
   it('distance between adjacent players is 1', () => {
     const players: PlayerConfig[] = [

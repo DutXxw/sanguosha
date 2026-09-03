@@ -538,7 +538,7 @@ export class CardEffectResolver {
       damageDealt.push(dmg);
 
       if (source.equipment.weapon?.name === '麒麟弓') {
-        this.tryQilinBowDisarm(source, target);
+        await this.tryQilinBowDisarm(source, target);
       }
     }
 
@@ -951,10 +951,40 @@ export class CardEffectResolver {
     return false;
   }
 
-  private tryQilinBowDisarm(source: Player, target: Player): void {
-    if (!target.equipment.horsePlus && !target.equipment.horseMinus) return;
+  /**
+   * 体验优化③(BACKLOG 2026-08-31): 麒麟弓官方口径双源核实(2026-09-03,官方原文
+   * +三国杀官方国站国战页同文):「当你使用【杀】对目标角色造成伤害时,你可以弃置
+   * 其装备区里的一张坐骑牌。」Wiki FAQ 钉死:双马并存时弃哪张由使用者选择。
+   * 旧实现两处偏差:无条件自动发动(官方"可以"=可选)、固定弃 +1 马(官方使用者任选)。
+   * 实现走 operator 6连 chooseFromZone 选区窗一步合一——候选=目标坐骑,选一张=
+   * 发动并弃置;pass/超时/不在候选集=不发动(官方"可以"的否定面,无旧随机兜底——
+   * 与过拆"必拆"语义不同,麒麟弓是否决权在手的可选发动)。AI 复用 AutoResponseProvider
+   * 装备区优先策略自动发动(拆马纯有利)。
+   */
+  private async tryQilinBowDisarm(source: Player, target: Player): Promise<void> {
+    const horses = [target.equipment.horsePlus, target.equipment.horseMinus].filter(
+      (c): c is NonNullable<typeof c> => !!c,
+    );
+    if (horses.length === 0) return;
 
-    const toRemove = target.equipment.horsePlus ?? target.equipment.horseMinus;
+    const visible: import('@sanguosha/shared').PromptCardView[] = horses.map((c) => ({
+      id: c.id,
+      name: c.name,
+      suit: c.suit,
+      number: c.number,
+      type: c.type,
+      zone: 'equipment',
+    }));
+
+    const { chosenCardId } = await this.responseManager.askForZoneRemoval(source, this.game, {
+      targetName: target.name,
+      verb: '麒麟弓',
+      visible,
+      allowHandPick: false,
+    });
+
+    if (!chosenCardId) return;
+    const toRemove = horses.find((c) => c.id === chosenCardId);
     if (!toRemove) return;
 
     this.game.discardCards(target.id, [toRemove.id]);
