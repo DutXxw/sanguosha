@@ -73,12 +73,20 @@ export class AIDecisionEngine {
         if (!injuredAlly) continue;
       }
 
-      if (skill.id === 'zhiheng' && player.hand.length <= 2) continue;
+      // F004: 制衡"手牌≤2 不发动"旧守卫已删——junk 门禁接管裁判
+      // (1 换 1 低值换高期望也是 +EV,闪电换任意牌即正收益)
 
       const canUse = this.canUseSkill(player, skill);
       if (canUse) {
         // 甲·离间/乙·缔盟:handler 要求 cost 牌——AI 必须随 action 携带,否则引擎
         // 权威拒绝成死分支。付不起(离间无手牌/缔盟 hand<X)则跳过该技能。
+        if (skill.id === 'zhiheng') {
+          // F004 制衡活性:action 必须携带废牌 cardIds——缺载荷时引擎回落自动 slice
+          // (max 缺省塌缩为 min=1),恒弃 1 张任意序手牌,"弃置任意数量"战术面塌缩。
+          const junk = this.findZhihengJunk(player);
+          if (junk.length === 0) continue;
+          return { type: 'useSkill', skillId: skill.id, cardIds: junk };
+        }
         if (skill.id === 'lijian') {
           const targets = this.findSkillTargets(player, skill);
           const payment = this.cheapestHandCards(player, 1);
@@ -242,6 +250,15 @@ export class AIDecisionEngine {
       .map((c) => c.id);
   }
 
+  /**
+   * F004 制衡废牌判定:cardValue ≤ 4 = 换牌 +EV 的低值牌(闪电1/桃园3/决斗4/借刀4/五谷4)。
+   * 杀(10)/闪(8)/桃(9)/无懈(6)天然保留;全高价值手牌制衡是 -EV(弃 v 摸牌堆期望 v̄≈5.5)。
+   * 装备区 cost 虽放行,AI 不弃装备(缔盟付款同款保守取舍:弃装备通常亏损,留档 v2 迭代)。
+   */
+  private findZhihengJunk(player: Player): string[] {
+    return player.hand.filter((c) => this.cardValue(c) <= 4).map((c) => c.id);
+  }
+
   decidePlayPhase(player: Player): AIAction {
     const hand = player.hand;
 
@@ -251,6 +268,14 @@ export class AIDecisionEngine {
       if (skillAction.type === 'useSkill' && skillAction.skillId === 'qingnang') {
         return skillAction;
       }
+    }
+
+    // F004 制衡时序前移:出牌循环前先换牌——摸的新牌进入本轮循环立即可用
+    // (旧序制衡垫底在 sorted 循环之后,换来的牌下回合才可用;时序即战力同装备批)。
+    // 紧急青囊(保命)仍最高优先;引擎执行制衡后 zhihengUsed 置位,循环回来不重复。
+    const zhihengEarly = this.decideSkillUsage(player);
+    if (zhihengEarly.type === 'useSkill' && zhihengEarly.skillId === 'zhiheng') {
+      return zhihengEarly;
     }
 
     const sorted = this.sortByPriority(hand, player);

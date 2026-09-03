@@ -215,6 +215,93 @@ describe('AI 离线决策', () => {
     }
   });
 
+  it('F004 制衡载荷:action 携带废牌 cardIds(旧路径缺载荷→引擎回落 slice 恒弃1张)', () => {
+    // SkillResolver 契约:AI action 不带 cardIds 时回落自动 slice(max 缺省塌缩为
+    // min=1)——"弃置任意数量"塌缩成恒弃 1 张任意序手牌,制衡战术面死废分支。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.hand = [
+      makeCard('zh_duel', '决斗', 'trick'),
+      makeCard('zh_dodge', '闪', 'basic'),
+      makeCard('zh_slash', '杀', 'basic'),
+    ];
+
+    const action = engine.decideSkillUsage(p0);
+    expect(action.type).toBe('useSkill');
+    expect(action.skillId).toBe('zhiheng');
+    expect(action.cardIds).toEqual(['zh_duel']);
+  });
+
+  it('F004 制衡弃牌数=废牌数(非恒1张,数量面塌缩修复)', () => {
+    // 决斗(4)/借刀杀人(4)均为废牌,闪(8)/杀(10)保留 → 弃 2 张摸 2 张
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.hand = [
+      makeCard('zh_duel', '决斗', 'trick'),
+      makeCard('zh_borrow', '借刀杀人', 'trick'),
+      makeCard('zh_dodge', '闪', 'basic'),
+      makeCard('zh_slash', '杀', 'basic'),
+    ];
+
+    const action = engine.decideSkillUsage(p0);
+    expect(action.skillId).toBe('zhiheng');
+    expect(action.cardIds).toHaveLength(2);
+    expect(action.cardIds).toEqual(['zh_duel', 'zh_borrow']);
+  });
+
+  it('F004 制衡门禁:无废牌不发动(全高价值手牌换牌 -EV)', () => {
+    // 杀(10)/闪(8)/桃(9)全高价值 → 弃任意张换等张期望更低,不制衡
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.hand = [
+      makeCard('zh_slash1', '杀', 'basic'),
+      makeCard('zh_slash2', '杀', 'basic'),
+      makeCard('zh_dodge', '闪', 'basic'),
+      makeCard('zh_peach', '桃', 'basic'),
+    ];
+
+    const action = engine.decideSkillUsage(p0);
+    expect(action.type).toBe('endPhase');
+  });
+
+  it('F004 制衡时序前移:先换牌后出牌(换来的新牌本回合立即可用)', () => {
+    // 出牌阶段循环决策:制衡在出牌循环前发动 → 摸的新牌进入本轮循环可立即打出。
+    // 旧码制衡垫底(sorted 循环之后)——换来的牌下回合才可用,时序即战力同装备批。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'rebel';
+    p0.hand = [
+      makeCard('zh_lt', '闪电', 'trick', 'delay'),
+      makeCard('zh_slash', '杀', 'basic'),
+    ];
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('useSkill');
+    expect(action.skillId).toBe('zhiheng');
+    expect(action.cardIds).toEqual(['zh_lt']);
+  });
+
   it('AI 应该识别身份选择敌人', () => {
     const players: PlayerConfig[] = [
       { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
