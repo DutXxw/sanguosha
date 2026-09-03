@@ -199,6 +199,28 @@ describe('AI 离线决策', () => {
     expect(action.cardId).toBe('hand_slash');
   });
 
+  it('F004 装备价值门:降级替换在无可出牌时也不白拆在装(麒麟弓拆连弩=净损失,reviewer 处方)', () => {
+    // 装备批非阻塞观察①消化:排序垫底 0 ≠ 不出——手牌只剩替换不利的装备时
+    // 旧码仍执行(白拆连弩装麒麟弓)。价值门:同槽在装价值 ≥ 新牌 → tryPlayCard
+    // 直接 null。夹具用无主动技英雄(曹操)避免技能 fallback 干扰拒绝面断言。
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'Player 0', heroId: 'caocao', faction: 'wei' },
+      { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+    ];
+
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const p0 = game.getPlayer('p0')!;
+    p0.identity = 'lord';
+    game.getPlayer('p1')!.identity = 'rebel';
+
+    p0.equipment.weapon = makeCard('equip_crossbow', '诸葛连弩', 'equip', 'weapon');
+    p0.hand = [makeCard('hand_kirin', '麒麟弓', 'equip', 'weapon')];
+
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('endPhase');
+  });
+
   it('F004 装备价值表完整性护栏:牌堆唯一武器牌名全部有值(新武器漏定义即红)', () => {
     // 批④ tooltip 护栏同款思维:新装备进牌堆忘写价值 → 从静默降级变红灯拦截。
     // 防具/马为常量分支轴:非武器装备价值必须为正(可正常参与空槽装配)。

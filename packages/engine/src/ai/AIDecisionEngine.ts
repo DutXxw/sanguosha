@@ -379,6 +379,16 @@ export class AIDecisionEngine {
   }
 
   private tryPlayCard(player: Player, card: Card): AIAction | null {
+    // F004 装备价值门(reviewer 处方,装备批非阻塞观察①消化):排序垫底 0 ≠ 不出——
+    // 无可出牌时降级替换仍会白拆在装(麒麟弓拆连弩=净损失)。同槽在装价值 ≥ 新牌
+    // 直接拒绝;空槽/严格升级照常放行(空槽优先/先弩后杀两既有测试钉死不回归)。
+    if (card.type === 'equip') {
+      const slot = this.getEquipSlot(card);
+      const current = slot
+        ? player.equipment[slot as keyof typeof player.equipment]
+        : undefined;
+      if (current && equipValue(card) <= equipValue(current)) return null;
+    }
     // F004 闪电策略 v1(F006b 显式门禁的策略化):满足 shouldPlayLightning 三条件
     // 才赌雷,否则维持拒绝。空目标=官方免选自挂路径(canUseCard 已保证)。
     if (card.name === '闪电') {
