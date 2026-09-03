@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
+import { Socket as ClientSocket } from 'socket.io-client';
 import type { AddressInfo } from 'net';
 import { startServer, ServerHandle } from './index.js';
+import { connectClient, waitFor } from './integration.helpers.js';
 
 /**
  * 方向 A（owner 决策前的自决质量项）：
@@ -15,6 +16,8 @@ process.env.JWT_SECRET ??= 'test-secret-for-identity5-e2e';
 // flake 第4次观测(2026-08-31 连跑复现实锤):vitest 默认测试级超时 5s,本文件全链
 // (connect×5+match+join+选将+ready+开局)在资源竞争下贴边——主因。放宽到 20s,
 // 与 offline.test.ts 显式预算先例对齐;失败判定逻辑不变,只是不再把竞争慢轮误判为红。
+// flake #7/#8/#9(同签名 waitFor 5s 贴边)后,内层 connect/waitFor 预算已单源化上调至
+// integration.helpers.ts(10s,严格低于本外层)——本文件不再持有内层预算副本。
 vi.setConfig({ testTimeout: 20_000 });
 
 const CLIENTS: ClientSocket[] = [];
@@ -35,32 +38,9 @@ afterAll(async () => {
   await new Promise<void>((resolve) => handle.io.close(() => resolve()));
 });
 
-function connect(): Promise<ClientSocket> {
-  return new Promise((resolve, reject) => {
-    const c = ioClient(url, { transports: ['websocket'], reconnection: false });
-    CLIENTS.push(c);
-    // 5s:连跑 engine 后资源竞争放大建连耗时(flake 第3次观测线索,2026-08-30 对齐)
-    const timer = setTimeout(() => reject(new Error('connect timeout')), 5000);
-    c.on('connect', () => {
-      clearTimeout(timer);
-      resolve(c);
-    });
-    c.on('connect_error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
-  });
-}
-
-function waitFor(socket: ClientSocket, event: string): Promise<Record<string, any>> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timeout waiting "${event}"`)), 5000);
-    socket.once(event, (data: Record<string, any>) => {
-      clearTimeout(timer);
-      resolve(data ?? {});
-    });
-  });
-}
+// 建连/事件预算单源在 integration.helpers.ts(flake #7/#8/#9 漂移根因收口);
+// 闭包 url 由 beforeAll 填充,调用只发生在用例内,时序安全
+const connect = (): Promise<ClientSocket> => connectClient(url, CLIENTS);
 
 /** 五人全链就位：match 凑局 → 入座 → 按各自 heroChoices 选将（不预设具体武将） */
 async function setupFiveIdentity5(): Promise<ClientSocket[]> {

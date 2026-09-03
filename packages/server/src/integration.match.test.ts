@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
+import { Socket as ClientSocket } from 'socket.io-client';
 import type { AddressInfo } from 'net';
 import { startServer, ServerHandle } from './index.js';
+import { connectClient, waitFor } from './integration.helpers.js';
 
 // AuthService (AC-6) 要求 JWT_SECRET 才肯启动——测试进程不读 .env，就地提供
 process.env.JWT_SECRET ??= 'test-secret-for-f006-integration';
 
-// flake 第4次观测同族护栏:队列级链路较轻,预算 10s( heavy E2E 文件为 20s)
-vi.setConfig({ testTimeout: 10_000 });
+// flake 第4次观测同族护栏。原 10s(队列级链路较轻);flake #7/#8/#9 收口批改为 20s
+// 与 identity 系对齐——内层 waitFor 预算单源化至 integration.helpers.ts(10s),
+// 外层必须严格高于内层,真失败时才能归因到具体事件而非泛化测试超时。
+vi.setConfig({ testTimeout: 20_000 });
 
 /**
  * F006 P4: socket 级集成测试。
@@ -36,33 +39,9 @@ afterAll(async () => {
   await new Promise<void>((resolve) => handle.io.close(() => resolve()));
 });
 
-function connect(): Promise<ClientSocket> {
-  return new Promise((resolve, reject) => {
-    const c = ioClient(url, { transports: ['websocket'], reconnection: false });
-    ACTIVE_CLIENTS.push(c);
-    // 5s:与 identity 系 E2E 惯例对齐——连跑 engine 后资源竞争会放大真实 socket 建连耗时(flake 第3次观测线索)
-    const timer = setTimeout(() => reject(new Error('connect timeout')), 5000);
-    c.on('connect', () => {
-      clearTimeout(timer);
-      resolve(c);
-    });
-    c.on('connect_error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
-  });
-}
-
-function waitFor(socket: ClientSocket, event: string): Promise<Record<string, any>> {
-  return new Promise((resolve, reject) => {
-    // 5s:与 identity 系 waitFor 预算对齐(match 原为全仓最紧的 3s 事件预算)
-    const timer = setTimeout(() => reject(new Error(`timeout waiting "${event}"`)), 5000);
-    socket.once(event, (data: Record<string, any>) => {
-      clearTimeout(timer);
-      resolve(data ?? {});
-    });
-  });
-}
+// 建连/事件预算单源在 integration.helpers.ts(flake #7/#8/#9 漂移根因收口);
+// 闭包 url 由 beforeAll 填充,调用只发生在用例内,时序安全
+const connect = (): Promise<ClientSocket> => connectClient(url, ACTIVE_CLIENTS);
 
 describe('F006 P4: 匹配→入座 socket 全链（真实连接）', () => {
   it('双人 join → 双方收同一 roomId 的 matched → 常规 room:join 入座成功', async () => {
