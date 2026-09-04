@@ -12,6 +12,8 @@ interface MenuScreenProps {
   offlineMode: OfflineMode;
   selectedHero: string;
   heroes: HeroInfo[];
+  heroesError: boolean;
+  onRetryHeroes: () => void;
   roomSummaries: RoomSummary[];
   matchStatus: MatchStatus;
   matchMessage: string;
@@ -35,6 +37,8 @@ export function MenuScreen({
   offlineMode,
   selectedHero,
   heroes,
+  heroesError,
+  onRetryHeroes,
   roomSummaries,
   matchStatus,
   matchMessage,
@@ -193,17 +197,32 @@ export function MenuScreen({
               value={selectedHero}
               onChange={(e) => onHeroChange(e.target.value)}
             >
-              {heroes.length === 0 && <option value="liubei">刘备</option>}
+              {/* 硬化⑤(BACKLOG 体验优化项⑤):空列表不再兜底假「刘备」——
+                  loading/error 两态显式化,环境故障不得伪装成单武将列表 */}
+              {heroes.length === 0 && (
+                <option value="" disabled>
+                  {heroesError ? '武将列表加载失败' : '武将列表加载中…'}
+                </option>
+              )}
               {heroes.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.name} ({FACTION_NAMES[h.faction] || h.faction}) - {h.maxHp}HP
                 </option>
               ))}
             </select>
+            {/* 硬化⑤:失败显式行+一键补拉(轴 b v1);自动探测恢复补拉留后续增强 */}
+            {heroes.length === 0 && heroesError && (
+              <div className="sg-menu__hero-error">
+                <span>⚠️ 武将列表加载失败：服务未连接或响应异常</span>
+                <button className="sg-btn sg-btn--ghost" onClick={onRetryHeroes}>
+                  重试
+                </button>
+              </div>
+            )}
             <button
               className="sg-btn sg-btn--teal sg-btn--lg"
               onClick={onStartOffline}
-              disabled={!name}
+              disabled={!name || heroes.length === 0}
             >
               开始游戏
             </button>

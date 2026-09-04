@@ -460,6 +460,21 @@
   color: var(--sg-ink-faint);
 }
 
+/* 硬化⑤:武将列表加载失败显式行(替代旧假「刘备」兜底),含「重试」补拉入口 */
+.sg-menu__hero-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sg-space-2);
+  padding: 6px var(--sg-space-2);
+  border: 1px solid var(--sg-ink-accent);
+  border-radius: var(--sg-radius-md);
+  background: #3d1f2e;
+  color: #ffb4b4;
+  font-size: 13px;
+  text-align: left;
+}
+
 .sg-room-row {
   display: flex;
   justify-content: space-between;

@@ -18,6 +18,7 @@ import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
+import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
@@ -102,21 +103,29 @@ function App() {
 
   // 武将是静态数据(STANDARD_HEROES,与模式无关):mount 时加载一次。
   // 曾被 appMode==='offline' 门槛锁死,导致在线选将面板只剩裸 heroId 可渲染
-  useEffect(() => {
-    let alive = true;
-    fetch(`${API_BASE}/api/heroes`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (alive && Array.isArray(data)) setHeroes(data);
-      })
-      .catch(() => {
-        // server 未启动时回落 "刘备" fallback——但留诊断痕迹,别让用户无感知到开局才炸
-        console.warn('[App] /api/heroes 加载失败(后端未启动?),武将列表回落默认项');
-      });
-    return () => {
-      alive = false;
-    };
+  // 硬化⑤(BACKLOG 体验优化项⑤):两失败形态——网络/解析抛错、非数组响应
+  // (parseHeroesResponse 抛错,旧码连 console 痕迹都没有)——都显式落错置
+  // heroesError,不再静默回落;失败期间 MenuScreen 显式提示+「重试」补拉,
+  // 删除假「刘备」兜底(operator 实测僵尸进程场景被伪装成「列表只有刘备」)。
+  // 注:错误面挂在 heroes 加载自身而非 serverUnreachable(/health 探测)——
+  // 僵尸场景实证 /health 经劫持面可 200 而 /api/heroes 挂,健康面接不住。
+  const [heroesError, setHeroesError] = useState(false);
+  const loadHeroes = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/heroes`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = parseHeroesResponse(await res.json());
+      setHeroes(data);
+      setHeroesError(false);
+    } catch (err) {
+      setHeroesError(true);
+      console.warn('[App] /api/heroes 加载失败(服务未连接或响应异常),可在菜单点「重试」补拉', err);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadHeroes();
+  }, [loadHeroes]);
 
   // F006 P2: 大厅轮询开放房间(4s)。过滤 playerCount===0 的房——
   // 手动建房只在首个玩家连入时产生(必有座),0 人房只会是匹配幽灵房(GC 待回收)
@@ -702,6 +711,10 @@ function App() {
         offlineMode={offlineMode}
         selectedHero={selectedHero}
         heroes={heroes}
+        heroesError={heroesError}
+        onRetryHeroes={() => {
+          void loadHeroes();
+        }}
         roomSummaries={roomSummaries}
         matchStatus={matchStatus}
         matchMessage={matchMessage}
