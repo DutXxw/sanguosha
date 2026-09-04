@@ -177,6 +177,15 @@ describe('F007 批1:engine 轮换核', () => {
   });
 
   describe('legacy 1v1 零回归(无 lineup)', () => {
+    it('轮换面免奖惩:击杀替补前将不摸三张(阵亡≠出局,review 批2裁定)', () => {
+      const game = rotationGame();
+      const p0HandBefore = game.getPlayer('p0')!.hand.length; // 5(先手-1后)
+      game.killPlayer('p1', 'p0'); // p0 击杀 p1 的当前将(身份=rebel,legacy 会+3)
+      expect(game.getPlayer('p0')!.hand.length).toBe(p0HandBefore); // 无奖惩
+      expect(game.getPlayer('p1')!.isDead).toBe(false); // 换将照常
+      expect(game.getStatus()).toBe('running');
+    });
+
     it('无 lineup:阵亡即终局、先手满摸2——轮换面不改动既有行为', () => {
       const players: PlayerConfig[] = [
         { id: 'p0', name: 'A', heroId: 'liubei', faction: 'shu' },

@@ -4,6 +4,7 @@ import { getHeroById, STANDARD_HEROES, AutoResponseProvider, HeroRegistry } from
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
 import type { HeroDefinition } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
+import { getLineupPool, validateLineup, synthLineup, lineupFaction } from './game/lineup.js';
 
 interface RoomPlayer {
   socketId: string;
@@ -14,6 +15,8 @@ interface RoomPlayer {
   ready: boolean;
   heroChoices: string[];
   disconnected: boolean;
+  /** F007:1v1 轮换制有序编队(官方二-4 对对战方保密——下行投影在 broadcastGameState) */
+  lineup?: string[];
 }
 
 export class GameRoom {
@@ -56,7 +59,10 @@ export class GameRoom {
     if (this.game) return false;
 
     const idx = this.players.length;
-    const heroChoices = this.dealHeroChoices(3);
+    // F007:1v1 轮换制=从 roster 有序选 3(spec §二,不引入将池 draft)——choices 下发
+    // 全量池供编队窗;identity 系维持 3 随机候选单选(既有流程零改动)
+    const heroChoices =
+      this.config.mode === '1v1' ? getLineupPool(this.customHeroIds) : this.dealHeroChoices(3);
 
     this.players.push({
       socketId,
@@ -170,10 +176,41 @@ export class GameRoom {
     const hero = getHeroById(heroId) ?? this.heroRegistry.getHero(heroId);
     player.faction = hero?.faction ?? 'qun';
 
+    // F007:1v1 轮换制——老 client 单选路径优雅降级:服务端补齐 2 名异将合成编队
+    // (批 4 选将窗上线后走 selectLineup 有序正路,本路径为向后兼容面)
+    if (this.config.mode === '1v1') {
+      player.lineup = synthLineup(heroId, player.heroChoices);
+    }
+
     this.emitToRoom('room:heroSelected', {
       playerId: player.playerId,
       heroId,
     });
+  }
+
+  /**
+   * F007 批2:1v1 有序编队选择(官方二-3 固定顺序制)。仅 1v1 房、开局前可用;
+   * 校验(恰3/互异/全在池)由 lineup 单源助手承担,非法零副作用。
+   * 广播只发 heroId(首发将已亮面)+ 队伍规模,不下发 lineup 明细(官方二-4 保密)。
+   */
+  selectLineup(socketId: string, lineup: unknown): boolean {
+    if (this.config.mode !== '1v1') return false;
+    const player = this.players.find((p) => p.socketId === socketId);
+    if (!player || this.game) return false;
+
+    const valid = validateLineup(lineup, player.heroChoices);
+    if (!valid) return false;
+
+    player.lineup = valid;
+    player.heroId = valid[0];
+    player.faction = lineupFaction(valid[0]);
+
+    this.emitToRoom('room:heroSelected', {
+      playerId: player.playerId,
+      heroId: valid[0],
+      lineupSize: valid.length,
+    });
+    return true;
   }
 
   handleAction(socketId: string, action: GameAction): boolean {
@@ -391,11 +428,14 @@ export class GameRoom {
   }
 
   private startGame(): void {
+    // F007:1v1 轮换制下发有序编队(引擎 lineup 状态激活轮换核:3灭才终局/换将/先手-1);
+    // identity 系不带 lineup=legacy 单将面零改动
     const playerConfigs: PlayerConfig[] = this.players.map((p) => ({
       id: p.playerId,
       name: p.name,
       heroId: p.heroId,
       faction: p.faction as any,
+      ...(this.config.mode === '1v1' ? { lineup: p.lineup } : {}),
     }));
 
     const autoProvider = new AutoResponseProvider();
@@ -494,6 +534,12 @@ export class GameRoom {
       this.emitToRoom('game:playerDied', event.data);
     });
 
+    // F007:换将事件载荷(playerId/prevHeroId/newHeroId/remaining)全公开面——
+    // 阵亡与亮将本就全场可见,remaining 可由公开死亡数推导,不泄保密面
+    this.game.getEventBus().on('heroReplaced', (event) => {
+      this.emitToRoom('game:heroReplaced', event.data);
+    });
+
     this.game.getEventBus().on('gameOver', (event) => {
       this.emitToRoom('game:over', event.data);
       this.responseProvider?.cancelAll();
@@ -563,6 +609,10 @@ export class GameRoom {
               p.id === player.playerId || p.identity === 'lord'
                 ? p.identity
                 : ('unknown' as const),
+            // F007 lineup 保密投影(官方二-4):编队余量与顺序仅本人可见——对手视图
+            // 剥离(当前将 heroId 已亮面公开,lineupIndex 可由公开死亡数推导但一并不发)
+            lineup: p.id === player.playerId ? p.lineup : undefined,
+            lineupIndex: p.id === player.playerId ? p.lineupIndex : undefined,
             hand: p.id === player.playerId ? p.hand : p.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const })),
             // operator bug①:字段/形状断层——engine 与本广播原有字段是 equipment(槽位对象),
             // client 读的是 equip(数组)→ 装备栏恒空。此处统一补发 client 形状(槽位卡平铺)。

@@ -7,6 +7,7 @@ import type { HeroDefinition } from '@sanguosha/shared';
 import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from '../SocketResponseProvider.js';
 import { OfflineAIPlayer } from './OfflineAIPlayer.js';
+import { getLineupPool, validateLineup, synthLineup } from './lineup.js';
 
 /**
  * F004 观星 AI v2:AI 观星窗响应决策(可测薄接线)。
@@ -28,6 +29,8 @@ interface OfflineGameConfig {
   humanHeroId: string;
   emitToHuman: (event: string, data: unknown) => void;
   mode?: 'identity-5' | 'identity-8' | '1v1';
+  /** F007:1v1 轮换制人类玩家有序编队;缺省=老客户端单选降级(服务端合成补齐) */
+  humanLineup?: string[];
   /** 自定义武将定义列表（F003 AC-11），会被注册到 HeroRegistry 并传入 Game */
   customHeroes?: HeroDefinition[];
 }
@@ -77,6 +80,18 @@ export class OfflineGameMode {
     const heroes: string[] = [];
     const factions: string[] = [];
 
+    // F007 批2:1v1 编队解析(校验不过/缺省 → 合成降级,与 GameRoom selectHero 同源)。
+    // AI 编队=剩余池前 3 异将占位(顺序确定)——批 3 升级为价值表策略(spec §二批内定)。
+    let humanLineup: string[] | undefined;
+    let aiLineup: string[] | undefined;
+    if (this.mode === '1v1') {
+      const pool = getLineupPool(customHeroIds);
+      humanLineup =
+        (config.humanLineup && validateLineup(config.humanLineup, pool)) ||
+        synthLineup(config.humanHeroId, pool);
+      aiLineup = pool.filter((id) => !humanLineup!.includes(id)).slice(0, 3);
+    }
+
     const humanIdx = allHeroes.indexOf(config.humanHeroId);
     if (humanIdx >= 0) {
       heroes.push(config.humanHeroId);
@@ -105,6 +120,12 @@ export class OfflineGameMode {
       heroId,
       faction: factions[i] as 'shu' | 'wei' | 'wu' | 'qun',
     }));
+
+    // F007:编队挂载(引擎 lineup[0] 权威覆盖 heroId——离线与在线同一引擎语义)
+    if (this.mode === '1v1' && players.length >= 2) {
+      players[0].lineup = humanLineup;
+      players[1].lineup = aiLineup;
+    }
 
     const autoProvider = new AutoResponseProvider();
 
@@ -282,6 +303,9 @@ export class OfflineGameMode {
         // operator bug①:补发 client 形状的 equip 数组(engine 侧字段是 equipment 槽位对象)。
         // getHumanState(REST 轮询)与 broadcastGameState(事件流)两条下行通道都走此形状。
         equip: Object.values(p.equipment ?? {}).filter(Boolean),
+        // F007 lineup 保密投影(官方二-4):AI 编队余量与顺序对人类不可见(同 GameRoom 在线面)
+        lineup: p.id === this.humanPlayerId ? p.lineup : undefined,
+        lineupIndex: p.id === this.humanPlayerId ? p.lineupIndex : undefined,
         hand: p.id === this.humanPlayerId ? p.hand : p.hand.map((c) => ({
           ...c,
           suit: 'spade' as const,
@@ -357,6 +381,11 @@ export class OfflineGameMode {
       this.emitToHuman('game:playerDied', event.data);
     });
 
+    // F007:换将事件(载荷全公开面,同 GameRoom——保密面在下行投影,不在事件)
+    bus.on('heroReplaced', (event) => {
+      this.emitToHuman('game:heroReplaced', event.data);
+    });
+
     bus.on('gameOver', (event) => {
       this.emitToHuman('game:over', event.data);
       this.responseProvider.cancelAll();
@@ -372,6 +401,9 @@ export class OfflineGameMode {
         // operator bug①:补发 client 形状的 equip 数组(engine 侧字段是 equipment 槽位对象)。
         // getHumanState(REST 轮询)与 broadcastGameState(事件流)两条下行通道都走此形状。
         equip: Object.values(p.equipment ?? {}).filter(Boolean),
+        // F007 lineup 保密投影(官方二-4):AI 编队余量与顺序对人类不可见(同 GameRoom 在线面)
+        lineup: p.id === this.humanPlayerId ? p.lineup : undefined,
+        lineupIndex: p.id === this.humanPlayerId ? p.lineupIndex : undefined,
         hand: p.id === this.humanPlayerId ? p.hand : p.hand.map((c) => ({
           ...c,
           suit: 'spade' as const,

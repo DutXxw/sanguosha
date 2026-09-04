@@ -82,6 +82,8 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       humanPlayerId: playerId,
       humanName: name,
       humanHeroId: heroId,
+      // F007 批2:1v1 有序编队可选载荷(缺省=服务端合成降级,老 client 零改动可玩)
+      ...(Array.isArray(req.body.lineup) ? { humanLineup: req.body.lineup } : {}),
       emitToHuman: () => {},
       mode: mode === '1v1' ? '1v1' : mode === 'identity-8' ? 'identity-8' : 'identity-5',
     });
@@ -222,6 +224,14 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       if (!roomId) return;
       const room = rooms.get(roomId);
       room?.selectHero(socket.id, data.heroId);
+    });
+
+    // F007 批2:1v1 有序编队选择(编队窗正路;旧 client selectHero 路径由 GameRoom 合成降级承接)
+    socket.on('room:selectLineup', (data: { lineup: string[] }) => {
+      const roomId = socket.data.roomId;
+      if (!roomId) return;
+      const room = rooms.get(roomId);
+      room?.selectLineup(socket.id, data?.lineup);
     });
 
     socket.on('game:action', (action: any) => {
