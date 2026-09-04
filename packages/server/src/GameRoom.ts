@@ -171,6 +171,11 @@ export class GameRoom {
     if (!player || this.game) return;
     if (!player.heroChoices.includes(heroId)) return;
 
+    // F007 批3(review 批2 观察①收口):1v1 已有编队(selectLineup 正路或先行单选
+    // 合成)→ 单选不再覆盖——防 synth 随机补将毁掉已选编队;heroId 亦不漂移
+    // (开局引擎以 lineup[0] 权威覆盖,漂移 heroId 只会污染 room:heroSelected 广播面)
+    if (player.lineup) return;
+
     player.heroId = heroId;
     // F003 AC-12: 自定义武将的 faction 从 registry 取
     const hero = getHeroById(heroId) ?? this.heroRegistry.getHero(heroId);
@@ -224,16 +229,25 @@ export class GameRoom {
     switch (action.type) {
       case 'playCard': {
         if (!action.cardId) return false;
+        // F007 批3:换将信号待消费 → 迟到的旧界面动作拒绝(零副作用;正常路径信号
+        // 已由触发自炸的动作链在 .then 中即时消费,此处仅防线)
+        if (this.game.isTurnTerminationPending()) return false;
         // F001 #5: 透传显式转化出牌(丈八蛇矛两牌当杀)
-        this.game.useCard(player.playerId, action.cardId, action.targetIds ?? [], {
+        const game = this.game; // 回调内 this.game 收窄丢失,case 体内(收窄有效)先捕获
+        game.useCard(player.playerId, action.cardId, action.targetIds ?? [], {
           asName: action.asCardName,
           extraMaterialIds: action.materialCardIds,
-        }).then((result) => {
+        }).then(async (result) => {
           this.emitToPlayer(socketId, 'game:actionResult', {
             action,
             success: result.success,
             result: result.result,
           });
+          // F007 批3(官方三-4 后半):己方回合出牌阶段自炸换将 → 驱动层消费信号,
+          // 回合终止直接进对方回合(在线轴与 offline 双通道同构,家规)
+          if (result.success && game.isTurnTerminationPending()) {
+            await game.nextTurn();
+          }
           this.broadcastGameState();
         }).catch((err) => {
           console.error(`[GameRoom] useCard failed for player ${player.playerId}:`, err);
@@ -262,6 +276,8 @@ export class GameRoom {
       }
       case 'useSkill': {
         if (!action.skillId) return false;
+        // F007 批3:同 playCard 迟到动作防线
+        if (this.game.isTurnTerminationPending()) return false;
         const resolver = this.game.getSkillResolver();
         const def = resolver.getSkill(action.skillId);
         if (!def) return false;
@@ -280,12 +296,17 @@ export class GameRoom {
           // 甲·离间起 handler 可 async(强制视为使用的闪响应链)——resolve 返回 Promise。
           // 本方法契约保持同步 boolean(调用方含 server.test),actionResult/broadcast
           // 移入 .then:结果语义=技能链落定后的真相(比"弃牌瞬间"更准,引擎权威不变)。
-          Promise.resolve(resolver.resolve(action.skillId, this.game, playerObj, event))
-            .then((result) => {
+          const game = this.game; // 回调内 this.game 收窄丢失,case 体内(收窄有效)先捕获
+          Promise.resolve(resolver.resolve(action.skillId, game, playerObj, event))
+            .then(async (result) => {
               this.emitToPlayer(socketId, 'game:actionResult', {
                 action,
                 success: result.executed,
               });
+              // F007 批3:技能链自伤致死(自定义武将面)同构消费——与 playCard 同款
+              if (result.executed && game.isTurnTerminationPending()) {
+                await game.nextTurn();
+              }
               this.broadcastGameState();
             })
             .catch((err) => {
@@ -308,6 +329,19 @@ export class GameRoom {
         const currentPhase = this.game.getPhaseMachine().getCurrentPhase();
 
         if (currentPhase === 'play') {
+          // F007 批3(官方三-4 后半):换将信号待消费 → "过"不进弃牌阶段,直接驱动
+          // 回合终止(与 OfflineGameMode pass 分支同构)
+          if (this.game.isTurnTerminationPending()) {
+            Promise.resolve(this.game.nextTurn())
+              .then(() => this.broadcastGameState())
+              .catch((err) => {
+                console.error(`[GameRoom] termination pass failed:`, err);
+              });
+            return true;
+          }
+          // F007 批3 防线:终止后相位机已在对方回合(同为 play 相位),非当前行动者
+          // 的迟到"过"会误终对方出牌阶段(跨回合相位泄漏),拒绝
+          if (this.game.getCurrentPlayer().id !== player.playerId) return false;
           this.game.endPlayPhase();
           this.broadcastGameState();
         } else if (currentPhase === 'discard') {

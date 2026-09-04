@@ -78,6 +78,14 @@ export class OfflineAIPlayer {
 
     let maxIterations = 20;
     while (maxIterations-- > 0) {
+      // F007 批3(官方三-4 后半):己方回合出牌阶段自炸换将(决斗反噬/刚烈反伤等)
+      // → 引擎已置回合终止信号,驱动层在此消费:直接进对方回合,新将不吃本回合
+      // 剩余阶段(摸4即全部补偿)。引擎 nextTurn 开头自清信号(批1防泄漏面)。
+      // 检查点在循环顶:置位只发生在 await 动作链内(useCard/resolve),控制流必回环顶。
+      if (this.game.isTurnTerminationPending()) {
+        await this.game.nextTurn();
+        return;
+      }
       const action = this.engine.decidePlayPhase(player);
 
       if (action.type === 'endPhase') {
@@ -125,7 +133,11 @@ export class OfflineAIPlayer {
         return;
       }
     }
-    this.game.endPlayPhase();
+    // 迭代上限收口防线:若末次动作自炸置位,相位机已在对方回合(同为 play 相位),
+    // 此处 endPlayPhase 会误终对方出牌阶段(跨回合相位泄漏)
+    if (!this.game.isTurnTerminationPending()) {
+      this.game.endPlayPhase();
+    }
   }
 
   private async discardPhase(): Promise<void> {

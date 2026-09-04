@@ -1,13 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { GameRoom } from './GameRoom.js';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
+import { pickAILineup, AI_LINEUP_VALUES } from './game/lineup.js';
 import { STANDARD_HEROES } from '@sanguosha/engine';
 
 /**
  * F007 批2:1v1 三武将轮换制 server 接线单测。
  * 面:编队池下发 / selectLineup 校验 / 老客户端 selectHero 合成降级 / 保密投影 /
  * offline 编队挂载与投影 / offline 老路径降级。
- * 轮换核引擎语义(engine 侧)见 packages/engine/test/f007-rotation.test.ts。
+ * 批3 增面:AI 编队价值表策略(占位升级)/ selectHero 防覆盖(review 批2 观察①)。
+ * 轮换核引擎语义(engine 侧)见 packages/engine/test/f007-rotation.test.ts;
+ * 出牌阶段驱动层消费见 f007-turn-termination.test.ts。
  */
 
 const POOL = STANDARD_HEROES.map((h) => h.id);
@@ -159,5 +162,77 @@ describe('F007 批2:OfflineGameMode 1v1 编队接线', () => {
     expect(human.lineup![0]).toBe(POOL[0]);
     // 先手-1(官方三-2)=轮换激活的接线实证:开局4张+首回合摸1=5
     expect(human.hand.length).toBe(5);
+  });
+});
+
+describe('F007 批3:AI 编队价值表策略(spec §二批内定——占位升级为价值 top-3)', () => {
+  it('剩余池价值 top-3:价值降序出场,同分按池序稳定排序(确定性可测)', () => {
+    // 人类取走价值最高三将(吕布8/张飞7/夏侯惇7)→ AI 拿次档:
+    // 孙权 7 > 6 分组(曹操/关羽/赵云/诸葛/周瑜/甘宁 同分按池序)→ 前 3
+    const lineup = pickAILineup(POOL, ['lvbu', 'zhangfei', 'xiahoudun']);
+    expect(lineup).toEqual(['sunquan', 'caocao', 'guanyu']);
+  });
+
+  it('排除面:人类编队将不入选;池不足 3 时按余量取(防御式)', () => {
+    const lineup = pickAILineup(POOL, [POOL[0], POOL[1], POOL[2]]);
+    expect(lineup).toHaveLength(3);
+    expect(lineup.some((id) => [POOL[0], POOL[1], POOL[2]].includes(id))).toBe(false);
+    const tiny = pickAILineup([POOL[0], POOL[1]], []);
+    expect(tiny).toEqual([POOL[1], POOL[0]]); // 池不足 3 按余量取,价值降序仍保持(caocao 6 > liubei 4)
+  });
+
+  it('完整性护栏:标准 18 将漏定义价值即红(AI_WEAPON_VALUES 同范式)', () => {
+    for (const hero of STANDARD_HEROES) {
+      expect(AI_LINEUP_VALUES[hero.id]).toBeDefined();
+    }
+  });
+
+  it('自定义武将保守兜底 DEFAULT_AI_HERO_VALUE(用户定义不可静态枚举,不入护栏)', () => {
+    const lineup = pickAILineup(['my_custom', 'liubei', 'diaochan', 'lusu'], []);
+    expect(lineup).toEqual(['my_custom', 'liubei', 'lusu']); // 兜底 4 分与 liubei 同分按池序
+  });
+
+  it('OfflineGameMode 接线:AI 编队=pickAILineup(剩余池)——人类取最高档时 AI 拿次档', async () => {
+    const humanLineup = ['lvbu', 'zhangfei', 'xiahoudun'];
+    const mode = new OfflineGameMode({
+      humanPlayerId: 'human_1',
+      humanName: '玩家',
+      humanHeroId: 'lvbu',
+      humanLineup,
+      emitToHuman: () => {},
+      mode: '1v1',
+    });
+    mode.start();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const ai = mode.getGame().getPlayer('ai_1')!;
+    expect(ai.lineup).toEqual(['sunquan', 'caocao', 'guanyu']); // RED:批2 占位=池序前3
+    expect(ai.lineup!.some((id) => humanLineup.includes(id))).toBe(false);
+  });
+});
+
+describe('F007 批3:selectHero 防覆盖(review 批2 观察①收口)', () => {
+  it('selectLineup 正路后误发 selectHero:编队与首发将均不被覆盖/合成', () => {
+    const { room, toRoom } = captureRoom('1v1');
+    room.addPlayer('s1', 'A');
+    const lineup = [POOL[0], POOL[1], POOL[2]];
+    room.selectLineup('s1', lineup);
+    const broadcastsBefore = eventsOf(toRoom, 'room:heroSelected').length;
+
+    room.selectHero('s1', POOL[5]); // 老路径迟到/误触
+
+    const players = (room as unknown as { players: { lineup?: string[]; heroId: string }[] }).players;
+    expect(players[0].lineup).toEqual(lineup); // RED:被 synth 随机补将覆盖
+    expect(players[0].heroId).toBe(POOL[0]); // RED:被改写为 POOL[5]
+    expect(eventsOf(toRoom, 'room:heroSelected').length).toBe(broadcastsBefore); // 无扰动
+  });
+
+  it('非 1v1 房 selectHero 行为零改动(lineup 恒不存在)', () => {
+    const { room } = captureRoom('identity-5');
+    room.addPlayer('s1', 'A');
+    room.selectHero('s1', (room as unknown as { players: { heroChoices: string[] }[] }).players[0].heroChoices[0]);
+    const players = (room as unknown as { players: { heroId: string; lineup?: string[] }[] }).players;
+    expect(players[0].heroId).not.toBe('');
+    expect(players[0].lineup).toBeUndefined();
   });
 });

@@ -7,7 +7,7 @@ import type { HeroDefinition } from '@sanguosha/shared';
 import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from '../SocketResponseProvider.js';
 import { OfflineAIPlayer } from './OfflineAIPlayer.js';
-import { getLineupPool, validateLineup, synthLineup } from './lineup.js';
+import { getLineupPool, validateLineup, synthLineup, pickAILineup } from './lineup.js';
 
 /**
  * F004 观星 AI v2:AI 观星窗响应决策(可测薄接线)。
@@ -81,7 +81,7 @@ export class OfflineGameMode {
     const factions: string[] = [];
 
     // F007 批2:1v1 编队解析(校验不过/缺省 → 合成降级,与 GameRoom selectHero 同源)。
-    // AI 编队=剩余池前 3 异将占位(顺序确定)——批 3 升级为价值表策略(spec §二批内定)。
+    // 批3:AI 编队=剩余池价值 top-3(spec §二批内定,占位升级,pickAILineup 单源)。
     let humanLineup: string[] | undefined;
     let aiLineup: string[] | undefined;
     if (this.mode === '1v1') {
@@ -89,7 +89,7 @@ export class OfflineGameMode {
       humanLineup =
         (config.humanLineup && validateLineup(config.humanLineup, pool)) ||
         synthLineup(config.humanHeroId, pool);
-      aiLineup = pool.filter((id) => !humanLineup!.includes(id)).slice(0, 3);
+      aiLineup = pickAILineup(pool, humanLineup!);
     }
 
     const humanIdx = allHeroes.indexOf(config.humanHeroId);
@@ -193,12 +193,20 @@ export class OfflineGameMode {
     switch (action.type) {
       case 'playCard': {
         if (!action.cardId) return false;
+        // F007 批3:换将信号待消费(上一动作自炸)→ 迟到的旧界面动作拒绝(零副作用)。
+        // 正常路径信号已由触发自炸的动作链在 .then 中即时消费,此处仅防线。
+        if (this.game.isTurnTerminationPending()) return false;
         // F001 #5: 透传显式转化出牌(丈八蛇矛两牌当杀)
         this.game.useCard(this.humanPlayerId, action.cardId, action.targetIds ?? [], {
           asName: action.asCardName,
           extraMaterialIds: action.materialCardIds,
-        }).then((result) => {
+        }).then(async (result) => {
           this.emitToHuman('game:actionResult', { action, success: result.success, result: result.result });
+          // F007 批3(官方三-4 后半):己方回合出牌阶段自炸换将 → 驱动层消费信号,
+          // 回合终止直接进对方回合;不消费则新将以旧回合身份继续出牌(违三-4)
+          if (result.success && this.game.isTurnTerminationPending()) {
+            await this.game.nextTurn();
+          }
           this.broadcastGameState();
           if (result.success) {
             this.checkAITurn();
@@ -225,6 +233,8 @@ export class OfflineGameMode {
       }
       case 'useSkill': {
         if (!action.skillId) return false;
+        // F007 批3:同 playCard 迟到动作防线
+        if (this.game.isTurnTerminationPending()) return false;
         const resolver = this.game.getSkillResolver();
         const def = resolver.getSkill(action.skillId);
         if (!def) return false;
@@ -242,8 +252,13 @@ export class OfflineGameMode {
           // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
           // 甲·离间起 handler 可 async——同 GameRoom:.then 承接链落定后的真相
           Promise.resolve(resolver.resolve(action.skillId, this.game, playerObj, event))
-            .then((result) => {
+            .then(async (result) => {
               this.emitToHuman('game:actionResult', { action, success: result.executed });
+              // F007 批3:技能链自伤致死(自定义武将面)同构消费——与 playCard 同款
+              if (result.executed && this.game.isTurnTerminationPending()) {
+                await this.game.nextTurn();
+                this.checkAITurn();
+              }
               this.broadcastGameState();
             })
             .catch((err) => {
@@ -258,6 +273,22 @@ export class OfflineGameMode {
       case 'pass': {
         const phase = this.game.getPhaseMachine().getCurrentPhase();
         if (phase === 'play') {
+          // F007 批3(官方三-4 后半):换将信号待消费 → "过"不得把新将带进弃牌
+          // 阶段(新将摸4即全部补偿,不吃本回合剩余阶段),直接驱动回合终止
+          if (this.game.isTurnTerminationPending()) {
+            Promise.resolve(this.game.nextTurn())
+              .then(() => {
+                this.broadcastGameState();
+                this.runAITurn();
+              })
+              .catch((err) => {
+                console.error(`[OfflineGameMode] termination pass failed:`, err);
+              });
+            return true;
+          }
+          // F007 批3 防线:终止后相位机已在对方回合(同为 play 相位),非当前行动者
+          // 的迟到"过"会误终对方出牌阶段(跨回合相位泄漏),拒绝
+          if (this.game.getCurrentPlayer().id !== this.humanPlayerId) return false;
           this.game.endPlayPhase();
           this.broadcastGameState();
           this.runAITurn();

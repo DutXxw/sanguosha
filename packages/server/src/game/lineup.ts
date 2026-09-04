@@ -41,3 +41,49 @@ export function synthLineup(chosenHeroId: string, pool: string[]): string[] {
 export function lineupFaction(firstHeroId: string): 'shu' | 'wei' | 'wu' | 'qun' {
   return (getHeroById(firstHeroId)?.faction ?? 'qun') as 'shu' | 'wei' | 'wu' | 'qun';
 }
+
+/**
+ * F007 批3:AI 编队价值表(spec §二批内定——"简单策略(价值表 top-3 或随机,批内定)",
+ * 批 2 的"剩余池前 3 占位"升级为价值 top-3)。v1 启发式评分,非平衡测试结论:
+ * 伤害转化/额外资源(杀数、换牌、额外摸)高分 > 生存反制(刚烈/反馈)中分 >
+ * 依赖他人/依赖特定局势(离间需双男性目标、缔盟需队友、乐不思蜀赌判定)低分。
+ * 完整性护栏:标准 18 将漏定义即红(f007-1v1-lineup.test.ts,AI_WEAPON_VALUES 同范式)。
+ */
+export const AI_LINEUP_VALUES: Record<string, number> = {
+  liubei: 4, // 仁德:1v1 送牌给对手,负资产
+  caocao: 6, // 奸雄:受伤拿伤害牌,1v1 收益稳定
+  sunquan: 7, // 制衡:手牌质量过滤,单挑强
+  zhangjiao: 4, // 鬼道/雷击:3 血脆,雷击赌判定
+  huatuo: 5, // 急救/青囊:续航但 3 血输出乏力
+  guanyu: 6, // 武圣:杀转化,输出稳定
+  zhangfei: 7, // 咆哮:无限杀,单挑压制
+  zhaoyun: 6, // 龙胆:杀闪双向转化,攻守均衡
+  zhugeliang: 6, // 观星控判定+空城,3 血但控制力强
+  huangzhong: 5, // 烈弓:距离内强化,中规中矩
+  simayi: 5, // 反馈/鬼才:反制型,3 血
+  xiahoudun: 7, // 刚烈:被动反伤,单挑强压制
+  guojia: 5, // 遗计:受击补牌,3 血
+  zhouyu: 6, // 英姿额外摸+反间,3 血高攻
+  lusu: 3, // 好施/缔盟:团队技,1v1 无队友负资产
+  ganning: 6, // 奇袭:黑牌当过拆,拆防输出
+  lvbu: 8, // 无双:杀/决斗双倍应答,单挑天花板
+  diaochan: 2, // 离间:需双男性目标,1v1 完全不可发动
+};
+
+/** 自定义武将(F003)保守兜底档:用户定义强度不可静态枚举,不入护栏,按中性偏下参与排序 */
+export const DEFAULT_AI_HERO_VALUE = 4;
+
+/**
+ * AI 编队挑选:从剩余池(排除双方不可用将)按价值降序取 3,价值同分按池序稳定
+ * 排序(确定性可测)。出场序=价值降序(最强先上场——v1 简化,无保牌/后手策略)。
+ * 池不足 3 按余量取(防御式,正常 18 将池不可达)。
+ */
+export function pickAILineup(pool: string[], exclude: string[]): string[] {
+  const excluded = new Set(exclude);
+  return pool
+    .filter((id) => !excluded.has(id))
+    .map((id, order) => ({ id, value: AI_LINEUP_VALUES[id] ?? DEFAULT_AI_HERO_VALUE, order }))
+    .sort((a, b) => b.value - a.value || a.order - b.order)
+    .slice(0, ROTATION_LINEUP_SIZE)
+    .map((e) => e.id);
+}
