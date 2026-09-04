@@ -79,6 +79,13 @@ export interface DamageInfo {
   target: string;
   amount: number;
   element: Element;
+  /**
+   * 造成伤害的牌 id(杀/决斗/南蛮/万箭等有主卡伤害);技能伤害(刚烈反噬)、
+   * 闪电等无牌伤害缺省——奸雄/反馈类"获得伤害牌"技能以此判定可拿物。
+   * operator 第四单根因:原类型无此字段,gainDamageCard 读不到 → 技能从未生效。
+   */
+  cardId?: string;
+  cardName?: string;
 }
 
 export interface HealInfo {

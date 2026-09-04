@@ -67,6 +67,8 @@ export class Game {
   private winner: Identity | null = null;
   private extraState: Record<string, unknown> = {};
   private heroRegistry?: HeroRegistry;
+  /** 奸雄类"待获得伤害牌"登记:cardId → claimantId(见 claimDamageCard/discardToPile) */
+  private damageCardClaims = new Map<string, string>();
   private mode: 'identity-5' | 'identity-8' | '1v1';
   // F007 轮换制:己方回合阵亡换将后的回合终止信号(官方三-4 后半)。延迟信号而非就地
   // nextTurn——死亡可能发生在异步链中(闪电判定环/刚烈反噬/决斗),就地换回合会在链中途
@@ -473,6 +475,31 @@ export class Game {
    */
   discardToPile(card: Card): void {
     this.cardPile.discardOne(card);
+    // 奸雄类"获得伤害牌"挂起移交(operator 第四单):claim 在 SkillResolver 结算
+    // damageAfter 时登记(此时主卡仍在结算流中、未入堆);本方法是消耗型主卡
+    // 落账单一收口,入堆后立即结算 claim——牌移入 claimant 手牌,不滞留弃牌堆。
+    const claimantId = this.damageCardClaims.get(card.id);
+    if (claimantId) {
+      this.damageCardClaims.delete(card.id);
+      const [claimed] = this.cardPile.removeFromDiscard([card.id]);
+      if (claimed) {
+        const claimant = this.getPlayer(claimantId);
+        if (claimant && !claimant.isDead) {
+          claimant.hand.push(claimed);
+        } else {
+          this.cardPile.discardOne(claimed); // claimant 死亡/不存在:回退入堆
+        }
+      }
+    }
+  }
+
+  /**
+   * 奸雄/反馈类技能登记"待获得的伤害牌"。生命周期=登记即短命:登记后主卡一旦
+   * discardToPile 落账即移交并删除;若主卡永不落账(结算异常),claim 随对局废弃,
+   * 不泄漏到下一局(Game 实例每局新建)。
+   */
+  claimDamageCard(cardId: string, claimantId: string): void {
+    this.damageCardClaims.set(cardId, claimantId);
   }
 
   /**

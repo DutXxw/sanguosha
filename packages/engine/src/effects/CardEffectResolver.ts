@@ -551,7 +551,7 @@ export class CardEffectResolver {
     const damageDealt: DamageInfo[] = [];
     if (!dodged) {
       const element = card.subType === 'fire' ? 'fire' as const : card.subType === 'thunder' ? 'thunder' as const : 'normal' as const;
-      const dmg: DamageInfo = { source: source.id, target: target.id, amount: 1, element };
+      const dmg: DamageInfo = { source: source.id, target: target.id, amount: 1, element, cardId: card.id, cardName: card.name };
       // F001 #5 E2E 首跑发现(V2-D 同族断点):damage() 是 async(濒死链跨微任务),
       // 不 await 则 useCard 在濒死结算中途提前 settle——server 端 .then 广播的是
       // hp<=0 中间态,救活/死亡终态永不下发(socket 真实流实证)。与 V2-D 闪电
@@ -605,7 +605,7 @@ export class CardEffectResolver {
     const damageDealt: DamageInfo[] = [];
     const loser = await this.duelLoop(source, target);
     if (loser) {
-      const dmg: DamageInfo = { source: loser.id === source.id ? target.id : source.id, target: loser.id, amount: 1, element: 'normal' };
+      const dmg: DamageInfo = { source: loser.id === source.id ? target.id : source.id, target: loser.id, amount: 1, element: 'normal', cardId: card.id, cardName: card.name };
       await this.game.damage(dmg);
       damageDealt.push(dmg);
     }
@@ -633,7 +633,7 @@ export class CardEffectResolver {
         ? this.game.takeResponseCard(player.id, response.card.id, { types: ['slash'] })
         : undefined;
       if (slashCard === undefined) {
-        const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
+        const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal', cardId: card.id, cardName: card.name };
         await this.game.damage(dmg);
         damageDealt.push(dmg);
       }
@@ -662,7 +662,7 @@ export class CardEffectResolver {
         ? this.game.takeResponseCard(player.id, response.card.id, { types: ['dodge'] })
         : undefined;
       if (dodgeCard === undefined) {
-        const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal' };
+        const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal', cardId: card.id, cardName: card.name };
         await this.game.damage(dmg);
         damageDealt.push(dmg);
       }

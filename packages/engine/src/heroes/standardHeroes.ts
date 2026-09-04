@@ -289,7 +289,9 @@ const simayi: HeroDefinition = {
       description: '当你受到伤害后，你可以获得伤害来源的一张牌',
       type: 'passive',
       trigger: 'damageAfter',
-      effect: [{ type: 'gainDamageCard' }],
+      // 原错引 gainDamageCard(奸雄的"拿伤害牌")——与反馈"拿来源的牌"语义不符,
+      // 且因 DamageInfo 原无 cardId 两技能同时失效;现独立 effect(v1 从来源手牌随机取)
+      effect: [{ type: 'gainCardFromSource' }],
     },
   ],
 };

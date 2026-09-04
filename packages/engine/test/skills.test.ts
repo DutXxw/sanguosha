@@ -52,8 +52,13 @@ describe('SkillResolver - registration and triggering', () => {
   });
 
   it('jianxiong gains the damage card when caocao takes damage', () => {
+    // operator 第四单改造:原版手工 emit 带 cardId 的事件(生产代码不产生该形状,假绿)
+    // 且断言拿"伪造卡"。现改为"牌已落账"路径——伤害牌先入弃牌堆,gainDamageCard
+    // 从弃牌堆取真牌(单一真相源:牌离堆进手,不在两处)。
     const p2 = game.getPlayer('p2')!;
     const before = p2.hand.length;
+    const damageCard = { id: 'dmg_slash', name: '杀', suit: 'spade' as const, number: 7, type: 'basic' as const };
+    game.discardToPile(damageCard); // 模拟伤害牌已落账路径
 
     game.getEventBus().emit('damageAfter', {
       source: 'p1',
@@ -61,10 +66,12 @@ describe('SkillResolver - registration and triggering', () => {
       amount: 1,
       element: 'normal',
       cardId: 'dmg_slash',
+      cardName: '杀',
     });
 
     expect(p2.hand.length).toBe(before + 1);
     expect(p2.hand.some((c) => c.id === 'dmg_slash')).toBe(true);
+    expect(game.getDiscardPile().some((c) => c.id === 'dmg_slash')).toBe(false);
   });
 });
 

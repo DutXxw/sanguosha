@@ -429,11 +429,33 @@ export class SkillResolver {
         break;
       }
       case 'gainDamageCard': {
-        const damageCard = event.data.cardId as string;
-        if (damageCard) {
-          const card = { id: damageCard, name: event.data.cardName as string || '', suit: 'spade' as CardSuit, number: 1, type: 'basic' as const };
-          player.hand.push(card);
+        // operator 第四单根因修复:原实现读 event.data.cardId 构造**伪造卡**直接 push——
+        // 但 DamageInfo 从不带 cardId(永远 undefined)→ 技能从未生效;即便有 id,
+        // 伪造 suit/number/type 也会与弃牌堆真牌形成同 id 状态分裂。
+        // 现实现:真牌单源。①牌已落账(伤害链完成后入堆的路径)→ 从弃牌堆取出;
+        // ②牌仍在结算流中(useCard 在 routeResolve 之后才 discardToPile)→
+        // 挂起 claim,主卡落账单一收口 Game.discardToPile 移交。
+        const cardId = event.data.cardId as string | undefined;
+        if (!cardId) break; // 无牌伤害(闪电/技能伤害):静默跳过
+        const [claimed] = game.removeFromDiscard([cardId]);
+        if (claimed) {
+          player.hand.push(claimed);
+        } else {
+          game.claimDamageCard(cardId, player.id);
         }
+        break;
+      }
+      case 'gainCardFromSource': {
+        // 反馈(司马懿):获得伤害来源的一张牌——与奸雄"获得伤害牌"语义完全不同,
+        // 不得共用 gainDamageCard(原定义错引,两技能同时失效)。
+        // v1 简化面:只从来源**手牌**随机取一张(官方可选手牌/装备区,选择交互挂账);
+        // 来源死亡/无手牌则不生效。
+        const sourceId = event.data.source as string | undefined;
+        const source = sourceId ? game.getPlayer(sourceId) : undefined;
+        if (!source || source.isDead || source.hand.length === 0) break;
+        const idx = Math.floor(Math.random() * source.hand.length);
+        const [taken] = source.hand.splice(idx, 1);
+        player.hand.push(taken);
         break;
       }
       case 'gainJudgeCard': {

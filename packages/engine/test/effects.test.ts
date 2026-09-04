@@ -1367,7 +1367,9 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     const p1 = game.getPlayer('p1')!;
     p1.hand = [makeCard('k1', '杀', 'basic')];
 
-    await game.useCard('p1', 'k1', ['p2']);
+    // 目标=p5(华佗,无受伤害类被动):p2=曹操有奸雄,受杀伤害会合法拿走主卡
+    // (operator 第四单修复后);且杀有攻击距离,p5 是 p1 环上距离 1 的另一邻座
+    await game.useCard('p1', 'k1', ['p5']);
 
     expect(pileHas('k1')).toBe(true);
   });
@@ -1396,12 +1398,28 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     const p1 = game.getPlayer('p1')!;
     p1.hand = [makeCard('dl1', '决斗', 'trick')];
 
-    await game.useCard('p1', 'dl1', ['p2']);
+    // 目标=p3:曹操奸雄会拿走造成伤害的主卡(见上)
+    await game.useCard('p1', 'dl1', ['p3']);
 
     expect(pileHas('dl1')).toBe(true);
   });
 
   it('南蛮入侵/万箭齐发打出后主卡入弃牌堆', async () => {
+    // AOE 必波及全员,无法像单点测试换目标绕开曹操——自建无"受伤害拿牌"被动
+    // 技能武将的布景,保持"主卡落账"机制单一变量
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p3', name: '周瑜', heroId: 'zhouyu', faction: 'wu' },
+      { id: 'p4', name: '吕布', heroId: 'lvbu', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    game = new Game({ players, mode: 'identity-5' });
+    game.start();
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' as const }),
+    });
+
     const p1 = game.getPlayer('p1')!;
     p1.hand = [makeCard('nb1', '南蛮入侵', 'trick')];
     await game.useCard('p1', 'nb1', []);
@@ -1509,15 +1527,16 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
 
   it('守卫:蛇矛 asName 转化后主卡虚拟杀与素材都入堆,蛇矛留装备区', async () => {
     const p1 = game.getPlayer('p1')!;
-    const p2 = game.getPlayer('p2')!;
+    const p5 = game.getPlayer('p5')!;
     p1.equipment.weapon = makeCard('zb1', '丈八蛇矛', 'equip', 'weapon', 'spade', 12, 3);
     p1.hand = [makeCard('m1', '闪', 'basic'), makeCard('m2', '桃', 'basic')];
-    const hpBefore = p2.hp;
+    const hpBefore = p5.hp;
 
-    const r = await game.useCard('p1', 'm1', ['p2'], { asName: '杀', extraMaterialIds: ['m2'] });
+    // 目标=p5(无受伤害类被动+距离 1 邻座):曹操奸雄会拿走虚拟杀主卡(见上)
+    const r = await game.useCard('p1', 'm1', ['p5'], { asName: '杀', extraMaterialIds: ['m2'] });
 
     expect(r.success).toBe(true);
-    expect(p2.hp).toBe(hpBefore - 1);
+    expect(p5.hp).toBe(hpBefore - 1);
     expect(p1.equipment.weapon?.id).toBe('zb1');
     expect(pileHas('zb1')).toBe(false);
     // 官方口径"两张牌进弃牌堆":主卡(虚拟杀)+素材都在
