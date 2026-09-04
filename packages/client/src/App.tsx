@@ -215,6 +215,14 @@ function App() {
             } else if (ev.event === 'game:heroReplaced') {
               // F007 批4:换将呈现 offline 轮询通道(与在线 socket 通道同构,家规)
               addLogEntry(formatHeroReplacedLog(ev.data as { playerId: string; prevHeroId: string; newHeroId: string; remaining: number }));
+            } else if (ev.event === 'game:promptClosed') {
+              // operator 实测 bug(2026-09-04)修复:询问窗 30s 超时自动弃权原是客户端
+              // 不可见事件,陈旧窗滞留 → "闪询问时莫名摸 2"误读+迟到点击落穿成幽灵动作。
+              // 服务端显式通知窗已关闭,同步清窗(与在线 socket 通道同构,家规)
+              clearPrompts();
+              if ((ev.data as { reason?: string })?.reason === 'timeout') {
+                addLogEntry('⌛ 应答超时，已自动放弃');
+              }
             } else if (ev.event === 'game:over') {
               const d = ev.data as { winner?: string };
               clearPrompts();
@@ -268,6 +276,15 @@ function App() {
       enqueuePrompt(prompt);
     };
 
+    // operator 实测 bug(2026-09-04)修复:询问窗被服务端超时/取消关闭时显式清窗
+    // (陈旧窗滞留="闪询问时莫名摸 2"误读+幽灵动作根源;与 offline 轮询通道同构,家规)
+    const handlePromptClosed = (data: { reason?: string }) => {
+      clearPrompts();
+      if (data?.reason === 'timeout') {
+        addLogEntry('⌛ 应答超时，已自动放弃');
+      }
+    };
+
     const handleError = (error: { error: string; message: string }) => {
       setError(error.message);
       addLogEntry(`❌ ${error.message}`);
@@ -310,6 +327,7 @@ function App() {
     socket.on('game:state', handleGameState);
     socket.on('game:phaseStart', handlePhaseStart);
     socket.on('game:prompt', handlePrompt);
+    socket.on('game:promptClosed', handlePromptClosed);
     socket.on('game:error', handleError);
     socket.on('game:cardUsed', handleCardUsed);
     socket.on('game:damage', handleDamage);

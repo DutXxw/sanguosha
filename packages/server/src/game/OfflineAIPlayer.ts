@@ -60,6 +60,10 @@ export class OfflineAIPlayer {
   async takeTurn(): Promise<void> {
     const player = this.game.getPlayer(this.playerId);
     if (!player || player.isDead) return;
+    // 防线(2026-09-04 operator 实测「回合乱套」根因之二):驱动层若因双臂定时器
+    // 并发调 takeTurn,第二实例会以旧相位/空手牌 endPlayPhase 砍掉当前回合——
+    // 非当前行动者一律拒绝,回合归属唯一真相源在引擎
+    if (this.game.getCurrentPlayer().id !== this.playerId) return;
 
     await this.playPhase();
 

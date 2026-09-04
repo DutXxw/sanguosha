@@ -13,9 +13,16 @@ interface PendingResponse {
 export class SocketResponseProvider implements ResponseProvider {
   private pending = new Map<string, PendingResponse>();
   private emitPrompt: (playerId: string, prompt: GamePrompt) => void;
+  /** 询问窗被动关闭回调(超时/取消)——operator 实测 bug 根因修复:超时自动弃权原是
+   * 客户端不可见事件,陈旧询问窗滞留 → "闪询问时莫名摸 2"误读 + 迟到点击落穿成幽灵动作 */
+  private onPromptClosed?: (playerId: string, reason: 'timeout' | 'cancelled') => void;
 
-  constructor(emitPrompt: (playerId: string, prompt: GamePrompt) => void) {
+  constructor(
+    emitPrompt: (playerId: string, prompt: GamePrompt) => void,
+    onPromptClosed?: (playerId: string, reason: 'timeout' | 'cancelled') => void,
+  ) {
     this.emitPrompt = emitPrompt;
+    this.onPromptClosed = onPromptClosed;
   }
 
   async askForResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
@@ -25,6 +32,7 @@ export class SocketResponseProvider implements ResponseProvider {
       const timeoutHandle = setTimeout(() => {
         this.pending.delete(player.id);
         resolve({ playerId: player.id, type: 'none' });
+        this.onPromptClosed?.(player.id, 'timeout');
       }, timeoutMs);
 
       this.pending.set(player.id, {
@@ -136,6 +144,7 @@ export class SocketResponseProvider implements ResponseProvider {
     for (const [id, pending] of this.pending) {
       if (pending.timeout) clearTimeout(pending.timeout);
       pending.resolve({ playerId: id, type: 'none' });
+      this.onPromptClosed?.(id, 'cancelled');
     }
     this.pending.clear();
   }

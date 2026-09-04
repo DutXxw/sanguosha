@@ -228,6 +228,11 @@ export class GameRoom {
       return this.responseProvider.handleResponse(player.playerId, action);
     }
 
+    // 幽灵动作防线(2026-09-04,与 OfflineGameMode 同构,家规):无 pending 时到达的
+    // 动作全是主动动作——询问窗超时自动弃权后陈旧窗的迟到点击落到 switch,引擎
+    // useCard 不校验回合归属,非本方回合的出牌会被越序受理。一律拒绝零副作用。
+    if (this.game && this.game.getCurrentPlayer().id !== player.playerId) return false;
+
     switch (action.type) {
       case 'playCard': {
         if (!action.cardId) return false;
@@ -495,6 +500,14 @@ export class GameRoom {
             });
           }, 500);
         }
+      }
+    }, (playerId, reason) => {
+      // operator 实测 bug(2026-09-04)根因修复(在线轴与 offline 双通道同构,家规):
+      // 询问窗 30s 超时自动弃权原是客户端不可见事件,陈旧询问窗滞留 → 误读+幽灵
+      // 动作。显式下发给窗主 socket,客户端据此清窗。
+      const socketId = this.getSocketId(playerId);
+      if (socketId) {
+        this.emitToPlayer(socketId, 'game:promptClosed', { playerId, reason });
       }
     });
     this.responseProvider = provider;

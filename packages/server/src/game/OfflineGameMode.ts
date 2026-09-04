@@ -156,6 +156,14 @@ export class OfflineGameMode {
           }, 500);
         }
       }
+    }, (playerId, reason) => {
+      // operator 实测 bug(2026-09-04)根因修复:询问窗 30s 超时自动弃权原是客户端
+      // 不可见事件——陈旧询问窗滞留,operator 在死窗可见下看到自己回合摸牌
+      // ("闪询问时莫名摸 2"),迟到点击落穿成幽灵动作。显式下发,客户端据此清窗。
+      // 仅人类窗(AI 窗走 autoProvider,无 UI 面可清)。
+      if (playerId === this.humanPlayerId) {
+        this.emitToHuman('game:promptClosed', { playerId, reason });
+      }
     });
 
     this.game = new Game({ players, mode: this.mode }, heroRegistry);
@@ -189,6 +197,11 @@ export class OfflineGameMode {
     if (this.responseProvider.hasPending(this.humanPlayerId)) {
       return this.responseProvider.handleResponse(this.humanPlayerId, action);
     }
+
+    // 幽灵动作防线(2026-09-04 operator 实测「回合乱套」之二):无 pending 时到达的
+    // 动作全是主动动作——询问窗超时自动弃权后陈旧窗的迟到点击/越序操作落到 switch,
+    // 而引擎 useCard 不校验回合归属,非本方回合的出牌会被越序受理。一律拒绝零副作用。
+    if (this.game.getCurrentPlayer().id !== this.humanPlayerId) return false;
 
     switch (action.type) {
       case 'playCard': {
@@ -291,7 +304,12 @@ export class OfflineGameMode {
           if (this.game.getCurrentPlayer().id !== this.humanPlayerId) return false;
           this.game.endPlayPhase();
           this.broadcastGameState();
-          this.runAITurn();
+          // operator 实测 bug(2026-09-04)根因修复:此处原直调 runAITurn——同步快路径
+          // 下 endPlayPhase 触发的 phaseStart(discard)→autoEnd 已同步装配完下一回合,
+          // 本直调与 autoEnd 的 .then 双臂 500ms 定时器 → AI 并发两个 takeTurn,
+          // 第二实例以空手牌 endPlayPhase 砍回合/跳过人类回合("回合乱套"根源)。
+          // AI 推进唯一驱动=autoEnd/endDiscardPhase 的 .then,此处不再插手。
+
         } else if (phase === 'discard') {
           const req = this.game.getDiscardRequirement(this.humanPlayerId);
           if (req > 0) return false;
