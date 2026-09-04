@@ -18,17 +18,20 @@ const liubei: HeroInfo = {
 
 describe('parseHeroesResponse —— /api/heroes 两失败形态契约(硬化⑤)', () => {
   it('形态②无声面:JSON 错误对象(非数组)必须抛错,不得静默当作空列表', () => {
-    expect(() => parseHeroesResponse({ error: 'proxy error' })).toThrow(/not an array/);
+    expect(() => parseHeroesResponse({ error: 'proxy error' })).toThrow(/heroes payload/);
   });
 
   it('形态①解析面根基:HTML 冒充/空响应等异形载荷同样抛错', () => {
-    expect(() => parseHeroesResponse(undefined)).toThrow(/not an array/);
-    expect(() => parseHeroesResponse('<!DOCTYPE html>')).toThrow(/not an array/);
-    expect(() => parseHeroesResponse(null)).toThrow(/not an array/);
+    expect(() => parseHeroesResponse(undefined)).toThrow(/heroes payload/);
+    expect(() => parseHeroesResponse('<!DOCTYPE html>')).toThrow(/heroes payload/);
+    expect(() => parseHeroesResponse(null)).toThrow(/heroes payload/);
   });
 
-  it('成功面:合法数组原样透传,零改造(不回归)', () => {
+  it('形态③账实不符面:空数组同样抛错——server roster 护栏钉死 18 武将,[] 只能是异常载荷,不得让 UI 永远卡「加载中」伪装成未完成加载(reviewer `2ea3db9` review 观察落地)', () => {
+    expect(() => parseHeroesResponse([])).toThrow(/heroes payload/);
+  });
+
+  it('成功面:合法非空数组原样透传,零改造(不回归)', () => {
     expect(parseHeroesResponse([liubei])).toEqual([liubei]);
-    expect(parseHeroesResponse([])).toEqual([]);
   });
 });
