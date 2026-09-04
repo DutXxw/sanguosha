@@ -54,6 +54,13 @@ export interface Player {
   isDead: boolean;
   isChained: boolean;
   isTurnedOver: boolean;
+  /**
+   * F007 轮换制:有序出场武将(官方二-3 固定顺序制,一经决定不可改)。
+   * undefined = 非轮换(legacy 行为:阵亡即终局)。保密面对手视图投影由传输层负责(批 2)。
+   */
+  lineup?: string[];
+  /** F007:当前出场位指针(0 起)。阵亡换将时 +1;≥lineup.length = 全灭 */
+  lineupIndex?: number;
 }
 
 export interface GameState {
@@ -90,4 +97,7 @@ export interface PerformJudgeResult {
   success?: boolean;
 }
 
-export type PlayerConfig = Pick<Player, 'id' | 'name' | 'heroId' | 'faction'>;
+export type PlayerConfig = Pick<Player, 'id' | 'name' | 'heroId' | 'faction'> & {
+  /** F007 轮换制:有序 3 将出场位;提供即启用轮换(OQ3:1v1 直接升级,引擎层 legacy 面批 2 收口) */
+  lineup?: string[];
+};

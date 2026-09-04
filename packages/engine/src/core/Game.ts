@@ -68,6 +68,14 @@ export class Game {
   private extraState: Record<string, unknown> = {};
   private heroRegistry?: HeroRegistry;
   private mode: 'identity-5' | 'identity-8' | '1v1';
+  // F007 轮换制:己方回合阵亡换将后的回合终止信号(官方三-4 后半)。延迟信号而非就地
+  // nextTurn——死亡可能发生在异步链中(闪电判定环/刚烈反噬/决斗),就地换回合会在链中途
+  // 重置相位机。消费点:finishTurnSetup(判定环真流)、nextTurn(防跨回合泄漏);
+  // 出牌阶段面由驱动层(server GameRoom 批 2 / offline AI 批 3)经 isTurnTerminationPending 消费。
+  private pendingTurnTermination = false;
+  // F007 平衡条款:先手(座位序第 1 位)首个回合摸牌-1(官方三-2)。beginPlayerTurn 自增,
+  // 值 1 = 开局首个回合装配。
+  private turnsBegun = 0;
   // V2-G:异步技能链跟踪。DSL judge 效果(刚烈/雷击)经 performJudge 走异步替换询问窗,
   // 而 EventBus 监听是同步上下文——链以 fire-and-forget 启动、tracked 进此队列,
   // 由 damage()/useCard() 终点 drain,保证 await 调用方观察到链式副作用全部落定(测试确定性)。
@@ -138,10 +146,15 @@ export class Game {
     this.currentTurnIndex = lordIndex;
 
     this.players = config.players.map((p, index) => {
-      const hero = getHeroById(p.heroId) ?? this.heroRegistry?.getHero(p.heroId);
+      // F007 轮换制:提供 lineup = 首发将取 lineup[0](OQ3:1v1 直接升级为轮换制;
+      // 引擎层 lineup 缺省=legacy 行为,既有 1v1 测试面零改动,批 2 接线后全量轮换)
+      const lineup = p.lineup && p.lineup.length > 0 ? [...p.lineup] : undefined;
+      const heroId = lineup ? lineup[0] : p.heroId;
+      const hero = getHeroById(heroId) ?? this.heroRegistry?.getHero(heroId);
       const maxHp = hero?.maxHp ?? 4;
       return {
         ...p,
+        heroId,
         identity: identities[index],
         gender: hero?.gender ?? 'male',
         hp: maxHp,
@@ -152,6 +165,8 @@ export class Game {
         isDead: false,
         isChained: false,
         isTurnedOver: false,
+        lineup,
+        lineupIndex: lineup ? 0 : undefined,
       };
     });
   }
@@ -260,6 +275,10 @@ export class Game {
   nextTurn(): void | Promise<void> {
     if (this.status !== 'running') return;
 
+    // F007:回合移交即清回合终止信号——防出牌阶段自炸换将的信号跨回合泄漏
+    // (误终止下一无关回合的装配)
+    this.pendingTurnTermination = false;
+
     const prevPlayer = this.getCurrentPlayer();
     this.eventBus.emit('roundEnd', { player: prevPlayer.id, round: this.roundNumber });
 
@@ -300,6 +319,7 @@ export class Game {
    */
   private beginPlayerTurn(): void | Promise<void> {
     const currentPlayer = this.getCurrentPlayer();
+    this.turnsBegun++; // F007 先手-1 门禁的回合计数(值 1 = 开局首个回合装配)
     this.startTraceHook?.('turn:beginEntry');
     const guanxingSkill = this.findInteractionSkill(currentPlayer, 'viewTopRearrange');
     if (guanxingSkill) {
@@ -309,7 +329,7 @@ export class Game {
     }
     if (currentPlayer.judgeCards.length === 0) {
       this.startTraceHook?.('turn:syncFastPath');
-      this.drawCards(currentPlayer.id, 2);
+      this.drawCards(currentPlayer.id, this.drawPhaseCount());
       this.phaseMachine.jumpTo('play');
       return;
     }
@@ -364,7 +384,7 @@ export class Game {
     }
     if (this.status !== 'running') return;
     if (player.judgeCards.length === 0) {
-      this.drawCards(player.id, 2);
+      this.drawCards(player.id, this.drawPhaseCount());
       this.phaseMachine.jumpTo('play');
       return;
     }
@@ -375,14 +395,17 @@ export class Game {
     // 判定阶段:乐不思蜀命中跳过出牌(skipPlay);兵粮寸断命中跳过摸牌(skipDraw,军争口径)
     const { skipPlay, skipDraw } = await this.handleDelayedTricks();
     if (this.status !== 'running') return; // 闪电致死可能已终局
-    if (currentPlayer.isDead) {
-      // 判定阶段死亡(闪电):回合移交下家
+    if (currentPlayer.isDead || this.pendingTurnTermination) {
+      // 判定阶段死亡:非轮换=isDead(闪电,回合移交下家);
+      // F007 轮换=官方三-4 后半:己方回合阵亡换将 → 当前回合终止,直接进入对方回合
+      // (新武将不吃本回合剩余阶段,换将摸 4 即全部补偿——信号在此消费)
+      this.pendingTurnTermination = false;
       const next = this.nextTurn();
       if (next) await next;
       return;
     }
     if (!skipDraw) {
-      this.drawCards(currentPlayer.id, 2); // 兵粮命中=摸牌阶段被跳过,不摸牌
+      this.drawCards(currentPlayer.id, this.drawPhaseCount()); // 兵粮命中=摸牌阶段被跳过,不摸牌
     }
     this.phaseMachine.jumpTo(skipPlay ? 'discard' : 'play');
   }
@@ -560,7 +583,68 @@ export class Game {
       }
     }
 
+    // F007 轮换制(官方三-3):lineup 未耗尽 → 换将上场,不终局。复活使 isDead 翻回
+    // false,checkVictory 的存活判定天然实现「3 将全灭才 endGame」——胜负判定无需分支。
+    const replaced = this.tryReplaceHero(player);
+    if (replaced && this.status === 'running' && this.getCurrentPlayer().id === playerId) {
+      // 官方三-4 后半:己方回合阵亡(被闪电、刚烈等)→ 换将后当前回合终止,直接进入
+      // 对方回合。置延迟信号由回合装配/驱动层在异步链落定后消费(见字段注释)。
+      this.pendingTurnTermination = true;
+    }
+
     this.checkVictory();
+  }
+
+  /**
+   * F007 换将上场(官方三-3 逐字:展示下一位出场武将,体力补满,立刻摸4张;
+   * 弃三区已由 killPlayer 完成)。lineup 耗尽返回 false(isDead 保持 true →
+   * checkVictory 正常终局)。事件载荷:playerId/prevHeroId/newHeroId/remaining(剩余数)。
+   */
+  private tryReplaceHero(player: Player): boolean {
+    const lineup = player.lineup;
+    if (!lineup || player.lineupIndex === undefined) return false;
+    const nextIdx = player.lineupIndex + 1;
+    if (nextIdx >= lineup.length) return false;
+
+    const prevHeroId = player.heroId;
+    const nextHeroId = lineup[nextIdx];
+    const hero = getHeroById(nextHeroId) ?? this.heroRegistry?.getHero(nextHeroId);
+    player.lineupIndex = nextIdx;
+    player.heroId = nextHeroId;
+    player.maxHp = hero?.maxHp ?? 4;
+    player.hp = player.maxHp;
+    player.gender = hero?.gender ?? 'male';
+    player.isDead = false;
+    player.isChained = false;
+    player.isTurnedOver = false;
+
+    this.eventBus.emit('heroReplaced', {
+      playerId: player.id,
+      prevHeroId,
+      newHeroId: nextHeroId,
+      remaining: lineup.length - nextIdx - 1,
+    });
+    this.drawCards(player.id, 4);
+    return true;
+  }
+
+  /** F007:回合终止信号观察口——server GameRoom(批 2)/offline AI(批 3)驱动层消费 */
+  isTurnTerminationPending(): boolean {
+    return this.pendingTurnTermination;
+  }
+
+  /**
+   * F007 平衡条款:先手首个回合摸牌-1(官方三-2;先手=座位序第 1 位,review 批 1 微决策
+   * 裁定记档 spec §二)。摸牌阶段单源门禁——beginPlayerTurn 三条装配路径(同步快径/
+   * 观星/finishTurnSetup)统一取此处,禁止散落硬编码 2。
+   */
+  private drawPhaseCount(): number {
+    const isFirstTurn = this.turnsBegun <= 1;
+    return this.isRotationActive() && isFirstTurn ? 1 : 2;
+  }
+
+  private isRotationActive(): boolean {
+    return this.players.some((p) => (p.lineup?.length ?? 0) > 1);
   }
 
   getState(): GameState {
@@ -918,6 +1002,9 @@ export class Game {
     for (let i = player.judgeCards.length - 1; i >= 0; i--) {
       // 闪电致死时 killPlayer 已清空判定区,余下结算无意义,直接终止
       if (player.isDead) break;
+      // F007:换将复活后 isDead 翻回 false,原守卫失效——此时 player.judgeCards 已被
+      // killPlayer 换新数组,继续索引会踩 undefined;且回合已判定终止,不再结算余牌
+      if (this.pendingTurnTermination) break;
 
       const card = player.judgeCards[i];
       const isLightning = card.name === '闪电';

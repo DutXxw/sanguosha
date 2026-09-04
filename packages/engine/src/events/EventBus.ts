@@ -19,6 +19,7 @@ export type TimingEvent =
   | 'healAfter'
   | 'dieBefore'
   | 'dieAfter'
+  | 'heroReplaced'
   | 'drawBefore'
   | 'drawAfter'
   | 'discardBefore'
