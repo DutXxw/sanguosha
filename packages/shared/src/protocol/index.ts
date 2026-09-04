@@ -1,5 +1,6 @@
 export interface RoomConfig {
-  mode: 'identity-5' | 'identity-8' | '1v1';
+  /** F008:'kof'=三武将轮换(F007 行为承继);'1v1'=单武将对决(legacy 归位) */
+  mode: 'identity-5' | 'identity-8' | '1v1' | 'kof';
   customIdentities?: Record<string, number>;
   heroPool?: string[];
 }

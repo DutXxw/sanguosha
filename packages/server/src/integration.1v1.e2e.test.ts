@@ -11,8 +11,9 @@ process.env.JWT_SECRET ??= 'test-secret-for-f007-integration';
 vi.setConfig({ testTimeout: 20_000 });
 
 /**
- * F007 批2:1v1 三武将轮换制 socket 全链 E2E。
- * match → 入座 → room:heroChoices(全量池) → room:selectLineup 有序编队 →
+ * F007 批2:三武将轮换制 socket 全链 E2E。
+ * F008 起轮换制 mode='kof'(原挂 '1v1',见 docs/features/F008-mode-split-kof.md §二)。
+ * match(mode:'kof') → 入座 → room:heroChoices(全量池) → room:selectLineup 有序编队 →
  * room:ready → game:start → game:state(先手-1 接线实证 + lineup 保密投影) →
  * 对局中击杀换将(game:heroReplaced 双端广播 + 引擎换将真相)。
  */
@@ -57,10 +58,11 @@ interface RotationFixture {
 async function setupRotationGame(): Promise<RotationFixture> {
   const [c1, c2] = await Promise.all([connect(), connect()]);
   const matchedPs = [waitFor(c1, 'match:matched'), waitFor(c2, 'match:matched')];
-  c1.emit('match:join', { name: 'R0' });
-  c2.emit('match:join', { name: 'R1' });
+  c1.emit('match:join', { name: 'R0', mode: 'kof' }); // F008:KOF 独立队列(显式 mode,不再借道 1v1 缺省)
+  c2.emit('match:join', { name: 'R1', mode: 'kof' });
   const [m1, m2] = await Promise.all(matchedPs);
   expect(m1.roomId).toBe(m2.roomId);
+  expect(m1.mode).toBe('kof'); // 匹配回执 mode 回带(双队列路由实证)
   const roomId = m1.roomId;
 
   // 入座瞬间 room:heroChoices 与 room:joined 同时单发(identity5 实测教训)——先挂监听再发
@@ -71,7 +73,7 @@ async function setupRotationGame(): Promise<RotationFixture> {
   c2.emit('room:join', { roomId, name: 'R1' });
   await Promise.all(joinedPs);
 
-  // 1v1 房 choices=全量池:双方各取互异的有序 3 将
+  // KOF 房 choices=全量池:双方各取互异的有序 3 将
   const pool1 = (await hc1P).heroChoices as string[];
   await hc2P;
   expect(pool1.length).toBeGreaterThanOrEqual(18);
@@ -94,7 +96,7 @@ async function setupRotationGame(): Promise<RotationFixture> {
   return { c1, c2, roomId, lineup1, lineup2, s1, s2 };
 }
 
-describe('F007 批2:1v1 轮换制 socket 全链', () => {
+describe('F007 批2:KOF 轮换制 socket 全链(F008 起 mode=kof)', () => {
   it('编队选择流全链:开局先手-1(接线实证)+lineup 保密投影(自见/他盲)', async () => {
     const { lineup1, lineup2, s1, s2 } = await setupRotationGame();
 

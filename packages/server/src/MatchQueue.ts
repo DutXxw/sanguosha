@@ -24,6 +24,7 @@ export type QueueResult =
 /** 生产 mode → 满编成局人数（identity-8 由 F006 后续阶段放行，见 spec Open Questions 账目） */
 const MODE_GROUP_SIZES: Record<string, number> = {
   '1v1': 2,
+  kof: 2, // F008:KOF 三武将轮换独立成局(双队列,与 '1v1' 互不干扰)
   'identity-5': 5,
   'identity-8': 8,
 };

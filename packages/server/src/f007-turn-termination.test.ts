@@ -45,7 +45,8 @@ function captureRoom() {
   const toPlayer: { socketId: string; event: string; data: Record<string, unknown> }[] = [];
   const room = new GameRoom(
     'room_f007_t3',
-    { mode: '1v1' },
+    { mode: 'kof' }, // F008:编队/轮换行为面归 'kof'(原 1v1 轮换制)
+
     (socketId, event, data) => toPlayer.push({ socketId, event, data: data as Record<string, unknown> }),
     () => {},
   );
@@ -60,7 +61,7 @@ describe('F007 批3 ①:OfflineAIPlayer 决斗反噬自炸(真流)', () => {
       { id: 'p0', name: '人类', heroId: 'liubei', faction: 'shu', lineup: ['liubei', 'caocao', 'sunquan'] },
       { id: 'p1', name: 'AI', heroId: 'zhaoyun', faction: 'wei', lineup: ['zhaoyun', 'zhangjiao', 'huatuo'] },
     ];
-    const game = new Game({ players, mode: '1v1' });
+    const game = new Game({ players, mode: 'kof' }); // F008:轮换核随行为面迁 'kof'
     game.setResponseProvider(new AutoResponseProvider());
     game.start();
 
@@ -99,7 +100,7 @@ describe('F007 批3 ①:OfflineAIPlayer 决斗反噬自炸(真流)', () => {
       { id: 'p0', name: '人类', heroId: 'liubei', faction: 'shu', lineup: ['liubei', 'caocao', 'sunquan'] },
       { id: 'p1', name: 'AI', heroId: 'zhaoyun', faction: 'wei', lineup: ['zhaoyun', 'zhangjiao', 'huatuo'] },
     ];
-    const game = new Game({ players, mode: '1v1' });
+    const game = new Game({ players, mode: 'kof' }); // F008:轮换核随行为面迁 'kof'
     game.setResponseProvider(new AutoResponseProvider());
     game.start();
 

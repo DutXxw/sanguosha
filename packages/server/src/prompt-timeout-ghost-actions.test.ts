@@ -209,7 +209,8 @@ describe('GameRoom 在线轴同构(双通道家规)', () => {
     const toPlayer: { socketId: string; event: string; data: Record<string, unknown> }[] = [];
     const room = new GameRoom(
       'room_prompt_timeout',
-      { mode: '1v1' },
+      { mode: 'kof' }, // F008:编队/轮换行为面归 'kof'(原 1v1 轮换制)
+
       (socketId, event, data) => toPlayer.push({ socketId, event, data: data as Record<string, unknown> }),
       () => {},
     );

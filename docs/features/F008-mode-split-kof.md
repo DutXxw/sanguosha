@@ -20,6 +20,8 @@ created: 2026-09-05
 |---|---|---|
 | engine `Game.ts` | L51/L72 类型联合;L144-145 身份表 IDENTITY_1V1;L223 主公不加血(`!=='1v1'`);L955 胜负判定(lord/rebel) | 类型加 `'kof'`;三处条件扩为 `'1v1' \|\| 'kof'` 同待遇 |
 | server `GameRoom.ts` | L65 编队池(getLineupPool);L78 heroChoices 载荷 mode 字段;L186-190 selectHero 降级合成编队;L204 selectLineup 门禁;L479 lineup 投影;L515 gameMode 映射 | 六处 `==='1v1'` → `==='kof'`(行为整体搬家);'1v1' 房回落身份系同款单选路径 |
+| server `index.ts` | L88 offline REST mode 映射;L129 getOrCreateRoom 签名;L176 match factory cast;L181 MATCHABLE_MODES 白名单 | **批1 补行(review 修点,初版侦察漏面)**:L88 原三元对 req.body(any)未校验,未知/'kof' 会静默回落 identity-5——改显式白名单拒绝,绝不静默降级;L129/L176 联合加 'kof';L181 白名单放行 'kof' |
+| shared `protocol/RoomConfig` | mode 联合(房间配置单源) | **批1 补行**:联合加 `'kof'` |
 | server `MatchQueue` | `'1v1'` 队列 | 双队列 `'1v1'` + `'kof'` |
 | client `lineupUi.ts` | L14 `isLineupMode(mode==='1v1')` | 改 `mode==='kof'`;未知值回落单选守卫不变(老 server 兼容面保留) |
 | client `types.ts` | OfflineMode 联合 + MODE_LABELS `'1v1': '单挑'` | OfflineMode 加 `'kof'`;LABELS 加 `'kof': 'KOF'`('1v1' 标签「单挑」语义就此归位) |

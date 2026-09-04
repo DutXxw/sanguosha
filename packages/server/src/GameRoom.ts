@@ -59,10 +59,10 @@ export class GameRoom {
     if (this.game) return false;
 
     const idx = this.players.length;
-    // F007:1v1 轮换制=从 roster 有序选 3(spec §二,不引入将池 draft)——choices 下发
-    // 全量池供编队窗;identity 系维持 3 随机候选单选(既有流程零改动)
+    // F008:轮换编队池随行为面搬到 'kof'(从 roster 有序选 3,spec §二,不引入将池
+    // draft);'1v1' 回归 legacy 单选池(3 随机候选,与身份系同路径)
     const heroChoices =
-      this.config.mode === '1v1' ? getLineupPool(this.customHeroIds) : this.dealHeroChoices(3);
+      this.config.mode === 'kof' ? getLineupPool(this.customHeroIds) : this.dealHeroChoices(3);
 
     this.players.push({
       socketId,
@@ -75,9 +75,14 @@ export class GameRoom {
       disconnected: false,
     });
 
-    // F007 批4:载荷带 mode——client 选将 UI 分流(1v1=有序编队选,身份系=单选)
-    // 的单一真相源(P4),客户端不可靠候选数量推断;加性扩展,老 client 忽略未知字段
-    this.emitToPlayer(socketId, 'room:heroChoices', { heroChoices, mode: this.config.mode });
+    // F008 批4 前向兼容:仅 'kof' 房载荷带 mode(编队选将窗分流判定,P4 单一真相源);
+    // '1v1' 房不带 mode 字段——新老 client 均回落单选老路径(双兼容,claim 3);
+    // 身份系维持既有带 mode 行为(本就单选,字段仅作信息面)
+    this.emitToPlayer(
+      socketId,
+      'room:heroChoices',
+      this.config.mode === '1v1' ? { heroChoices } : { heroChoices, mode: this.config.mode },
+    );
 
     this.emitToRoom('room:playerJoined', {
       playerId: `player_${idx}`,
@@ -183,9 +188,9 @@ export class GameRoom {
     const hero = getHeroById(heroId) ?? this.heroRegistry.getHero(heroId);
     player.faction = hero?.faction ?? 'qun';
 
-    // F007:1v1 轮换制——老 client 单选路径优雅降级:服务端补齐 2 名异将合成编队
-    // (批 4 选将窗上线后走 selectLineup 有序正路,本路径为向后兼容面)
-    if (this.config.mode === '1v1') {
+    // F008:老 client 单选路径优雅降级随行为面搬 'kof'——单选 → 服务端补齐 2 名
+    // 异将合成编队(F007 批2 兼容面机制原样平移);'1v1' 房纯单选正路,不合成
+    if (this.config.mode === 'kof') {
       player.lineup = synthLineup(heroId, player.heroChoices);
     }
 
@@ -201,7 +206,7 @@ export class GameRoom {
    * 广播只发 heroId(首发将已亮面)+ 队伍规模,不下发 lineup 明细(官方二-4 保密)。
    */
   selectLineup(socketId: string, lineup: unknown): boolean {
-    if (this.config.mode !== '1v1') return false;
+    if (this.config.mode !== 'kof') return false; // F008:编队正路仅 'kof' 房受理
     const player = this.players.find((p) => p.socketId === socketId);
     if (!player || this.game) return false;
 
@@ -469,14 +474,14 @@ export class GameRoom {
   }
 
   private startGame(): void {
-    // F007:1v1 轮换制下发有序编队(引擎 lineup 状态激活轮换核:3灭才终局/换将/先手-1);
-    // identity 系不带 lineup=legacy 单将面零改动
+    // F008:'kof' 房下发有序编队(引擎 lineup 状态激活轮换核:3灭才终局/换将/先手-1);
+    // '1v1'/identity 系不带 lineup=legacy 单将面零改动
     const playerConfigs: PlayerConfig[] = this.players.map((p) => ({
       id: p.playerId,
       name: p.name,
       heroId: p.heroId,
       faction: p.faction as any,
-      ...(this.config.mode === '1v1' ? { lineup: p.lineup } : {}),
+      ...(this.config.mode === 'kof' ? { lineup: p.lineup } : {}),
     }));
 
     const autoProvider = new AutoResponseProvider();
@@ -512,7 +517,14 @@ export class GameRoom {
     });
     this.responseProvider = provider;
 
-    const gameMode = this.config.mode === '1v1' ? '1v1' : this.config.mode === 'identity-8' ? 'identity-8' : 'identity-5';
+    const gameMode =
+      this.config.mode === 'kof'
+        ? 'kof'
+        : this.config.mode === '1v1'
+          ? '1v1'
+          : this.config.mode === 'identity-8'
+            ? 'identity-8'
+            : 'identity-5';
     // F003 AC-12: 传 heroRegistry 给 Game，支持自定义武将
     this.game = new Game({ players: playerConfigs, mode: gameMode }, this.heroRegistry);
     this.game.setResponseProvider(this.responseProvider);

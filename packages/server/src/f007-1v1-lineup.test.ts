@@ -5,7 +5,9 @@ import { pickAILineup, AI_LINEUP_VALUES } from './game/lineup.js';
 import { STANDARD_HEROES } from '@sanguosha/engine';
 
 /**
- * F007 批2:1v1 三武将轮换制 server 接线单测。
+ * F007 批2:三武将轮换制 server 接线单测。
+ * F008 起轮换行为面 mode='kof'(原挂 '1v1',spec: docs/features/F008-mode-split-kof.md §二),
+ * 本文件轮换面测试随之迁移;'1v1' 回归单武将单选(矩阵守卫见 f008-mode-split.test.ts)。
  * 面:编队池下发 / selectLineup 校验 / 老客户端 selectHero 合成降级 / 保密投影 /
  * offline 编队挂载与投影 / offline 老路径降级。
  * 批3 增面:AI 编队价值表策略(占位升级)/ selectHero 防覆盖(review 批2 观察①)。
@@ -15,7 +17,7 @@ import { STANDARD_HEROES } from '@sanguosha/engine';
 
 const POOL = STANDARD_HEROES.map((h) => h.id);
 
-function captureRoom(mode: '1v1' | 'identity-5') {
+function captureRoom(mode: 'kof' | '1v1' | 'identity-5') {
   const toPlayer: { socketId: string; event: string; data: Record<string, unknown> }[] = [];
   const toRoom: { event: string; data: Record<string, unknown> }[] = [];
   const room = new GameRoom(
@@ -31,12 +33,12 @@ function eventsOf(log: { event: string; data: Record<string, unknown> }[], event
   return log.filter((e) => e.event === event).map((e) => e.data);
 }
 
-describe('F007 批2:GameRoom 1v1 编队接线', () => {
-  it('1v1 房 heroChoices=全量池(选将窗从 roster 有序取3);identity 系维持 3 随机候选', () => {
-    const v1 = captureRoom('1v1');
-    v1.room.addPlayer('s1', 'A');
-    const v1Choices = v1.toPlayer.find((e) => e.event === 'room:heroChoices')!;
-    expect((v1Choices.data.heroChoices as string[]).length).toBeGreaterThanOrEqual(POOL.length);
+describe('F007 批2:GameRoom KOF 编队接线(F008 起 mode=kof)', () => {
+  it('KOF 房 heroChoices=全量池(选将窗从 roster 有序取3);identity 系维持 3 随机候选', () => {
+    const kof = captureRoom('kof');
+    kof.room.addPlayer('s1', 'A');
+    const kofChoices = kof.toPlayer.find((e) => e.event === 'room:heroChoices')!;
+    expect((kofChoices.data.heroChoices as string[]).length).toBeGreaterThanOrEqual(POOL.length);
 
     const id5 = captureRoom('identity-5');
     id5.room.addPlayer('s1', 'A');
@@ -44,12 +46,12 @@ describe('F007 批2:GameRoom 1v1 编队接线', () => {
     expect(id5Choices.data.heroChoices as string[]).toHaveLength(3);
   });
 
-  it('heroChoices 载荷带 mode(批4 client 选将 UI 分流判定:1v1=有序编队选,身份系=单选)——加性扩展,P4 单一真相源', () => {
+  it('heroChoices 载荷带 mode(批4 client 选将 UI 分流判定:KOF=有序编队选,身份系=单选)——加性扩展,P4 单一真相源', () => {
     // 客户端不可靠 heroChoices.length>3 推断(mode 语义由 server 单源下发,P4)
-    const v1 = captureRoom('1v1');
-    v1.room.addPlayer('s1', 'A');
-    const v1Choices = v1.toPlayer.find((e) => e.event === 'room:heroChoices')!;
-    expect(v1Choices.data.mode).toBe('1v1'); // RED:批3 前载荷无 mode
+    const kof = captureRoom('kof');
+    kof.room.addPlayer('s1', 'A');
+    const kofChoices = kof.toPlayer.find((e) => e.event === 'room:heroChoices')!;
+    expect(kofChoices.data.mode).toBe('kof'); // RED:批3 前载荷无 mode
 
     const id5 = captureRoom('identity-5');
     id5.room.addPlayer('s1', 'A');
@@ -58,7 +60,7 @@ describe('F007 批2:GameRoom 1v1 编队接线', () => {
   });
 
   it('selectLineup 正路:有序编队落账,首发将亮面,广播不泄 lineup 明细', () => {
-    const { room, toRoom } = captureRoom('1v1');
+    const { room, toRoom } = captureRoom('kof');
     room.addPlayer('s1', 'A');
     const lineup = [POOL[0], POOL[1], POOL[2]];
     expect(room.selectLineup('s1', lineup)).toBe(true);
@@ -74,8 +76,8 @@ describe('F007 批2:GameRoom 1v1 编队接线', () => {
     expect('lineup' in selected[0]).toBe(false); // 官方二-4:广播面不下发编队明细
   });
 
-  it('selectLineup 校验:数量/重复/未知将/非1v1房 全拒且零副作用', () => {
-    const { room } = captureRoom('1v1');
+  it('selectLineup 校验:数量/重复/未知将/非KOF房 全拒且零副作用', () => {
+    const { room } = captureRoom('kof');
     room.addPlayer('s1', 'A');
     expect(room.selectLineup('s1', [POOL[0], POOL[1]])).toBe(false); // 数量
     expect(room.selectLineup('s1', [POOL[0], POOL[0], POOL[1]])).toBe(false); // 重复
@@ -87,11 +89,11 @@ describe('F007 批2:GameRoom 1v1 编队接线', () => {
 
     const id5 = captureRoom('identity-5');
     id5.room.addPlayer('s1', 'A');
-    expect(id5.room.selectLineup('s1', [POOL[0], POOL[1], POOL[2]])).toBe(false); // 非1v1
+    expect(id5.room.selectLineup('s1', [POOL[0], POOL[1], POOL[2]])).toBe(false); // 非KOF房
   });
 
-  it('老客户端降级:1v1 selectHero 单选 → 服务端合成 3 将编队(所选将首发)', () => {
-    const { room } = captureRoom('1v1');
+  it('老客户端降级:KOF selectHero 单选 → 服务端合成 3 将编队(所选将首发)', () => {
+    const { room } = captureRoom('kof');
     room.addPlayer('s1', 'A');
     room.selectHero('s1', POOL[0]);
     const players = (room as unknown as { players: { lineup?: string[]; heroId: string }[] }).players;
@@ -102,7 +104,7 @@ describe('F007 批2:GameRoom 1v1 编队接线', () => {
   });
 
   it('保密投影:开局广播本人可见自身编队,对手视图 lineup 剥离', async () => {
-    const { room, toPlayer } = captureRoom('1v1');
+    const { room, toPlayer } = captureRoom('kof');
     room.addPlayer('s1', 'A');
     room.addPlayer('s2', 'B');
     const l1 = [POOL[0], POOL[1], POOL[2]];
@@ -226,7 +228,7 @@ describe('F007 批3:AI 编队价值表策略(spec §二批内定——占位升�
 
 describe('F007 批3:selectHero 防覆盖(review 批2 观察①收口)', () => {
   it('selectLineup 正路后误发 selectHero:编队与首发将均不被覆盖/合成', () => {
-    const { room, toRoom } = captureRoom('1v1');
+    const { room, toRoom } = captureRoom('kof');
     room.addPlayer('s1', 'A');
     const lineup = [POOL[0], POOL[1], POOL[2]];
     room.selectLineup('s1', lineup);

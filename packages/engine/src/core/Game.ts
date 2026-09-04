@@ -48,7 +48,8 @@ export type GameStatus = 'waiting' | 'running' | 'paused' | 'finished';
 
 interface GameConfig {
   players: PlayerConfig[];
-  mode: 'identity-5' | 'identity-8' | '1v1';
+  /** F008:'kof'=F007 三武将轮换独立命名;'1v1' 回归单武将对决(两者共用 1v1 身份表) */
+  mode: 'identity-5' | 'identity-8' | '1v1' | 'kof';
   shuffleIdentities?: boolean;
   heroRegistry?: import('../heroes/HeroRegistry.js').HeroRegistry;
 }
@@ -69,7 +70,7 @@ export class Game {
   private heroRegistry?: HeroRegistry;
   /** 奸雄类"待获得伤害牌"登记:cardId → claimantId(见 claimDamageCard/discardToPile) */
   private damageCardClaims = new Map<string, string>();
-  private mode: 'identity-5' | 'identity-8' | '1v1';
+  private mode: 'identity-5' | 'identity-8' | '1v1' | 'kof';
   // F007 轮换制:己方回合阵亡换将后的回合终止信号(官方三-4 后半)。延迟信号而非就地
   // nextTurn——死亡可能发生在异步链中(闪电判定环/刚烈反噬/决斗),就地换回合会在链中途
   // 重置相位机。消费点:finishTurnSetup(判定环真流)、nextTurn(防跨回合泄漏);
@@ -140,9 +141,14 @@ export class Game {
     // 身份分配默认按座位序（不洗牌）：seat0=lord、主公先行——server 侧 identity5/8 两份
     // E2E 视角矩阵的确定性断言以此为前提（integration.identity{5,8}.e2e.test.ts）。
     // 将来若启用 shuffleIdentities，先回去把矩阵断言改成序无关不变量，否则护栏按设计地红。
-    const identities = config.shuffleIdentities
-      ? shuffleArray([...(config.mode === '1v1' ? IDENTITY_1V1 : config.mode === 'identity-8' ? IDENTITY_8 : IDENTITY_5)])
-      : [...(config.mode === '1v1' ? IDENTITY_1V1 : config.mode === 'identity-8' ? IDENTITY_8 : IDENTITY_5)];
+    // F008:'kof' 与 '1v1' 同待遇 1v1 身份表(两方对抗);身份系表不变
+    const identityTable =
+      config.mode === '1v1' || config.mode === 'kof'
+        ? IDENTITY_1V1
+        : config.mode === 'identity-8'
+          ? IDENTITY_8
+          : IDENTITY_5;
+    const identities = config.shuffleIdentities ? shuffleArray([...identityTable]) : [...identityTable];
 
     const lordIndex = identities.indexOf('lord');
     this.currentTurnIndex = lordIndex;
@@ -220,7 +226,8 @@ export class Game {
     this.startTraceHook?.('start:gameStartEmitted');
 
     const lord = this.getCurrentPlayer();
-    if (this.mode !== '1v1') {
+    // F008:'kof' 与 '1v1' 同待遇——主公不加血(两方对抗无身份加成)
+    if (this.mode !== '1v1' && this.mode !== 'kof') {
       lord.hp = lord.maxHp + 1;
       lord.maxHp += 1;
     }
@@ -957,7 +964,9 @@ export class Game {
     const lordAlive = this.players.some((p) => p.identity === 'lord' && !p.isDead);
     const rebelsAlive = this.players.some((p) => p.identity === 'rebel' && !p.isDead);
 
-    if (this.mode === '1v1') {
+    // F008:'kof' 与 '1v1' 共用两方胜负判定——kof 的「3 灭才终局」由复活保
+    // isDead=false 的换将机制天然实现(lineup 耗尽才真亡),零机制改动(spec 核心洞察)
+    if (this.mode === '1v1' || this.mode === 'kof') {
       if (!lordAlive) {
         this.endGame('rebel');
         return;
