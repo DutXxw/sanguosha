@@ -511,12 +511,25 @@ export class GameRoom {
     // failed 日志在 → 先看 err 归因(Gap C):装配错=拒绝面;then 内广播抛错≠装配面;
     // 已知盲区(Gap B):!this.game 守卫静默返回 {0,0} 可误读「未发」——开局点不可达,低风险留档。
     const startT0 = Date.now();
-    this.game.start().then(() => {
+    // flake #11 侦察仪表(2026-09-04):装配逐环时间戳。挂点装于开局→start 解析/失败自卸,
+    // 窗口=装配链本身(不逐回合刷屏);引擎侧钩子 startTraceHook 缺省 null=零痕迹。
+    // 逐环判读表(预注册,配合下方汇总行读数):
+    //   'start:entry' 之前即大 gap → 同步前缀被事件循环饥饿(资源竞争面,非引擎 bug);
+    //   全环 gap 均 <5ms 但总时长≈测试预算 → await 尾部/微任务饥饿,同资源面;
+    //   大 gap 落 'turn:guanxing' 或 'turn:finishSetup' 之后 → provider 询问窗未归(装配真等待面);
+    //   大 gap 落其余相邻环对 → 该环 await 即挂点,按环名入账定位。
+    const game = this.game;
+    game.startTraceHook = (stage) => {
+      console.log(`[GameRoom] game ${this.id} start stage ${stage} at +${Date.now() - startT0}ms`);
+    };
+    game.start().then(() => {
+      game.startTraceHook = null;
       const { sent, skipped } = this.broadcastGameState();
       console.log(
         `[GameRoom] game ${this.id} start assembly done in ${Date.now() - startT0}ms, state sent to ${sent} players (skipped ${skipped} disconnected)`,
       );
     }).catch((err) => {
+      game.startTraceHook = null;
       console.error(`[GameRoom] game start failed after ${Date.now() - startT0}ms:`, err);
     });
   }

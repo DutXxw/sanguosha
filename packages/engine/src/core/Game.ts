@@ -161,6 +161,14 @@ export class Game {
   }
 
   /**
+   * flake #11 侦察(2026-09-04):开局装配逐环时间戳钩子。null=关闭(生产/测试缺省,
+   * 引擎零 console 噪音);仅 server 侧 GameRoom 开局窗注入,start 解析/失败自卸——
+   * 窗口=装配链本身,不逐回合刷屏。判读表预注册于 GameRoom 装配仪表注释,
+   * 自然红时按逐环 gap 定位挂点(资源饥饿 vs 询问窗未归 vs 特定环 await 挂起)。
+   */
+  startTraceHook: ((stage: string) => void) | null = null;
+
+  /**
    * V2-G:登记异步技能链(DSL judge 效果的 performJudge 闭包/技能伤害 promise)。
    * SkillResolver 在同步 resolve 中启动异步链后调用;drainPendingChains 在
    * damage()/useCard() 终点消费,链内新产生的伤害 promise 会被下一轮 snapshot 捕获。
@@ -179,6 +187,7 @@ export class Game {
   // V2-D:async 化——返回 Promise 供 server 侧在回合装配(含判定结算/闪电濒死链)
   // 完成后再广播状态;同步前缀保持原时序,无延时锦囊时对调用方可观察行为不变。
   async start(): Promise<void> {
+    this.startTraceHook?.('start:entry');
     if (this.status !== 'waiting') return;
 
     this.status = 'running';
@@ -191,6 +200,7 @@ export class Game {
         identity: p.identity === 'lord' ? 'lord' : 'unknown',
       })),
     });
+    this.startTraceHook?.('start:gameStartEmitted');
 
     const lord = this.getCurrentPlayer();
     if (this.mode !== '1v1') {
@@ -205,10 +215,13 @@ export class Game {
         this.drawCards(player.id, 4);
       }
     }
+    this.startTraceHook?.('start:dealt');
 
     this.eventBus.emit('roundStart', { round: 1, player: this.getCurrentPlayer().id });
     this.phaseMachine.start();
+    this.startTraceHook?.('start:phaseMachineStarted');
     await this.beginPlayerTurn();
+    this.startTraceHook?.('start:resolved');
   }
 
   endPlayPhase(): void {
@@ -287,15 +300,21 @@ export class Game {
    */
   private beginPlayerTurn(): void | Promise<void> {
     const currentPlayer = this.getCurrentPlayer();
+    this.startTraceHook?.('turn:beginEntry');
     const guanxingSkill = this.findInteractionSkill(currentPlayer, 'viewTopRearrange');
     if (guanxingSkill) {
+      // 观星路径含 askForGuanxing 询问窗——此环对若出现大 gap = provider 未归
+      this.startTraceHook?.('turn:guanxing');
       return this.doGuanxingThenSetup(currentPlayer, guanxingSkill);
     }
     if (currentPlayer.judgeCards.length === 0) {
+      this.startTraceHook?.('turn:syncFastPath');
       this.drawCards(currentPlayer.id, 2);
       this.phaseMachine.jumpTo('play');
       return;
     }
+    // 判定区非空路径含 handleDelayedTricks(无懈窗/performJudge)——同为大 gap 候选
+    this.startTraceHook?.('turn:finishSetup');
     return this.finishTurnSetup(currentPlayer);
   }
 
