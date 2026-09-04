@@ -131,7 +131,7 @@ describe('F007 批3 ②:OfflineGameMode 人类自炸(offline 驱动层)', () => 
       // 钉死「"过"不得把新将带进弃牌阶段」面(maxHp=4 替补 req=0 自动移交会吞掉违规面)
       humanLineup: ['liubei', 'zhangjiao', 'caocao'],
       emitToHuman: () => {},
-      mode: '1v1',
+      mode: 'kof', // F008 批2:换将/自炸终止行为面归 'kof'(原 1v1 轮换制)
     });
     // 确定性应答桩:替换 game 上的 provider(AutoResponseProvider 同步应答,
     // 杀/闪/桃按手牌自动;OfflineGameMode 内部 SocketResponseProvider 的 hasPending 恒 false)

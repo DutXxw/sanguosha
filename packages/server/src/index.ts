@@ -72,8 +72,8 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
   const offlineGames = new Map<string, OfflineGameMode>();
 
   // F008 批1(review 修点):req.body 是 any——原三元对未知 mode 静默回落 identity-5,
-  // 'kof'(批 2 离线接线前)或垃圾值会静默开错局。显式白名单拒绝,绝不静默降级。
-  const VALID_OFFLINE_MODES = new Set(['1v1', 'identity-5', 'identity-8']);
+  // 垃圾值会静默开错局。显式白名单拒绝,绝不静默降级。批2:'kof' 离线轴接线放行。
+  const VALID_OFFLINE_MODES = new Set(['1v1', 'kof', 'identity-5', 'identity-8']);
 
   app.post('/api/offline/start', async (req, res) => {
     const { playerId, name, heroId, mode } = req.body;
@@ -83,7 +83,7 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     }
     if (mode !== undefined && !VALID_OFFLINE_MODES.has(mode)) {
       res.status(400).json({
-        error: `mode "${mode}" 不支持（当前支持 1v1 / 身份局5 / 身份局8；kof 离线轴批 2 接线）`,
+        error: `mode "${mode}" 不支持（当前支持 单挑1v1 / KOF轮换 / 身份局5 / 身份局8）`,
       });
       return;
     }
@@ -92,10 +92,11 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       humanPlayerId: playerId,
       humanName: name,
       humanHeroId: heroId,
-      // F007 批2:1v1 有序编队可选载荷(缺省=服务端合成降级,老 client 零改动可玩)
+      // F008:'kof' 有序编队可选载荷(缺省=服务端合成降级,老 client 零改动可玩)
       ...(Array.isArray(req.body.lineup) ? { humanLineup: req.body.lineup } : {}),
       emitToHuman: () => {},
-      mode: mode === '1v1' ? '1v1' : mode === 'identity-8' ? 'identity-8' : 'identity-5',
+      // 白名单已校验,此处仅 any→联合收窄;'kof' 编队/换将轴,其余 mode 语义见 OfflineGameMode
+      mode: mode === 'kof' ? 'kof' : mode === '1v1' ? '1v1' : mode === 'identity-8' ? 'identity-8' : 'identity-5',
     });
 
     offlineGames.set(playerId, offlineGame);

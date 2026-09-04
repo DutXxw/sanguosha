@@ -28,8 +28,8 @@ interface OfflineGameConfig {
   humanName: string;
   humanHeroId: string;
   emitToHuman: (event: string, data: unknown) => void;
-  mode?: 'identity-5' | 'identity-8' | '1v1';
-  /** F007:1v1 轮换制人类玩家有序编队;缺省=老客户端单选降级(服务端合成补齐) */
+  mode?: 'identity-5' | 'identity-8' | '1v1' | 'kof';
+  /** F008:'kof' 轮换局人类玩家有序编队;缺省=老客户端单选降级(服务端合成补齐)。'1v1' 单武将无视此字段 */
   humanLineup?: string[];
   /** 自定义武将定义列表（F003 AC-11），会被注册到 HeroRegistry 并传入 Game */
   customHeroes?: HeroDefinition[];
@@ -43,7 +43,7 @@ export class OfflineGameMode {
   private emitToHuman: (event: string, data: unknown) => void;
   private eventQueue: { event: string; data: unknown }[] = [];
   private started = false;
-  private mode: 'identity-5' | 'identity-8' | '1v1';
+  private mode: 'identity-5' | 'identity-8' | '1v1' | 'kof';
 
   constructor(config: OfflineGameConfig) {
     this.humanPlayerId = config.humanPlayerId;
@@ -76,15 +76,17 @@ export class OfflineGameMode {
       'qun', 'qun',
     ];
 
-    const aiCount = this.mode === '1v1' ? 1 : this.mode === 'identity-8' ? 7 : 4;
+    // F008 批2:'kof'(三武将轮换)与 '1v1'(单挑归位)都是双人局;identity-5/8 维持 4/7 AI
+    const aiCount = this.mode === 'identity-8' ? 7 : this.mode === 'identity-5' ? 4 : 1;
     const heroes: string[] = [];
     const factions: string[] = [];
 
-    // F007 批2:1v1 编队解析(校验不过/缺省 → 合成降级,与 GameRoom selectHero 同源)。
-    // 批3:AI 编队=剩余池价值 top-3(spec §二批内定,占位升级,pickAILineup 单源)。
+    // F008:'kof' 编队解析(校验不过/缺省 → 合成降级,与 GameRoom selectHero 同源;
+    // 原 F007 挂 '1v1' 的行为面整体搬 'kof'——mode 语义重整,机制零改动)。
+    // AI 编队=剩余池价值 top-3(pickAILineup 单源)。'1v1' 单武将无编队。
     let humanLineup: string[] | undefined;
     let aiLineup: string[] | undefined;
-    if (this.mode === '1v1') {
+    if (this.mode === 'kof') {
       const pool = getLineupPool(customHeroIds);
       humanLineup =
         (config.humanLineup && validateLineup(config.humanLineup, pool)) ||
@@ -121,8 +123,8 @@ export class OfflineGameMode {
       faction: factions[i] as 'shu' | 'wei' | 'wu' | 'qun',
     }));
 
-    // F007:编队挂载(引擎 lineup[0] 权威覆盖 heroId——离线与在线同一引擎语义)
-    if (this.mode === '1v1' && players.length >= 2) {
+    // F008:'kof' 编队挂载(引擎 lineup[0] 权威覆盖 heroId——离线与在线同一引擎语义)
+    if (this.mode === 'kof' && players.length >= 2) {
       players[0].lineup = humanLineup;
       players[1].lineup = aiLineup;
     }

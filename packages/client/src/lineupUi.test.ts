@@ -15,11 +15,13 @@ describe('F007 批4:编队选将 UI 纯逻辑', () => {
     expect(toggleLineupPick(['a', 'b', 'c'], 'd')).toEqual(['a', 'b', 'c']); // 满员拒绝,显式优于隐式挤掉
   });
 
-  it('isLineupMode:仅 1v1 走有序编队选;身份系与未知值回落单选老路径(兼容面)', () => {
-    expect(isLineupMode('1v1')).toBe(true);
+  it('isLineupMode:仅 kof 走有序编队选(F008 批2);1v1 归位单武将,身份系与未知值回落单选老路径(兼容面)', () => {
+    expect(isLineupMode('kof')).toBe(true); // RED:当前仅 '1v1'
+    expect(isLineupMode('1v1')).toBe(false); // F008:1v1 归位单武将,无轮换
     expect(isLineupMode('identity-5')).toBe(false);
     expect(isLineupMode('identity-8')).toBe(false);
     expect(isLineupMode(undefined)).toBe(false); // 老 server 无 mode 字段,回落老路径
+    expect(isLineupMode('ranked')).toBe(false); // 未知值守卫,显式回落不猜
   });
 
   it('formatHeroReplacedLog:武将名经 engine registry 单源解析(PlayerSeat 同源),未知名回退 id', () => {

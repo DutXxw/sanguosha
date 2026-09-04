@@ -86,7 +86,7 @@ describe('Offline 轴:闪询问 30s 超时(客户端不可见性根因)', () => 
       humanHeroId: 'liubei',
       humanLineup: ['liubei', 'caocao', 'sunquan'], // 显式钉编队:AI=剩余池价值 top-3,首将=lvbu(无双)
       emitToHuman: () => {},
-      mode: '1v1',
+      mode: 'kof', // F008 批2:编队/轮换行为面归 'kof'(原 1v1 轮换制)
     });
     // 注意:不替换 provider——本批测的就是真实 SocketResponseProvider 的 30s 超时面。
     // 事件经 mode.drainEvents() 读取(config.emitToHuman 被构造函数覆写为内部 eventQueue,

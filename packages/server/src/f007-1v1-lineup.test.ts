@@ -133,7 +133,7 @@ describe('F007 批2:GameRoom KOF 编队接线(F008 起 mode=kof)', () => {
   });
 });
 
-describe('F007 批2:OfflineGameMode 1v1 编队接线', () => {
+describe('F007 批2:OfflineGameMode kof 编队接线(F008 批2:轮换行为面随 mode 语义重整迁 kof)', () => {
   it('humanLineup 正路挂载+AI 编队占位(异于人类编队);投影面 AI 编队剥离', async () => {
     const lineup = [POOL[0], POOL[1], POOL[2]];
     const mode = new OfflineGameMode({
@@ -142,7 +142,7 @@ describe('F007 批2:OfflineGameMode 1v1 编队接线', () => {
       humanHeroId: POOL[0],
       humanLineup: lineup,
       emitToHuman: () => {},
-      mode: '1v1',
+      mode: 'kof', // F008 批2:编队/轮换行为面归 'kof'(原 1v1 轮换制)
     });
     mode.start();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -159,13 +159,13 @@ describe('F007 批2:OfflineGameMode 1v1 编队接线', () => {
     expect(state.players.find((p) => p.id === 'ai_1')!.lineup).toBeUndefined();
   });
 
-  it('老路径降级:无 humanLineup → 合成编队(所选将首发),1v1 轮换即激活(先手-1在案)', async () => {
+  it('老路径降级:无 humanLineup → 合成编队(所选将首发),kof 轮换即激活(先手-1在案)', async () => {
     const mode = new OfflineGameMode({
       humanPlayerId: 'human_1',
       humanName: '玩家',
       humanHeroId: POOL[0],
       emitToHuman: () => {},
-      mode: '1v1',
+      mode: 'kof', // F008 批2
     });
     mode.start();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -215,7 +215,7 @@ describe('F007 批3:AI 编队价值表策略(spec §二批内定——占位升�
       humanHeroId: 'lvbu',
       humanLineup,
       emitToHuman: () => {},
-      mode: '1v1',
+      mode: 'kof', // F008 批2
     });
     mode.start();
     await new Promise((resolve) => setTimeout(resolve, 50));

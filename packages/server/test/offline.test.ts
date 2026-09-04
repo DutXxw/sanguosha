@@ -297,6 +297,88 @@ describe('OfflineGameMode 集成', () => {
   });
 });
 
+// ========== F008 批2:offline 'kof' 轴接线(红先绿后,spec §三批 2) ==========
+// mode 语义重整后离线轴同构:'kof'=F007 全量行为(编队/AI 编队/换将轴,主公不加血),
+// '1v1'=单武将 legacy(无编队无换将)。离线编队选择 UI 留增强,缺省走 synthLineup
+// 降级承接(与在线老 client 同构,spec §二协议面)。
+
+describe('F008 批2:offline kof 轴(claim 7 离线双通道同构)', () => {
+  it("'kof' 离线=双人轮换局:2 玩家+双方挂 3 将编队+主公不加血", () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+      mode: 'kof',
+    });
+
+    game.start();
+    expect(game.isStarted()).toBe(true);
+
+    const state = game.getGame().getState();
+    expect(state.players).toHaveLength(2); // RED:当前 'kof' 落 identity-5 default → 5 人局
+    const human = state.players.find((p) => p.id === 'human')!;
+    const ai = state.players.find((p) => p.id === 'ai_1')!;
+    expect(human.lineup).toHaveLength(3); // RED:当前 kof 无编队解析;修后 synthLineup 降级承接
+    expect(ai.lineup).toHaveLength(3); // RED:AI 编队 pickAILineup 未接线
+    expect(human.maxHp).toBe(4); // RED:当前 kof→identity-5 主公 +1=5;kof/1v1 主公不加血(engine 批1 同待遇)
+    expect(game.getGame().getStatus()).toBe('running');
+  });
+
+  it("'kof' 显式 humanLineup 合法编队受理(校验不过回落 synthLineup 降级,同 GameRoom selectHero 同源)", () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'guanyu',
+      emitToHuman: () => {},
+      mode: 'kof',
+      humanLineup: ['guanyu', 'zhangfei', 'zhaoyun'],
+    });
+
+    game.start();
+
+    const human = game.getGame().getPlayer('human')!;
+    expect(human.lineup).toEqual(['guanyu', 'zhangfei', 'zhaoyun']); // RED:当前 mode 联合无 'kof',编队解析未接线
+    // 出场序首位=当前武将(engine lineup[0] 权威,F007 既有语义)
+    expect(human.heroId).toBe('guanyu');
+  });
+
+  it("legacy '1v1' 守卫:双人局但无编队无换将轴(mode 语义归位后永续)", () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+      mode: '1v1',
+    });
+
+    game.start();
+
+    const state = game.getGame().getState();
+    expect(state.players).toHaveLength(2);
+    expect(state.players[0].lineup).toBeUndefined(); // 1v1 归位单武将:无编队
+    expect(state.players[1].lineup).toBeUndefined();
+  });
+
+  it("getHumanState 投影:'kof' 人类自见编队,AI lineup 保密剥离(官方二-4)", () => {
+    const game = new OfflineGameMode({
+      humanPlayerId: 'human',
+      humanName: '玩家',
+      humanHeroId: 'liubei',
+      emitToHuman: () => {},
+      mode: 'kof',
+    });
+
+    game.start();
+
+    const state = game.getHumanState() as { players: Array<{ id: string; lineup?: string[] }> };
+    const human = state.players.find((p) => p.id === 'human')!;
+    const ai = state.players.find((p) => p.id === 'ai_1')!;
+    expect(human.lineup).toHaveLength(3); // RED:当前 kof 无编队
+    expect(ai.lineup).toBeUndefined(); // 投影剥离(mode 无关通用逻辑,守卫)
+  });
+});
+
 // ========== operator 实测 bug 回归(bug①③④, 2026-08-29 红先绿后) ==========
 
 describe('operator bug 修复回归(离线通道)', () => {

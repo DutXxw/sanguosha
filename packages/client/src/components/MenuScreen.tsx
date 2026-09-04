@@ -102,16 +102,25 @@ export function MenuScreen({
                 </button>
               </div>
             ) : (
-              /* F006 P3+: 三模式匹配入口（点击即入对应队列；身份局按 groupSize 凑满成局）*/
-              /* 纵向两行布局：256px 卡片横排三按钮会折行 */
+              /* F008 批2(OQ1 裁定):单挑/KOF 双轨显式全称——'1v1' 归位单武将,
+                 KOF=原三武将轮换独立入口;身份局按 groupSize 凑满成局不变 */
               <div className="sg-menu__modes">
-                <button
-                  className="sg-btn sg-btn--navy"
-                  onClick={() => onQuickMatch('1v1')}
-                  disabled={!name}
-                >
-                  ⚡ 快速匹配 (1v1)
-                </button>
+                <div className="sg-menu__modes-row">
+                  <button
+                    className="sg-btn sg-btn--navy sg-btn--grow"
+                    onClick={() => onQuickMatch('1v1')}
+                    disabled={!name}
+                  >
+                    ⚡ 单挑 (1v1)
+                  </button>
+                  <button
+                    className="sg-btn sg-btn--navy sg-btn--grow"
+                    onClick={() => onQuickMatch('kof')}
+                    disabled={!name}
+                  >
+                    ⚔️ KOF (三武将轮换)
+                  </button>
+                </div>
                 <div className="sg-menu__modes-row">
                   <button
                     className="sg-btn sg-btn--purple sg-btn--grow"
@@ -172,6 +181,7 @@ export function MenuScreen({
               onChange={(e) => onNameChange(e.target.value)}
               placeholder="昵称"
             />
+            {/* F008 批2:离线四钮——'1v1' 文案归位「单挑」,新增 KOF 轮换(AI 编队/换将轴) */}
             <div className="sg-menu__modes-row">
               <button
                 className={`sg-mode-btn${offlineMode === 'identity-5' ? ' is-active' : ''}`}
@@ -189,7 +199,13 @@ export function MenuScreen({
                 className={`sg-mode-btn${offlineMode === '1v1' ? ' is-active' : ''}`}
                 onClick={() => onOfflineModeChange('1v1')}
               >
-                1v1
+                单挑 (1v1)
+              </button>
+              <button
+                className={`sg-mode-btn${offlineMode === 'kof' ? ' is-active' : ''}`}
+                onClick={() => onOfflineModeChange('kof')}
+              >
+                KOF
               </button>
             </div>
             <select

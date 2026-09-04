@@ -21,10 +21,12 @@ export interface RoomSummary {
 
 export type MatchStatus = 'idle' | 'queued' | 'rejected';
 
-export type OfflineMode = 'identity-5' | 'identity-8' | '1v1';
+/** F008 批2:'kof'=三武将轮换独立入口;'1v1' 归位单武将单挑(legacy 恢复) */
+export type OfflineMode = 'identity-5' | 'identity-8' | '1v1' | 'kof';
 
 export const MODE_LABELS: Record<string, string> = {
   '1v1': '单挑',
+  kof: 'KOF',
   'identity-5': '5人身份',
   'identity-8': '8人身份',
 };

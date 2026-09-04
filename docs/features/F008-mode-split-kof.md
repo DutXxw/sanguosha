@@ -71,5 +71,5 @@ created: 2026-09-05
 | 3 | '1v1' 房 heroChoices 载荷不带 mode 字段(双兼容回落) | server 载荷断言 |
 | 4 | KOF 房 selectHero 降级合成编队保留 | 兼容面测试平移 |
 | 5 | MatchQueue 双队列独立凑满 | match 集成测试 |
-| 6 | client isLineupMode 仅 'kof' 真,未知值/身份系回落单选 | lineupUi 纯函数测试 |
-| 7 | 离线双通道同构:'1v1' 单将 / 'kof' 轮换 | offline 测试轴 |
+| 6 | client isLineupMode 仅 'kof' 真,未知值/身份系回落单选 | ✅ 批2:`lineupUi.test.ts`('kof' true/'1v1' false 归位/undefined+未知值守卫)+ `MenuScreen.modes.test.tsx`(在线双钮/离线四钮渲染契约) |
+| 7 | 离线双通道同构:'1v1' 单将 / 'kof' 轮换 | ✅ 批2:`server/test/offline.test.ts` F008 批2 块(kof 双人轮换局+双方编队+主公不加血/显式 humanLineup 受理/legacy 1v1 无编队守卫/getHumanState 保密投影)+ REST 放行用例(`f008-mode-split.test.ts` 批2)+ F007 offline 轴迁移(kof 编队/自炸/超时轴,`f007-1v1-lineup`/`f007-turn-termination`/`prompt-timeout-ghost-actions`) |

@@ -133,15 +133,34 @@ describe('F008 批1:offline REST 映射白名单(review 修点:显式拒绝,绝�
     });
   }
 
-  it("'kof'(批2 离线接线前)与垃圾 mode 显式 400——绝不静默回落 identity-5", async () => {
+  it("垃圾 mode 显式 400——绝不静默回落 identity-5;'kof' 批 2 起放行(离线轴接线)", async () => {
     const { httpServer } = startServer({});
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const kof = await postStart(port, { playerId: 'p_kof', name: 'A', heroId: 'liubei', mode: 'kof' });
-      expect(kof.status).toBe(400); // RED:当前 200 且静默开 identity-5 五人局
       const garbage = await postStart(port, { playerId: 'p_g', name: 'B', heroId: 'liubei', mode: 'ranked' });
-      expect(garbage.status).toBe(400); // RED:当前 200 静默回落
+      expect(garbage.status).toBe(400); // 垃圾值仍显式拒绝(白名单守卫永续)
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
+  });
+
+  it("F008 批2:offline 'kof' 轴放行 → 200 且开 kof 双人轮换局(编队挂载+主公不加血)", async () => {
+    const { httpServer } = startServer({});
+    await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+    const port = (httpServer.address() as AddressInfo).port;
+    try {
+      const kof = await postStart(port, { playerId: 'p_kof2', name: 'A', heroId: 'liubei', mode: 'kof' });
+      expect(kof.status).toBe(200); // RED:当前白名单未放行,400
+      const state = (await (await fetch(`http://127.0.0.1:${port}/api/offline/state/p_kof2`)).json()) as {
+        state: { players: Array<{ id: string; maxHp: number; lineup?: string[] }> };
+      };
+      expect(state.state.players).toHaveLength(2); // RED:当前落 identity-5 default 五人局
+      const human = state.state.players.find((p) => p.id === 'p_kof2');
+      const ai = state.state.players.find((p) => p.id !== 'p_kof2');
+      expect(human?.lineup).toHaveLength(3); // RED:当前 kof 无编队(synthLineup 降级未接线)
+      expect(ai?.lineup).toBeUndefined(); // 保密投影(官方二-4):AI 编队对人类不可见
+      expect(human?.maxHp).toBe(4); // RED:当前 kof→identity-5 主公 +1=5;kof 主公不加血
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }

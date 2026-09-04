@@ -9,9 +9,9 @@ import { getHeroById } from '@sanguosha/engine';
 
 export const LINEUP_PICK_SIZE = 3;
 
-/** 1v1 轮换房走有序编队选;身份系与未知值(老 server 无 mode 字段)回落单选老路径(兼容面) */
+/** kof 轮换房走有序编队选(F008 批2;'1v1' 归位单武将);身份系与未知值(老 server 无 mode 字段)回落单选老路径(兼容面) */
 export function isLineupMode(mode?: string): boolean {
-  return mode === '1v1';
+  return mode === 'kof';
 }
 
 /**
