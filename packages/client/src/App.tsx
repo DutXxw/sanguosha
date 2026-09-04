@@ -14,6 +14,7 @@ import { GameLog } from './components/GameLog';
 import { MenuScreen } from './components/MenuScreen';
 import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
+import { LineupSelectOverlay } from './components/LineupSelectOverlay';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
@@ -21,6 +22,7 @@ import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
+import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, LINEUP_PICK_SIZE } from './lineupUi';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
 import { PHASE_LABELS } from './types';
 
@@ -38,6 +40,10 @@ function App() {
   const [selectedHero, setSelectedHero] = useState<string>('liubei');
   const [heroChoices, setHeroChoices] = useState<string[]>([]);
   const [heroConfirmed, setHeroConfirmed] = useState(false);
+  // F007 批4:1v1 有序编队选将会话态——roomMode 由 server heroChoices 载荷单源下发
+  //(P4,客户端不靠候选数量推断);lineup=本地已选出场序(确认前可改序)
+  const [roomMode, setRoomMode] = useState<string>('');
+  const [lineup, setLineup] = useState<string[]>([]);
   const [gameLog, setGameLog] = useState<string[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
@@ -206,6 +212,9 @@ function App() {
             } else if (ev.event === 'game:playerDied') {
               const d = ev.data as { player?: string };
               addLogEntry(`💀 ${d.player || ''} 阵亡`);
+            } else if (ev.event === 'game:heroReplaced') {
+              // F007 批4:换将呈现 offline 轮询通道(与在线 socket 通道同构,家规)
+              addLogEntry(formatHeroReplacedLog(ev.data as { playerId: string; prevHeroId: string; newHeroId: string; remaining: number }));
             } else if (ev.event === 'game:over') {
               const d = ev.data as { winner?: string };
               clearPrompts();
@@ -284,6 +293,12 @@ function App() {
       addLogEntry(`💀 ${data.player} 阵亡`);
     };
 
+    // F007 批4:换将呈现——日志可见性(武将名 registry 单源解析);新将数据刷新由
+    // 紧随其后的 game:state 全量同步承接(heroId/maxHp/hp 随状态下发,PlayerSeat 自刷新)
+    const handleHeroReplaced = (data: { playerId: string; prevHeroId: string; newHeroId: string; remaining: number }) => {
+      addLogEntry(formatHeroReplacedLog(data));
+    };
+
     const handleGameOver = (data: { winner?: string }) => {
       clearPrompts();
       if (data?.winner) {
@@ -301,6 +316,7 @@ function App() {
     socket.on('game:heal', handleHeal);
     socket.on('game:draw', handleDraw);
     socket.on('game:playerDied', handlePlayerDied);
+    socket.on('game:heroReplaced', handleHeroReplaced);
     socket.on('game:over', handleGameOver);
 
     // 游戏开始：初始化棋盘状态
@@ -351,10 +367,12 @@ function App() {
       addLogEntry(`${data.ready ? '✅' : '❌'} 玩家 ${data.playerId} ${data.ready ? '已准备' : '取消准备'}`);
     });
 
-    socket.on('room:heroChoices', (data: { heroChoices: string[] }) => {
+    socket.on('room:heroChoices', (data: { heroChoices: string[]; mode?: string }) => {
       setHeroChoices(data.heroChoices);
       setHeroConfirmed(false);
       setSelectedHero('');
+      setLineup([]); // 批4:编队选将会话态复位
+      setRoomMode(data.mode ?? '');
     });
 
     socket.on('room:heroSelected', (data: { playerId: string; heroId: string }) => {
@@ -576,6 +594,19 @@ function App() {
     socketClient?.selectHero(heroId);
   }, [socketClient]);
 
+  // F007 批4:1v1 有序编队选将(交互逻辑在 lineupUi.toggleLineupPick 纯函数,组件纯展示)
+  const handleToggleLineup = useCallback((heroId: string) => {
+    setLineup((prev) => toggleLineupPick(prev, heroId));
+  }, []);
+
+  const handleConfirmLineup = useCallback(() => {
+    if (lineup.length !== LINEUP_PICK_SIZE) return;
+    socketClient?.selectLineup(lineup);
+    // 本地编队自见面(对手投影 server 已剥离,官方二-4):日志回显自己的出场序
+    const names = lineup.map((id) => heroes.find((h) => h.id === id)?.name ?? id).join(' → ');
+    addLogEntry(`📋 编队确认(出场序):${names}`);
+  }, [lineup, socketClient, heroes, addLogEntry]);
+
   const handleUseSkill = useCallback(() => {
     if (!selectedSkill) return;
     const targetIds = selectedPlayerIds;
@@ -657,6 +688,8 @@ function App() {
     setHeroChoices([]);
     setHeroConfirmed(false);
     setSelectedHero('liubei');
+    setLineup([]); // 批4:编队会话态同复位
+    setRoomMode('');
   }, [socketClient, resetGame]);
 
   // ===== F006 P3/P4: 快速匹配 (1v1 / identity-5) =====
@@ -751,12 +784,24 @@ function App() {
     <div className="sg-game">
       <div className="sg-game__main">
         {appMode === 'online' && heroChoices.length > 0 && !heroConfirmed && (
-          <HeroSelectOverlay
-            heroChoices={heroChoices}
-            heroes={heroes}
-            selectedHero={selectedHero}
-            onSelect={handleSelectHero}
-          />
+          isLineupMode(roomMode) ? (
+            // F007 批4:1v1 轮换房走有序编队选(协议正路 room:selectLineup)
+            <LineupSelectOverlay
+              heroChoices={heroChoices}
+              heroes={heroes}
+              lineup={lineup}
+              onToggle={handleToggleLineup}
+              onConfirm={handleConfirmLineup}
+            />
+          ) : (
+            // 身份系/老 server(无 mode 字段)回落单选老路径——兼容面保留
+            <HeroSelectOverlay
+              heroChoices={heroChoices}
+              heroes={heroes}
+              selectedHero={selectedHero}
+              onSelect={handleSelectHero}
+            />
+          )
         )}
         <GameToolbar
           modeLabel={appMode === 'online' ? `房间: ${roomId}` : '离线模式（本地服务）'}

@@ -44,6 +44,19 @@ describe('F007 批2:GameRoom 1v1 编队接线', () => {
     expect(id5Choices.data.heroChoices as string[]).toHaveLength(3);
   });
 
+  it('heroChoices 载荷带 mode(批4 client 选将 UI 分流判定:1v1=有序编队选,身份系=单选)——加性扩展,P4 单一真相源', () => {
+    // 客户端不可靠 heroChoices.length>3 推断(mode 语义由 server 单源下发,P4)
+    const v1 = captureRoom('1v1');
+    v1.room.addPlayer('s1', 'A');
+    const v1Choices = v1.toPlayer.find((e) => e.event === 'room:heroChoices')!;
+    expect(v1Choices.data.mode).toBe('1v1'); // RED:批3 前载荷无 mode
+
+    const id5 = captureRoom('identity-5');
+    id5.room.addPlayer('s1', 'A');
+    const id5Choices = id5.toPlayer.find((e) => e.event === 'room:heroChoices')!;
+    expect(id5Choices.data.mode).toBe('identity-5');
+  });
+
   it('selectLineup 正路:有序编队落账,首发将亮面,广播不泄 lineup 明细', () => {
     const { room, toRoom } = captureRoom('1v1');
     room.addPlayer('s1', 'A');

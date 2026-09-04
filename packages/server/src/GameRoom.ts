@@ -75,7 +75,9 @@ export class GameRoom {
       disconnected: false,
     });
 
-    this.emitToPlayer(socketId, 'room:heroChoices', { heroChoices });
+    // F007 批4:载荷带 mode——client 选将 UI 分流(1v1=有序编队选,身份系=单选)
+    // 的单一真相源(P4),客户端不可靠候选数量推断;加性扩展,老 client 忽略未知字段
+    this.emitToPlayer(socketId, 'room:heroChoices', { heroChoices, mode: this.config.mode });
 
     this.emitToRoom('room:playerJoined', {
       playerId: `player_${idx}`,

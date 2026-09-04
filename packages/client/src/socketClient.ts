@@ -137,6 +137,11 @@ export class SocketClient {
     this.socket?.emit('room:selectHero', { heroId });
   }
 
+  /** F007 批4:1v1 有序编队确认(协议正路;老 client selectHero 合成降级由 server 保留兼容) */
+  selectLineup(lineup: string[]): void {
+    this.socket?.emit('room:selectLineup', { lineup });
+  }
+
   emit(action: GameAction): void {
     if (!this.socket) {
       console.error('[SocketClient] Socket not connected');
