@@ -518,6 +518,8 @@ export class GameRoom {
     //   全环 gap 均 <5ms 但总时长≈测试预算 → await 尾部/微任务饥饿,同资源面;
     //   大 gap 落 'turn:guanxing' 或 'turn:finishSetup' 之后 → provider 询问窗未归(装配真等待面);
     //   大 gap 落其余相邻环对 → 该环 await 即挂点,按环名入账定位。
+    //   补充读法(reviewer 8415ed3 review 记档,预注册):红复现时 stage 行断流 →
+    //   最后一条 stage 行即挂起点(形态 4 的自然推论,数据自解释)。
     const game = this.game;
     game.startTraceHook = (stage) => {
       console.log(`[GameRoom] game ${this.id} start stage ${stage} at +${Date.now() - startT0}ms`);
