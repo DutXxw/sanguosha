@@ -497,6 +497,11 @@ export class Game {
    * 奸雄/反馈类技能登记"待获得的伤害牌"。生命周期=登记即短命:登记后主卡一旦
    * discardToPile 落账即移交并删除;若主卡永不落账(结算异常),claim 随对局废弃,
    * 不泄漏到下一局(Game 实例每局新建)。
+   *
+   * ⚠️ 防御边界(review 3efc028 非阻塞观察):cardId → claimantId **单值** Map——
+   * 同一张牌的多名 claimant 后写覆盖先写。当前不可达(奸雄=曹操专属、武将每局唯一、
+   * 反馈走独立 effect 不登记),但未来自定义武将复用 gainDamageCard 且 AOE 命中
+   * 多名持有者时该边即活——届时应 claimantId[] 化,激活前此注释即哨兵。
    */
   claimDamageCard(cardId: string, claimantId: string): void {
     this.damageCardClaims.set(cardId, claimantId);
