@@ -54,7 +54,7 @@ operator 2026-09-05 07:06 点名（BACKLOG 观察区 ⑫）：「判定也加个
 - [x] AC-2: 判定取消（judgeCard 缺失/null）不渲染动画，恒等返回零异常（日志面「(判定取消)」话术不变）
 - [x] AC-3: 非阻塞——pointer-events:none prompt 交互恒优先；动画层覆盖/过期不丢信息（日志面 `formatJudgeLog` 行为零改动，测试钉死）
 - [x] AC-4: reduced-motion CSS 降级——瞬显驻留、信息不丢（F009 AC-5 同款验收）
-- [x] AC-5: 双通道一致——离线 poll 与在线 socket **各自接线、调用同一 `enqueueJudge` 纯函数**（F009 `handleCardUsed` 双点先例），判定动画双通道同现；两接线点缺一即测试红（在线通道独立用例钉死）
+- [x] AC-5: 双通道一致——离线 poll 与在线 socket **各自接线、调用同一 `enqueueJudge` 纯函数**（F009 `handleCardUsed` 双点先例），判定动画双通道同现 ~~两接线点缺一即测试红（在线通道独立用例钉死）~~ **措辞校准（管家 001753 观察）：现有 13 用例在纯函数+SSR 契约层，无 App 级测试，接线点缺一实际不会红——接线保真=review 亲验+实机目验**（与 F009 双点同款现状，未来建 App 集成测试层时补钉）
 - [x] AC-6: 渲染契约测试——renderToString 钉牌面/结果 badge/主语/花色符号（node 环境零 jsdom 走 SSR 分支，F009 批1 同款）；纯函数覆盖/取消/缺字段防御三轴 + **同 seq 不重播边界**（seq 单调递增驱动 remount，非新 seq 恒等——O-2 契约面延伸）（批1：judgeAnimation.test 6 用例 + JudgeAnimationLayer.test 7 用例=13，resolve 红→全绿）
 
 ## Batches
