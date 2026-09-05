@@ -1034,9 +1034,10 @@ export class Game {
     //   awakening 相位技如需自动触发需另行设计通道(官方未见先例,显式优于隐式)。
     // ②PhaseMachine 事件 data 无玩家身份,不过滤则任何玩家相位推进触发全场同名
     //   被动技(英姿=每圈在每人摸牌阶段+1,闭月同放大)——官方 phase 触发技均为
-    //   自己相位的语义(英姿=自己的摸牌阶段,闭月=自己的结束阶段)。currentPlayer
-    //   为 null(终局/回合间隙)不触发任何人=安全默认;将来若有「他人相位」例外技
-    //   (官方未见),走显式 filter 逃生舱(filter.anyTarget 同款哲学)。
+    //   自己相位的语义(英姿=自己的摸牌阶段,闭月=自己的结束阶段)。phaseOwnerId
+    //   为 undefined 不触发任何人=安全默认——`?.` 防的是 players 空/越界的运行时
+    //   边角(签名非可选,非「终局/回合间隙」机制,砚砚 review nit 修正);
+    //   将来若有「他人相位」例外技(官方未见),走显式 filter 逃生舱(filter.anyTarget 同款哲学)。
     // 双门禁收在事件分发点而非 canTrigger:手动通道(OfflineGameMode/OfflineAIPlayer
     // useSkill 前置)复用 canTrigger 做 trigger 匹配校验,门禁放 canTrigger 会把
     // 手动发动一并拦死(server offline.test 制衡 2 红实证);亦不触碰既有五事件
