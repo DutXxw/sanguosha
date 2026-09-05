@@ -516,11 +516,18 @@ export class CardEffectResolver {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
     }
 
+    // 青釭剑(既有语义,批3 review B1 修复上移声明):「使用【杀】指定目标后无视其
+    // 防具」——下方藤甲免疫分支与八卦阵判定分支同受压制。本方法仅杀路径可达,
+    // 火攻/AOE 等 trick 不经此处=天然不受青釭剑影响(官方口径:青釭剑只对杀生效)。
+    const hasQinggang = source.equipment.weapon?.name === '青釭剑';
+
     // F010 M4(批3):藤甲佩戴者对普通【杀】无效(官方锁定技)——属性杀(subType
     // fire/thunder)不免疫仍走正常结算;蛇矛转化杀 prepareAsPlay 显式置空 subType
-    // =普通杀,同受免疫(官方口径自洽)。杀照常打出消耗(下方 O1 管廊),效果无效
-    // 且不进闪窗(零响应)。与八卦阵分支互斥不叠加:藤甲分支在前,免疫即短路。
-    if (target.equipment.armor?.name === '藤甲' && !card.subType) {
+    // =普通杀,同受免疫(官方口径自洽)。青釭剑无视防具 → 普杀对藤甲有效(B1 修复:
+    // 与八卦阵分支 L537 同构,官方 FAQ「藤甲三轴对青釭剑杀全不发动」)。杀照常打出
+    // 消耗(下方 O1 管廊),效果无效且不进闪窗(零响应)。与八卦阵分支互斥不叠加:
+    // 藤甲分支在前,免疫即短路。
+    if (!hasQinggang && target.equipment.armor?.name === '藤甲' && !card.subType) {
       this.game.getEventBus().emit('cardEffect', {
         source: source.id,
         target: target.id,
@@ -531,7 +538,6 @@ export class CardEffectResolver {
       return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
 
-    const hasQinggang = source.equipment.weapon?.name === '青釭剑';
     let dodged = false;
 
     if (!hasQinggang && target.equipment.armor?.name === '八卦阵') {

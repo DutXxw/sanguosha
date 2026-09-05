@@ -212,3 +212,69 @@ describe('F010 批3 藤甲·火焰伤害+1 轴(Game.damage 防具轴)', () => {
     expect(p3.isChained).toBe(false);
   });
 });
+
+// F010 批3 review 修复(管家 001696 B1/B2):青釭剑×藤甲交互——
+// 官方口径(BWIKI/官方 FAQ 多源,管家 review 取证):青釭剑「使用【杀】指定目标后
+// 无视其防具」→ ①普杀对藤甲有效(免疫不发动,正常闪窗);②藤甲+1 对青釭剑杀
+// 不发动(火杀打藤甲 1 伤非 2);③传导伤害相对独立,不受青釭剑压制(传导节点
+// 藤甲 +1 照常);④火攻/AOE 不受青釭剑影响(青釭剑只对【杀】生效)。
+describe('F010 批3 修复:青釭剑×藤甲交互(ignores armor)', () => {
+  let game: Game;
+
+  const qinggang = (id: string) => makeCard(id, '青釭剑', 'equip', 'spade', 6, 'weapon');
+
+  beforeEach(() => {
+    game = makeStartedGame();
+    setupHands(game, {});
+    game.getPlayer('p1')!.equipment.weapon = qinggang('qg1');
+  });
+
+  it('B1:青釭剑普杀×藤甲=免疫不发动:进正常闪窗,未闪命中 1 伤', async () => {
+    // 目标选 p5(华佗,无认领系技能;距离 p1=1)——曹操奸雄 damageAfter 自动认领
+    // 主卡进手牌,会干扰"杀照常消耗"去向断言(批2 同款夹具教训)。
+    const p5 = game.getPlayer('p5')!;
+    p5.equipment.armor = vineArmor('va1');
+    setupHands(game, { p1: [slash('s1')] });
+    const { provider, prompts } = makeNoneProvider();
+    game.setResponseProvider(provider);
+    const hp5 = p5.hp;
+
+    await game.useCard('p1', 's1', ['p5']);
+
+    expect(p5.hp).toBe(hp5 - 1); // 无视免疫,正常命中 1 伤
+    expect(prompts.filter((x) => x.types?.includes('dodge')).length).toBe(1); // 正常闪窗(免疫短路不进窗)
+    expect(discardHas(game, 's1')).toBe(true); // 杀照常消耗(O1 管廊)
+  });
+
+  it('B2:青釭剑火杀×藤甲=藤甲火轴+1 不发动:1 伤(非 2)', async () => {
+    const p2 = game.getPlayer('p2')!;
+    p2.equipment.armor = vineArmor('va1');
+    setupHands(game, { p1: [slash('fs1', 'fire')] });
+    const { provider } = makeNoneProvider();
+    game.setResponseProvider(provider);
+    const hp2 = p2.hp;
+
+    await game.useCard('p1', 'fs1', ['p2']);
+
+    expect(p2.hp).toBe(hp2 - 1); // 官方 FAQ:青釭剑无视防具,+1 效果不发动
+  });
+
+  it('B2 对照:青釭剑火杀×铁索传导,起点压制而传导藤甲节点+1 照常(传导=独立新结算)', async () => {
+    const p2 = game.getPlayer('p2')!;
+    const p5 = game.getPlayer('p5')!;
+    p2.equipment.armor = vineArmor('va1');
+    p5.equipment.armor = vineArmor('va2'); // 传导节点也穿藤甲
+    p2.isChained = true;
+    p5.isChained = true;
+    setupHands(game, { p1: [slash('fs1', 'fire')] });
+    const { provider } = makeNoneProvider();
+    game.setResponseProvider(provider);
+    const hp2 = p2.hp;
+    const hp5 = p5.hp;
+
+    await game.useCard('p1', 'fs1', ['p2']); // 打藤甲起点 p2(距离 1)
+
+    expect(p2.hp).toBe(hp2 - 1); // 起点藤甲:+1 被青釭剑压制 → 1 伤
+    expect(p5.hp).toBe(hp5 - 2); // 传导藤甲节点:derived 独立新结算,+1 照常 → 2 伤
+  });
+});

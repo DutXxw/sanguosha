@@ -571,8 +571,22 @@ export class Game {
     // F010 批3 藤甲轴(M4):佩戴者受到的火焰伤害+1。挂 damage() 内单点——火攻 fire/
     // 火杀(subType 轴)/闪电链路/连环传导 fire 全部天然覆盖;逐节点独立生效(传导
     // 广播到每个节点再过本轴,官方"传导伤害对节点仍是一次受到的火焰伤害")。
+    // 批3 review B2 修复:官方 FAQ——青釭剑「使用【杀】无视防具,不发动 +1 伤害的
+    // 效果」→ 来源持青釭剑的杀伤害压制 +1,三条件收窄:①非 derived(传导伤害对
+    // 节点=独立新结算,不受来源武器压制,官方"传导伤害相对独立");②cardName 轴只
+    // 认【杀】(火攻/AOE 火伤不受青釭剑影响,照常 +1);③来源存活可达(source 缺省
+    // 的无主伤害不压制)。
+    const qinggangSuppressesBonus =
+      !info.derived &&
+      info.cardName === '杀' &&
+      info.source !== undefined &&
+      this.getPlayer(info.source)?.equipment.weapon?.name === '青釭剑';
     const vineArmorBonus =
-      target.equipment.armor?.name === '藤甲' && info.element === 'fire' ? 1 : 0;
+      target.equipment.armor?.name === '藤甲' &&
+      info.element === 'fire' &&
+      !qinggangSuppressesBonus
+        ? 1
+        : 0;
     const dealtAmount = info.amount + vineArmorBonus;
 
     target.hp -= dealtAmount;
