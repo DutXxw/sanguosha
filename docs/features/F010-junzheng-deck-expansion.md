@@ -8,7 +8,7 @@ created: 2026-09-05
 
 # F010: 军争篇牌堆扩展（酒 / 火攻 / 铁索连环 / 藤甲 [+属性杀]）
 
-> Status: spec 待审（author 2026-09-05） | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
+> Status: spec 已放行（管家 review 2026-09-05；审点 O-a 行号校准 / O-b 酒自救不受限一次 / O-c 酒花色双源复核，消化注记随批1落库） | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
 
 ## Why
 
@@ -24,7 +24,7 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 | 面 | 现状 | 军争挂点 |
 |---|---|---|
 | 伤害类型轴 | `Element = 'normal'\|'fire'\|'thunder'`（shared/types L13）；闪电 `element:'thunder'` 消费中 | 火攻/火杀直接用 `'fire'` |
-| 杀伤害 element | resolveSlashSingleTarget L545：`card.subType==='fire' ? 'fire' : …` **轴已预留** | 属性杀入堆即自动生效 |
+| 杀伤害 element | resolveSlashSingleTarget L553：`card.subType==='fire' ? 'fire' : …` **轴已预留**（行号 2026-09-05 管家 review O-a 校准） | 属性杀入堆即自动生效 |
 | 防具挂载 | 八卦阵硬编码于 resolveSlashSingleTarget L487（`armor?.name==='八卦阵'`） | 藤甲同款分支点 |
 | AOE 结算 | resolveBarbarianInvasion / resolveArrowRain 在案 | 藤甲免疫挂点 |
 | 濒死链 | `askForPeachInDying(player, dying, game)`（ResponseManager L181） | 酒自救扩展点 |
@@ -53,6 +53,7 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 
 - **语义①增益**：出牌阶段对自己使用 → 本回合下一张**杀**伤害 +1；**每回合限一次**（canUseCard 门 + extraState `wineUsedThisTurn`，回合边界清理同 slashUsedThisTurn 先例）
 - **语义②濒死自救**：濒死状态对自己使用当作桃（回复 1 点）——askForPeachInDying 响应窗扩展接受酒，takeResponseCard 同轴
+- **限一次轴互不干扰（2026-09-05 管家 review O-b 定案）**：濒死自救走桃语义独立轴，**不受**「每回合限一次」约束——限一次门仅作用于出牌阶段增益用法；同回合已增益过的角色濒死时仍可用最后一张酒自救
 - 牌本身不进弃牌堆外流转：增益消费用后即弃（useCard 主卡守恒链既有管廊）
 
 ### M2 火攻（trick，批2）
