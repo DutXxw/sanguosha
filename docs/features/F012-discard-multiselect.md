@@ -8,7 +8,7 @@ created: 2026-09-05
 
 # F012: 弃牌阶段多选交互（观察区 ⑬ 立项）
 
-> Status: **spec 送审中（author 立项 2026-09-05，球在管家）** | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
+> Status: **spec 放行（管家 001762，侦察 8/8 实锤）→ 批A+批B 已落地 2026-09-05**——引擎超选权威拒绝（OQ3 采纳管家更优解=引擎单点）+ offline 数量提示上 wire（B' 形态）+ client 多选全链；红先绿后 11 用例（引擎 1/server 2/client 8）；全仓 **812 绿**（engine 511/server 167/client 134）+四包 typecheck 零错+build 过 | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
 
 ## Why
 
@@ -52,12 +52,12 @@ operator 2026-09-05 07:14 点名（BACKLOG 观察区 ⑬）：「弃牌阶段应
 
 ## AC
 
-- **AC-1** offline req>0 进入弃牌阶段呈现「需要弃 N 张」（prompt 条）；req=0 自动移交零回归
-- **AC-2** 弃牌阶段多选点牌 toggle 高亮，确认一次提交 N 张
-- **AC-3** 已选满后再点被拒+提示；确认按钮仅 ===N 可用（欠选防误提交）
-- **AC-4** client req 单源 promptQueue，不本地重算规则——否决 client 按 `handCount-hp` 重算：手牌上限类技能下即成第二真相源（P4）
-- **AC-5** online 既有链路零回归；制衡等多选场景零波及（专用 state 隔离）
-- **AC-6** 红先绿后：server 用例（offline req>0 发 prompt / req=0 不发 / 超选拒绝）+ client 用例（toggle 门禁 / 确认门禁 / 提交数组 / 清窗）
+- [x] **AC-1** offline req>0 进入弃牌阶段呈现「需要弃 N 张」（prompt 条）；req=0 自动移交零回归（f012-discard-prompt.test 2 用例：req>0 合成+形状 / req=0 零 prompt 护栏）
+- [x] **AC-2** 弃牌阶段多选点牌 toggle 高亮，确认一次提交 N 张（discardSelection 纯函数 + App handleDiscard 数组提交；接线保真=review 亲验+实机目验，F011 AC-5 校准同款）
+- [x] **AC-3** 已选满后再点被拒+提示；确认按钮仅 ===N 可用（纯函数超选门禁 toBe 引用恒等钉死 + **引擎 playerDiscard 超选权威拒绝**——OQ3 落点采纳管家 001762 更优解=引擎单点，两模式 case failed 路径现成继承）
+- [x] **AC-4** client req 单源 promptQueue，不本地重算规则（discardReq 派生）；取不到=0 降级态多选不激活、保留旧单选路径（零硬依赖）
+- [x] **AC-5** online 既有链路零回归；制衡等多选场景零波及（专用 discardSelection state 隔离；全仓 812 绿 = 基线 801 + 11 全新用例）
+- [x] **AC-6** 红先绿后 11 用例：引擎超选全拒/恰好 req 双面（operator-bugfix 补 1）+ server offline prompt 双面（新文件 2）+ client 纯函数 6 + GameToolbar 契约 2；清窗=离相 effect（phase 离开 discard 时 dequeue discard 型 prompt，幂等）
 
 ## OQ
 
@@ -67,6 +67,10 @@ operator 2026-09-05 07:14 点名（BACKLOG 观察区 ⑬）：「弃牌阶段应
 | OQ2 | 多选高亮：复用 skillCost 同款 vs 独立配色 | v1 复用同款（CSS 变量可调） |
 | OQ3 | server 权威超选校验（两模式 case 'discard'） | **批A 顺手加**（各 +4 行）——server 是权威防线，成本极低；若认为超范围可砍至 v2 |
 | OQ4 | prompt 条加「已选 X/N」联动 | v1 不做，工具栏按钮文案承载（GameBoard 通用渲染不动） |
+
+## Batches
+
+- **批A+批B 单批交付 ✅（author 2026-09-05）**：引擎 `playerDiscard` 超选权威拒绝（OQ3 引擎单点，req 现查同文件单源；欠选不拒=部分弃既有语义）→ OfflineGameMode phaseStart req>0 合成 discardPrompt 裸 emit（B' 形态，仅人类回合，形状同 GameRoom L564-570）→ client `discardSelection.ts` 纯函数（toggle 门禁/确认门禁/进度文案）→ store `discardSelection`+`setDiscardSelection`（三语义隔离）→ App 六处接线（discardReq 派生/handleCardClick 弃牌分支/handleDiscard 双路径/Toolbar 双 prop/离相清窗 effect/订阅）→ GameBoard→PlayerSeat→HandArea 穿线（Card 复用 selected 高亮，OQ2）。红相：引擎超选红+server promptEv undefined 红+client resolve 红 → 全绿；全仓 **812 绿**（engine 511/server 167/client 134）+四包 typecheck 零错+client build 过。
 
 ## Risk
 
