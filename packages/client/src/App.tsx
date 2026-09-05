@@ -21,6 +21,7 @@ import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
 import { LineupSelectOverlay } from './components/LineupSelectOverlay';
 import { RespondPanel } from './components/RespondPanel';
+import { SkillTargetPanel } from './components/SkillTargetPanel';
 import { VictoryOverlay } from './components/VictoryOverlay';
 import { CardAnimationLayer } from './components/CardAnimationLayer';
 import { JudgeAnimationLayer } from './components/JudgeAnimationLayer';
@@ -804,6 +805,34 @@ function App() {
     addLogEntry(cardId === '__HAND_RANDOM__' ? '🎯 选牌:随机手牌' : '🎯 选牌完成');
   }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
 
+  // F014:askTarget 选目标窗提交(雷击)——通道同观星(respond+targetIds / pass,
+  // 双模式同 GameAction,合法性引擎权威校验);提交后清目标选择(座位点选态不残留)。
+  const handleSkillTargetConfirm = useCallback(() => {
+    const prompt = promptQueue[0];
+    if (prompt?.type !== 'chooseTarget' || selectedPlayerIds.length !== (prompt.minTargets ?? 1)) return;
+    const action = { type: 'respond' as const, targetIds: selectedPlayerIds };
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit(action);
+    } else if (appMode === 'offline') {
+      handleOfflineAction(action);
+    }
+    clearTargetSelection();
+    dequeuePrompt();
+    addLogEntry('🎯 技能目标已确认');
+  }, [promptQueue, selectedPlayerIds, appMode, socketClient, handleOfflineAction, clearTargetSelection, dequeuePrompt, addLogEntry]);
+
+  const handleSkillTargetGiveUp = useCallback(() => {
+    const action = { type: 'pass' as const };
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit(action);
+    } else if (appMode === 'offline') {
+      handleOfflineAction(action);
+    }
+    clearTargetSelection();
+    dequeuePrompt();
+    addLogEntry('🚫 不发动');
+  }, [appMode, socketClient, handleOfflineAction, clearTargetSelection, dequeuePrompt, addLogEntry]);
+
   // operator 6连:装备牌点选(技能 cost 选牌模式)——仅自己座位、且技能待发动时生效,
   // 与手牌 cost 多选同通道(toggleSkillCostCard),引擎侧按 cost.zones 权威校验。
   const handleEquipClick = useCallback((ownerId: string, cardId: string) => {
@@ -1120,6 +1149,16 @@ function App() {
             <RespondPanel
               prompt={promptQueue[0]}
               onGiveUp={handleGiveUpResponse}
+            />
+          )}
+          {/* F014:askTarget 选目标窗(雷击)——minTargets>0 才挂载,雌雄 min0/max0 窗
+              零回归(管家 001811 观察②);座位点选轴复用 GameBoard needsTarget 链 */}
+          {promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0 && (
+            <SkillTargetPanel
+              prompt={promptQueue[0]}
+              selectedCount={selectedPlayerIds.length}
+              onConfirm={handleSkillTargetConfirm}
+              onGiveUp={handleSkillTargetGiveUp}
             />
           )}
           {/* F009 批1:出牌动画层(fixed 定位,零布局壳依赖;pointer-events none 不扰交互) */}
