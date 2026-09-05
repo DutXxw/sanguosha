@@ -3,7 +3,7 @@
 //   出牌阶段对任一有手牌的其他角色使用(无距离轴) → 目标展示一张手牌(必须展示)
 //   → 使用者可弃一张同花色手牌 → 目标受 1 点火焰伤害(element:'fire');
 //   不弃/无同花色 → 无事发生,主卡牌照常打出;无手牌目标不可被火攻。
-//   牌堆:火攻 3 张 ♥2 ♥12 ♦12(均红,双源一致)。
+//   牌堆:火攻 3 张 ♥2 ♥3 ♦Q(均红,2026-09-05 四源原文复核——BWIKI API/cv667905/cv22299704/gltjk 规则集;立项摘要层口径 ♥2♥12♦12 有误,批2 数据已同步修正)。
 //   窗1=结构化选牌窗(chooseFromRevealed 通道复用+title 区分语义,候选=目标手牌视图);
 //   窗2=respondCard types:['all']+suits 轴(client 据 suits 置灰,引擎 takeResponseCard
 //   两轴权威校验——伪造/异花色=未弃牌,零伤害不误耗真牌,V2-F 原则)。
@@ -111,15 +111,15 @@ function discardHas(game: Game, id: string): boolean {
   return (game.getState().discardPile as Card[]).some((c) => c.id === id);
 }
 
-describe('F010 批2 火攻·牌堆(双源口径)', () => {
-  it('火攻 3 张 ♥2 ♥12 ♦12 入堆,stats 119(total)/42(trick)/60(basic)', () => {
+describe('F010 批2 火攻·牌堆(2026-09-05 四源原文复核口径)', () => {
+  it('火攻 3 张 ♥2 ♥3 ♦Q 入堆,stats 119(total)/42(trick)/60(basic)', () => {
     const deck = createStandardDeck();
     const fas = deck.filter((c) => c.name === '火攻');
     expect(fas.length).toBe(3);
     expect(fas.map((c) => `${c.suit}:${c.number}`).sort()).toEqual([
       'diamond:12',
-      'heart:12',
       'heart:2',
+      'heart:3',
     ]);
     const stats = getDeckStats();
     expect(stats.total).toBe(119);

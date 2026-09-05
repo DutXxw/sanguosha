@@ -34,10 +34,10 @@ add('闪', 'club', [13], 'basic');                                 // 1
 add('桃', 'heart', [3, 4, 6, 7, 8, 9, 12], 'basic');          // 7
 add('桃', 'diamond', [12], 'basic');                            // 1
 
-// 酒 (5,军争篇 F010 批1):♠3 ♠9 ♣3 ♣9 ♥3 共 5 张(1红4黑;BWIKI/B站专栏双源复核一致)
+// 酒 (5,军争篇 F010 批1):♠3 ♠9 ♣3 ♣9 ♦9 共 5 张(1红4黑;2026-09-05 四源原文复核——BWIKI API/cv667905/cv22299704/gltjk 规则集;立项摘要层口径 ♥3 有误已修正)
 add('酒', 'spade', [3, 9], 'basic');                            // 2
 add('酒', 'club', [3, 9], 'basic');                             // 2
-add('酒', 'heart', [3], 'basic');                               // 1
+add('酒', 'diamond', [9], 'basic');                             // 1
 
 // === 锦囊牌 (39,军争批2火攻 +3 → 42) ===
 // 即时锦囊
@@ -61,8 +61,8 @@ add('无懈可击', 'club', [12, 13], 'trick', 'immediate');        // 2
 add('无懈可击', 'diamond', [12], 'trick', 'immediate');         // 1
 add('五谷丰登', 'heart', [3], 'trick', 'immediate');            // 1
 add('五谷丰登', 'club', [3], 'trick', 'immediate');             // 1
-// 火攻(军争篇 F010 批2):♥2 ♥12 ♦12 共 3 张(均红;BWIKI/B站专栏双源口径,spec M2)
-add('火攻', 'heart', [2, 12], 'trick', 'immediate');            // 2
+// 火攻(军争篇 F010 批2):♥2 ♥3 ♦Q 共 3 张(均红;2026-09-05 四源原文复核,spec M2;立项摘要层口径 ♥2♥12♦12 有误已修正)
+add('火攻', 'heart', [2, 3], 'trick', 'immediate');             // 2
 add('火攻', 'diamond', [12], 'trick', 'immediate');             // 1
 
 // 延时锦囊

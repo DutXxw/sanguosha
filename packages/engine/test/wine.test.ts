@@ -69,14 +69,14 @@ function discardHas(game: Game, id: string): boolean {
   return (game.getState().discardPile as Card[]).some((c) => c.id === id);
 }
 
-describe('F010 批1 酒·牌堆(O-c 双源口径)', () => {
-  it('酒 5 张 ♠3 ♠9 ♣3 ♣9 ♥3 入堆,stats 119(total,AC-6 随批2火攻+3推进)/60(basic)', () => {
+describe('F010 批1 酒·牌堆(2026-09-05 四源原文复核口径)', () => {
+  it('酒 5 张 ♠3 ♠9 ♣3 ♣9 ♦9 入堆,stats 119(total,AC-6 随批2火攻+3推进)/60(basic)', () => {
     const deck = createStandardDeck();
     const wines = deck.filter((c) => c.name === '酒');
     expect(wines.length).toBe(5);
     expect(
       wines.map((c) => `${c.suit}:${c.number}`).sort()
-    ).toEqual(['club:3', 'club:9', 'heart:3', 'spade:3', 'spade:9']);
+    ).toEqual(['club:3', 'club:9', 'diamond:9', 'spade:3', 'spade:9']);
     const stats = getDeckStats();
     expect(stats.total).toBe(119);
     expect(stats.basic).toBe(60);
