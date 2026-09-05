@@ -128,6 +128,73 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     });
   });
 
+  // F017 调试模式批1(spec §What-2):离线局调试命令——协议零污染(独立 REST,
+  // 不进 GameAction 玩家动作协议面);仅对 offlineGames 存量局生效,在线 GameRoom
+  // 零接触(多人局作弊面不破,spec OQ-2 默认不开)。cmd 白名单分发,引擎 API 内
+  // emit debugAction → F016 日志全量落盘(复盘证据链)。
+  const VALID_DEBUG_CMDS = new Set(['dealTop', 'setHp', 'query']);
+
+  app.post('/api/offline/debug/:playerId', (req, res) => {
+    const game = offlineGames.get(req.params.playerId);
+    if (!game) {
+      res.status(404).json({ error: 'Offline game not found' });
+      return;
+    }
+    const { cmd, cardIds, playerId: targetPlayerId, hp } = req.body ?? {};
+    if (typeof cmd !== 'string' || !VALID_DEBUG_CMDS.has(cmd)) {
+      res.status(400).json({ error: `cmd 必须是 ${[...VALID_DEBUG_CMDS].join(' / ')}` });
+      return;
+    }
+    const engine = game.getGame();
+
+    if (cmd === 'dealTop') {
+      if (!Array.isArray(cardIds) || cardIds.some((c) => typeof c !== 'string') || cardIds.length === 0) {
+        res.status(400).json({ error: 'dealTop 需要 cardIds: string[](非空)' });
+        return;
+      }
+      res.json({ success: true, result: engine.debugDealTop(cardIds) });
+      return;
+    }
+
+    if (cmd === 'setHp') {
+      if (typeof targetPlayerId !== 'string' || typeof hp !== 'number' || !Number.isFinite(hp)) {
+        res.status(400).json({ error: 'setHp 需要 playerId: string + hp: number' });
+        return;
+      }
+      const applied = engine.debugSetHp(targetPlayerId, hp);
+      if (applied === null) {
+        res.status(400).json({ error: `玩家 ${targetPlayerId} 不存在` });
+        return;
+      }
+      res.json({ success: true, result: { applied } });
+      return;
+    }
+
+    // cmd === 'query':调试查询面不脱敏(离线单人无保密面,spec §What-2)。
+    // cardPile 数组尾=堆顶(drawPile.pop 出牌),top 卡=下一次将被摸到的牌序
+    const s = engine.getState();
+    res.json({
+      success: true,
+      result: {
+        roundNumber: s.roundNumber,
+        currentPhase: s.currentPhase,
+        players: s.players.map((p) => ({
+          id: p.id,
+          name: p.name,
+          heroId: p.heroId,
+          hp: p.hp,
+          maxHp: p.maxHp,
+          isDead: p.isDead,
+          hand: p.hand,
+        })),
+        drawPileSize: s.cardPile.length,
+        drawPileTop: s.cardPile.slice(-5).map((c) => ({ id: c.id, name: c.name })),
+        discardPileSize: s.discardPile.length,
+        discardPileTop: s.discardPile.slice(-8).map((c) => ({ id: c.id, name: c.name })),
+      },
+    });
+  });
+
   const httpServer = createServer(app);
   const io = new Server(httpServer, {
     cors: { origin: '*' },

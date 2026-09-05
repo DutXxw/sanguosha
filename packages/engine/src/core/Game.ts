@@ -483,6 +483,35 @@ export class Game {
     return cards;
   }
 
+  /**
+   * F017 调试模式(spec §What-1):指定发牌——cardIds 顺序压 drawPile 顶,
+   * 后续摸牌(开局/摸牌阶段/技能)经 drawCards 单点管线依次摸到,全事件链
+   * 零 bypass。牌源限公开区域(CardPile.moveCardsToTop),missing 如实返回。
+   */
+  debugDealTop(cardIds: string[]): { ok: string[]; missing: string[] } {
+    const result = this.cardPile.moveCardsToTop(cardIds);
+    this.eventBus.emit('debugAction', { cmd: 'dealTop', args: { cardIds }, result });
+    return result;
+  }
+
+  /**
+   * F017 调试模式(spec §What-1):直改血量(钳制 0..maxHp)——不走 damage/heal
+   * 事件链(调血=上帝干预,伪装成伤害会触发濒死/技能连锁,违背调试确定性诉求)。
+   * 玩家不存在返回 null;0 血不自动触发濒死链(如实落 debugAction 供复盘)。
+   */
+  debugSetHp(playerId: string, hp: number): number | null {
+    const player = this.getPlayer(playerId);
+    if (!player) return null;
+    const applied = Math.max(0, Math.min(player.maxHp, Math.round(hp)));
+    player.hp = applied;
+    this.eventBus.emit('debugAction', {
+      cmd: 'setHp',
+      args: { playerId, hp },
+      result: { applied },
+    });
+    return applied;
+  }
+
   discardCards(playerId: string, cardIds: string[]): Card[] {
     const player = this.getPlayer(playerId);
     if (!player) return [];

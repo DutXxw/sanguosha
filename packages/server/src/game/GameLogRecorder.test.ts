@@ -207,4 +207,23 @@ describe('F016——attachGameLogRecorder 双通道同构接线', () => {
       else process.env.SANGUOSHA_GAME_LOG_DIR = prev;
     }
   });
+
+  it('生产路径防回归:logDir 经 env 解析(无显式注入)→ 文件落 env 目录(f017 集成抓出的 logDir 丢失 bug)', () => {
+    const game = makeGame();
+    const prev = process.env.SANGUOSHA_GAME_LOG_DIR;
+    process.env.SANGUOSHA_GAME_LOG_DIR = tmpDir;
+    try {
+      // 不传 logDir——生产形态(env 配置路径),create 必须收到解析后的目录
+      attachGameLogRecorder(game, { mode: '1v1', gameKey: 'room_env', players: [] });
+      game.getEventBus().emit('gameStart', {});
+
+      const dayDir = path.join(tmpDir, new Date().toISOString().slice(0, 10));
+      const files = fs.readdirSync(dayDir);
+      expect(files).toHaveLength(1);
+      expect(files[0]).toContain('room_env');
+    } finally {
+      if (prev === undefined) delete process.env.SANGUOSHA_GAME_LOG_DIR;
+      else process.env.SANGUOSHA_GAME_LOG_DIR = prev;
+    }
+  });
 });

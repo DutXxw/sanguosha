@@ -78,6 +78,37 @@ export class CardPile {
     return removed;
   }
 
+  /**
+   * F017 调试模式(spec §What-1):指定牌按 cardIds 顺序压 drawPile 顶——
+   * 下一次摸牌依次摸到 cardIds[0], cardIds[1]...(pop 取数组尾,故反序压入)。
+   * 牌源限 drawPile/discardPile 公开区域(spec §Risk:手牌牌源批2 议);
+   * 找不到的 id 如实落 missing,零副作用。
+   */
+  moveCardsToTop(cardIds: string[]): { ok: string[]; missing: string[] } {
+    const ok: string[] = [];
+    const missing: string[] = [];
+    for (const cid of [...cardIds].reverse()) {
+      let idx = this.drawPile.findIndex((c) => c.id === cid);
+      if (idx !== -1) {
+        const [card] = this.drawPile.splice(idx, 1);
+        this.drawPile.push(card);
+        ok.push(cid);
+        continue;
+      }
+      idx = this.discardPile.findIndex((c) => c.id === cid);
+      if (idx !== -1) {
+        const [card] = this.discardPile.splice(idx, 1);
+        this.drawPile.push(card);
+        ok.push(cid);
+        continue;
+      }
+      missing.push(cid);
+    }
+    // 反序压入后 ok 序已被倒转,还原为调用方 cardIds 顺序
+    ok.reverse();
+    return { ok, missing };
+  }
+
   private reshuffleDiscard(): void {
     this.drawPile = this.discardPile;
     this.discardPile = [];

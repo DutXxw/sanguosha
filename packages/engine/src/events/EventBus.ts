@@ -29,7 +29,8 @@ export type TimingEvent =
   | 'judgeBefore'
   | 'judgeAfter'
   | 'skillTriggered'
-  | 'skillResolved';
+  | 'skillResolved'
+  | 'debugAction'; // F017 调试模式:确定性上帝干预落事件流(F016 日志接线,复盘证据链)
 
 export interface GameEvent {
   type: TimingEvent;

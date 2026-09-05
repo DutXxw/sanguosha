@@ -40,6 +40,7 @@ const RECORDED_EVENTS = [
   'judgeAfter',
   'heroReplaced',
   'gameOver',
+  'debugAction', // F017:调试干预全量落日志(复盘证据链——知道哪些是调试操作)
 ] as const;
 
 export interface GameLogPlayerMeta {
@@ -173,8 +174,10 @@ export function attachGameLogRecorder(game: Game, opts: AttachGameLogOptions): v
   for (const event of RECORDED_EVENTS) {
     game.getEventBus().on(event, (ev) => {
       if (event === 'gameStart' && !recorder) {
-        // 此刻=发牌前(Game.ts gameStart emit 先于 dealt),pile 即初始洗牌序
-        recorder = GameLogRecorder.create(opts, safePileSnapshot(game));
+        // 此刻=发牌前(Game.ts gameStart emit 先于 dealt),pile 即初始洗牌序。
+        // logDir 必须显式透传给 create——opts.logDir 在生产路径(env 配置)下是
+        // undefined,f017 集成测试抓出的真实 bug(F016 单测全走显式注入未覆盖)
+        recorder = GameLogRecorder.create({ ...opts, logDir }, safePileSnapshot(game));
         if (!recorder) return; // 建文件失败:本局后续零尝试,不再逐事件吞错刷屏
       }
       recorder?.record(event, ev.data);

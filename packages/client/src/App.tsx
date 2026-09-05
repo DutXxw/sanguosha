@@ -16,6 +16,7 @@ import { GuanxingPanel } from './components/GuanxingPanel';
 import { ChooseCardPanel } from './components/ChooseCardPanel';
 import { HeroEditor } from './components/HeroEditor';
 import { GameLog } from './components/GameLog';
+import { DebugPanel } from './components/DebugPanel';
 import { MenuScreen } from './components/MenuScreen';
 import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
@@ -1202,6 +1203,8 @@ function App() {
         </div>
       </div>
       <div className="sg-sidebar">
+        {/* F017 批1:离线局调试面板(在线/菜单零渲染零代码路径,AC-5) */}
+        <DebugPanel visible={appMode === 'offline'} myPlayerId={myPlayerId ?? ''} onFeedback={addLogEntry} apiBase={API_BASE} />
         <GameLog entries={gameLog} />
       </div>
     </div>
