@@ -23,6 +23,8 @@ interface PlayerSeatProps {
   onClick?: () => void;
   currentPrompt?: GamePrompt | null;
   disconnected?: boolean;
+  /** 体验优化⑨:环形排布槽位定位(grid-area,由 GameBoard 传 seatLayout 解析值) */
+  style?: React.CSSProperties;
 }
 
 const FACTION_COLORS: Record<string, string> = {
@@ -58,6 +60,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   onClick,
   currentPrompt,
   disconnected,
+  style,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
   const heroName = getHeroById(player.heroId)?.name ?? player.heroId;
@@ -69,10 +72,11 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
     targeted ? 'sg-seat--targeted' : player.isCurrentPlayer ? 'sg-seat--current' : '',
     onClick ? 'sg-seat--clickable' : '',
     disconnected ? 'sg-seat--disconnected' : '',
+    isSelf ? 'sg-seat--self' : '',
   ].filter(Boolean).join(' ');
 
   return (
-    <div className={seatClasses} onClick={onClick}>
+    <div className={seatClasses} onClick={onClick} style={style}>
       <div className="sg-seat__header">
         <div className="sg-seat__identity">
           <div className="sg-seat__avatar" style={{ background: factionColor }}>

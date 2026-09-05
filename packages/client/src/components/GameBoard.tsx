@@ -2,6 +2,7 @@ import React from 'react';
 import { PlayerSeat } from './PlayerSeat';
 import { useGameStore, PlayerState, maskOpponentHand } from '../gameStore';
 import { GamePrompt } from '../socketClient';
+import { resolveSeatSlots, RingSlot } from '../seatLayout';
 
 interface GameBoardProps {
   onCardClick?: (cardId: string) => void;
@@ -31,6 +32,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     ...p,
     isCurrentPlayer: p.id === currentPlayerId,
   }));
+
+  // 体验优化⑨:环形排布(参考原版坐一圈,self 底部,1v1/KOF 上下对面)。
+  // 回落面(空数组)=旧平铺网格:myPlayerId 缺失/不在局内、1 人局、>8 人局。
+  const seatSlots = resolveSeatSlots(players, myPlayerId);
+  const ringLayout = seatSlots.length > 0;
+  const slotByPlayerId = new Map<string, RingSlot>(
+    seatSlots.map((s) => [s.playerId, s.slot]),
+  );
 
   const currentPrompt: GamePrompt | null = promptQueue[0] || null;
   const needsTarget = currentPrompt?.type === 'chooseTarget' ||
@@ -76,12 +85,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       )}
 
-      <div className="sg-board__grid">
+      <div className={ringLayout ? 'sg-board__ring' : 'sg-board__grid'}>
         {playersWithCurrent.map((player) => (
           <PlayerSeat
             key={player.id}
             player={player as PlayerState}
             isSelf={player.id === myPlayerId}
+            style={ringLayout ? { gridArea: slotByPlayerId.get(player.id) } : undefined}
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
             targeted={selectedPlayerIds.includes(player.id)}

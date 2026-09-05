@@ -48,6 +48,32 @@
   gap: var(--sg-space-4);
 }
 
+/* ── 体验优化⑨:玩家排布环形化(operator 2026-09-05:参考原版坐一圈;1v1/KOF 上下对面) ── */
+/* 槽位名=seatLayout.ts RING_SLOT_AREAS 命名区域(测试钉死接线契约,防 CSS 漂移);
+   行序即环形序:上排(对位/上翼)→两翼→底排(下翼+self 操作位)。
+   逆时针=官方行动顺序,槽位分配在 seatLayout.ts 纯函数,此处只管呈现。 */
+.sg-board__ring {
+  display: grid;
+  grid-template-areas:
+    'topleft    topcenter topright'
+    'midleft    .         midright'
+    'bottomleft self      bottomright';
+  grid-template-columns: minmax(240px, 1fr) minmax(300px, 460px) minmax(240px, 1fr);
+  gap: var(--sg-space-3);
+  align-items: start;
+  align-content: center;
+}
+
+.sg-board__ring .sg-seat {
+  justify-self: center;
+  width: 100%;
+  max-width: 340px;
+}
+
+.sg-board__ring .sg-seat--self {
+  max-width: 480px; /* self 座位含手牌操作区,给更宽操作面 */
+}
+
 /* ── 响应窗提示条(prompt banner) ─────────────────────── */
 .sg-prompt {
   background: #fff8e6;
