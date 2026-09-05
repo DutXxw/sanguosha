@@ -592,6 +592,97 @@ describe('AI 离线决策', () => {
     expect(action.targetIds).toEqual(['p1']);
     expect(action.targetIds).not.toContain('p2');
   });
+
+  // ===== f4bacaf 决斗距离 bug（operator 实测上报）=====
+  // 官方语义:决斗/反间无距离限制("对一名其他角色使用"/"令一名其他角色"),
+  // 引擎 canUseCard 两处均无距离轴(人类侧合法);AI 决策面的 findWeakestEnemy
+  // 却内嵌 isInRange 偏好(历史遗留,从杀的射程过滤复制而来)——射程外全局最弱
+  // 目标被射程内次弱目标抢走,策略偏差。连带:顺手牵羊官方距离1轴,canUseCard
+  // 有校验但 AI 无预过滤 → 选远敌被拒浪费出牌(与兵粮先过滤不对称)。
+  describe('f4bacaf AI 距离轴对称性（决斗/反间无距离偏好,顺手牵羊距离1预过滤）', () => {
+    /** 4人局环形座位:p0↔p1/p3 距离1(射程内),p0↔p2 距离2(射程外,攻击范围1) */
+    function makeRangeGame() {
+      const players: PlayerConfig[] = [
+        { id: 'p0', name: 'Player 0', heroId: 'liubei', faction: 'shu' },
+        { id: 'p1', name: 'Player 1', heroId: 'caocao', faction: 'wei' },
+        { id: 'p2', name: 'Player 2', heroId: 'caocao', faction: 'wei' },
+        { id: 'p3', name: 'Player 3', heroId: 'caocao', faction: 'wei' },
+      ];
+      const game = new Game({ players, mode: 'identity-5' });
+      const p0 = game.getPlayer('p0')!;
+      const p1 = game.getPlayer('p1')!;
+      const p2 = game.getPlayer('p2')!;
+      const p3 = game.getPlayer('p3')!;
+      p0.identity = 'lord';
+      p1.identity = 'rebel';
+      p2.identity = 'rebel';
+      p3.identity = 'rebel';
+      return { game, p0, p1, p2, p3 };
+    }
+
+    it('决斗目标不受射程偏好污染——射程外全局最弱敌人应被选中（官方无距离限制）', () => {
+      const { game, p0, p1, p2, p3 } = makeRangeGame();
+      const engine = new AIDecisionEngine(game);
+
+      // P1 射程内 3 血,P2 射程外 1 血(全局最弱),P3 射程内满血干扰
+      p1.hp = 3;
+      p2.hp = 1;
+      p3.hp = 4;
+      p0.hand = [makeCard('duel_1', '决斗', 'trick')];
+
+      // canUseCard 决斗无距离轴 → 引擎放行射程外目标;AI 应选全局最弱的 P2
+      const action = engine.decidePlayPhase(p0);
+      expect(action.type).toBe('playCard');
+      expect(action.cardId).toBe('duel_1');
+      expect(action.targetIds).toEqual(['p2']);
+    });
+
+    it('反间目标不受射程偏好污染——技能目标"令一名其他角色"同样无距离轴', () => {
+      const { game, p0, p1, p2, p3 } = makeRangeGame();
+      const engine = new AIDecisionEngine(game);
+      // 周瑜:英姿 locked 不参与 active 循环,fanjian 唯一可达
+      p0.heroId = 'zhouyu';
+
+      // P1 射程内 2 血,P2 射程外 1 血(全局最弱),P3 射程内 3 血
+      p1.hp = 2;
+      p2.hp = 1;
+      p3.hp = 3;
+      p0.hand = [makeCard('fan_cost', '杀', 'basic')];
+
+      const action = engine.decideSkillUsage(p0);
+      expect(action.type).toBe('useSkill');
+      expect(action.skillId).toBe('fanjian');
+      expect(action.targetIds).toEqual(['p2']);
+    });
+
+    it('顺手牵羊距离1预过滤——射程外最富目标不可达,AI 应选距离内最富（官方距离1轴）', () => {
+      const { game, p0, p1, p2, p3 } = makeRangeGame();
+      const engine = new AIDecisionEngine(game);
+
+      // P1 距离1 + 3 手牌,P2 距离2 + 5 手牌(最富但不可达),P3 距离1 + 1 手牌
+      p1.hand = [
+        makeCard('p1_a', '杀', 'basic'),
+        makeCard('p1_b', '闪', 'basic'),
+        makeCard('p1_c', '桃', 'basic'),
+      ];
+      p2.hand = [
+        makeCard('p2_a', '杀', 'basic'),
+        makeCard('p2_b', '闪', 'basic'),
+        makeCard('p2_c', '桃', 'basic'),
+        makeCard('p2_d', '杀', 'basic'),
+        makeCard('p2_e', '闪', 'basic'),
+      ];
+      p3.hand = [makeCard('p3_a', '杀', 'basic')];
+      p0.hand = [makeCard('snatch_1', '顺手牵羊', 'trick')];
+
+      // 修复前:findRichestEnemy 选 P2 → canUseCard 距离1轴拒绝 → endPhase(浪费出牌)
+      // 修复后:先按距离1过滤再选最富 → P1,真实打出
+      const action = engine.decidePlayPhase(p0);
+      expect(action.type).toBe('playCard');
+      expect(action.cardId).toBe('snatch_1');
+      expect(action.targetIds).toEqual(['p1']);
+    });
+  });
 });
 
 describe('AI findSkillTargets 扩展', () => {

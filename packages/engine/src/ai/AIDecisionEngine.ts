@@ -459,7 +459,14 @@ export class AIDecisionEngine {
       }
       case '过河拆桥':
       case '顺手牵羊': {
-        const target = this.findRichestEnemy(player, alive);
+        // f4bacaf:顺手牵羊官方距离1轴(canUseCard 有校验)——AI 先按距离过滤再选
+        // 最富,避免选距离外目标被拒浪费出牌(与兵粮寸断先过滤同构);过河拆桥
+        // 无距离轴,不过滤。
+        const pool =
+          card.name === '顺手牵羊'
+            ? alive.filter((e) => this.cardEffectResolver.getDistance(player, e) <= 1)
+            : alive;
+        const target = this.findRichestEnemy(player, pool);
         return target ? [target] : [];
       }
       case '决斗': {
@@ -500,11 +507,12 @@ export class AIDecisionEngine {
   }
 
   private findWeakestEnemy(player: Player, others: Player[]): Player | undefined {
+    // f4bacaf:距离偏好已删——本函数仅两个调用点(决斗/反间),官方语义均为
+    // "对一名其他角色"无距离轴,canUseCard 亦无距离校验;旧 isInRange 偏好系
+    // 从杀的射程过滤(杀 case 内联那份保留,杀有距离轴)复制而来的策略污染,
+    // 导致射程外全局最弱目标被射程内次弱目标抢走。
     const enemies = this.filterEnemies(player, others);
-    // Prefer enemies in attack range
-    const inRange = enemies.filter((e) => this.cardEffectResolver.isInRange(player, e));
-    const pool = inRange.length > 0 ? inRange : enemies;
-    return pool.sort((a, b) => a.hp - b.hp)[0];
+    return enemies.sort((a, b) => a.hp - b.hp)[0];
   }
 
   private findRichestEnemy(player: Player, others: Player[]): Player | undefined {
