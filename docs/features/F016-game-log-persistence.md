@@ -8,7 +8,7 @@ created: 2026-09-06
 
 # F016: 对局日志落盘（体验优化⑯，调试模式 F017 共用基座）
 
-> Status: 已落地待审(单批实现,2026-09-06) | Owner: 宪宪_研发
+> Status: 已放行(管家 review 001901,2026-09-06)待 operator 目验 | Owner: 宪宪_研发
 
 ## Why
 
@@ -41,6 +41,11 @@ operator 2026-09-06 001895 指示：「可以优先开发日志落盘, 方便后
 - [ ] AC-5: 接线保真 = review 亲验（+operator 后续目验顺带确认 logs/games 产生文件）
 
 ## 落地批注（author 2026-09-06）
+
+- **review 裁定（管家 001901）**：放行 ✅——commit 直读亲验（bc935d2，8 files +506/-1）+ 全仓独立复跑（server 181/181）+ AC-1~5 逐条核证据 + 接线处 faction 字段真实性核验（GameRoom L486-492，非虚字段）。AC-5 review 侧亲验完成，operator 目验顺带确认 logs/games 产生文件即可（非阻塞）。
+- **留观 1 项（nit 级，reviewer 001901 登记）**：`write()` 失败路径 seq 不递增——append 抛错后磁盘恢复，后续成功行 seq 与丢行前重复（正常路径严格单调；故障降级路径丢行场景完整性本已破坏，与跳号影响同量级；下游按 seq 查缺需知此语义）。非阻塞。
+
+## 原始落地批注（实现时）
 
 - **接线面**：`GameLogRecorder.ts` 新文件（~190 行，单职责）+ GameRoom/OfflineGameMode 各一行 attach + import——离线在线同构（家规）。
 - **eventCount 语义定案**：summary 的 eventCount = 对局事件行数（不含 meta/summary 自身）——红绿一轮校准（首版把 meta 也计了，测试钉出，实现改）。
