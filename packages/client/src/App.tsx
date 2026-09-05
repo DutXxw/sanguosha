@@ -617,9 +617,16 @@ function App() {
     if (skillSpec) {
       if (currentPlayerId !== myPlayerId || phase !== 'play') return;
       const target = players.find((p) => p.id === targetId);
-      if (!target || target.id === myPlayerId) return;
+      if (!target) return;
+      // 华佗②:allowSelf 豁免自指门(青囊自救);离间/缔盟保持「其他角色」排除自己
+      if (target.id === myPlayerId && !skillSpec.allowSelf) return;
       if (skillSpec.gender && target.gender !== skillSpec.gender) {
         addLogEntry(`⚠️ ${skillSpec.name}:目标须为${skillSpec.gender === 'male' ? '男性' : '女性'}角色`);
+        return;
+      }
+      // 华佗②:injured 前置镜像——满血目标不可选(引擎同轴权威校验兜底)
+      if (skillSpec.injured && target.hp >= target.maxHp) {
+        addLogEntry(`⚠️ ${skillSpec.name}:目标须为已受伤角色`);
         return;
       }
       setSelectedPlayers(applySkillTargetPick(selectedPlayerIds, targetId, skillSpec.count));

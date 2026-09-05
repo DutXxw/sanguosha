@@ -12,6 +12,10 @@ export interface SkillTargetSpec {
   ordered: boolean;
   /** 目标性别过滤(引擎同样权威校验,此处仅前置引导) */
   gender?: 'male' | 'female';
+  /** 华佗②:目标须已受伤(青囊;引擎 injured 轴同源权威校验,此处仅前置引导) */
+  injured?: boolean;
+  /** 华佗②附:允许选自己(青囊自救;缺省排除自己=离间/缔盟「其他角色」语义) */
+  allowSelf?: boolean;
   /** 需要先点选的 cost 手牌数(0=无 cost 选牌;与 dynamicCost 互斥,静态值) */
   needCostCards?: number;
   /** 动态 cost 牌数(乙·缔盟:'handCountDiff'=两名目标手牌数的差,
@@ -36,6 +40,16 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     ordered: false,
     dynamicCost: 'handCountDiff',
     hint: '点选两名其他角色,弃置其手牌数之差数量的牌(手牌或装备均可),两人交换手牌',
+  },
+  // 华佗①:此前无 spec——handlePlayerSelect 技能目标轴不激活,点座位零反馈
+  // (selectedPlayerIds 永远空=无高亮,targetIds 恒空=引擎自动选目标)
+  qingnang: {
+    name: '青囊',
+    count: 1,
+    ordered: false,
+    injured: true,
+    allowSelf: true,
+    hint: '点选一名已受伤角色(可点自己自救),可先点手牌指定弃置,弃一张牌令其回复1点体力',
   },
 };
 

@@ -22,6 +22,15 @@ describe('getSkillTargetSpec 技能目标规格', () => {
     expect(spec!.dynamicCost).toBe('handCountDiff');
   });
 
+  it('青囊(华佗①):单目标,injured 镜像+allowSelf 自救', () => {
+    const spec = getSkillTargetSpec('qingnang');
+    expect(spec).toBeDefined();
+    expect(spec!.count).toBe(1);
+    expect(spec!.ordered).toBe(false);
+    expect(spec!.injured).toBe(true); // 满血目标不可选(引擎同轴权威)
+    expect(spec!.allowSelf).toBe(true); // 官方「一名已受伤角色」含自己
+  });
+
   it('无目标规格技能(制衡)与未选技能:undefined', () => {
     expect(getSkillTargetSpec('zhiheng')).toBeUndefined();
     expect(getSkillTargetSpec(undefined)).toBeUndefined();
