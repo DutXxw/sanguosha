@@ -4,6 +4,7 @@ import { getHeroById, STANDARD_HEROES, AutoResponseProvider, HeroRegistry } from
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
 import type { HeroDefinition } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
+import { attachGameLogRecorder } from './game/GameLogRecorder.js';
 import { getLineupPool, validateLineup, synthLineup, lineupFaction } from './game/lineup.js';
 
 interface RoomPlayer {
@@ -534,6 +535,14 @@ export class GameRoom {
     // F003 AC-12: 传 heroRegistry 给 Game，支持自定义武将
     this.game = new Game({ players: playerConfigs, mode: gameMode }, this.heroRegistry);
     this.game.setResponseProvider(this.responseProvider);
+
+    // F016 对局日志落盘(spec §What-2):EventBus 层原始事件落 JSONL,与
+    // OfflineGameMode 同构(家规);env off 时 no-op,落盘故障零抛出不伤对局。
+    attachGameLogRecorder(this.game, {
+      mode: gameMode,
+      gameKey: this.id,
+      players: playerConfigs.map((p) => ({ id: p.id, name: p.name, heroId: p.heroId, faction: p.faction })),
+    });
 
     this.game.getEventBus().on('gameStart', (event) => {
       this.emitToRoom('game:start', event.data);

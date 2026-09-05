@@ -7,6 +7,7 @@ import type { HeroDefinition } from '@sanguosha/shared';
 import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from '../SocketResponseProvider.js';
 import { OfflineAIPlayer } from './OfflineAIPlayer.js';
+import { attachGameLogRecorder } from './GameLogRecorder.js';
 import { getLineupPool, validateLineup, synthLineup, pickAILineup } from './lineup.js';
 
 /**
@@ -170,6 +171,15 @@ export class OfflineGameMode {
 
     this.game = new Game({ players, mode: this.mode }, heroRegistry);
     this.game.setResponseProvider(this.responseProvider);
+
+    // F016 对局日志落盘(spec §What-2):离线局同样经本 server 进程,与在线
+    // GameRoom 同构接线(spec 侦察增量——离线模式无 server 的顾虑不成立)。
+    // env SANGUOSHA_GAME_LOG_DIR=off 时内部 no-op;落盘故障零抛出不伤对局。
+    attachGameLogRecorder(this.game, {
+      mode: this.mode,
+      gameKey: this.humanPlayerId,
+      players: players.map((p) => ({ id: p.id, name: p.name, heroId: p.heroId, faction: p.faction })),
+    });
 
     for (let i = 1; i < players.length; i++) {
       const aiId = players[i].id;
