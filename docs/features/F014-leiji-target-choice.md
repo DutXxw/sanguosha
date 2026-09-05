@@ -8,7 +8,7 @@ created: 2026-09-05
 
 # F014: 雷击目标选择询问窗化（张角雷击「无法选择目标」修复）
 
-> Status: spec-pending-review | Owner: 宪宪_研发
+> Status: 批A+批B 已落地待审 2026-09-05（全仓 **839 绿**=engine 517/server 174/client 148 + 四包 typecheck 零错；spec 放行=管家 001811） | Owner: 宪宪_研发
 
 ## Why
 
@@ -39,13 +39,19 @@ operator 12:48 续报（001788）：「张角的雷击无法选择目标」—�
 
 ## Acceptance Criteria
 
-- [ ] AC-1: 张角（人类）打出闪响应杀/万箭 → chooseTarget 询问窗到达 client（offline poll + online socket 双通道）；AI 张角零窗且不发动
-- [ ] AC-2: 放弃/超时 → 零副作用（无判定、无伤害、无 skillTriggered 事件）
-- [ ] AC-3: 选定目标 → 对目标执行判定，黑桃 → 2 点雷电伤害（声明式链复用，官方语义兑现）
-- [ ] AC-4: 非法 targetIds（死亡/自己/越权 id）→ 零副作用拒绝（引擎权威校验，provider 不可信）
-- [ ] AC-5: 三补发点全覆盖——杀首闪/无双第二张闪/万箭闪均触发询问（每张闪一次独立询问事实）
-- [ ] AC-6: 自动收集语义消亡——triggerSkills 不再自动结算雷击（「恒判座序第一活人」行为由红测试钉死消亡）
-- [ ] AC-7: 接线保真 = review 亲验 + 实机目验（001753 校准口径）：offline 一局张角弃闪响应+发动雷击选目标；online 一局同验；AI 张角局不弹窗
+- [x] AC-1: 张角（人类）打出闪响应杀/万箭 → chooseTarget 询问窗到达 client（offline poll + online socket 双通道）；AI 张角零窗且不发动 —— 引擎 `f014-leiji-ask.test.ts`「AC-6+AC-1」钉窗形状（min=max=1/timeout30/message 含雷击）+ server `f014-leiji-target.test.ts`「人类张角打出闪 → drain 含 chooseTarget 窗」钉 wire 通路；AI 面 AutoResponseProvider `chooseTarget→none` 既有先例零改动
+- [x] AC-2: 放弃/超时 → 零副作用（无判定、无伤害、无 skillTriggered 事件） —— server「pass → 零副作用：不发动，双方 HP 不动」+ 引擎 AC-6+AC-1 用例放弃后判定牌未消耗断言
+- [x] AC-3: 选定目标 → 对目标执行判定，黑桃 → 2 点雷电伤害（声明式链复用，官方语义兑现） —— 引擎「AC-3:选目标出杀者 → 判定♠对其2雷伤，座序第一 p1 不再恒中」
+- [x] AC-4: 非法 targetIds（死亡/自己/越权 id）→ 零副作用拒绝（引擎权威校验，provider 不可信） —— 引擎「AC-4:非法目标(自己 p4)→ 零副作用」；`triggerAskTargetSkills` 内数量/活体/自指三门禁
+- [x] AC-5: 三补发点全覆盖——杀首闪/无双第二张闪/万箭闪均触发询问（每张闪一次独立询问事实） —— 杀首闪=AC-6+AC-1 用例；万箭=「AC-5:万箭路径同触发」；无双第二张闪=「AC-5:无双第二张闪同触发」（吕布杀需两闪→恰两次独立询问窗；夹具坑修正：按 id 出闪防开局随机手牌闪污染，5 连跑稳定绿）
+- [x] AC-6: 自动收集语义消亡——triggerSkills 不再自动结算雷击（「恒判座序第一活人」行为由红测试钉死消亡） —— 分发点门禁+`operator-bugfix2.test.ts` 首用例语义改写（旧断言「p1 恒吃♠2雷伤」→「放弃雷击后 p1 无伤+判定牌未消耗」）
+- [ ] AC-7: 接线保真 = review 亲验 + 实机目验（001753 校准口径）：offline 一局张角弃闪响应+发动雷击选目标；online 一局同验；AI 张角局不弹窗 —— **待 review + operator 目验**
+
+## 落地记录（2026-09-05，spec 放行管家 001811 后单批双段交付）
+
+- **批A 引擎+server**：`Game.triggerAskTargetSkills`（逐存活持有者 canTrigger 复用→askForSkillTarget→数量/活体/自指三门禁→合法才预填 `event.data.targetIds` 复用声明式链）+ `triggerSkills` 分发点 askTarget 门禁（与询问 hook **同批配对落地**，管家 001811 观察①：中间态=双结算或零结算）+ `findInteractionSkill` 扩 askTarget 轴；`CardEffectResolver.noteDodgePlayed` 私有 helper 收口三补发点（杀首闪/无双次闪/万箭——12ae3a1 定性「两处」漏计，收口后不再漏，emit 返回事件对象贯通询问链）；`ResponseManager.askForSkillTarget`（协议零扩形，雌雄 chooseTarget prompt 上 wire 先例同型）；`SocketResponseProvider` chooseTarget 应答分支（**置于通用手牌应答路径之前**——目标非应答者手牌，通用路径误解析 none=RED 实锤；雌雄 min0/max0 共存零回归=观察②，其读 type==='none' 行为不变）；standardHeroes 雷击 DSL 加 `interaction:{type:'askTarget'}` 标记。红先绿后：engine 5 用例+server 5 用例（provider 分支缺失期 server 2 RED→落分支转绿）。
+- **批B client**：独立 `SkillTargetPanel`（OQ-4 定案：chooseTarget 选目标与 respondCard 出牌不同族；确认钮 `selectedCount===minTargets` 门禁与 F012 弃牌同语义+放弃钮 pass 零副作用+进度文案纯函数）+ App 挂载（`minTargets>0` 才渲染——雌雄 min0/max0 窗零回归）+ 双 handler（confirm=respond+targetIds / giveUp=pass，双模式同 GameAction 通道，提交后清目标选择）；座位点选轴/GameBoard needsTarget/promptClosed 清窗三面**零改动复用**（spec 批B 1/3 预判兑现）。渲染契约 3 用例（react-dom/server 零 jsdom，仓内文化）。
+- **测试账**：全仓 **839 绿**（engine 517=511+6 / server 174=169+5 / client 148=145+3）+ 四包 typecheck 零错。engine 第 6 用例（无双轴）为 AC-5 覆盖补齐——补测时抓到自身 flaky 一例（开局随机手牌闪被按名 find 误选，在案「开局随机手牌」坑族），按 id 精确出闪修正后 5 连跑稳定绿。
 
 ## Dependencies
 
@@ -57,9 +63,9 @@ operator 12:48 续报（001788）：「张角的雷击无法选择目标」—�
 - **嵌套窗**：雷击判定 → `judgeBefore` → 鬼才/鬼道替换窗（performJudge 现成循环）——provider per-playerId pending 串行应答，现成；雷伤致濒死 → 求桃窗嵌套走 `game.damage` 既有链，现成。
 - **改判不回滚**：贯石斧/青龙刀改判不回滚「已打出闪」事实（08:46 已定口径）——雷击照常触发，现状保留零改动。
 
-## Open Questions
+## Open Questions（四项全定案，随批落地回写）
 
-1. **标记轴命名**：`resolvePolicy: 'askPlayer'`（枚举可扩展，v2 通用可选被动询问留门）vs `interactive: true`（布尔简）。推荐前者。
-2. **八卦阵视为打出闪**：官方 FAQ 口径八卦阵判定视为打出闪可触发雷击——现状 armor 结算点（L546-553）零事件。推荐 v1 不扩（范围纪律），登记 v2 观察区。
-3. **AI 发动策略**：v1 恒不发动（none，观星/鬼才同款哲学）。AI 智能发动（黑桃堆估计/敌我识别）留 v2。
-4. **client 提交面形态**：独立 SkillTargetPanel vs RespondPanel 扩展——批B 落码时定案，倾向独立组件（chooseTarget 与 respondCard 语义不同族：选目标 vs 出牌）。
+1. **标记轴命名** ✅ 定案=`interaction: { type: 'askTarget' }` 轴扩展（**非** spec 推荐的 `resolvePolicy`）——author 落码侦察发现 `SkillDefinition.interaction` 字段已存在（观星 F001 #9 先例），扩 type union 比新建 resolvePolicy 零新增概念、F001 #9「两例再抽象」惯例延续，管家 001827 认可（枚举轴本质一致）。
+2. **八卦阵视为打出闪** ✅ v1 不扩维持（范围纪律），留 v2 观察区——armor 结算点零事件现状未触碰。
+3. **AI 发动策略** ✅ v1 恒不发动已落——AutoResponseProvider `chooseTarget→none` 既有先例（雌雄窗），零改动。
+4. **client 提交面形态** ✅ 定案=独立 SkillTargetPanel（chooseTarget 选目标与 respondCard 出牌语义不同族；`minTargets>0` 挂载门禁保雌雄 min0/max0 窗零回归）。
