@@ -916,6 +916,30 @@
   font-size: 13px;
 }
 
+/* F009 批2:C3 箭头——SVG 锚在容器锚点(50%/50% = 座位偏移坐标系原点,
+   容器经 translate(-50%,-50%) 中心即锚点);座位偏移可为负(左上方座位),
+   width/height 0 + overflow:visible 放行越界绘制;线段端点由 App 实测透传
+   (measureArrowTargets 同源坐标系)。 */
+.sg-card-anim__arrows {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  overflow: visible;
+}
+
+.sg-card-anim__arrow {
+  stroke: var(--sg-color-primary, #c0392b);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.sg-card-anim__arrowhead {
+  fill: var(--sg-color-primary, #c0392b);
+}
+
 @keyframes sg-card-fly {
   from {
     transform: translate(var(--sg-anim-from-x, 0px), var(--sg-anim-from-y, 0px)) scale(0.6);

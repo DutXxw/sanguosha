@@ -34,12 +34,14 @@ import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStar
 import type { LogEntry } from './logPresentation';
 import {
   CARD_ANIM_CONFIG,
+  CardAnimArrowTarget,
   CardAnimState,
   CardUsedPayload,
   cardAnimDuration,
   emptyCardAnimState,
   enqueueCardUsed,
   finishCurrentCardAnim,
+  measureArrowTargets,
   measureSeatCenterOffset,
 } from './cardAnimation';
 import {
@@ -77,6 +79,8 @@ function App() {
   // 纯函数规则见 cardAnimation.ts;origin=C1 座位飞入起点,当前指令更替时实测)
   const [cardAnim, setCardAnim] = useState<CardAnimState>(emptyCardAnimState);
   const [cardAnimOrigin, setCardAnimOrigin] = useState<{ dx: number; dy: number } | null>(null);
+  // F009 批2:C3 箭头终点几何(与 origin 同 effect 实测,未解析座位已剔除)
+  const [cardAnimTargets, setCardAnimTargets] = useState<CardAnimArrowTarget[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
   // F006 P2/P4: 房间大厅 + 快速匹配
@@ -293,6 +297,8 @@ function App() {
   useIsoLayoutEffect(() => {
     if (!curAnim) return;
     setCardAnimOrigin(measureSeatCenterOffset(curAnim.sourcePlayerId));
+    // F009 批2:C3 箭头终点(与 origin 同坐标系;SSR/座位缺失逐个剔除降级)
+    setCardAnimTargets(measureArrowTargets(curAnim.targetIds));
     const ms = cardAnimDuration(cardAnim, CARD_ANIM_CONFIG);
     const timer = setTimeout(() => setCardAnim(finishCurrentCardAnim), ms);
     return () => clearTimeout(timer);
@@ -820,6 +826,10 @@ function App() {
     setSelectedHero('liubei');
     setLineup([]); // 批4:编队会话态同复位
     setRoomMode('');
+    // F009 批2 O1(管家批1 review):动画态随局复位,防旧指令跨局残显
+    setCardAnim(emptyCardAnimState());
+    setCardAnimOrigin(null);
+    setCardAnimTargets([]);
   }, [socketClient, resetGame]);
 
   // ===== F006 P3/P4: 快速匹配 (1v1 / identity-5) =====
@@ -1001,7 +1011,7 @@ function App() {
             />
           )}
           {/* F009 批1:出牌动画层(fixed 定位,零布局壳依赖;pointer-events none 不扰交互) */}
-          <CardAnimationLayer anim={cardAnim} players={players} origin={cardAnimOrigin} />
+          <CardAnimationLayer anim={cardAnim} players={players} origin={cardAnimOrigin} arrowTargets={cardAnimTargets} />
           <GameBoard
             onCardClick={handleCardClick}
             onPlayerSelect={handlePlayerSelect}

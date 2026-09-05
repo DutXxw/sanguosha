@@ -71,3 +71,43 @@ describe('F009 批1:CardAnimationLayer 渲染契约', () => {
     expect(html).toContain('data-player-id="p0"');
   });
 });
+
+/**
+ * F009 批2:C3 箭头渲染契约(renderToString,零 jsdom)。
+ * 钉三面:①有目标+几何已解析 → SVG 线段(出牌者→各目标)+ marker 箭头头部
+ * (marker id 被 url() 引用,拼写错=静默无箭头,契约钉住);②wire 有 targetIds
+ * 但几何未解析(SSR/座位缺失)→ 降级无箭头,中央展示照常(C1/C2 不依赖);
+ * ③无目标牌(装备/无中生有待定)不渲染箭头分支(AC-2 负面)。
+ */
+describe('F009 批2:箭头渲染契约(C3/AC-2)', () => {
+  const arrows = [
+    { targetId: 'p1', dx: 120, dy: -40 },
+    { targetId: 'p2', dx: -200, dy: 90 },
+  ];
+
+  it('有目标+已解析几何:渲染箭头容器+每目标一条线段+marker 头部', () => {
+    const anim = enqueueCardUsed(emptyCardAnimState(), { source: 'p0', cardName: '杀', targetIds: ['p1', 'p2'] });
+    const html = renderToString(
+      <CardAnimationLayer anim={anim} players={players} origin={{ dx: -320, dy: 140 }} arrowTargets={arrows} />,
+    );
+    expect(html).toContain('sg-card-anim__arrows');
+    expect((html.match(/<line /g) ?? []).length).toBe(2);
+    expect(html).toContain('sg-anim-arrowhead');
+    expect(html).toContain('x2="-200"'); // 目标端点坐标透传(容器锚点相对偏移)
+  });
+
+  it('wire 有 targetIds 但几何未解析:降级无箭头,中央展示照常(C1/C2 不依赖)', () => {
+    const anim = enqueueCardUsed(emptyCardAnimState(), { source: 'p0', cardName: '杀', targetIds: ['p1'] });
+    const html = renderToString(<CardAnimationLayer anim={anim} players={players} />);
+    expect(html).not.toContain('sg-card-anim__arrows');
+    expect(html).toContain('sg-card-anim__card');
+  });
+
+  it('无目标牌不渲染箭头分支(AC-2 负面;几何在也不画)', () => {
+    const anim = enqueueCardUsed(emptyCardAnimState(), { source: 'p0', cardName: '无中生有' });
+    const html = renderToString(
+      <CardAnimationLayer anim={anim} players={players} origin={{ dx: -320, dy: 140 }} arrowTargets={arrows} />,
+    );
+    expect(html).not.toContain('<line');
+  });
+});

@@ -22,6 +22,9 @@ export interface CardAnimInstruction {
   seq: number;
   cardName: string;
   sourcePlayerId: string;
+  /** F009 批2:C3 箭头目标(wire 双通道一致含该字段;SkillResolver 濒死桃
+   *  路径无此字段 → [],单数 target 非出牌主路径不产箭头——spec L28 例外注) */
+  targetIds: string[];
 }
 
 export interface CardAnimState {
@@ -64,7 +67,12 @@ export function enqueueCardUsed(
   if (state.queue.some((q) => q.sourcePlayerId === sourcePlayerId && q.cardName === payload.cardName)) {
     return state;
   }
-  const inst: CardAnimInstruction = { seq: state.nextSeq, cardName: payload.cardName, sourcePlayerId };
+  const inst: CardAnimInstruction = {
+    seq: state.nextSeq,
+    cardName: payload.cardName,
+    sourcePlayerId,
+    targetIds: payload.targetIds ?? [],
+  };
   if (!state.current) {
     return { ...state, nextSeq: state.nextSeq + 1, current: inst };
   }
@@ -103,4 +111,22 @@ export function measureSeatCenterOffset(playerId: string): { dx: number; dy: num
     dx: Math.round(r.left + r.width / 2 - (window.innerWidth / 2 - STAGE_CENTER_INSET_X)),
     dy: Math.round(r.top + r.height / 2 - window.innerHeight * 0.42),
   };
+}
+
+/** F009 批2:C3 箭头终点几何(与 measureSeatCenterOffset 同坐标系——容器锚点
+ *  相对偏移,供 CardAnimationLayer SVG 线段端点直用)。座位未解析(SSR/ghost)
+ *  逐个剔除(降级少一支箭头,不整组放弃);全空=无箭头,中央展示照常。 */
+export interface CardAnimArrowTarget {
+  targetId: string;
+  dx: number;
+  dy: number;
+}
+
+export function measureArrowTargets(targetIds: ReadonlyArray<string>): CardAnimArrowTarget[] {
+  const out: CardAnimArrowTarget[] = [];
+  for (const id of targetIds) {
+    const off = measureSeatCenterOffset(id);
+    if (off) out.push({ targetId: id, dx: off.dx, dy: off.dy });
+  }
+  return out;
 }
