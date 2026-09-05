@@ -606,3 +606,59 @@
   color: var(--sg-gray-5);
   font-weight: 500;
 }
+
+/* neutral 显式声明(review nit:规则缺席靠基础样式兜底属隐式契约——补显式规则,
+   基础色即目标外观,行为不变) */
+.sg-log__entry--neutral {
+  color: inherit;
+}
+
+/* ── 体验优化⑥批2(operator 2026-09-05 裁定):回合分组折叠 + 时间戳 ── */
+/* 组头:回合锚点升格(原 round 分隔条视觉语言平移到组头) */
+.sg-log__group-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 4px 6px;
+  background: var(--sg-gray-1);
+  border: none;
+  border-left: 3px solid var(--sg-color-primary);
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-weight: 700;
+  color: var(--sg-gray-5);
+}
+
+.sg-log__group-header:hover {
+  background: var(--sg-gray-2);
+}
+
+.sg-log__group-arrow {
+  flex: none;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.sg-log__group-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 时间戳:每条/组头右侧,降权等宽数字(复盘对账不抢视觉) */
+.sg-log__time {
+  flex: none;
+  margin-left: auto;
+  opacity: 0.55;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sg-log__entry .sg-log__time {
+  margin-right: 5px;
+  margin-left: 0;
+}

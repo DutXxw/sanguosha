@@ -24,6 +24,7 @@ import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, LINEUP_PICK_SIZE } from './lineupUi';
+import type { LogEntry } from './logPresentation';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
 import { PHASE_LABELS } from './types';
 
@@ -47,7 +48,7 @@ function App() {
   const [lineup, setLineup] = useState<string[]>([]);
   // 体验优化⑧:离线 KOF 编队窗开关(menu 屏渲染 LineupSelectOverlay,确认后携带 lineup 开局)
   const [showOfflineLineup, setShowOfflineLineup] = useState(false);
-  const [gameLog, setGameLog] = useState<string[]>([]);
+  const [gameLog, setGameLog] = useState<LogEntry[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
   // F006 P2/P4: 房间大厅 + 快速匹配
@@ -89,7 +90,8 @@ function App() {
   const dequeuePrompt = useGameStore((state) => state.dequeuePrompt);
 
   const addLogEntry = useCallback((entry: string) => {
-    setGameLog((prev) => [...prev.slice(-50), entry]);
+    // 体验优化⑥批2:结构化 LogEntry——ts 在唯一生产点打,调用方零感知
+    setGameLog((prev) => [...prev.slice(-50), { text: entry, ts: Date.now() }]);
   }, []);
 
   // 砚砚 UX 修单①:挂载时探测本地服务(/health 经 vite 代理),不可达立即挂横幅——

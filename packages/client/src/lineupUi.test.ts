@@ -57,8 +57,8 @@ describe('体验优化⑧:离线开局载荷 buildOfflineStartBody', () => {
       selectedHero: 'liubei', // 单选下拉的残值,应被编队首位覆盖
       lineup: ['guanyu', 'zhangfei', 'zhaoyun'],
     });
-    expect(body.heroId).toBe('guanyu'); // RED:无此纯函数——heroId 覆盖语义单源
-    expect((body as { lineup?: string[] }).lineup).toEqual(['guanyu', 'zhangfei', 'zhaoyun']);
+    expect(body.heroId).toBe('guanyu'); // heroId 覆盖语义单源
+    expect(body.lineup).toEqual(['guanyu', 'zhangfei', 'zhaoyun']);
   });
 
   it('KOF 未满 3:回落单选(不携带 lineup,server synthLineup 降级承接)', () => {
@@ -66,7 +66,7 @@ describe('体验优化⑧:离线开局载荷 buildOfflineStartBody', () => {
       playerId: 'h1', name: 'A', mode: 'kof', selectedHero: 'caocao', lineup: ['guanyu'],
     });
     expect(body.heroId).toBe('caocao');
-    expect((body as { lineup?: string[] }).lineup).toBeUndefined();
+    expect(body.lineup).toBeUndefined();
   });
 
   it('非 KOF 模式:恒走单选,不携带 lineup(1v1/身份系零变化)', () => {
@@ -74,6 +74,6 @@ describe('体验优化⑧:离线开局载荷 buildOfflineStartBody', () => {
       playerId: 'h1', name: 'A', mode: '1v1', selectedHero: 'liubei', lineup: ['a', 'b', 'c'],
     });
     expect(body.heroId).toBe('liubei');
-    expect((body as { lineup?: string[] }).lineup).toBeUndefined();
+    expect(body.lineup).toBeUndefined();
   });
 });

@@ -1,8 +1,14 @@
 // 体验优化⑥(BACKLOG,operator 2026-09-04 指示「右侧游戏日志可读性太差」):v1 分类着色。
-// 分类纯函数单源(与组件分离,同 lineupUi 文化);完整结构化(时间戳/分组折叠)方向稿
-// 批内给 operator 定夺,不擅自扩 v1 scope。
+// 分类纯函数单源(与组件分离,同 lineupUi 文化);批 2(operator 2026-09-05 裁定:
+// 时间戳+分组折叠,不做长文省略)——结构化 LogEntry/回合分组/折叠缺省规则纯函数。
 import { describe, it, expect } from 'vitest';
-import { classifyLogTone } from './logPresentation';
+import {
+  classifyLogTone,
+  formatLogTime,
+  groupLogEntriesByRound,
+  groupExpanded,
+  type LogEntry,
+} from './logPresentation';
 
 describe('体验优化⑥:日志分类纯函数 classifyLogTone', () => {
   it('伤害/治疗/阵亡/胜利四类事件 tone 映射', () => {
@@ -34,5 +40,76 @@ describe('体验优化⑥:日志分类纯函数 classifyLogTone', () => {
   it('未知前缀回落 neutral(系统消息类)', () => {
     expect(classifyLogTone('🔗 已连接到房间 r1')).toBe('neutral');
     expect(classifyLogTone('随便什么文本')).toBe('neutral');
+  });
+});
+
+// ── 批 2:时间戳 ──────────────────────────────────────────────
+
+describe('体验优化⑥批2:formatLogTime(HH:MM:SS 补零)', () => {
+  it('个位时分秒补零为两位', () => {
+    // 本地时区固定时刻 09:07:03(构造器入参即本地值,无时区漂移)
+    const ts = new Date(2026, 8, 5, 9, 7, 3).getTime();
+    expect(formatLogTime(ts)).toBe('09:07:03');
+  });
+  it('正常两位值原样拼接', () => {
+    const ts = new Date(2026, 8, 5, 23, 59, 59).getTime();
+    expect(formatLogTime(ts)).toBe('23:59:59');
+  });
+});
+
+// ── 批 2:回合分组 ────────────────────────────────────────────
+
+const entry = (text: string, ts: number): LogEntry => ({ text, ts });
+
+describe('体验优化⑥批2:groupLogEntriesByRound(回合锚点分组)', () => {
+  it('锚点前条目归序章组;🔄 第N回合开始 开新组且自身为组头不重复入组', () => {
+    const groups = groupLogEntriesByRound([
+      entry('🔗 已连接到房间 r1', 1),
+      entry('⚔️ A → B 造成 1 点伤害', 2),
+      entry('🔄 第 1 回合开始', 3),
+      entry('📖 A 进入 出牌阶段', 4),
+    ]);
+    expect(groups).toHaveLength(2);
+    // 序章组:锚点前的两条
+    expect(groups[0].id).toBe('pre');
+    expect(groups[0].entries.map((e) => e.text)).toEqual(['🔗 已连接到房间 r1', '⚔️ A → B 造成 1 点伤害']);
+    // 回合组:锚点为组头,组内只有锚点之后的条目(锚点不重复)
+    expect(groups[1].label).toBe('🔄 第 1 回合开始');
+    expect(groups[1].ts).toBe(3);
+    expect(groups[1].entries.map((e) => e.text)).toEqual(['📖 A 进入 出牌阶段']);
+  });
+
+  it('多回合顺序成组;换将(🔄 阵亡换将)不开新组(撞车消歧归组内条目)', () => {
+    const groups = groupLogEntriesByRound([
+      entry('🔄 第 1 回合开始', 1),
+      entry('🔄 p1 阵亡换将:张飞 上场(前任 关羽,余 1 名替补)', 2),
+      entry('🔄 第 2 回合开始', 3),
+    ]);
+    // 首条即锚点→无序章组:两回合组
+    expect(groups).toHaveLength(2);
+    expect(groups[0].entries).toHaveLength(1); // 换将行留在第 1 回合组内
+    expect(groups[0].entries[0].text).toContain('阵亡换将');
+    expect(groups[1].label).toBe('🔄 第 2 回合开始');
+  });
+
+  it('无锚点全序章:单组承接全部(开局阶段不丢条目)', () => {
+    const groups = groupLogEntriesByRound([entry('🔗 已连接', 1), entry('🃏 A 使用 杀', 2)]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].id).toBe('pre');
+    expect(groups[0].entries).toHaveLength(2);
+  });
+});
+
+// ── 批 2:折叠缺省规则 ────────────────────────────────────────
+
+describe('体验优化⑥批2:groupExpanded(缺省=历史收起/当前展开,override 优先)', () => {
+  it('未 toggle 过:最后一组展开,历史组收起', () => {
+    const none = new Map<string, boolean>();
+    expect(groupExpanded('r1', false, none)).toBe(false);
+    expect(groupExpanded('r2', true, none)).toBe(true);
+  });
+  it('override 优先于缺省:历史组可被展开,当前组可被收起', () => {
+    expect(groupExpanded('r1', false, new Map([['r1', true]]))).toBe(true);
+    expect(groupExpanded('r2', true, new Map([['r2', false]]))).toBe(false);
   });
 });
