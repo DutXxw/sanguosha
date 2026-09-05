@@ -126,7 +126,7 @@ describe('SkillResolver - leiji (雷击)', () => {
     expect(skill!.name).toBe('雷击');
   });
 
-  it('leiji triggers on cardResolved with 闪', () => {
+  it('leiji triggers on cardResolved with 闪 (张角②:本人打出,selfSource 轴)', () => {
     const resolver = game.getSkillResolver();
     const event = {
       type: 'cardResolved' as const,
@@ -134,7 +134,9 @@ describe('SkillResolver - leiji (雷击)', () => {
       timestamp: Date.now(),
       cancelled: false,
     };
-    expect(resolver.canTrigger('leiji', event)).toBe(true);
+    // 语义修正(2026-09-05 张角②):原断言不传 holderId——官方「当你使用或打出闪」
+    // =仅持有者本人打出闪触发,匹配须带 holder 与 source 同人
+    expect(resolver.canTrigger('leiji', event, 'p4')).toBe(true);
   });
 
   it('leiji does not trigger on non-闪 cards', () => {
@@ -145,7 +147,18 @@ describe('SkillResolver - leiji (雷击)', () => {
       timestamp: Date.now(),
       cancelled: false,
     };
-    expect(resolver.canTrigger('leiji', event)).toBe(false);
+    expect(resolver.canTrigger('leiji', event, 'p4')).toBe(false);
+  });
+
+  it('leiji does not trigger when another player plays 闪 (selfSource 轴,张角②)', () => {
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'cardResolved' as const,
+      data: { cardName: '闪', source: 'p2', target: 'p4' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    expect(resolver.canTrigger('leiji', event, 'p4')).toBe(false);
   });
 });
 

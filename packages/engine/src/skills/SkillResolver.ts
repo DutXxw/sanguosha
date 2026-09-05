@@ -86,7 +86,7 @@ export class SkillResolver {
     }
 
     if (def.filter) {
-      return this.matchFilter(def.filter, event);
+      return this.matchFilter(def.filter, event, holderId);
     }
 
     return true;
@@ -274,6 +274,15 @@ export class SkillResolver {
         const count = (cost.count as number) || 1;
         const candidates = game.getAlivePlayers().filter((p) => p.id !== player.id);
         if (candidates.length < count) return false;
+        // 张角②:此前只验候选不收集目标(L111 甲·离间注记自认)——声明式链的
+        // effect 读 event.data.targetIds[0] 取不到 → 双双 fallback player.id
+        // (雷击=张角自己判自己打自己)。自动收集写入;手动通道玩家显式目标
+        // 已在 event.data.targetIds 时不覆盖(反间同款路径受益,离间/缔盟走
+        // customHandler 不经此分支)。
+        const existing = event.data.targetIds as string[] | undefined;
+        if (!existing || existing.length === 0) {
+          event.data.targetIds = candidates.slice(0, count).map((p) => p.id);
+        }
         return true;
       }
       default:
@@ -683,12 +692,16 @@ export class SkillResolver {
     }
   }
 
-  private matchFilter(filter: Record<string, unknown>, event: GameEvent): boolean {
+  private matchFilter(filter: Record<string, unknown>, event: GameEvent, holderId?: string): boolean {
     if (filter.cardName && event.data.cardName !== filter.cardName) return false;
     if (filter.cardType && event.data.cardType !== filter.cardType) return false;
     if (filter.sourceFaction && event.data.sourceFaction !== filter.sourceFaction) return false;
     if (filter.notSelf && event.data.source === event.data.target) return false;
     if (filter.needPlay && !event.data.cardName) return false;
+    // 张角②:官方「当你使用或打出闪」——selfSource 轴=事件 source 须为持有者本人
+    // (雷击:任何人打出闪都发事件,仅持有者本人的可触发;holderId 缺席=非触发链
+    // 查询,按不匹配处理=安全默认)。
+    if (filter.selfSource && (holderId === undefined || event.data.source !== holderId)) return false;
     return true;
   }
 

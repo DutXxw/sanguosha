@@ -106,7 +106,9 @@ const zhangjiao: HeroDefinition = {
       description: '当你使用或打出闪时，你可以令一名其他角色进行判定，若结果为黑桃，你对该角色造成2点雷电伤害',
       type: 'passive',
       trigger: 'cardResolved',
-      filter: { cardName: '闪' },
+      // 张角②:selfSource=官方「当你使用或打出闪」——仅本人打出闪触发;
+      // cardResolved(闪) 事件在打出路径(杀/万箭响应)补发(见 CardEffectResolver)
+      filter: { cardName: '闪', selfSource: true },
       cost: [{ type: 'chooseTarget', count: 1 }],
       effect: [
         {

@@ -1,0 +1,122 @@
+/**
+ * operator 实测上报·四案回归面 #2(engine 侧)——2026-09-05 红先绿后。
+ * 张角② 雷击:「雷击好像也触发不了」——根因:打出闪响应杀/万箭的两条路径
+ *   (takeResponseCard 校验成功后)只发 cardEffect,不发带 cardName:'闪' 的
+ *   cardResolved 事件,雷击 trigger(cardResolved+cardName:'闪')永不匹配;
+ *   且 filter 缺 holder 过滤轴——修复事件面的同时补 selfSource 轴
+ *   (官方「当你使用或打出闪」= 仅张角本人打出闪触发)。
+ * 张角① 鬼道:「改判好像没法用装备改判」——根因:performJudge 替换窗三处
+ *   (前置守卫/轴1 校验/扣牌)全部限死 candidate.hand,装备区黑装备零候选。
+ *   官方鬼道=「打出一张黑色牌」(含装备区);鬼才官方=手牌,不受影响(zones 默认)。
+ * 华佗② 青囊:「不应该能对满血目标使用」——根因:chooseTarget effect 无视玩家
+ *   显式提交的 targetIds(自动按座序选受伤者),client/引擎双零校验。
+ *   修复=玩家显式目标权威预校验(活+filter 轴)+injured 镜像+allowSelf 自救轴
+ *   (官方青囊「一名已受伤角色」含自己)。
+ * 华佗① 青囊选中无高亮:client 侧根因(青囊无 spec → handlePlayerSelect 早退,
+ *   selectedPlayerIds 永远空),修复在 client 仓,不在本文件。
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { Game } from '../src/index.js';
+import type { Card, PlayerConfig } from '../src/core/types.js';
+
+function makeCard(id: string, name: string, type: Card['type'], subType?: string, suit: Card['suit'] = 'spade', number = 1): Card {
+  return { id, name, suit, number, type, subType };
+}
+
+function makeGame(): Game {
+  const players: PlayerConfig[] = [
+    { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+    { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+    { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+    { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+  const game = new Game({ players, mode: 'identity-5' });
+  game.start();
+  return game;
+}
+
+/** 牌堆顶播种(判定牌确定性)——judge-nullify.test 同范式 */
+function seedPileTop(game: Game, card: Card): void {
+  (game.getState().cardPile as unknown as Card[]).push(card);
+}
+
+describe('张角② 雷击触发(打出闪事件面)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('张角打出闪响应杀 → 雷击触发:座序首名其他角色判定♠吃2点雷伤', async () => {
+    const p4 = game.getPlayer('p4')!;
+    const p1 = game.getPlayer('p1')!;
+    const dodge = makeCard('zj_dodge', '闪', 'basic', undefined, 'heart', 5);
+    p4.hand.push(dodge);
+    const p4Before = p4.hand.length;
+    const p1Before = p1.hp;
+    // 判定牌顶播种 ♠ → 雷击 then.suit='spade' 命中 → 2 点 thunder
+    seedPileTop(game, makeCard('zj_judge', '杀', 'basic', undefined, 'spade', 5));
+
+    // p5(张角下家相邻)杀 p4;p4 打出闪响应
+    const slash = makeCard('zj_slash', '杀', 'basic', undefined, 'spade', 7);
+    game.getPlayer('p5')!.hand.push(slash);
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        const filter = (prompt as unknown as { cardFilter?: { types?: string[] } }).cardFilter;
+        if (player.id === 'p4' && filter?.types?.includes('dodge')) {
+          return { playerId: player.id, type: 'dodge', card: dodge };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.useCard('p5', slash.id, ['p4']);
+
+    // 闪已消耗(雷击触发的前置事实)
+    expect(p4.hand.length).toBe(p4Before - 1);
+    // RED:雷击未触发 → p1 无伤(修复后:判定♠ → p1 -2 thunder)
+    expect(p1.hp).toBe(p1Before - 2);
+  });
+
+  it('张角打出闪响应万箭齐发 → 雷击同样触发(两路径同修)', async () => {
+    const p4 = game.getPlayer('p4')!;
+    const p1 = game.getPlayer('p1')!;
+    const dodge = makeCard('zj_dodge2', '闪', 'basic', undefined, 'heart', 6);
+    p4.hand.push(dodge);
+    const p1Before = p1.hp;
+    seedPileTop(game, makeCard('zj_judge2', '杀', 'basic', undefined, 'spade', 6));
+
+    const arrow = makeCard('zj_arrow', '万箭齐发', 'trick', 'aoe', 'heart', 1);
+    game.getPlayer('p5')!.hand.push(arrow);
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        const filter = (prompt as unknown as { cardFilter?: { types?: string[] } }).cardFilter;
+        if (player.id === 'p4' && filter?.types?.includes('dodge')) {
+          return { playerId: player.id, type: 'dodge', card: dodge };
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+
+    await game.useCard('p5', arrow.id, []);
+
+    // p1 总伤=万箭本体1+雷击判定♠2=3(其余人未出闪各吃万箭1)
+    expect(p1.hp).toBe(p1Before - 3);
+  });
+
+  it('canTrigger selfSource 语义:仅张角本人打出闪触发(官方「当你」)', () => {
+    const resolver = game.getSkillResolver();
+    const zj = 'p4';
+    const mkEvent = (source: string) => ({
+      type: 'cardResolved' as const,
+      data: { cardName: '闪', source },
+      timestamp: Date.now(),
+      cancelled: false,
+    });
+    // 本人打出 → 触发
+    expect(resolver.canTrigger('leiji', mkEvent(zj), zj)).toBe(true);
+    // 他人打出 → 不触发(selfSource 轴,修复新增语义)
+    expect(resolver.canTrigger('leiji', mkEvent('p1'), zj)).toBe(false);
+  });
+});

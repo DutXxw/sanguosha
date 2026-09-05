@@ -563,6 +563,17 @@ export class CardEffectResolver {
         const dodgeCard = response.card
           ? this.game.takeResponseCard(target.id, response.card.id, { types: ['dodge'] })
           : undefined;
+        // 张角②:官方「当你使用或打出闪时」——打出闪是雷击(cardResolved+闪)的
+        // 触发事实,此前此路径只发 cardEffect,cardResolved 仅有杀的结算事件
+        // (cardName:'杀'),雷击永不匹配 → 永不触发。每次真实打出闪即发一次
+        // (贯石斧/青龙刀后续改判不回滚「已打出」事实)。
+        if (dodgeCard) {
+          this.game.getEventBus().emit('cardResolved', {
+            source: target.id,
+            target: target.id,
+            cardName: '闪',
+          });
+        }
         dodged = dodgeCard !== undefined;
 
         // F001 Phase 1: 无双（吕布）— requireMultipleDodge，第一张闪后需第二张闪才完全抵消
@@ -574,6 +585,13 @@ export class CardEffectResolver {
           if (secondCard === undefined) {
             // 第二张未出(含伪造/错名)，杀仍命中
             dodged = false;
+          } else {
+            // 张角②:每打出一张闪=一次独立触发事实(官方每次打出均可发动)
+            this.game.getEventBus().emit('cardResolved', {
+              source: target.id,
+              target: target.id,
+              cardName: '闪',
+            });
           }
         }
 
@@ -861,6 +879,13 @@ export class CardEffectResolver {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal', cardId: card.id, cardName: card.name };
         await this.game.damage(dmg);
         damageDealt.push(dmg);
+      } else {
+        // 张角②:万箭响应打出闪同雷击触发面(与杀路径同批补事件)
+        this.game.getEventBus().emit('cardResolved', {
+          source: player.id,
+          target: player.id,
+          cardName: '闪',
+        });
       }
     }
 
