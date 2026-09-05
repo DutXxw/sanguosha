@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toggleLineupPick, isLineupMode, formatHeroReplacedLog, buildOfflineStartBody } from './lineupUi';
+import { toggleLineupPick, isLineupMode, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId } from './lineupUi';
 
 /**
  * F007 批4:1v1 编队选将 UI 可测内核(纯逻辑)。
@@ -75,5 +75,35 @@ describe('体验优化⑧:离线开局载荷 buildOfflineStartBody', () => {
     });
     expect(body.heroId).toBe('liubei');
     expect(body.lineup).toBeUndefined();
+  });
+});
+
+// ③孙权 KOF 技能错位(2026-09-05):技能按钮武将源单解析——单源化到 game state
+// 的我的当前武将(heroId 引擎 lineup[0] 权威值随 game:state 双通道下发)
+describe('③技能按钮武将源 resolveToolbarHeroId', () => {
+  it('KOF 编队主将:game state heroId 权威,单选残值(liubei)被覆盖→孙权显示制衡非仁德', () => {
+    const heroId = resolveToolbarHeroId({
+      players: [
+        { id: 'human_1', heroId: 'sunquan' },
+        { id: 'ai_1', heroId: 'caocao' },
+      ],
+      myPlayerId: 'human_1',
+      selectedHero: 'liubei', // 选将界面单选残值(operator 实测错位根源)
+    });
+    expect(heroId).toBe('sunquan');
+  });
+
+  it('KOF 阵亡换将后:跟随 game state 刷新的新 heroId', () => {
+    const heroId = resolveToolbarHeroId({
+      players: [{ id: 'human_1', heroId: 'zhaoyun' }], // 换将后 game:state 全量同步
+      myPlayerId: 'human_1',
+      selectedHero: 'sunquan',
+    });
+    expect(heroId).toBe('zhaoyun');
+  });
+
+  it('未进局(玩家列表为空/我未入座):回落 selectedHero 保选将期预览', () => {
+    expect(resolveToolbarHeroId({ players: [], myPlayerId: 'human_1', selectedHero: 'liubei' })).toBe('liubei');
+    expect(resolveToolbarHeroId({ players: [{ id: 'ai_1', heroId: 'caocao' }], myPlayerId: null, selectedHero: 'guanyu' })).toBe('guanyu');
   });
 });

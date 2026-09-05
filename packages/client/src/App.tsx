@@ -24,7 +24,7 @@ import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
-import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, LINEUP_PICK_SIZE } from './lineupUi';
+import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
 import type { LogEntry } from './logPresentation';
 import {
   formatPhaseLog,
@@ -109,6 +109,10 @@ function App() {
   //(socket listener 不随 players 变化重挂,防丢事件窗口);渲染期同步即最新快照
   const playersRef = useRef<PlayerState[]>([]);
   playersRef.current = players;
+
+  // ③孙权 KOF 技能错位:技能按钮武将源单源化到 game state(引擎 lineup[0] 权威
+  // 值随 game:state 双通道下发)——单选残值 selectedHero 仅作未进局时的回落预览
+  const myHeroId = resolveToolbarHeroId({ players, myPlayerId, selectedHero });
 
   // 砚砚 UX 修单①:挂载时探测本地服务(/health 经 vite 代理),不可达立即挂横幅——
   // 把「点开始游戏才在日志里炸 Failed to fetch」提前到进页面就明示。
@@ -917,7 +921,7 @@ function App() {
           asCardMode={asCardMode}
           showSpear={canEnterAsCardMode}
           canDiscard={!!selectedCardId && isMyDiscardPhase}
-          skills={heroes.find((h) => h.id === selectedHero)?.skills
+          skills={heroes.find((h) => h.id === myHeroId)?.skills
             .filter((s) => s.type === 'active' || s.type === 'limited') ?? []}
           selectedSkill={selectedSkill}
           costCount={skillCostCardIds.length}

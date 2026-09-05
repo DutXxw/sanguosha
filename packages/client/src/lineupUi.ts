@@ -73,3 +73,20 @@ export function buildOfflineStartBody(args: {
   }
   return { playerId: args.playerId, name: args.name, heroId: args.selectedHero, mode: args.mode };
 }
+
+/**
+ * ③孙权 KOF 技能错位修复(2026-09-05):技能按钮武将源单解析。
+ * GameToolbar 技能列表此前读 selectedHero(选将界面单选残值,默认 liubei)——
+ * KOF 编队路径 heroId=lineup[0] 不回写 selectedHero:离线残留默认值→主将
+ * 孙权显示仁德(operator 实测);在线残值被清空→技能按钮整个为空。单源化到
+ * game state 的我的当前武将(heroId 由引擎 lineup[0] 权威覆盖后随 game:state
+ * 下发,离线 poll/在线 socket 双通道同构)——顺带修复 KOF 阵亡换将后技能
+ * 按钮不跟随的问题。未进局(玩家列表无我)回落 selectedHero 保选将期预览。
+ */
+export function resolveToolbarHeroId(args: {
+  players: { id: string; heroId: string }[];
+  myPlayerId: string | null;
+  selectedHero: string;
+}): string {
+  return args.players.find((p) => p.id === args.myPlayerId)?.heroId ?? args.selectedHero;
+}
