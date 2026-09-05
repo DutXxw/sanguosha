@@ -120,10 +120,12 @@ const zhangjiao: HeroDefinition = {
     {
       id: 'guidao',
       name: '鬼道',
-      description: '当一名角色的判定牌生效前，你可以打出一张黑色手牌代替之',
+      // 张角①:官方原文「打出一张黑色牌」——含装备区黑装备(旧文案误写「黑色手牌」)
+      description: '当一名角色的判定牌生效前，你可以打出一张黑色牌代替之',
       type: 'passive',
       trigger: 'judgeBefore',
-      cost: [{ type: 'playCard', filter: { color: 'black' } }],
+      // zones 轴:hand+equip(官方含装备区);鬼才官方限手牌不写 zones(默认 hand)
+      cost: [{ type: 'playCard', filter: { color: 'black' }, zones: ['hand', 'equip'] }],
       effect: [{ type: 'replaceJudgeCard' }],
     },
     {
@@ -157,11 +159,12 @@ const huatuo: HeroDefinition = {
     {
       id: 'jijiu',
       name: '急救',
-      description: '你的回合外，你可以将一张红色手牌当桃使用',
+      // 张角①同批:官方原文「将一张红色牌当桃使用」——红装可当桃(旧文案误写「红色手牌」)
+      description: '你的回合外，你可以将一张红色牌当桃使用',
       type: 'passive',
       trigger: 'cardUsed',
       filter: { cardName: '桃', needPlay: true, outOfTurn: true },
-      cost: [{ type: 'playCard', filter: { color: 'red' } }],
+      cost: [{ type: 'playCard', filter: { color: 'red' }, zones: ['hand', 'equip'] }],
       effect: [{ type: 'playAs', cardName: '桃' }],
     },
   ],

@@ -262,12 +262,20 @@ export class SkillResolver {
       }
       case 'playCard': {
         const filter = cost.filter as Record<string, unknown> | undefined;
-        const candidates = player.hand.filter((c) => {
+        // 张角①:zones 轴——官方鬼道/急救「黑色/红色牌」含装备区;缺省=手牌
+        // (鬼才官方限手牌,zones 不写即旧行为,零波及)
+        const zones = (cost.zones as string[] | undefined) ?? ['hand'];
+        const matchColor = (c: Card): boolean => {
           if (filter?.color === 'red') return c.suit === 'heart' || c.suit === 'diamond';
           if (filter?.color === 'black') return c.suit === 'spade' || c.suit === 'club';
           return true;
-        });
-        if (candidates.length === 0) return false;
+        };
+        let pool: Card[] = [];
+        if (zones.includes('hand')) pool = pool.concat(player.hand);
+        if (zones.includes('equip')) {
+          pool = pool.concat(Object.values(player.equipment).filter((c): c is Card => !!c));
+        }
+        if (!pool.some(matchColor)) return false;
         return true;
       }
       case 'chooseTarget': {
@@ -401,8 +409,14 @@ export class SkillResolver {
           (c) => (c as Record<string, unknown>).type === 'playCard',
         ) as Record<string, unknown> | undefined;
         const costFilter = (effect.costFilter ?? playCost?.filter) as Record<string, unknown> | undefined;
-
-        let candidates = player.hand;
+        // 张角①同批:playAs 候选区与 cost zones 同源(急救红装当桃——官方「红色牌」含装备区)
+        const playZones = (playCost?.zones as string[] | undefined) ?? ['hand'];
+        let pool: Card[] = [];
+        if (playZones.includes('hand')) pool = pool.concat(player.hand);
+        if (playZones.includes('equip')) {
+          pool = pool.concat(Object.values(player.equipment).filter((c): c is Card => !!c));
+        }
+        let candidates = pool;
         if (costFilter?.color === 'red') {
           candidates = candidates.filter((c) => c.suit === 'heart' || c.suit === 'diamond');
         } else if (costFilter?.color === 'black') {

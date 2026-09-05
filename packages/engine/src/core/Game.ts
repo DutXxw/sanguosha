@@ -921,24 +921,45 @@ export class Game {
           if (!skill.effect?.some((e) => (e as Record<string, unknown>).type === 'replaceJudgeCard')) continue;
           const key = `${candidate.id}:${skill.id}`;
           if (fired.has(key)) continue; // 每技能每判定至多一次
-          // V2-G 余留①(server prompt 打磨):询问发起前的前置守卫——手牌无任何
-          // 满足颜色约束的牌(鬼才空手/鬼道全红)则整窗无可行动作,不发无效 prompt。
-          // 窗内 candidate 手牌单调只减(替换仅消耗自己手牌,无获得来源),守卫安全;
+          // V2-G 余留①(server prompt 打磨):询问发起前的前置守卫——候选区无任何
+          // 满足颜色约束的牌(鬼才空手/鬼道全红且无黑装备)则整窗无可行动作,不发无效 prompt。
+          // 窗内 candidate 候选区单调只减(替换仅消耗自己牌,无获得来源),守卫安全;
           // 跳过不加 fired(语义=未发动;while 由 replacedInPass 驱动,重复检查零风险)。
-          const costColor = (
-            skill.cost?.find((c) => (c as Record<string, unknown>).type === 'playCard') as
-              | { filter?: { color?: string } }
-              | undefined
-          )?.filter?.color;
-          if (!candidate.hand.some((c) => matchesJudgeColor(c, costColor))) continue;
+          // 张角①:zones 轴——官方鬼道「黑色牌」含装备区,鬼才官方限手牌(缺省 hand 零波及)。
+          const playCost = skill.cost?.find((c) => (c as Record<string, unknown>).type === 'playCard') as
+            | { filter?: { color?: string }; zones?: string[] }
+            | undefined;
+          const costColor = playCost?.filter?.color;
+          const zones = playCost?.zones ?? ['hand'];
+          const collectCandidates = (): Card[] => {
+            const pool: Card[] = [];
+            if (zones.includes('hand')) pool.push(...candidate.hand);
+            if (zones.includes('equip')) {
+              pool.push(...Object.values(candidate.equipment).filter((c): c is Card => !!c));
+            }
+            return pool;
+          };
+          if (!collectCandidates().some((c) => matchesJudgeColor(c, costColor))) continue;
           const resp = await this.responseManager.askForJudgeReplace(candidate, this, judgeCard, skill.name);
           const offered = resp.card;
-          const handIdx = offered ? candidate.hand.findIndex((c) => c.id === offered.id) : -1;
-          if (handIdx === -1) continue; // 轴1:伪造 id/不在手 → 不替换(provider 层不可信,V2-A 原则)
-          const offeredCard = candidate.hand[handIdx];
+          const pool = collectCandidates();
+          const offeredCard = offered ? pool.find((c) => c.id === offered.id) : undefined;
+          if (!offeredCard) continue; // 轴1:伪造 id/不在候选区(手牌或装备区) → 不替换(provider 层不可信,V2-A 原则)
           // 轴2:颜色约束源自技能 cost.filter(鬼道=黑/鬼才=任意),与前置守卫同口径
           if (!matchesJudgeColor(offeredCard, costColor)) continue;
-          candidate.hand.splice(handIdx, 1);
+          // 扣牌:替换牌本体继续作为判定牌存活(不入弃牌堆)——手牌 splice 原语义
+          // 零变化;装备区牌卸槽(不可走 discardCards,会把判定牌提前入堆)
+          const handIdx = candidate.hand.findIndex((c) => c.id === offeredCard.id);
+          if (handIdx !== -1) {
+            candidate.hand.splice(handIdx, 1);
+          } else {
+            for (const [slot, equip] of Object.entries(candidate.equipment)) {
+              if (equip && equip.id === offeredCard.id) {
+                (candidate.equipment as Record<string, Card | undefined>)[slot] = undefined;
+                break;
+              }
+            }
+          }
           this.cardPile.discardOne(judgeCard); // 被替换下的判定牌入弃牌堆
           judgeCard = offeredCard;
           fired.add(key);

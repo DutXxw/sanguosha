@@ -120,3 +120,88 @@ describe('张角② 雷击触发(打出闪事件面)', () => {
     expect(resolver.canTrigger('leiji', mkEvent('p1'), zj)).toBe(false);
   });
 });
+
+describe('张角① 鬼道装备改判(zones 轴:官方「黑色牌」含装备区)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('张角打出装备区黑装备替换判定牌:装备卸下入堆,判定牌被替换', async () => {
+    const p4 = game.getPlayer('p4')!;
+    p4.hand = []; // 排除手牌干扰:唯一黑牌在装备区
+    const blackWeapon = makeCard('gd_w', '青釭剑', 'equip', 'weapon', 'spade', 6);
+    p4.equipment.weapon = blackWeapon;
+    seedPileTop(game, makeCard('gd_seed', '杀', 'basic', undefined, 'heart', 3));
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        const msg = (_prompt as unknown as { message?: string }).message;
+        if (player.id === 'p4' && msg?.includes('鬼道')) {
+          return { playerId: player.id, type: 'slash' as const, card: blackWeapon };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    const r = await game.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: (c) => c.suit === 'heart' });
+
+    // RED:替换窗三处(守卫/轴1/扣牌)限死手牌 → 装备区候选不可达,判定牌不变
+    expect(r.judgeCard?.id).toBe('gd_w');
+    expect(game.getDiscardPile().some((c) => c.id === 'gd_seed')).toBe(true); // 原判定牌入堆
+    expect(game.getPlayer('p4')!.equipment.weapon).toBeUndefined(); // 装备卸下(discardCards 三区)
+  });
+
+  it('鬼才防波及护栏:司马懿手牌仅红牌时黑装备不可替换(zones 默认=手牌,官方鬼才限手牌)', async () => {
+    const p2 = game.getPlayer('p2')!;
+    p2.hand = [makeCard('gc_red', '闪', 'basic', undefined, 'heart', 5)];
+    p2.equipment.weapon = makeCard('gc_w', '青釭剑', 'equip', 'weapon', 'spade', 6);
+    seedPileTop(game, makeCard('gc_seed', '杀', 'basic', undefined, 'heart', 3));
+    game.setResponseProvider({
+      askForResponse: async (_prompt, player) => {
+        const msg = (_prompt as unknown as { message?: string }).message;
+        if (player.id === 'p2' && msg?.includes('鬼才')) {
+          return { playerId: player.id, type: 'slash' as const, card: game.getPlayer('p2')!.equipment.weapon! };
+        }
+        return { playerId: player.id, type: 'none' as const };
+      },
+    });
+
+    const r = await game.performJudge({ ownerId: 'p5', source: '闪电', settleSuccess: (c) => c.suit === 'heart' });
+
+    // 绿色护栏(非红驱动):修复 zones 轴不得扩到鬼才——装备替换被拒,判定不变、装备不卸
+    expect(r.judgeCard?.id).toBe('gc_seed');
+    expect(game.getPlayer('p2')!.equipment.weapon?.id).toBe('gc_w');
+    expect(game.getPlayer('p2')!.hand.length).toBe(1);
+  });
+});
+
+describe('华佗①附 急救红装当桃(官方「红色牌」含装备区,zones 轴同批)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('急救:空手牌+装备区红装可发动,装备卸下、濒死者回1血', async () => {
+    const p5 = game.getPlayer('p5')!;
+    p5.hand = [];
+    p5.equipment.armor = makeCard('jj_a', '八卦阵', 'equip', 'armor', 'heart', 2);
+    const dying = game.getPlayer('p2')!;
+    dying.hp = 0; // 濒死目标(playAs dyingPlayer=hp<=0)
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'cardUsed' as const,
+      data: { cardName: '桃', needPlay: true, outOfTurn: true },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const result = await resolver.resolve('jijiu', game, p5, event);
+
+    // RED:playCard cost 只扫手牌 → 空手牌时 candidates 空 → executed false
+    expect(result.executed).toBe(true);
+    expect(game.getPlayer('p2')!.hp).toBe(1);
+    expect(p5.equipment.armor).toBeUndefined();
+  });
+});
