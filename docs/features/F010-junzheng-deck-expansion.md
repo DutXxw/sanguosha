@@ -1,0 +1,120 @@
+---
+feature_ids: [F010]
+related_features: [F001, F003]
+topics: [engine, 军争篇, 牌堆扩展, 火焰伤害, 铁索连环]
+doc_kind: spec
+created: 2026-09-05
+---
+
+# F010: 军争篇牌堆扩展（酒 / 火攻 / 铁索连环 / 藤甲 [+属性杀]）
+
+> Status: spec 待审（author 2026-09-05） | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
+
+## Why
+
+operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「军争篇牌堆扩展」。军争喂给引擎的是**新规则机制**而非纯内容堆量，正中「规则引擎优先」定位：
+
+- **火焰伤害类型**：DamageInfo 的 element 轴（`'normal'|'fire'|'thunder'`）为闪电预留在案——军争激活 fire 面
+- **连环横置传导**：属性伤害的跨角色传导机制（引擎全新语义轴）
+- **酒三重语义**：增益牌（杀+1）+ 濒死自救（当桃）+ 每回合限一次——首个「对自己使用」的 basic 牌
+- 兵粮寸断军争先例连续性（`f4bacaf` 前批已入堆）
+
+## 基建现状（author 2026-09-05 侦察，spec 前提）
+
+| 面 | 现状 | 军争挂点 |
+|---|---|---|
+| 伤害类型轴 | `Element = 'normal'\|'fire'\|'thunder'`（shared/types L13）；闪电 `element:'thunder'` 消费中 | 火攻/火杀直接用 `'fire'` |
+| 杀伤害 element | resolveSlashSingleTarget L545：`card.subType==='fire' ? 'fire' : …` **轴已预留** | 属性杀入堆即自动生效 |
+| 防具挂载 | 八卦阵硬编码于 resolveSlashSingleTarget L487（`armor?.name==='八卦阵'`） | 藤甲同款分支点 |
+| AOE 结算 | resolveBarbarianInvasion / resolveArrowRain 在案 | 藤甲免疫挂点 |
+| 濒死链 | `askForPeachInDying(player, dying, game)`（ResponseManager L181） | 酒自救扩展点 |
+| 回合状态 | extraState `slashUsedThisTurn` 先例 | 酒 `wineUsedThisTurn` 同构 |
+| 牌堆 | `add(name, suit, numbers[], type, subType?, range?)`；兵粮寸断军争注释口径先例 | 新牌同构追加 |
+
+## 官方口径（source-audit：WebSearch 多源交叉 2026-09-05）
+
+> **来源**：[B站专栏·三国杀牌堆构成（军争）](https://www.bilibili.com/read/cv667905/)、[萌娘百科·三国杀/牌堆结构](https://zh.moegirl.org.cn/zh-cn/%E4%B8%89%E5%9B%BD%E6%9D%80/%E7%89%8C%E5%A0%86%E7%BB%93%E6%9E%84)、[BWIKI·军争篇卡牌](https://wiki.biligame.com/sgs/%E5%86%9B%E4%BA%89%E7%AF%87%E5%8D%A1%E7%89%8C)。
+> **版本差异风险如实标注**：不同发行批次个别牌花色点数存在细微差异（搜索源明示）——批3/批4 落码前逐张以 BWIKI 复核。
+
+| 牌 | 张数 | 花色点数 | 属性 |
+|---|---|---|---|
+| 酒 | 5 | ♠3 ♠9 ♣3 ♣9 ♥3（1红4黑） | basic |
+| 火攻 | 3 | ♥2 ♥12 ♦12（均红） | trick |
+| 铁索连环 | 6 | ♠5 ♠6 ♠11 ♣5 ♣10 ♣11（均黑） | trick |
+| 藤甲 | 2 | ♣2 ♦2（一黑一红） | equip/armor |
+| （批4）火杀 | 5 | ♥4 ♥7 ♥10 ♦4 ♦5 | basic/杀 fire |
+| （批4）雷杀 | 9 | ♠4-8 ♣5-8 | basic/杀 thunder |
+
+**兵粮寸断口径差异（不回退）**：现有牌堆 3 张（♠10 ♣4 ♣5，2012 珍藏版口径注释在案）vs 部分军争表 2 张——保持现状，spec 不改已交付口径。
+
+## What（四机制 + 一个范围决策）
+
+### M1 酒（basic，批1）
+
+- **语义①增益**：出牌阶段对自己使用 → 本回合下一张**杀**伤害 +1；**每回合限一次**（canUseCard 门 + extraState `wineUsedThisTurn`，回合边界清理同 slashUsedThisTurn 先例）
+- **语义②濒死自救**：濒死状态对自己使用当作桃（回复 1 点）——askForPeachInDying 响应窗扩展接受酒，takeResponseCard 同轴
+- 牌本身不进弃牌堆外流转：增益消费用后即弃（useCard 主卡守恒链既有管廊）
+
+### M2 火攻（trick，批2）
+
+- 出牌阶段对**任一其他角色**（无距离轴）使用 → 目标**展示一张手牌** → 使用者**可**弃一张同花色手牌 → 目标受 **1 点火焰伤害**（`element:'fire'`）
+- 不弃/无同花色 → 无事发生，牌照常打出
+- 边界：目标无手牌不可被火攻（canUseCard hasHand 校验）
+- 交互：人类双窗（展示窗 + 使用者同花色弃牌窗），AI 双轴自动决策
+
+### M3 铁索连环（trick，批3）
+
+- 出牌阶段选 **1-2 名角色**（可含自己）→ 横置/重置切换（`Player.chained` 布尔）
+- **传导**：连环状态角色受到**属性伤害**（fire/thunder）→ 其余全部连环角色受到**同来源、同渠道、同属性、同额**伤害 → 全体解除连环
+- **防递归**：传导伤害标记 derived，不再触发二次传导
+- **装备用法不实现**（OQ2 推荐 v1 不做：装备区无 treasure 槽建模成本 > 收益，线上主流实现简化先例）
+
+### M4 藤甲（equip/armor，批3）
+
+- **普通杀**对佩戴者无效（resolveSlashSingleTarget 分支；**属性杀不免疫**——火杀/雷杀仍可指定）
+- **南蛮入侵 / 万箭齐发**对佩戴者无效（AOE 双分支）
+- 佩戴者受到的**火焰伤害 +1**（damage() 内防具轴，与八卦阵判定系并行不冲突——armor 槽唯一天然互斥）
+
+### M5 属性杀（范围决策 OQ1，批4）
+
+火杀 5 + 雷杀 9 入堆——`card.subType` 轴已预留（L545），入堆即自动获得对应 element；**推荐纳入**：藤甲（属性杀不免疫）/铁索（属性伤害传导）的完整交互面需要属性杀才可测可达，且实现成本近零（纯牌堆数据 + 既有轴）。
+
+## Acceptance Criteria
+
+- [ ] AC-1: 酒出牌阶段对自己使用生效，本回合下一张杀伤害 +1；第二张酒同回合被拒（限一次轴）；回合推进后状态清理
+- [ ] AC-2: 濒死时酒可作桃自救（回复 1），响应窗/伪造校验与桃同轴
+- [ ] AC-3: 火攻全链——展示→同花色弃牌→`element:'fire'` 伤害落 DamageInfo；不弃/无同花色零伤害；无手牌目标被 canUseCard 拒
+- [ ] AC-4: 铁索横置/重置切换 + 属性伤害传导（同来源同属性）+ 传导后全体解除 + 传导不递归；普通伤害不传导
+- [ ] AC-5: 藤甲三轴——普杀免疫 / 南蛮万箭免疫 / 火焰伤害+1；属性杀不免疫；与八卦阵互斥不共存（armor 槽唯一）
+- [ ] AC-6: 牌堆统计守卫——新牌全量入堆断言更新（108→111+N 口径随批次推进），getDeckStats 同步
+- [ ] AC-7: 全链零回归——既有闪电/乐不思蜀/兵粮判定系 + 杀/濒死系全量绿；四包 typecheck 零错
+
+## Batches
+
+- **批1（酒）**：M1 全语义 + AI 决策面（酒价值表/濒死自救权重）+ AC-1/2 + 牌堆 +5
+- **批2（火攻）**：M2 + 双交互窗（三 provider 通道）+ AI 双轴 + AC-3 + 牌堆 +3
+- **批3（铁索+藤甲）**：M3 + M4 + 传导 hook + AC-4/5 + 牌堆 +8（铁索6+藤甲2）
+- **批4（属性杀，OQ1 定夺）**：M5 + 藤甲/铁索属性交互测试 + AC-6 收口 + 牌堆 +14
+
+## Risk
+
+| 风险 | 对策 |
+|---|---|
+| 传导递归（A 连 B 连 C 连 A 环） | 传导伤害单次广播语义：触发即全体（含环）结算后全体重置，derived 标记不二次触发 |
+| 酒状态清理时序 | extraState 回合边界清理（slashUsedThisTurn 同构先例）；跨回合残留即测试拦截 |
+| 火攻人类双窗 provider 时序 | 单发事件监听先于触发注册（E2E 三教训在案）；AI 轴先行验证全链 |
+| 藤甲与既有防具面 | armor 槽唯一互斥（装备唯一性既有语义）；八卦阵路径零改动 |
+| 铁索 × 闪电交互 | 闪电 thunder 已走正规 damage 链（V2-D）——传导 hook 挂 damage() 内自然覆盖，既有 274 判定用例回归面 |
+| 口径版本差异 | 批3/批4 落码前 BWIKI 逐张复核；冲突即 spec 修订再落码 |
+
+## Open Questions
+
+- **OQ1 属性杀纳入与否**：推荐**纳入批4**（理由见 M5）——管家审点，operator 无需再拍（属性杀是军争牌堆原生构成，非新方向）
+- **OQ2 铁索装备用法**：推荐 v1 不做（treasure 槽建模成本），留档 v2
+- **OQ3 酒状态挂点**：推荐 extraState（与 slashUsedThisTurn 单源同域），不做 Player 字段
+
+## Sources
+
+- [B站专栏：三国杀牌堆构成（军争）](https://www.bilibili.com/read/cv667905/)
+- [萌娘百科：三国杀/牌堆结构](https://zh.moegirl.org.cn/zh-cn/%E4%B8%89%E5%9B%BD%E6%9D%80/%E7%89%8C%E5%A0%86%E7%BB%93%E6%9E%84)
+- [BWIKI：军争篇卡牌](https://wiki.biligame.com/sgs/%E5%86%9B%E4%BA%89%E7%AF%87%E5%8D%A1%E7%89%8C)
