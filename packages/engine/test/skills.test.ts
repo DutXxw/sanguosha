@@ -89,7 +89,7 @@ describe('SkillResolver - zhiheng (制衡)', () => {
     expect(skill!.name).toBe('制衡');
   });
 
-  it('zhiheng trigger matches phaseStart:play', () => {
+  it('zhiheng trigger 匹配 phaseStart:play(canTrigger 语义;自动触发由 Game.triggerSkills 分发点门禁拦截,2026-09-05 闭月批)', () => {
     const resolver = game.getSkillResolver();
     const event = {
       type: 'phaseStart' as const,
@@ -193,10 +193,8 @@ describe('SkillResolver - evaluateCondition', () => {
     game = makeGame();
   });
 
-  it('injured condition checks hp < maxHp', () => {
+  it('qingnang trigger 匹配 phaseStart:play(原「injured condition」标题系假覆盖,如实修正)', () => {
     const p1 = game.getPlayer('p1')!;
-    expect(p1.hp).toBe(p1.maxHp);
-
     p1.hp = p1.maxHp - 2;
     const resolver = game.getSkillResolver();
     const event = {
@@ -205,6 +203,10 @@ describe('SkillResolver - evaluateCondition', () => {
       timestamp: Date.now(),
       cancelled: false,
     };
+    // 原用例标题「injured condition checks hp < maxHp」与断言语义不符:青囊无
+    // def.filter(injured 在 effect.chooseTarget.filter 内),canTrigger 不走
+    // evaluateCondition,掉血设置不影响结果——真实断言的是 trigger 匹配。
+    // injured 求值语义由 F003 conditional 用例真实钉死(2026-09-05 闭月批如实修正)。
     expect(resolver.canTrigger('qingnang', event)).toBe(true);
   });
 });

@@ -132,6 +132,19 @@ export class Game {
     this.eventBus.on('judgeAfter', (event) => {
       this.triggerSkills(event);
     });
+    // 2026-09-05 闭月批:phaseStart/phaseEnd 挂载——phase 触发型技能(闭月
+    // phaseStart:end/英姿 phaseStart:draw)在真实对局流中可达的前提。此前构造器
+    // 只挂五事件(damageAfter/cardResolved/healAfter/judgeBefore/judgeAfter),
+    // 一切 phase 触发型技能静默不触发(operator 实测「貂蝉的闭月没有生效」根因;
+    // 与 V2-D 判定锦囊「监听改显式调用」同构的可达性缺口族)。手动技(仁德/制衡/
+    // 离间/缔盟/好施等 trigger 仅是时机装饰)不被自动结算的门禁收在 canTrigger 侧
+    // (phase 事件面 type 过滤),本挂载点全量分发。
+    this.eventBus.on('phaseStart', (event) => {
+      this.triggerSkills(event);
+    });
+    this.eventBus.on('phaseEnd', (event) => {
+      this.triggerSkills(event);
+    });
 
     // V2-D:延时锦囊结算的驱动从 phaseStart:'judge' 事件监听改为回合装配显式调用
     // (beginPlayerTurn → handleDelayedTricks)。原监听在真实对局流中永不触发——
@@ -1014,11 +1027,21 @@ export class Game {
   }
 
   private triggerSkills(event: import('../events/EventBus.js').GameEvent): void {
+    // 2026-09-05 闭月批:phase 事件面手动技门禁——自动触发通道只放行 passive/locked。
+    // active/zhu 等手动技(仁德/制衡/离间/缔盟/好施/黄天…)的 trigger 字段仅是时机
+    // 装饰,真实发动走手动通道(handleHumanAction useSkill);不门禁则挂载后
+    // phaseStart:play 全族被自动结算(自动弃牌+自动选目标=行为灾难)。
+    // 门禁收在事件分发点而非 canTrigger:手动通道(OfflineGameMode/OfflineAIPlayer
+    // useSkill 前置)复用 canTrigger 做 trigger 匹配校验,门禁放 canTrigger 会把
+    // 手动发动一并拦死(server offline.test 制衡 2 红实证);亦不触碰既有五事件
+    // 在线触发链(救援 zhu/healAfter 等)。
+    const isPhaseEvent = event.type === 'phaseStart' || event.type === 'phaseEnd';
     for (const player of this.players) {
       if (player.isDead) continue;
       const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
       if (!hero) continue;
       for (const skill of hero.skills) {
+        if (isPhaseEvent && skill.type !== 'passive' && skill.type !== 'locked') continue;
         // V2-H:传入持有者 id——canTrigger 据此对 damageAfter 族做"被打者本人"过滤
         if (this.skillResolver.canTrigger(skill.id, event, player.id)) {
           // 甲·离间起 resolve 可返回 Promise(async handler)——本分发上下文是同步

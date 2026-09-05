@@ -98,6 +98,8 @@ describe('operator bug④ 制衡显式选牌通道', () => {
       cancelled: false,
     };
 
+    // 2026-09-05 闭月批:canTrigger 恢复 trigger 匹配语义(门禁在 Game.triggerSkills
+    // 分发点,手动通道前置校验不受影响),原前置断言还原
     expect(resolver.canTrigger('zhiheng', event)).toBe(true);
     const result = await resolver.resolve('zhiheng', game, p3, event);
 

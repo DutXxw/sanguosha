@@ -458,9 +458,9 @@ const diaochan: HeroDefinition = {
     {
       id: 'biyue',
       name: '闭月',
-      description: '弃牌阶段结束时，你可以摸一张牌',
-      type: 'active',
-      trigger: 'phaseEnd:discard',
+      description: '结束阶段开始时，你可以摸一张牌',
+      type: 'passive',
+      trigger: 'phaseStart:end',
       effect: [{ type: 'drawCards', count: 1 }],
     },
   ],

@@ -157,7 +157,7 @@ describe('New Heroes - Game Integration', () => {
     expect(resolver.canTrigger('yingzi', event)).toBe(true);
   });
 
-  it('biyue triggers on phaseEnd:discard', () => {
+  it('biyue triggers on phaseStart:end (官方口径,2026-09-05 闭月批纠正:结束阶段开始时)', () => {
     const players: PlayerConfig[] = [
       { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
       { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
@@ -170,15 +170,15 @@ describe('New Heroes - Game Integration', () => {
 
     const resolver = game.getSkillResolver();
     const event = {
-      type: 'phaseEnd' as const,
-      data: { phase: 'discard' },
+      type: 'phaseStart' as const,
+      data: { phase: 'end' },
       timestamp: Date.now(),
       cancelled: false,
     };
     expect(resolver.canTrigger('biyue', event)).toBe(true);
   });
 
-  it('wusheng can trigger in play phase', () => {
+  it('wusheng trigger 匹配 phaseStart:play(canTrigger 语义;自动触发由 Game.triggerSkills 分发点门禁拦截,2026-09-05 闭月批)', () => {
     const players: PlayerConfig[] = [
       { id: 'p1', name: '关羽', heroId: 'guanyu', faction: 'shu' },
       { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
