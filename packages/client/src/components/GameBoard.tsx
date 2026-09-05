@@ -26,6 +26,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const materialCardIds = useGameStore((state) => state.materialCardIds);
   // operator bug④: 技能 cost 弃牌多选(透传手牌高亮)
   const skillCostCardIds = useGameStore((state) => state.skillCostCardIds);
+  // F012 批B: 弃牌多选(透传手牌高亮,仅自己座位 HandArea 消费)
+  const discardSelection = useGameStore((state) => state.discardSelection);
 
   const maskedPlayers = maskOpponentHand(players, myPlayerId);
   const playersWithCurrent = maskedPlayers.map((p) => ({
@@ -97,6 +99,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             targeted={selectedPlayerIds.includes(player.id)}
             materialCardIds={materialCardIds}
             skillCostCardIds={skillCostCardIds}
+            discardCardIds={discardSelection}
             onEquipClick={onEquipClick ? (cardId) => onEquipClick(player.id, cardId) : undefined}
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}

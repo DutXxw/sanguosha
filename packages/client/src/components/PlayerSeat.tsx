@@ -17,6 +17,8 @@ interface PlayerSeatProps {
   materialCardIds?: string[];
   /** operator bug④: 技能 cost 弃牌多选已选卡 ID(透传 HandArea 高亮) */
   skillCostCardIds?: string[];
+  /** F012 批B: 弃牌阶段多选已选卡 ID(透传 HandArea 高亮) */
+  discardCardIds?: string[];
   /** operator 6连:装备牌点选(制衡官方含装备区,仅自己座位生效) */
   onEquipClick?: (cardId: string) => void;
   disabled?: boolean;
@@ -55,6 +57,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   targeted,
   materialCardIds,
   skillCostCardIds,
+  discardCardIds,
   onEquipClick,
   disabled,
   onClick,
@@ -131,6 +134,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             selectedCardId={selectedCardId}
             materialCardIds={materialCardIds}
             skillCostCardIds={skillCostCardIds}
+            discardCardIds={discardCardIds}
             disabled={disabled}
             currentPrompt={currentPrompt}
           />

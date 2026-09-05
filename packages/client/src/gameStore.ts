@@ -47,6 +47,10 @@ export interface GameStore {
   materialCardIds: string[];
   /** operator bug④:技能 cost 弃牌多选集合(制衡等 discardCards 类;权威校验在 server/engine) */
   skillCostCardIds: string[];
+  /** F012 批B:弃牌阶段多选集合(与 selectedCardId 出牌单选/skillCostCardIds 技能 cost 三语义隔离) */
+  discardSelection: string[];
+  /** F012 批B:门禁在纯函数 discardSelection.ts(App 拥有可测逻辑),store 只存 */
+  setDiscardSelection: (ids: string[]) => void;
   setMyPlayerId: (id: string) => void;
   setPlayers: (players: PlayerState[]) => void;
   addPlayer: (player: PlayerState) => void;
@@ -85,7 +89,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   asCardMode: false,
   materialCardIds: [],
   skillCostCardIds: [],
-
+  discardSelection: [],
   setMyPlayerId: (id) => set({ myPlayerId: id }),
 
   setPlayers: (players) => set({ players }),
@@ -157,6 +161,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   clearSkillCostCards: () => set({ skillCostCardIds: [] }),
 
+  // F012 批B:弃牌多选集合(门禁在纯函数 discardSelection.ts,App 拥有可测逻辑,store 只存)
+  setDiscardSelection: (ids) => set({ discardSelection: ids }),
+
   selectCard: (cardId) =>
     set((state) => ({
       selectedCardId: state.selectedCardId === cardId ? null : cardId,
@@ -204,6 +211,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       asCardMode: false,
       materialCardIds: [],
       skillCostCardIds: [],
+      discardSelection: [],
     }),
 }));
 

@@ -21,6 +21,8 @@ interface GameToolbarProps {
   targetCount: number;
   /** 体验优化⑦:respondCard 响应窗活跃——「跳过」禁用(放弃响应走 RespondPanel 专钮,语义分离) */
   respondPromptActive?: boolean;
+  /** F012 批B:弃牌多选进度「X/N」(OQ4 定案:工具栏承载,缺省=降级/非弃牌态不显示) */
+  discardProgress?: string;
   onReady: () => void;
   onPlayCard: () => void;
   onToggleAsCard: () => void;
@@ -44,6 +46,7 @@ export function GameToolbar({
   costCount,
   targetCount,
   respondPromptActive = false,
+  discardProgress,
   onReady,
   onPlayCard,
   onToggleAsCard,
@@ -75,9 +78,9 @@ export function GameToolbar({
         className="sg-toolbar__btn"
         onClick={onDiscard}
         disabled={!canDiscard}
-        title="operator bug③:只有弃牌阶段(轮到自己)可以主动弃牌"
+        title="operator bug③:只有弃牌阶段(轮到自己)可以主动弃牌;F012:选中数需恰好等于需弃张数"
       >
-        弃牌
+        弃牌{discardProgress ? ` (${discardProgress})` : ''}
       </button>
       <select
         className="sg-toolbar__select"

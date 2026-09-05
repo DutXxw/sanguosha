@@ -31,6 +31,7 @@ import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
+import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
 import type { LogEntry } from './logPresentation';
 import {
@@ -113,6 +114,9 @@ function App() {
   const skillCostCardIds = useGameStore((state) => state.skillCostCardIds);
   const toggleSkillCostCard = useGameStore((state) => state.toggleSkillCostCard);
   const clearSkillCostCards = useGameStore((state) => state.clearSkillCostCards);
+  // F012 批B:弃牌多选(门禁在纯函数 discardSelection.ts,store 只存)
+  const discardSelection = useGameStore((state) => state.discardSelection);
+  const setDiscardSelection = useGameStore((state) => state.setDiscardSelection);
   const clearTargetSelection = useGameStore((state) => state.clearTargetSelection);
   const playCard = useGameStore((state) => state.playCard);
   const pass = useGameStore((state) => state.pass);
@@ -129,6 +133,12 @@ function App() {
   // 批②终局交互:game:over 落终局态,胜利面板+输入禁用据此渲染
   const gameOver = useGameStore((state) => state.gameOver);
   const setGameOver = useGameStore((state) => state.setGameOver);
+
+  // F012 批B:弃牌派生量(req 单源 promptQueue AC-4;取不到=0=降级态多选不激活)。
+  // 定义在 handleCardClick 之前(handleCardClick 引用,TDZ)
+  const discardReq = promptQueue[0]?.type === 'discard' ? (promptQueue[0].minCards ?? 0) : 0;
+  const isMyDiscardPhase = phase === 'discard' && currentPlayerId === myPlayerId;
+  const discardModeActive = isMyDiscardPhase && discardReq > 0;
 
   const addLogEntry = useCallback((entry: string) => {
     // 体验优化⑥批2:结构化 LogEntry——ts 在唯一生产点打,调用方零感知
@@ -622,13 +632,24 @@ function App() {
       toggleSkillCostCard(cardId);
       return;
     }
+    // F012 批B:弃牌阶段点手牌 = 弃牌多选(req 单源 promptQueue,超选门禁纯函数)。
+    // 优先于 selectCard(弃牌阶段无出牌语义);req 取不到=降级态不激活(AC-4)
+    if (discardModeActive) {
+      const { selected: next, rejected } = toggleForDiscard(discardSelection, cardId, discardReq);
+      if (rejected) {
+        addLogEntry(`⚠️ 最多弃 ${discardReq} 张`);
+        return;
+      }
+      setDiscardSelection(next);
+      return;
+    }
     // F001 #6 丈八蛇矛: 当杀模式下,主卡已选时点其他手牌 = 选素材
     if (asCardMode && selectedCardId && cardId !== selectedCardId) {
       selectMaterialCard(cardId);
       return;
     }
     selectCard(cardId);
-  }, [selectedSkill, toggleSkillCostCard, selectCard, asCardMode, selectedCardId, selectMaterialCard]);
+  }, [selectedSkill, toggleSkillCostCard, selectCard, asCardMode, selectedCardId, selectMaterialCard, discardModeActive, discardSelection, discardReq, setDiscardSelection, addLogEntry]);
 
   const handlePlayerSelect = useCallback((targetId: string) => {
     // 甲·离间:技能目标轴优先——选中带目标规格的技能时,点座位=按序选技能目标
@@ -835,8 +856,7 @@ function App() {
   // F001 #6 出牌通道派生态
   const myState = players.find((p) => p.id === myPlayerId);
   const isMyPlayPhase = phase === 'play' && currentPlayerId === myPlayerId;
-  // operator bug③:主动弃牌只在弃牌阶段且轮到自己(引擎 playerDiscard 权威门禁的 UI 侧镜像)
-  const isMyDiscardPhase = phase === 'discard' && currentPlayerId === myPlayerId;
+  // isMyDiscardPhase 上移至订阅区(F012 批B:handleCardClick 引用 discardModeActive)
   const hasSpear = !!myState?.equip?.some((c) => c.name === '丈八蛇矛');
   // 蛇矛入口:轮到我出牌 + 装备丈八蛇矛 + 手牌至少 2 张(主卡+素材)
   const canEnterAsCardMode = isMyPlayPhase && hasSpear && (myState?.hand?.length ?? 0) >= 2;
@@ -849,6 +869,20 @@ function App() {
   }, [socketClient, addLogEntry]);
 
   const handleDiscard = useCallback(() => {
+    // F012 批B:多选态=req 可达时唯一通道(===req 确认门禁,欠选防误提交);
+    // 降级态(req 取不到)保留旧单选路径(AC-4 零硬依赖)
+    if (discardModeActive) {
+      if (!canConfirmDiscard(discardSelection, discardReq)) return;
+      const cardIds = discardSelection;
+      if (appMode === 'online' && socketClient) {
+        socketClient.emit({ type: 'discard', cardIds });
+      } else if (appMode === 'offline') {
+        handleOfflineAction({ type: 'discard', cardIds });
+      }
+      addLogEntry(`🗑️ 弃牌 ${cardIds.length} 张`);
+      setDiscardSelection([]);
+      return;
+    }
     if (!selectedCardId) return;
     if (appMode === 'online' && socketClient) {
       socketClient.emit({ type: 'discard', cardIds: [selectedCardId] });
@@ -856,7 +890,15 @@ function App() {
       handleOfflineAction({ type: 'discard', cardIds: [selectedCardId] });
     }
     addLogEntry(`🗑️ 弃牌: ${selectedCardId}`);
-  }, [socketClient, selectedCardId, appMode, handleOfflineAction, addLogEntry]);
+  }, [socketClient, selectedCardId, appMode, handleOfflineAction, addLogEntry, discardModeActive, discardSelection, discardReq, setDiscardSelection]);
+
+  // F012 批B:离相清窗——离开弃牌阶段时丢弃 discard 型 prompt(弃够 autoEnd 移交/
+  // 回合结束均触发;批B 清窗与 online 30s 超时 promptClosed 并存,dequeue 幂等)
+  useEffect(() => {
+    if (phase !== 'discard' && promptQueue[0]?.type === 'discard') {
+      dequeuePrompt();
+    }
+  }, [phase, promptQueue, dequeuePrompt]);
 
   const handleBackToMenu = useCallback(() => {
     if (socketClient) {
@@ -1016,7 +1058,8 @@ function App() {
           canPlay={canPlaySelected}
           asCardMode={asCardMode}
           showSpear={canEnterAsCardMode}
-          canDiscard={!!selectedCardId && isMyDiscardPhase}
+          canDiscard={discardModeActive ? discardSelection.length === discardReq : (!!selectedCardId && isMyDiscardPhase)}
+          discardProgress={discardModeActive ? discardProgressLabel(discardSelection, discardReq) : undefined}
           skills={heroes.find((h) => h.id === myHeroId)?.skills
             .filter((s) => s.type === 'active' || s.type === 'limited') ?? []}
           selectedSkill={selectedSkill}
