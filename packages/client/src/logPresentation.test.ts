@@ -1,12 +1,21 @@
 // 体验优化⑥(BACKLOG,operator 2026-09-04 指示「右侧游戏日志可读性太差」):v1 分类着色。
 // 分类纯函数单源(与组件分离,同 lineupUi 文化);批 2(operator 2026-09-05 裁定:
-// 时间戳+分组折叠,不做长文省略)——结构化 LogEntry/回合分组/折叠缺省规则纯函数。
+// 时间戳+分组折叠,不做长文省略)——结构化 LogEntry/回合分组/折叠缺省规则纯函数;
+// 批 3(operator 2026-09-05 指示「主语不要用玩家id,直接用武将名」)——对局事件
+// 文案 formatter 单源(两通道共用),主语经 registry 武将名化。
 import { describe, it, expect } from 'vitest';
 import {
   classifyLogTone,
   formatLogTime,
   groupLogEntriesByRound,
   groupExpanded,
+  resolvePlayerLabel,
+  formatPhaseLog,
+  formatCardUsedLog,
+  formatDamageLog,
+  formatHealLog,
+  formatDrawLog,
+  formatDeathLog,
   type LogEntry,
 } from './logPresentation';
 
@@ -111,5 +120,51 @@ describe('体验优化⑥批2:groupExpanded(缺省=历史收起/当前展开,ove
   it('override 优先于缺省:历史组可被展开,当前组可被收起', () => {
     expect(groupExpanded('r1', false, new Map([['r1', true]]))).toBe(true);
     expect(groupExpanded('r2', true, new Map([['r2', false]]))).toBe(false);
+  });
+});
+
+// ── 批 3:对局事件文案单源(主语武将名化) ─────────────────────
+
+// registry 真实武将(liubei=刘备/zhangfei=张飞)保证映射走 engine 单源
+const SEATS = [
+  { id: 'p1', heroId: 'liubei' },
+  { id: 'p2', heroId: 'zhangfei' },
+  { id: 'p3', heroId: 'not-a-hero' }, // 无名武将:回退玩家 id
+];
+
+describe('体验优化⑥批3:resolvePlayerLabel(玩家id→武将名,registry 单源)', () => {
+  it('有映射玩家解析武将名;未知玩家/无名武将回退原始 id 不抛', () => {
+    expect(resolvePlayerLabel(SEATS, 'p1')).toBe('刘备');
+    expect(resolvePlayerLabel(SEATS, 'p2')).toBe('张飞');
+    expect(resolvePlayerLabel(SEATS, 'p3')).toBe('p3');
+    expect(resolvePlayerLabel(SEATS, 'ghost')).toBe('ghost');
+  });
+  it('缺省 id → 空串(沿用既有 `${d.player || ""}` 语义)', () => {
+    expect(resolvePlayerLabel(SEATS, undefined)).toBe('');
+    expect(resolvePlayerLabel(SEATS)).toBe('');
+  });
+});
+
+describe('体验优化⑥批3:对局事件 formatter(两通道共用文案单源)', () => {
+  it('阶段行:阶段中文化+主语武将名化', () => {
+    expect(formatPhaseLog(SEATS, { phase: 'play', player: 'p1' })).toBe('📖 刘备 进入 出牌 阶段');
+  });
+  it('使用牌:主语+目标双武将名化(在线通道 targetIds);无目标不显示箭头段', () => {
+    expect(formatCardUsedLog(SEATS, { source: 'p2', cardName: '杀', targetIds: ['p1'] })).toBe(
+      '🃏 张飞 使用 杀 → 刘备',
+    );
+    expect(formatCardUsedLog(SEATS, { source: 'p1', cardName: '无中生有' })).toBe('🃏 刘备 使用 无中生有');
+    // 离线 poll 载荷无 targetIds 字段:同款无目标文案
+    expect(formatCardUsedLog(SEATS, { source: 'p1', cardName: '杀' })).toBe('🃏 刘备 使用 杀');
+  });
+  it('伤害行:无来源伤害(如闪电)主语空串沿用既有语义', () => {
+    expect(formatDamageLog(SEATS, { source: 'p2', target: 'p1', amount: 2 })).toBe('⚔️ 张飞 → 刘备 造成 2 点伤害');
+    expect(formatDamageLog(SEATS, { target: 'p1', amount: 3 })).toBe('⚔️  → 刘备 造成 3 点伤害');
+  });
+  it('治疗/摸牌/阵亡行主语武将名化', () => {
+    expect(formatHealLog(SEATS, { target: 'p1', amount: 1 })).toBe('💚 刘备 回复 1 点体力');
+    expect(formatDrawLog(SEATS, { player: 'p2', count: 2 })).toBe('🃏 张飞 摸了 2 张牌');
+    expect(formatDrawLog(SEATS, { player: 'p2' })).toBe('🃏 张飞 摸了 1 张牌');
+    expect(formatDeathLog(SEATS, { player: 'p3' })).toBe('💀 p3 阵亡');
   });
 });

@@ -1,7 +1,17 @@
+import { getHeroById } from '@sanguosha/engine';
+import { PHASE_LABELS } from './types';
+
 /**
  * 体验优化⑥(BACKLOG,operator 2026-09-04 指示「右侧游戏日志可读性太差」):
  * 日志分类纯函数单源——按条目 emoji 前缀/关键词映射视觉 tone,GameLog 渲染层
  * 消费为 class(sg-log__entry--{tone})。v1 零数据结构改动(addLogEntry 为 string)。
+ *
+ * 批 3(operator 2026-09-05 指示「日志主语不要用玩家id,直接用武将名」):
+ * 对局事件文案生成收编本模块(离线 poll/在线 socket 两通道共用单源,消除
+ * 既有双份模板漂移面)——事件 payload 的 source/player/target/playerId 经
+ * resolvePlayerLabel 映射武将名(registry 单源,PlayerSeat/formatHeroReplacedLog
+ * 同源),未知玩家/无名武将回退原始 id 不抛。room: 系事件(加入/断线/准备)不化——
+ * 选将阶段 players 尚无 heroId 映射,且 operator 点名的是对局事件面。
  *
  * 批 2(operator 2026-09-05 裁定:时间戳+分组折叠,不做长文省略):
  * - LogEntry{text,ts} 结构化——addLogEntry 唯一生产点打 ts,调用方 13 处零改动;
@@ -109,4 +119,74 @@ export function groupExpanded(
 ): boolean {
   const o = overrides.get(groupId);
   return o === undefined ? isLast : o;
+}
+
+// ── 批 3:对局事件文案单源(主语武将名化,operator 2026-09-05 指示) ──
+
+/** 事件主语解析的最小结构面(PlayerState 的 id/heroId 投影,结构类型防依赖环) */
+type PlayerLabelSource = ReadonlyArray<{ id: string; heroId: string }>;
+
+/**
+ * 玩家 id → 武将名(经 engine registry 单源,与 PlayerSeat/换将日志同源)。
+ * 无 id → 空串(沿用既有 `${d.player || ''}` 语义);未知玩家或无名武将 →
+ * 回退原始 id 不抛(与 formatHeroReplacedLog 降级同款)。
+ * 注:离线 poll 通道 state(新)先于 events(旧)处理,KOF 阵亡换将同批场景
+ * 主语可能呈现新将名(1s 粒度近似);在线 socket 通道无此漂移——v1 接受。
+ */
+export function resolvePlayerLabel(players: PlayerLabelSource, playerId?: string): string {
+  if (!playerId) return '';
+  const heroId = players.find((p) => p.id === playerId)?.heroId;
+  return (heroId && getHeroById(heroId)?.name) || playerId;
+}
+
+/** 📖 进入阶段(阶段名中文化 PHASE_LABELS 单源,未知值回退原值) */
+export function formatPhaseLog(
+  players: PlayerLabelSource,
+  d: { phase?: string; player?: string },
+): string {
+  const label = d.phase ? (PHASE_LABELS[d.phase] ?? d.phase) : '';
+  return `📖 ${resolvePlayerLabel(players, d.player)} 进入 ${label} 阶段`;
+}
+
+/** 🃏 使用牌(在线通道携带 targetIds→顺带武将名化目标;离线 payload 无此字段不显示) */
+export function formatCardUsedLog(
+  players: PlayerLabelSource,
+  d: { source?: string; cardName?: string; targetIds?: string[] },
+): string {
+  const targets = d.targetIds?.length
+    ? ` → ${d.targetIds.map((id) => resolvePlayerLabel(players, id)).join(', ')}`
+    : '';
+  return `🃏 ${resolvePlayerLabel(players, d.source)} 使用 ${d.cardName ?? ''}${targets}`;
+}
+
+/** ⚔️ 伤害(source 缺省=无来源伤害,主语空串沿用既有语义) */
+export function formatDamageLog(
+  players: PlayerLabelSource,
+  d: { source?: string; target?: string; amount?: number },
+): string {
+  return `⚔️ ${resolvePlayerLabel(players, d.source)} → ${resolvePlayerLabel(players, d.target)} 造成 ${d.amount ?? 0} 点伤害`;
+}
+
+/** 💚 回复体力 */
+export function formatHealLog(
+  players: PlayerLabelSource,
+  d: { target?: string; amount?: number },
+): string {
+  return `💚 ${resolvePlayerLabel(players, d.target)} 回复 ${d.amount ?? 0} 点体力`;
+}
+
+/** 🃏 摸牌(与使用牌 emoji 同族,tone 分类按文案全文不依赖本层) */
+export function formatDrawLog(
+  players: PlayerLabelSource,
+  d: { player?: string; count?: number },
+): string {
+  return `🃏 ${resolvePlayerLabel(players, d.player)} 摸了 ${d.count ?? 1} 张牌`;
+}
+
+/** 💀 阵亡 */
+export function formatDeathLog(
+  players: PlayerLabelSource,
+  d: { player?: string },
+): string {
+  return `💀 ${resolvePlayerLabel(players, d.player)} 阵亡`;
 }

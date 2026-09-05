@@ -768,6 +768,10 @@ export class Game {
     targetIds: string[] = [],
     opts?: UseAsOptions,
   ): Promise<{ success: boolean; result?: unknown }> {
+    // operator 实测(2026-09-05):胜利后仍能继续出牌——终局动作守卫(引擎单点权威,
+    // 对齐 playerDiscard 既有 `status !== 'running'` 门禁;client 胜利面板是体验面,
+    // 面板可绕过,引擎不可)
+    if (this.status === 'finished') return { success: false };
     const player = this.getPlayer(playerId);
     if (!player || player.isDead) return { success: false };
 

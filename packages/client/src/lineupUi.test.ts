@@ -24,15 +24,14 @@ describe('F007 批4:编队选将 UI 纯逻辑', () => {
     expect(isLineupMode('ranked')).toBe(false); // 未知值守卫,显式回落不猜
   });
 
-  it('formatHeroReplacedLog:武将名经 engine registry 单源解析(PlayerSeat 同源),未知名回退 id', () => {
+  it('formatHeroReplacedLog:武将名经 engine registry 单源解析(PlayerSeat 同源),未知名回退 id;批3:主语=前任武将名(非玩家id,事件自带字段防 poll 时序漂移)', () => {
     const line = formatHeroReplacedLog({
       playerId: 'player_1',
       prevHeroId: 'guanyu',
       newHeroId: 'zhangfei',
       remaining: 1,
     });
-    expect(line).toContain('player_1');
-    expect(line).toContain('关羽');
+    expect(line).toContain('关羽'); // 主语=换将者(前任武将名)
     expect(line).toContain('张飞');
     expect(line).toContain('1'); // 替补余量
 
@@ -42,6 +41,7 @@ describe('F007 批4:编队选将 UI 纯逻辑', () => {
       newHeroId: 'nope2',
       remaining: 0,
     });
+    expect(unknown).toContain('nope'); // 主语回退 id,不抛
     expect(unknown).toContain('nope2'); // 回退 id,不抛
   });
 });

@@ -16,6 +16,7 @@ import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
 import { LineupSelectOverlay } from './components/LineupSelectOverlay';
 import { RespondPanel } from './components/RespondPanel';
+import { VictoryOverlay } from './components/VictoryOverlay';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
@@ -25,8 +26,15 @@ import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, LINEUP_PICK_SIZE } from './lineupUi';
 import type { LogEntry } from './logPresentation';
+import {
+  formatPhaseLog,
+  formatCardUsedLog,
+  formatDamageLog,
+  formatHealLog,
+  formatDrawLog,
+  formatDeathLog,
+} from './logPresentation';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
-import { PHASE_LABELS } from './types';
 
 type GameMode = 'menu' | 'online' | 'offline' | 'editor';
 
@@ -88,11 +96,19 @@ function App() {
   const myPlayerId = useGameStore((state) => state.myPlayerId);
   const promptQueue = useGameStore((state) => state.promptQueue);
   const dequeuePrompt = useGameStore((state) => state.dequeuePrompt);
+  // 批②终局交互:game:over 落终局态,胜利面板+输入禁用据此渲染
+  const gameOver = useGameStore((state) => state.gameOver);
+  const setGameOver = useGameStore((state) => state.setGameOver);
 
   const addLogEntry = useCallback((entry: string) => {
     // 体验优化⑥批2:结构化 LogEntry——ts 在唯一生产点打,调用方零感知
     setGameLog((prev) => [...prev.slice(-50), { text: entry, ts: Date.now() }]);
   }, []);
+
+  // 体验优化⑥批3:日志主语武将名化——事件 handler 闭包读 ref 免依赖 players
+  //(socket listener 不随 players 变化重挂,防丢事件窗口);渲染期同步即最新快照
+  const playersRef = useRef<PlayerState[]>([]);
+  playersRef.current = players;
 
   // 砚砚 UX 修单①:挂载时探测本地服务(/health 经 vite 代理),不可达立即挂横幅——
   // 把「点开始游戏才在日志里炸 Failed to fetch」提前到进页面就明示。
@@ -200,23 +216,18 @@ function App() {
               enqueuePrompt(ev.data as GamePrompt);
             } else if (ev.event === 'game:phaseStart') {
               const d = ev.data as { phase?: string; player?: string };
-              // 体验优化②(BACKLOG): 阶段名中文化,未知值回退引擎原值
-              if (d.phase) addLogEntry(`📖 ${d.player || ''} 进入 ${PHASE_LABELS[d.phase] ?? d.phase} 阶段`);
+              // 体验优化②(BACKLOG): 阶段名中文化;批3:主语武将名化(formatter 单源)
+              if (d.phase) addLogEntry(formatPhaseLog(playersRef.current, d));
             } else if (ev.event === 'game:cardUsed') {
-              const d = ev.data as { source?: string; cardName?: string };
-              addLogEntry(`🃏 ${d.source || ''} 使用 ${d.cardName || ''}`);
+              addLogEntry(formatCardUsedLog(playersRef.current, ev.data as { source?: string; cardName?: string }));
             } else if (ev.event === 'game:damage') {
-              const d = ev.data as { source?: string; target?: string; amount?: number };
-              addLogEntry(`⚔️ ${d.source || ''} → ${d.target || ''} 造成 ${d.amount || 0} 点伤害`);
+              addLogEntry(formatDamageLog(playersRef.current, ev.data as { source?: string; target?: string; amount?: number }));
             } else if (ev.event === 'game:heal') {
-              const d = ev.data as { target?: string; amount?: number };
-              addLogEntry(`💚 ${d.target || ''} 回复 ${d.amount || 0} 点体力`);
+              addLogEntry(formatHealLog(playersRef.current, ev.data as { target?: string; amount?: number }));
             } else if (ev.event === 'game:draw') {
-              const d = ev.data as { player?: string; count?: number };
-              addLogEntry(`🃏 ${d.player || ''} 摸了 ${d.count ?? 1} 张牌`);
+              addLogEntry(formatDrawLog(playersRef.current, ev.data as { player?: string; count?: number }));
             } else if (ev.event === 'game:playerDied') {
-              const d = ev.data as { player?: string };
-              addLogEntry(`💀 ${d.player || ''} 阵亡`);
+              addLogEntry(formatDeathLog(playersRef.current, ev.data as { player?: string }));
             } else if (ev.event === 'game:heroReplaced') {
               // F007 批4:换将呈现 offline 轮询通道(与在线 socket 通道同构,家规)
               addLogEntry(formatHeroReplacedLog(ev.data as { playerId: string; prevHeroId: string; newHeroId: string; remaining: number }));
@@ -232,6 +243,8 @@ function App() {
               const d = ev.data as { winner?: string };
               clearPrompts();
               addLogEntry(`🏆 游戏结束！胜方: ${d.winner || '?'}`);
+              // 批②终局交互:落终局态(胜利面板+输入禁用),与在线 socket 通道同构
+              if (d.winner) setGameOver({ winner: d.winner });
             } else if (ev.event === 'game:actionResult') {
               const d = ev.data as { success?: boolean };
               if (!d.success) addLogEntry('❌ 操作失败');
@@ -244,7 +257,7 @@ function App() {
     }, 1000);
 
     return () => clearInterval(poll);
-  }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, addLogEntry]);
+  }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, setGameOver, addLogEntry]);
 
   useEffect(() => {
     if (!socketClient) return;
@@ -273,8 +286,8 @@ function App() {
 
     const handlePhaseStart = (data: { phase: string; player?: string }) => {
       if (data.phase) setPhase(data.phase);
-      // 体验优化②(BACKLOG): 阶段名中文化,未知值回退引擎原值
-      if (data.player) addLogEntry(`📖 ${data.player} 进入 ${PHASE_LABELS[data.phase] ?? data.phase} 阶段`);
+      // 体验优化②(BACKLOG): 阶段名中文化;批3:主语武将名化(formatter 单源)
+      if (data.player) addLogEntry(formatPhaseLog(playersRef.current, data));
     };
 
     const handlePrompt = (prompt: GamePrompt) => {
@@ -296,23 +309,23 @@ function App() {
     };
 
     const handleCardUsed = (data: { source: string; cardName: string; targetIds?: string[] }) => {
-      addLogEntry(`🃏 ${data.source} 使用 ${data.cardName}${data.targetIds?.length ? ` → ${data.targetIds.join(', ')}` : ''}`);
+      addLogEntry(formatCardUsedLog(playersRef.current, data));
     };
 
     const handleDamage = (data: { source: string; target: string; amount: number }) => {
-      addLogEntry(`⚔️ ${data.source} → ${data.target} 造成 ${data.amount} 点伤害`);
+      addLogEntry(formatDamageLog(playersRef.current, data));
     };
 
     const handleHeal = (data: { source: string; target: string; amount: number }) => {
-      addLogEntry(`💚 ${data.target} 回复 ${data.amount} 点体力`);
+      addLogEntry(formatHealLog(playersRef.current, data));
     };
 
     const handleDraw = (data: { player: string; count?: number }) => {
-      addLogEntry(`🃏 ${data.player} 摸了 ${data.count ?? 1} 张牌`);
+      addLogEntry(formatDrawLog(playersRef.current, data));
     };
 
     const handlePlayerDied = (data: { player: string }) => {
-      addLogEntry(`💀 ${data.player} 阵亡`);
+      addLogEntry(formatDeathLog(playersRef.current, data));
     };
 
     // F007 批4:换将呈现——日志可见性(武将名 registry 单源解析);新将数据刷新由
@@ -326,6 +339,8 @@ function App() {
       if (data?.winner) {
         // 胜方通知走日志(🏆)——error 通道是错误语义,正常终局走红横幅会误导(砚砚 F1 修单)
         addLogEntry(`🏆 游戏结束！胜方: ${data.winner}`);
+        // 批②终局交互:落终局态(胜利面板+输入禁用),与离线轮询通道同构
+        setGameOver({ winner: data.winner });
       }
     };
 
@@ -416,7 +431,7 @@ function App() {
     return () => {
       socket.removeAllListeners();
     };
-  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, addLogEntry]);
+  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, setGameOver, addLogEntry]);
 
   const handleConnect = useCallback((roomOverride?: string) => {
     const targetRoom = roomOverride || roomId;
@@ -869,6 +884,11 @@ function App() {
   return (
     <div className="sg-game">
       <div className="sg-game__main">
+        {/* 批②终局交互:胜利终局面板(全遮罩主区=输入禁用体验面;权威拒绝在 engine/驱动层守卫)。
+            侧栏日志不受遮罩(可回看本局);回菜单走 handleBackToMenu(断线+全态复位) */}
+        {gameOver && (
+          <VictoryOverlay winner={gameOver.winner} onBackToMenu={handleBackToMenu} />
+        )}
         {appMode === 'online' && heroChoices.length > 0 && !heroConfirmed && (
           isLineupMode(roomMode) ? (
             // F007 批4:1v1 轮换房走有序编队选(协议正路 room:selectLineup)

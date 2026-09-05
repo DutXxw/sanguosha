@@ -205,6 +205,12 @@ export class OfflineGameMode {
     // 而引擎 useCard 不校验回合归属,非本方回合的出牌会被越序受理。一律拒绝零副作用。
     if (this.game.getCurrentPlayer().id !== this.humanPlayerId) return false;
 
+    // 终局动作守卫(operator 实测 2026-09-05「胜利后还能继续出牌」):finished 后一切
+    // 主动动作(pass/useSkill 等引擎未单点收口的通道)一律拒绝零副作用——终局常发生
+    // 在胜者自己回合,上面的幽灵防线(非本方回合才拒)拦不住。引擎侧 useCard/
+    // playerDiscard 已有单点守卫,此处是驱动层第二道防线(与在线轴同构,家规)。
+    if (this.game.getStatus() === 'finished') return false;
+
     switch (action.type) {
       case 'playCard': {
         if (!action.cardId) return false;

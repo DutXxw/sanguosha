@@ -22,6 +22,11 @@ export interface PlayCardOpts {
   materialCardIds?: string[];
 }
 
+/** 终局态(胜利面板+输入禁用的单源;winner=引擎 Identity 阵营值,lord/rebel/spy) */
+export interface GameOverState {
+  winner: string;
+}
+
 export interface GameStore {
   players: PlayerState[];
   phase: string;
@@ -29,6 +34,9 @@ export interface GameStore {
   myPlayerId: string;
   promptQueue: GamePrompt[];
   error: string | null;
+  /** operator 实测(2026-09-05):终局交互缺失——game:over 落终局态,胜利面板据此渲染,输入面据此禁用 */
+  gameOver: GameOverState | null;
+  setGameOver: (over: GameOverState | null) => void;
   /** F001 #6: 多选目标(方天画戟多目标杀;普通牌 UI 层提示性限 1,权威校验在 server) */
   selectedPlayerIds: string[];
   selectedCardId: string | null;
@@ -69,6 +77,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   myPlayerId: '',
   promptQueue: [],
   error: null,
+  gameOver: null,
   selectedPlayerIds: [],
   selectedCardId: null,
   asCardMode: false,
@@ -108,6 +117,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   clearPrompts: () => set({ promptQueue: [] }),
 
   setError: (error) => set({ error }),
+
+  setGameOver: (over) => set({ gameOver: over }),
 
   togglePlayerSelection: (playerId) =>
     set((state) => ({
@@ -185,6 +196,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       currentPlayerId: '',
       promptQueue: [],
       error: null,
+      gameOver: null,
       selectedPlayerIds: [],
       selectedCardId: null,
       asCardMode: false,

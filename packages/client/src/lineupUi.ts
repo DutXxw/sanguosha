@@ -28,6 +28,9 @@ export function toggleLineupPick(lineup: string[], heroId: string, max = LINEUP_
  * 换将日志行(game:heroReplaced 呈现):武将名经 engine registry 单源解析
  * (PlayerSeat 同源,防两处漂移),未知名回退 id 不抛;新将数据刷新由 game:state
  * 全量同步承接(heroId/maxHp/hp 随状态下发),本函数只负责事件可见性。
+ * 批 3(operator 2026-09-05 指示日志主语武将名化):主语=换将者,用
+ * prevHeroId 解析(事件自带字段,离线 poll 的 state 先行刷新不产生时序漂移;
+ * 经 players 映射在同批场景会错误呈现新将名)。
  */
 export function formatHeroReplacedLog(data: {
   playerId: string;
@@ -36,7 +39,7 @@ export function formatHeroReplacedLog(data: {
   remaining: number;
 }): string {
   const nameOf = (id: string) => getHeroById(id)?.name ?? id;
-  return `🔄 ${data.playerId} 阵亡换将:${nameOf(data.newHeroId)} 上场(前任 ${nameOf(data.prevHeroId)},余 ${data.remaining} 名替补)`;
+  return `🔄 ${nameOf(data.prevHeroId)} 阵亡换将:${nameOf(data.newHeroId)} 上场(前任 ${nameOf(data.prevHeroId)},余 ${data.remaining} 名替补)`;
 }
 
 /**
