@@ -56,6 +56,15 @@ export class AutoResponseProvider implements ResponseProvider {
           if (peachIdx !== -1) {
             return { playerId: player.id, type: 'peach', card: player.hand[peachIdx] };
           }
+          // F010 批1:濒死自救权重——无桃才用酒(酒留作杀+1增益更有期望价值;
+          // 桃/酒对被救者等效回1)。wine 轴仅在濒死者本人窗存在(askForPeachInDying
+          // 差异化下发),本分支天然不会在他人窗触发;自救不受限一次门(引擎权威)。
+          if (prompt.cardFilter.types.includes('wine')) {
+            const wineIdx = player.hand.findIndex((c) => c.name === '酒');
+            if (wineIdx !== -1) {
+              return { playerId: player.id, type: 'peach', card: player.hand[wineIdx] };
+            }
+          }
         }
         return { playerId: player.id, type: 'none' };
       }
@@ -178,11 +187,17 @@ export class ResponseManager {
 
   // F001 #4-R2:player=应答者,dying=濒死者——话术必须指向濒死者本人,
   // 否则救人者会收到"你自己濒死了"(链升级后 player 不再是被救者)。
+  // F010 M1 语义②:窗轴差异化——仅濒死者本人的窗追加 wine 轴(官方"对自己
+  // 使用",他人不能用酒救人),client 据此不灰酒牌;桃/酒取舍由应答者自定,
+  // 合法性(本人轴+真在手)引擎 askForPeach 权威校验。
   async askForPeachInDying(player: Player, dying: Player, game: Game): Promise<CardResponse> {
+    const selfRescue = player.id === dying.id;
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${dying.name} 濒死，是否使用桃？`,
-      cardFilter: { types: ['peach'] },
+      message: selfRescue
+        ? `${dying.name} 濒死，是否使用桃（可用【酒】代替）？`
+        : `${dying.name} 濒死，是否使用桃？`,
+      cardFilter: { types: selfRescue ? ['peach', 'wine'] : ['peach'] },
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);

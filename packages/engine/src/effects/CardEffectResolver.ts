@@ -182,6 +182,8 @@ export class CardEffectResolver {
         return this.resolveDodge(ctx);
       case '桃':
         return this.resolvePeach(ctx);
+      case '酒':
+        return this.resolveWine(ctx);
       case '无中生有':
         return this.resolveExNihilo(ctx);
       case '决斗':
@@ -317,6 +319,14 @@ export class CardEffectResolver {
         return false;
       case '桃':
         return player.hp < player.maxHp;
+      case '酒': {
+        // F010 M1 语义①增益(F010-junzheng-deck-expansion.md):出牌阶段对自己使用
+        // (桃同款无目标轴,targets 忽略);每回合限一次=wineUsedThisTurn 门,回合边界
+        // 清理同 slashUsedThisTurn 先例(Game.nextTurn)。管家 review O-b 定案:濒死
+        // 自救走 Game.askForPeach 独立轴,不受本门约束。
+        if (targets.length > 0) return false;
+        return !((this.game.getExtraState('wineUsedThisTurn') as number) || 0);
+      }
       case '无中生有':
         return true;
       case '决斗':
@@ -450,10 +460,16 @@ export class CardEffectResolver {
     const { source, card, targets } = ctx;
     if (targets.length === 0) return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
 
+    // F010 M1:酒增益消费单点——本回合下一张【杀】伤害+1。消费语义=用即消耗:
+    // 被【闪】抵消同样消耗(官方"下一张杀"非"命中才耗");方天画戟多目标同享
+    //(增益挂"此杀"非单目标);借刀杀人被迫出杀同路径继承(持械者的下一张杀)。
+    const wineBonus = ((this.game.getExtraState('wineBonusPending') as number) || 0) > 0;
+    if (wineBonus) this.game.setExtraState('wineBonusPending', 0);
+
     // F001 Phase 2: 方天画戟多目标循环——对每个目标独立结算
     const totalDamageDealt: DamageInfo[] = [];
     for (const target of targets) {
-      const singleResult = await this.resolveSlashSingleTarget(source, card, target);
+      const singleResult = await this.resolveSlashSingleTarget(source, card, target, wineBonus);
       totalDamageDealt.push(...singleResult.damageDealt);
     }
 
@@ -465,11 +481,14 @@ export class CardEffectResolver {
   /**
    * F001 Phase 2: 方天画戟多目标时，对单个目标的杀结算。
    * 抽取为独立方法，供 resolveSlash 循环调用。
+   * F010 M1:wineBonus=酒增益(本回合下一张杀伤害+1),由 resolveSlash 单点
+   * 消费后透传——单目标内不改 extraState,多目标全享同一增益。
    */
   private async resolveSlashSingleTarget(
     source: Player,
     card: Card,
     target: Player,
+    wineBonus = false,
   ): Promise<UseCardResult> {
     const targetEvent = this.game.getEventBus().emit('cardTargeted', {
       source: source.id,
@@ -551,7 +570,7 @@ export class CardEffectResolver {
     const damageDealt: DamageInfo[] = [];
     if (!dodged) {
       const element = card.subType === 'fire' ? 'fire' as const : card.subType === 'thunder' ? 'thunder' as const : 'normal' as const;
-      const dmg: DamageInfo = { source: source.id, target: target.id, amount: 1, element, cardId: card.id, cardName: card.name };
+      const dmg: DamageInfo = { source: source.id, target: target.id, amount: wineBonus ? 2 : 1, element, cardId: card.id, cardName: card.name };
       // F001 #5 E2E 首跑发现(V2-D 同族断点):damage() 是 async(濒死链跨微任务),
       // 不 await 则 useCard 在濒死结算中途提前 settle——server 端 .then 广播的是
       // hp<=0 中间态,救活/死亡终态永不下发(socket 真实流实证)。与 V2-D 闪电
@@ -581,6 +600,22 @@ export class CardEffectResolver {
   private resolvePeach(ctx: UseCardContext): UseCardResult {
     const { source } = ctx;
     this.game.heal({ source: source.id, target: source.id, amount: 1 });
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
+  /**
+   * F010 M1 酒·语义①增益(批1):出牌阶段对自己使用——本回合下一张【杀】伤害+1。
+   * 双 extraState 轴生命周期刻意分离(单键会塌缩语义):
+   * - wineUsedThisTurn:限一次门,整回合保持(canUseCard 门面),回合边界清理;
+   * - wineBonusPending:待消费增益,resolveSlash 消费即清(被闪抵消同耗),回合边界同清。
+   * 分离原因:增益消费后同回合仍不得再出第二张酒(官方"每回合限一次"),两轴不同生命周期。
+   * 主卡守恒:酒非 keeper,resolve() 既有管廊结算后入弃牌堆(用后即弃)。
+   * 语义②濒死自救不在此处——走 Game.askForPeach 独立轴(O-b 定案),不设本状态。
+   */
+  private resolveWine(ctx: UseCardContext): UseCardResult {
+    const { source } = ctx;
+    this.game.setExtraState('wineUsedThisTurn', 1);
+    this.game.setExtraState('wineBonusPending', 1);
     return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
   }
 

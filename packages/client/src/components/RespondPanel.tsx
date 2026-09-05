@@ -24,6 +24,7 @@ const RESPONSE_CARD_LABELS: Record<string, string> = {
   dodge: '闪',
   slash: '杀',
   peach: '桃',
+  wine: '酒', // F010 批1:濒死自救窗(本人) wine 轴
   nullify: '无懈可击',
 };
 

@@ -345,6 +345,7 @@ export class AIDecisionEngine {
       '杀': 5,
       '闪': 4,
       '桃': 3,
+      '酒': 6, // F010 批1:增益在杀前(6>5)——先酒后杀,杀吃到+1;tryPlayCard 另有"有杀+射程内有敌"门
       '无中生有': 8,
       '过河拆桥': 7,
       '顺手牵羊': 7,
@@ -406,6 +407,17 @@ export class AIDecisionEngine {
     if (card.name === '闪电') {
       if (!this.shouldPlayLightning(player)) return null;
       return { type: 'playCard', cardId: card.id, targetIds: [] };
+    }
+    // F010 批1 AI 酒策略 v1:手里有杀且射程内有敌才增益——无后续杀/够不着目标
+    // =白耗限一次机会+一张牌(-EV)。priority 表酒(6)在杀(5)前,增益后下一循环
+    // 杀吃到 +1;增益目标轴=空(自用),canUseCard 的限一次门兜底。
+    if (card.name === '酒') {
+      if (!player.hand.some((c) => c.name === '杀')) return null;
+      const enemiesInRange = this.game
+        .getAlivePlayers()
+        .filter((p) => p.id !== player.id)
+        .some((e) => this.cardEffectResolver.isInRange(player, e));
+      if (!enemiesInRange) return null;
     }
     const targets = this.findBestTargets(player, card);
     if (!this.cardEffectResolver.canUseCard(player, card, targets)) {
@@ -561,6 +573,7 @@ export class AIDecisionEngine {
       '杀': 10,
       '闪': 8,
       '桃': 9,
+      '酒': 6, // F010 批1:攻击增益牌,非制衡废牌(>4 门槛天然保留)
       '无中生有': 7,
       '过河拆桥': 5,
       '顺手牵羊': 6,

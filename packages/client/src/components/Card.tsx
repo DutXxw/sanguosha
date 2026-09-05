@@ -34,6 +34,7 @@ const CARD_NAME_ALIASES: Record<string, string> = {
   slash: '杀',
   dodge: '闪',
   peach: '桃',
+  wine: '酒', // F010 批1:濒死自救窗(本人)types 含 wine——酒牌不灰可选
   nullify: '无懈可击', // operator 实测:无懈询问窗(types:nullify)原全灰选不中
   Equip: 'equip',
   Trick: 'trick',

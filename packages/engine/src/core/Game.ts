@@ -304,6 +304,10 @@ export class Game {
     this.eventBus.emit('roundEnd', { player: prevPlayer.id, round: this.roundNumber });
 
     this.setExtraState('slashUsedThisTurn', 0);
+    // F010 M1:酒限一次门+待消费增益随回合边界清理(slashUsedThisTurn 同构先例;
+    // 双轴生命周期见 CardEffectResolver.resolveWine 注释)
+    this.setExtraState('wineUsedThisTurn', 0);
+    this.setExtraState('wineBonusPending', 0);
     // 甲·离间:通用"出牌阶段限一次"态随回合移交重置(制衡等后续限一次技能同源复用)
     this.setExtraState(ONCE_PER_TURN_KEY, new Set<string>());
 
@@ -957,10 +961,18 @@ export class Game {
     // F001 V2-A 收口(#4 升级后仍单点权威):救命的桃必须真实在"应答者"手中。
     // 原实现对不在手的卡(idx===-1)跳过扣牌但仍 heal+return true,
     // 配合 server provider 跨区找卡可构成濒死无限白嫖链。
+    // F010 M1 语义②:酒当桃自救扩轴——官方"对自己使用"=仅濒死者本人可酒救
+    //(他人窗无 wine 轴+引擎权威双保险,桩/恶意 provider 在他人窗回酒同样被拒);
+    // 不受 wineUsedThisTurn 限一次门约束(管家 review O-b 定案:自救独立轴)。
+    // card 判空前置:应答 none/无牌响应的 card=undefined,须先挡(peach 同款短路序)。
+    const peachLike =
+      response.card !== undefined &&
+      (response.card.name === '桃' ||
+        (response.card.name === '酒' && responderId === dyingId));
     if (
       response.type === 'peach' &&
       response.card &&
-      response.card.name === '桃' &&
+      peachLike &&
       responder.hand.some((c) => c.id === response.card!.id)
     ) {
       const idx = responder.hand.findIndex((c) => c.id === response.card!.id);
