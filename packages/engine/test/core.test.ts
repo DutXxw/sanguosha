@@ -91,17 +91,17 @@ describe('Game — 5人身份局初始化', () => {
 });
 
 describe('标准版牌堆', () => {
-  it('应该有119张牌(标准108 + 军争兵粮寸断×3 + 军争酒×5 + 军争火攻×3 F010批2)', () => {
+  it('应该有127张牌(标准108 + 军争兵粮×3 + 酒×5 + 火攻×3 + 铁索×6 + 藤甲×2 F010批3)', () => {
     const deck = createStandardDeck();
-    expect(deck.length).toBe(119);
+    expect(deck.length).toBe(127);
   });
 
   it('应该能获取牌堆统计', () => {
     const stats = getDeckStats();
-    expect(stats.total).toBe(119);
+    expect(stats.total).toBe(127);
     expect(stats.basic).toBe(60);
-    expect(stats.trick).toBe(42);
-    expect(stats.equip).toBe(17);
+    expect(stats.trick).toBe(48);
+    expect(stats.equip).toBe(19);
   });
 });
 

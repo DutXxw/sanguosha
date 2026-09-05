@@ -86,6 +86,12 @@ export interface DamageInfo {
    */
   cardId?: string;
   cardName?: string;
+  /**
+   * F010 批3:连环传导伤害标记。铁索横置角色受属性伤害(fire/thunder)时,damage()
+   * 单点 hook 向其余横置角色广播同来源同渠道同属性同额伤害——广播伤害 derived=true,
+   * 不再触发二次传导(官方"传导伤害不触发新一轮传导"防 A-B-C 环递归,spec Risk 表)。
+   */
+  derived?: boolean;
 }
 
 export interface HealInfo {

@@ -15,6 +15,8 @@ export interface PlayerState {
   isCurrentPlayer: boolean;
   /** 甲·离间:技能目标轴前置引导用(game:state 随 engine Player 全量 spread 已下发,此处显式声明) */
   gender?: string;
+  /** F010 批3:连环状态(铁索横置)——PlayerSeat 🔗 标记消费;wire 随 engine Player 全量 spread */
+  isChained?: boolean;
 }
 
 export interface PlayCardOpts {

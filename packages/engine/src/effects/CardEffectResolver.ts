@@ -191,6 +191,8 @@ export class CardEffectResolver {
         return this.resolveDuel(ctx);
       case '火攻':
         return this.resolveFireAttack(ctx);
+      case '铁索连环':
+        return this.resolveIronChain(ctx);
       case '南蛮入侵':
         return this.resolveBarbarianInvasion(ctx);
       case '万箭齐发':
@@ -341,6 +343,12 @@ export class CardEffectResolver {
         // F010 M2(批2):任一**有手牌**的其他角色(无距离轴,官方);自指轴由
         // SELF_TARGET_FORBIDDEN 头部单源收口;目标无手牌=不可被火攻(官方口径)。
         return targets.length === 1 && targets[0].hand.length > 0;
+      }
+      case '铁索连环': {
+        // F010 M3(批3):1-2 名角色,**可含自己**(官方口径——铁索不在
+        // SELF_TARGET_FORBIDDEN 名单,横置/重置含自挂均合法);已横置目标=重置,
+        // 同样合法(官方"已横置的武将牌会被重置"),故无状态前置校验。
+        return targets.length >= 1 && targets.length <= 2;
       }
       case '南蛮入侵':
       case '万箭齐发':
@@ -506,6 +514,21 @@ export class CardEffectResolver {
     });
     if (targetEvent.cancelled) {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
+    }
+
+    // F010 M4(批3):藤甲佩戴者对普通【杀】无效(官方锁定技)——属性杀(subType
+    // fire/thunder)不免疫仍走正常结算;蛇矛转化杀 prepareAsPlay 显式置空 subType
+    // =普通杀,同受免疫(官方口径自洽)。杀照常打出消耗(下方 O1 管廊),效果无效
+    // 且不进闪窗(零响应)。与八卦阵分支互斥不叠加:藤甲分支在前,免疫即短路。
+    if (target.equipment.armor?.name === '藤甲' && !card.subType) {
+      this.game.getEventBus().emit('cardEffect', {
+        source: source.id,
+        target: target.id,
+        cardName: card.name,
+        negated: true,
+        armor: '藤甲',
+      });
+      return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
 
     const hasQinggang = source.equipment.weapon?.name === '青釭剑';
@@ -725,6 +748,37 @@ export class CardEffectResolver {
     return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
   }
 
+  /**
+   * F010 M3(批3):铁索连环——对 1-2 名目标逐个横置/重置切换(Player.isChained toggle)。
+   * 无懈窗由 resolve() 统一入口自动继承(trick 非 keeper 主卡守恒同管廊);传导语义
+   * 不在本方法——伤害发生时 Game.damage() 单点 hook 才是传导触发位(闪电/火攻/属性杀
+   * 全覆盖,见 resolveChainDamage)。
+   */
+  private resolveIronChain(ctx: UseCardContext): UseCardResult {
+    const { source, card, targets } = ctx;
+    if (targets.length === 0) {
+      return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+
+    for (const target of targets) {
+      this.game.getEventBus().emit('cardTargeted', {
+        source: source.id,
+        target: target.id,
+        cardId: card.id,
+        cardName: card.name,
+      });
+      target.isChained = !target.isChained;
+      this.game.getEventBus().emit('cardEffect', {
+        source: source.id,
+        target: target.id,
+        cardName: card.name,
+        chained: target.isChained, // true=横置 false=重置(client 状态标记消费)
+      });
+    }
+
+    return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+  }
+
   private async resolveBarbarianInvasion(ctx: UseCardContext): Promise<UseCardResult> {
     const { source, card } = ctx;
     const damageDealt: DamageInfo[] = [];
@@ -738,6 +792,18 @@ export class CardEffectResolver {
         cardId: card.id,
         cardName: card.name,
       });
+
+      // F010 M4(批3):藤甲佩戴者免疫南蛮入侵——不进响应窗、不吃伤(官方锁定技)
+      if (player.equipment.armor?.name === '藤甲') {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: player.id,
+          cardName: card.name,
+          negated: true,
+          armor: '藤甲',
+        });
+        continue;
+      }
 
       const response = await this.responseManager.askForSlashForBarbarian(player, this.game);
       // V2-F: 单点权威校验——伪造/错名杀 = 未出杀 → 吃 1 伤
@@ -767,6 +833,18 @@ export class CardEffectResolver {
         cardId: card.id,
         cardName: card.name,
       });
+
+      // F010 M4(批3):藤甲佩戴者免疫万箭齐发——同南蛮免疫轴
+      if (player.equipment.armor?.name === '藤甲') {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: player.id,
+          cardName: card.name,
+          negated: true,
+          armor: '藤甲',
+        });
+        continue;
+      }
 
       const response = await this.responseManager.askForDodgeForArrowRain(player, this.game);
       // V2-F: 单点权威校验——伪造/错名闪 = 未出闪 → 吃 1 伤

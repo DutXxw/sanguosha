@@ -234,6 +234,7 @@ function App() {
             equip: (p.equip ?? []) as CardType[],
             judgeCards: p.judgeCards as CardType[],
             isCurrentPlayer: p.id === state.currentPlayerId,
+            isChained: (p as { isChained?: boolean }).isChained ?? false,
           }));
           setPlayers(players);
           if (state.currentPhase) setPhase(state.currentPhase);
@@ -332,6 +333,7 @@ function App() {
         equip: p.equip as CardType[] | undefined,
         judgeCards: p.judgeCards as CardType[],
         isCurrentPlayer: (p.id || p.playerId) === state.currentPlayerId,
+        isChained: (p as { isChained?: boolean }).isChained ?? false,
       }));
       setPlayers(players);
       if (state.phase) setPhase(state.phase);
@@ -645,7 +647,9 @@ function App() {
     const hasFangtian = !!me?.equip?.some((c) => c.name === '方天画戟');
     const fangtianMulti = hasFangtian && me?.hand?.length === 1 && selectedCard?.name === '杀';
     const jiedaoDouble = selectedCard?.name === '借刀杀人';
-    if (!isChooseTarget && !fangtianMulti && !jiedaoDouble && selectedPlayerIds.length >= 1 && !selectedPlayerIds.includes(targetId)) {
+    // F010 批3:铁索连环 1-2 目标(可含自己——canTargetSelf 白名单外,引擎默认放行)
+    const tiesuoMulti = selectedCard?.name === '铁索连环';
+    if (!isChooseTarget && !fangtianMulti && !jiedaoDouble && !tiesuoMulti && selectedPlayerIds.length >= 1 && !selectedPlayerIds.includes(targetId)) {
       togglePlayerSelection(selectedPlayerIds[0]); // 先移除旧的
     }
     togglePlayerSelection(targetId);

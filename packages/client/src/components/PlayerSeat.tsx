@@ -99,6 +99,9 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
           {player.isCurrentPlayer && !disconnected && (
             <div className="sg-seat__badge sg-seat__badge--current">当前回合</div>
           )}
+          {player.isChained && (
+            <div className="sg-seat__badge sg-seat__badge--chained" title="连环状态：受到属性伤害将传导至其他横置角色">🔗连环</div>
+          )}
         </div>
       </div>
 

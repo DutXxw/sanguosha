@@ -564,26 +564,66 @@ export class Game {
     });
     if (event.cancelled) return false;
 
-    target.hp -= info.amount;
-    this.eventBus.emit('damageTaken', { ...info });
+    // F010 批3:连环状态快照须在扣血前取——死亡路径 killPlayer 会重置 isChained,
+    // 传导触发判定若用结算后的字段会漏掉"劈死横置起点"的官方传导场景。
+    const originChained = target.isChained;
+
+    // F010 批3 藤甲轴(M4):佩戴者受到的火焰伤害+1。挂 damage() 内单点——火攻 fire/
+    // 火杀(subType 轴)/闪电链路/连环传导 fire 全部天然覆盖;逐节点独立生效(传导
+    // 广播到每个节点再过本轴,官方"传导伤害对节点仍是一次受到的火焰伤害")。
+    const vineArmorBonus =
+      target.equipment.armor?.name === '藤甲' && info.element === 'fire' ? 1 : 0;
+    const dealtAmount = info.amount + vineArmorBonus;
+
+    target.hp -= dealtAmount;
+    // damageTaken/damageAfter 载荷携带实际伤害额(含藤甲+1)——官方"受到 X 点伤害后"
+    // 技能按实际伤害响应;damageBefore 保持声明额(技能干预在防具轴之前)。
+    this.eventBus.emit('damageTaken', { ...info, amount: dealtAmount });
 
     // V2-H 余留②:死亡路径标记——damageAfter 已由 enterDyingState 内前移 emit 时为 true
     let diedInDying = false;
 
     if (target.hp <= 0) {
-      diedInDying = await this.enterDyingState(target.id, info.source, info);
+      diedInDying = await this.enterDyingState(target.id, info.source, { ...info, amount: dealtAmount });
     }
 
     // V2-H 余留②(官方遗计口径):死亡路径的 damageAfter 已在 enterDyingState 内、
     // killPlayer 清牌前 emit(官方"受到伤害后"技能触发资格在伤害时判定,死亡清牌前
     // 结算——遗计摸入物随死亡清牌自然归弃牌堆,无尸体留牌);存活/救活路径在此 emit。
     if (!diedInDying) {
-      this.eventBus.emit('damageAfter', { ...info });
+      this.eventBus.emit('damageAfter', { ...info, amount: dealtAmount });
     }
     // V2-G:damageAfter 链(刚烈判定→替换窗→反噬)tracked,等落定再返回——
     // 调用方 await damage() 即观察到全部链式副作用(判定牌随机面已收敛为真牌面)
     await this.drainPendingChains();
+
+    // F010 批3 连环传导轴(M3):横置角色受到属性伤害(fire/thunder)→ 向其余横置角色
+    // 逐节点广播同来源同渠道同属性同额伤害 → 结算后全体解除。挂 damage() 尾部单点:
+    // 闪电 thunder(V2-D 正规链 L1148)/火攻 fire(批2)/未来属性杀天然覆盖,勿在
+    // resolveSlash 等调用方重复挂。derived 门=单次广播防 A-B-C 环递归(spec Risk 表);
+    // 触发时点在起点伤害完全结算(濒死响应/技能链落定)之后——官方逐节点顺序语义
+    // (管家 001655 观察+BWIKI 官方传导定义原文佐证)。
+    if (!info.derived && originChained && (info.element === 'fire' || info.element === 'thunder')) {
+      await this.resolveChainDamage(target, { ...info, amount: dealtAmount });
+    }
     return true;
+  }
+
+  /**
+   * F010 批3:连环传导单次广播。起点(含死亡路径)伤害结算完成后,按座次顺序
+   * (官方"逆时针依次"的引擎对应)对其余横置角色逐个走完整 damage() 链——
+   * 逐节点含濒死挂点(途中濒死先响应桃再继续传导,管家 001655 观察轴);
+   * derived=true 不再触发二次传导;全员结算后统一解除连环(spec Risk 表定案
+   * "触发即全体结算后全体重置")。
+   */
+  private async resolveChainDamage(origin: Player, payload: DamageInfo): Promise<void> {
+    const chainedOthers = this.getAlivePlayers().filter((p) => p.isChained && p.id !== origin.id);
+    for (const node of chainedOthers) {
+      if (node.isDead) continue; // 传导途中死亡边界(链式反噬等极端路径)
+      await this.damage({ ...payload, target: node.id, derived: true });
+    }
+    origin.isChained = false;
+    for (const node of chainedOthers) node.isChained = false;
   }
 
   heal(info: HealInfo): boolean {
@@ -605,6 +645,10 @@ export class Game {
 
     this.eventBus.emit('dieBefore', { player: playerId, killer: killerId });
     player.isDead = true;
+    // F010 批3:官方死亡=武将牌重置——横置/翻面随死亡解除(传导快照在 damage()
+    // 扣血前取,死亡起点的传导触发不受本重置影响)
+    player.isChained = false;
+    player.isTurnedOver = false;
     this.eventBus.emit('dieAfter', { player: playerId, killer: killerId });
 
     this.discardCards(playerId, player.hand.map((c) => c.id));

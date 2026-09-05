@@ -46,6 +46,9 @@ export const AI_WEAPON_VALUES: Record<string, number> = {
  */
 export const AI_ARMOR_VALUES: Record<string, number> = {
   '八卦阵': 6,
+  // F010 批3:藤甲防护面强于八卦阵(普杀免疫+南蛮万箭免疫,仅属性杀/火伤+1 弱点)
+  // ——军争环境火伤源增多(火攻/火杀)后 +1 轴有代价,取 7 略高于八卦阵。
+  '藤甲': 7,
 };
 
 /** 装备价值:武器/防具查表(表外新装备保守给最低档,护栏测试会先拦),马为常量分支 */
@@ -359,6 +362,7 @@ export class AIDecisionEngine {
       '闪电': 1,
       '乐不思蜀': 6,
       '兵粮寸断': 6,
+      '铁索连环': 3, // F010 批3:布局牌不抢窗口——为火攻/闪电创造传导面,无即时收益
     };
 
     return [...hand].sort((a, b) => {
@@ -449,6 +453,26 @@ export class AIDecisionEngine {
     return enemies > allies + 1;
   }
 
+  /**
+   * F010 批3:铁索 AI 目标决策(public 供测试)。v1 保守策略——只横置未横置的敌人、
+   * 最多 2 个、最弱优先(killValue 同杀评分:(maxHp-hp)*2-hand)。横置是布局牌:
+   * 为团队属性伤害(火攻/闪电)创造传导面;未横置过滤避免 AI 浪费铁索重置自己的敌人
+   *(反而帮对方解除传导暴露)。
+   */
+  decideIronChainTargets(player: Player): Player[] {
+    const enemies = this.filterEnemies(
+      player,
+      this.game.getAlivePlayers().filter((p) => p.id !== player.id),
+    );
+    return enemies
+      .filter((e) => !e.isChained)
+      .sort(
+        (a, b) =>
+          (b.maxHp - b.hp) * 2 - b.hand.length - ((a.maxHp - a.hp) * 2 - a.hand.length),
+      )
+      .slice(0, 2);
+  }
+
   private findBestTargets(player: Player, card: Card): Player[] {
     const alive = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
 
@@ -510,6 +534,10 @@ export class AIDecisionEngine {
         const target = this.findMostDangerousEnemy(player, inRange);
         return target ? [target] : [];
       }
+      case '铁索连环':
+        // F010 批3 v1 保守:只横敌人(最多 2 个,最弱优先)——横自己/队友无收益,
+        // 重置轴(对已横置队友解除)v1 AI 不建模(官方合法,AI 策略面留 v2)。
+        return this.decideIronChainTargets(player);
       case '闪电': {
         return [];
       }
@@ -586,6 +614,7 @@ export class AIDecisionEngine {
       '无懈可击': 6,
       '闪电': 1,
       '乐不思蜀': 5,
+      '铁索连环': 3, // F010 批3:低价值可制衡(无属性伤害联动时收益延迟)
     };
     if (card.type === 'equip') return 7;
     return values[card.name] ?? 2;

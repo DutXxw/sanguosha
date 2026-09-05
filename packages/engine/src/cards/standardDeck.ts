@@ -64,6 +64,9 @@ add('五谷丰登', 'club', [3], 'trick', 'immediate');             // 1
 // 火攻(军争篇 F010 批2):♥2 ♥3 ♦Q 共 3 张(均红;2026-09-05 四源原文复核,spec M2;立项摘要层口径 ♥2♥12♦12 有误已修正)
 add('火攻', 'heart', [2, 3], 'trick', 'immediate');             // 2
 add('火攻', 'diamond', [12], 'trick', 'immediate');             // 1
+// 铁索连环(军争篇 F010 批3):♠J♠Q ♣10♣J♣Q♣K 共 6 张(均黑;四源原文定案 2026-09-05,spec M3)
+add('铁索连环', 'spade', [11, 12], 'trick', 'immediate');       // 2
+add('铁索连环', 'club', [10, 11, 12, 13], 'trick', 'immediate'); // 4
 
 // 延时锦囊
 add('闪电', 'spade', [1], 'trick', 'delay');                    // 1
@@ -75,7 +78,7 @@ add('乐不思蜀', 'club', [6], 'trick', 'delay');                 // 1
 add('兵粮寸断', 'spade', [10], 'trick', 'delay');               // 1
 add('兵粮寸断', 'club', [4, 5], 'trick', 'delay');              // 2
 
-// === 装备牌 (17) ===
+// === 装备牌 (19,军争批3藤甲+2 → 19) ===
 // 武器 (9): 不含EX扩展(寒冰剑/仁王盾)
 add('诸葛连弩', 'spade', [1], 'equip', 'weapon', 1);           // 1
 add('诸葛连弩', 'club', [1], 'equip', 'weapon', 1);            // 1
@@ -87,9 +90,12 @@ add('贯石斧', 'club', [5], 'equip', 'weapon', 3);              // 1
 add('方天画戟', 'diamond', [12], 'equip', 'weapon', 4);        // 1
 add('麒麟弓', 'heart', [5], 'equip', 'weapon', 5);             // 1
 
-// 防具 (2)
+// 防具 (4,军争批3藤甲+2)
 add('八卦阵', 'spade', [2], 'equip', 'armor');                  // 1
 add('八卦阵', 'club', [2], 'equip', 'armor');                   // 1
+// 藤甲(军争篇 F010 批3):♠2♣2 共 2 张(均黑;四源原文定案 2026-09-05——立项误作"♣2♦2 一黑一红"已修正,spec M4)
+add('藤甲', 'spade', [2], 'equip', 'armor');                    // 1
+add('藤甲', 'club', [2], 'equip', 'armor');                     // 1
 
 // +1马 (3)
 add('绝影', 'spade', [5], 'equip', 'horsePlus');                // 1

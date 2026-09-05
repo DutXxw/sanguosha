@@ -204,6 +204,11 @@
   color: var(--sg-color-selected);
 }
 
+/* F010 批3:铁索连环状态标记 */
+.sg-seat__badge--chained {
+  color: #8b5cf6;
+}
+
 .sg-seat__zones {
   display: flex;
   gap: var(--sg-space-2);
