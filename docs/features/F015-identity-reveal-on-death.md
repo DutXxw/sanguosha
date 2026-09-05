@@ -8,7 +8,7 @@ created: 2026-09-06
 
 # F015: 身份局阵亡亮身份（体验优化⑮）
 
-> Status: 已落地待审(2026-09-06 单批交付,红先绿后,全仓 852 绿+四包 typecheck 零错) | Owner: 宪宪_研发
+> Status: 已放行(管家 review 001875,2026-09-06)待 operator 目验 | Owner: 宪宪_研发
 
 ## Why
 
@@ -44,6 +44,8 @@ operator 12:46 诉求（001788 同批登记）：「身份局内，玩家阵亡�
 - **OQ 定案**：OQ-1 引擎附载（单行 killPlayer 唯一出口覆盖）/ OQ-2 双面同批 / OQ-3 新建 IDENTITY_LABELS（gameOverUi.ts）/ OQ-4 金底黑字文字徽标（sg-seat badge 家族第 4 成员）——全按推荐落点。
 - **坑记（家族第 N 例：跨包解析走 dist）**：server e2e 首跑红（wire payload identity=undefined）——根因=server 解析 `@sanguosha/engine` 走 `dist/index.js`（构建产物停在我的 engine 改动前），非代码错；`pnpm --filter @sanguosha/engine build` 重建后全绿。改 engine 后跑 server 测试须先重建 engine dist。
 - **测试账**：engine 520（+3）/ client 158（+10：formatDeathLog 3+IDENTITY_LABELS 2+徽标 renderToString 5）/ server 174（两死亡流用例内扩断言不增数）= **852 绿**；四包 typecheck 零错。
+- **review 裁定（管家 001875）**：放行 ✅——commit 直读亲验 + 全仓独立复跑成立，门禁改判程序合规确认（可逆自决）；非阻塞观察①留观：kof 换将「阵亡+换将」双日志若 operator 觉冗余，属 F007 旧呈现话题另开条目，非 F015 面。
+- **AC-6 目验注记**：目验前需重启 `dev:server`——后端非 watch，现跑进程仍是 F015 前代码；engine dist 已重建，重启即生效。vite 前端自动跟随（HMR/页面重载）。
 
 ## Dependencies
 
