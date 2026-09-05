@@ -136,9 +136,8 @@ export class Game {
     // phaseStart:end/英姿 phaseStart:draw)在真实对局流中可达的前提。此前构造器
     // 只挂五事件(damageAfter/cardResolved/healAfter/judgeBefore/judgeAfter),
     // 一切 phase 触发型技能静默不触发(operator 实测「貂蝉的闭月没有生效」根因;
-    // 与 V2-D 判定锦囊「监听改显式调用」同构的可达性缺口族)。手动技(仁德/制衡/
-    // 离间/缔盟/好施等 trigger 仅是时机装饰)不被自动结算的门禁收在 canTrigger 侧
-    // (phase 事件面 type 过滤),本挂载点全量分发。
+    // 与 V2-D 判定锦囊「监听改显式调用」同构的可达性缺口族)。手动技门禁与相位
+    // 归属过滤(P1)收在 triggerSkills 分发点,本挂载点全量分发。
     this.eventBus.on('phaseStart', (event) => {
       this.triggerSkills(event);
     });
@@ -1027,21 +1026,30 @@ export class Game {
   }
 
   private triggerSkills(event: import('../events/EventBus.js').GameEvent): void {
-    // 2026-09-05 闭月批:phase 事件面手动技门禁——自动触发通道只放行 passive/locked。
-    // active/zhu 等手动技(仁德/制衡/离间/缔盟/好施/黄天…)的 trigger 字段仅是时机
-    // 装饰,真实发动走手动通道(handleHumanAction useSkill);不门禁则挂载后
-    // phaseStart:play 全族被自动结算(自动弃牌+自动选目标=行为灾难)。
-    // 门禁收在事件分发点而非 canTrigger:手动通道(OfflineGameMode/OfflineAIPlayer
+    // 2026-09-05 闭月批:phase 事件面双门禁——①手动技门禁(只放行 passive/locked)
+    // +②相位归属过滤(P1,砚砚 review 退回修:谁的相位谁触发)。
+    // ①active/zhu 等手动技(仁德/制衡/离间/缔盟/好施/黄天…)的 trigger 字段仅是
+    //   时机装饰,真实发动走手动通道(handleHumanAction useSkill);不门禁则挂载后
+    //   phaseStart:play 全族被自动结算(自动弃牌+自动选目标=行为灾难)。zhu/
+    //   awakening 相位技如需自动触发需另行设计通道(官方未见先例,显式优于隐式)。
+    // ②PhaseMachine 事件 data 无玩家身份,不过滤则任何玩家相位推进触发全场同名
+    //   被动技(英姿=每圈在每人摸牌阶段+1,闭月同放大)——官方 phase 触发技均为
+    //   自己相位的语义(英姿=自己的摸牌阶段,闭月=自己的结束阶段)。currentPlayer
+    //   为 null(终局/回合间隙)不触发任何人=安全默认;将来若有「他人相位」例外技
+    //   (官方未见),走显式 filter 逃生舱(filter.anyTarget 同款哲学)。
+    // 双门禁收在事件分发点而非 canTrigger:手动通道(OfflineGameMode/OfflineAIPlayer
     // useSkill 前置)复用 canTrigger 做 trigger 匹配校验,门禁放 canTrigger 会把
     // 手动发动一并拦死(server offline.test 制衡 2 红实证);亦不触碰既有五事件
-    // 在线触发链(救援 zhu/healAfter 等)。
+    // 在线触发链(救援 zhu/healAfter、鬼才/鬼道跨人判定等)。
     const isPhaseEvent = event.type === 'phaseStart' || event.type === 'phaseEnd';
+    const phaseOwnerId = isPhaseEvent ? this.getCurrentPlayer()?.id : undefined;
     for (const player of this.players) {
       if (player.isDead) continue;
       const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
       if (!hero) continue;
       for (const skill of hero.skills) {
         if (isPhaseEvent && skill.type !== 'passive' && skill.type !== 'locked') continue;
+        if (isPhaseEvent && player.id !== phaseOwnerId) continue;
         // V2-H:传入持有者 id——canTrigger 据此对 damageAfter 族做"被打者本人"过滤
         if (this.skillResolver.canTrigger(skill.id, event, player.id)) {
           // 甲·离间起 resolve 可返回 Promise(async handler)——本分发上下文是同步

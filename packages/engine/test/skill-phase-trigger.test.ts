@@ -30,6 +30,18 @@ function twoPlayerGame(heroA: string, heroB: string): Game {
   return game;
 }
 
+/** 3 人局布景(P1 相位归属轴,砚砚 review `48d6092` 退回):seat0=lord 先行,current=p0 */
+function threePlayerGame(heroIds: [string, string, string]): Game {
+  const players: PlayerConfig[] = [
+    { id: 'p0', name: 'A', heroId: heroIds[0], faction: 'shu' },
+    { id: 'p1', name: 'B', heroId: heroIds[1], faction: 'wu' },
+    { id: 'p2', name: 'C', heroId: heroIds[2], faction: 'qun' },
+  ];
+  const game = new Game({ players, mode: 'identity-5' });
+  game.start();
+  return game;
+}
+
 /** 推进当前玩家的弃牌相位到结束相位(闭月官方触发点=结束阶段开始时) */
 function advanceToDiscardEnd(game: Game): void {
   game.getPhaseMachine().jumpTo('discard');
@@ -92,5 +104,41 @@ describe('phase 事件面手动技门禁(挂载后 active/zhu 不被自动触发
     for (const p of others) {
       expect(p.isDead).toBe(false); // 无强制决斗结算痕迹
     }
+  });
+});
+
+// P1 相位归属过滤(砚砚 review `48d6092` 退回修):PhaseMachine 事件 data 无玩家
+// 身份,挂载后任何玩家相位推进都会触发全场同名被动技——周瑜在别人摸牌阶段也摸
+// (每圈+4)、貂蝉在别人结束阶段也摸。归属轴此前零覆盖(既有用例全 2 人局且
+// 持有者=当前玩家),红先绿后补轴。
+describe('P1 相位归属:phase 触发窗只属于当前行动者', () => {
+  it('RED:非当前玩家的摸牌阶段不触发其英姿(周瑜不在 p0 摸牌阶段摸牌)', () => {
+    const game = threePlayerGame(['liubei', 'zhouyu', 'diaochan']); // current=p0 刘备
+    const zhouyu = game.getPlayer('p1')!;
+    const before = zhouyu.hand.length;
+
+    game.getPhaseMachine().jumpTo('draw'); // p0 的摸牌阶段开始
+
+    expect(zhouyu.hand.length).toBe(before); // 归属过滤:周瑜不触发
+  });
+
+  it('RED:非当前玩家的结束阶段不触发其闭月(貂蝉不在 p0 结束阶段摸牌)', () => {
+    const game = threePlayerGame(['liubei', 'zhouyu', 'diaochan']); // current=p0 刘备
+    const diaochan = game.getPlayer('p2')!;
+    const before = diaochan.hand.length;
+
+    game.getPhaseMachine().jumpTo('end'); // p0 的结束阶段开始
+
+    expect(diaochan.hand.length).toBe(before); // 归属过滤:貂蝉不触发
+  });
+
+  it('持有者=当前行动者正常触发:多人局不误伤(p0 貂蝉自己结束阶段摸1)', () => {
+    const game = threePlayerGame(['diaochan', 'zhouyu', 'caocao']); // current=p0 貂蝉
+    const diaochan = game.getPlayer('p0')!;
+    const before = diaochan.hand.length;
+
+    game.getPhaseMachine().jumpTo('end'); // p0 自己的结束阶段开始
+
+    expect(diaochan.hand.length).toBe(before + 1); // 正常触发
   });
 });
