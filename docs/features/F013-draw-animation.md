@@ -8,7 +8,7 @@ created: 2026-09-05
 
 # F013: 摸牌动画（观察区 ⑭ 立项）
 
-> Status: **spec 立项待审 2026-09-05**——operator 12:40 UTC 点名（「摸牌也加个和出牌类似的动画吧,从排队摸到手牌里,只是牌面是暗着的」,管家 ⑭ 登记 `fc6e88e`）;侦察实证事件锚已上 wire 但**载荷形状有两处既有缺陷与主诉求合流**（在线 drawAfter 载荷泄漏面 + 摸牌日志恒 1 张 bug）,批A wire 脱敏一举三得 | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
+> Status: **批A+批B 已落地待审 2026-09-05**——spec 放行（管家 001797,侦察 9/9 实锤+O-1 口径补全已落）后单批交付:批A `3f23a6b`（两通道 emit 单层脱敏 {player,count}+泄漏护栏双轴测试,server 169 绿）+ 批B `0c3a797`（drawAnimation 单槽纯函数+DrawAnimationLayer 牌背飞行+App 双点接线+CSS 错峰/reduced-motion,client 145 绿）;全仓 **825 绿**（engine 511/server 169/client 145）+四包 typecheck 零错+build 过 | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
 
 ## Why
 
@@ -70,13 +70,13 @@ operator 三条动画诉求的第三条（F009 出牌 / F011 判定 / 本条摸�
 
 ## AC
 
-- AC-1 两通道 `game:draw` 载荷=`{player, count}` 且**不含 cards 字段**（泄漏面关闭,护栏测试钉死;offline/online 双轴;count===cards.length 形状断言）
-- AC-2 摸牌日志显示真实张数（摸 2 显示 2——恒 1 bug 关闭,批A 顺带收益）
-- AC-3 摸牌时牌背自视口中央飞向对应玩家座位（data-player-id 锚）,全程 face-down 不泄漏牌面（含自己摸牌）
-- AC-4 count>1 错峰呈现（OQ4 推荐案,CSS delay 零 JS 计时器）
-- AC-5 reduced-motion 降级瞬显（信息不丢:日志面保真）
-- AC-6 双通道各自接线调同一 enqueue 纯函数（接线保真=review 亲验+实机目验）
-- AC-7 回菜单复位（挂载层卸载/清态,F009 O1 同款）
+- AC-1 ✅ 两通道 `game:draw` 载荷=`{player, count}` 且**不含 cards 字段**（泄漏面关闭,护栏测试钉死;offline/online 双轴——`f013-draw-sanitize.test.ts` 2 用例,夹具钉开局发牌 4 张/KOF 首回合摸 1 事实）
+- AC-2 ✅ 摸牌日志显示真实张数（count 真值到达,formatDrawLog 既有钉 logPresentation.test L168-169 承接——零改动闭环）
+- AC-3 ✅ 摸牌时牌背自视口中央飞向对应玩家座位（measureSeatCenterOffset 复用,data-draw-player 契约）,全程 face-down 不泄漏牌面（含自己摸牌——渲染契约钉 sg-card-back 零牌面节点;飞行实机面随 operator 目验）
+- AC-4 ✅ count>1 错峰呈现（animation-delay 150ms 零 JS 计时器,渲染契约钉 delay 内联）
+- AC-5 ✅ reduced-motion 降级瞬显（CSS @media:无飞行过渡,牌背瞬现目标座位驻留,信息不丢=日志面保真）
+- AC-6 ✅ 双通道各自接线调同一 enqueue 纯函数（App offline poll/online handleDraw 双点,接线保真=review 亲验+实机目验）
+- AC-7 ✅ 回菜单复位（handleBackToMenu setDrawAnim(empty),三动画层复位惯例齐）
 
 ## 批次与验证
 
