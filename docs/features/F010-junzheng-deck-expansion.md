@@ -96,7 +96,8 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 - **批1（酒）✅ 已落地待审**（`98d7a8d`，author 2026-09-05）：M1 全语义 + AI 决策面（自救权重无桃才用酒/增益门=有杀且射程内有敌，priority 酒6>杀5）+ AC-1/2 + 牌堆 +5（116 张）；红先绿后 15 用例（wine.test.ts），全仓 724 绿+四包 typecheck 零错+build 过；坑记档：杀限一次门拒同回合第二杀（消耗语义测试需连弩夹具）、askForPeach card 判空前置。**⚠️ 口径修正**：酒 ♥3 → ♦9（2026-09-05 四源原文复核，机制面零影响，牌堆数据+口径断言随修正 commit）
 - **批2（火攻）✅ 已落地待审**（author 2026-09-05）：M2 全链 + 双交互窗（展示窗复用 chooseFromRevealed+title / 弃牌窗 respondCard all+suits，三 provider 通道全通——SocketResponseProvider 通用路径零改动）+ AI 双轴（Auto/Offline 两通道 suits 分支同策略）+ AC-3 + 牌堆 +3（119 张）；红先绿后 15 用例（fireattack.test.ts，10 红起），全仓 739 绿（engine 462/server 165/client 112）+ 四包 typecheck 零错 + build 过；坑记档：全链守恒断言须避开奸雄目标（曹操 damageAfter 主卡认领轴会让 fa1 直入其手牌，引擎正确行为——测试夹具换孙权）；火攻 3 张均红，同花色弃牌窗天然高命中。**⚠️ 口径修正**：火攻 ♥12 → ♥3（同上四源复核，机制面零影响，数据+断言随修正 commit）
 - **批3（铁索+藤甲）✅ 已落地待审**（author 2026-09-05）：M3 传导 hook 挂 Game.damage() 尾部单点（闪电 thunder/火攻 fire 天然覆盖；derived 单次广播防递归；originChained 扣血前快照保死亡起点传导）+ M4 藤甲三轴（resolveSlashSingleTarget 前置短路零闪窗 / AOE 双分支免疫 / damage() vineArmorBonus 单点逐节点独立生效）+ 铁索 resolve（toggle+cardEffect chained 事件，无懈窗/O1 主卡管廊自动继承）+ AI（decideIronChainTargets 只横未横置敌人≤2 最弱优先/priority 3/cardValue 3/藤甲防具值 7——AI_ARMOR_VALUES 护栏抓漏入表）+ client（tiesuo 1-2 目标多选白名单/PlayerSeat 🔗连环 badge/isChained wire 透传）+ AC-4/5/6 + 牌堆 +8（127 张）；红先绿后 23 用例（ironchain 15+vinearmor 9 交叉，19 红起），全仓 **762 绿**（engine 485/server 165/client 112）+ 四包 typecheck 零错 + build 过；坑记档：AC-6 断言推进 3 处随批次（批1/批2 口径行同步）+ BWIKI 铁索牌面原文含**重铸轴**（v1 不做，OQ4 留档）。**口径前置复核 ✅（四源原文定案）**：铁索 ♠J♠Q♣10♣J♣Q♣K、藤甲 ♠2♣2（均黑）
-- **批4（属性杀，OQ1 定夺）**：M5 + 藤甲/铁索属性交互测试 + AC-6 收口 + 牌堆 +14
+- **批3 review 修复 ✅（管家 001696 B1/B2，author 2026-09-05）**：青釭剑×藤甲交互缺失两处——B1 藤甲普杀免疫分支补 `!hasQinggang` 排除（与八卦阵分支同构，官方 FAQ「藤甲三轴对青釭剑杀全不发动」）；B2 Game.damage 藤甲+1 补来源压制（非 derived + cardName==='杀' + 来源持青釭剑三条件——传导伤害独立新结算不受压制、火攻/AOE 照常 +1）。红先绿后 3 用例（vinearmor.test.ts 青釭剑×藤甲 describe，3 红起），全仓 **765 绿**（engine 488/server 165/client 112）+ 四包 typecheck 零错 + build 过
+- **批4（属性杀，OQ1 定夺）**：M5 + 藤甲/铁索属性交互测试 + **青釭剑×新防具普查用例（review O-3，见 Risk 表）** + AC-6 收口 + 牌堆 +14
 
 ## Risk
 
@@ -107,6 +108,7 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 | 火攻人类双窗 provider 时序 | 单发事件监听先于触发注册（E2E 三教训在案）；AI 轴先行验证全链 |
 | 藤甲与既有防具面 | armor 槽唯一互斥（装备唯一性既有语义）；八卦阵路径零改动 |
 | 铁索 × 闪电交互 | 闪电 thunder 已走正规 damage 链（V2-D）——传导 hook 挂 damage() 内自然覆盖，既有 274 判定用例回归面 |
+| 新防具×既有防具/武器交互面（批3 review O-3 根因：青釭剑×藤甲两处缺失同源） | 批4 落码时补「青釭剑×新防具」普查矩阵用例（八卦阵先例 effects.test L256-270）；后续新防具分支对照既有防具同构自检 |
 | 口径版本差异 | 批3 复核已完成（四源原文定案，见官方口径节）；批4 落码前属性杀仍逐张 BWIKI **原文层**复核（API 直拉/页面亲读，禁用搜索摘要转述）；冲突即 spec 修订再落码 |
 
 ## Open Questions
