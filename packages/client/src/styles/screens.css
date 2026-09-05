@@ -957,3 +957,86 @@
     animation: none;
   }
 }
+
+/* ── F011 批1:判定动画层(中央翻牌 + 结果展示) ─────────────
+   与 F009 出牌动画层同位同族(fixed 中央锚点同款 150 侧栏常量/42%vh;
+   pointer-events 恒 none AC-3;aria-hidden 装饰层)。单槽覆盖后到优先
+   (判定低频,独立于出牌队列防互挤);z-index 55 略高出牌层 50——叠影
+   (技能判定×出牌同瞬)时判定结果优先可见(OQ3)。翻牌 400ms rotateY+
+   驻留由 App 计时 1000ms 控制(OQ1:400 翻牌+600 结果阅读);花色符号
+   JUDGE_SUIT_ICONS 单源(logPresentation 导出,O-1);reduced-motion 降级
+   见下方同族块。 */
+.sg-judge-anim {
+  position: fixed;
+  left: calc(50% - 150px);
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.sg-judge-anim__card {
+  min-width: 120px;
+  padding: 14px 26px;
+  border: 2px solid var(--sg-gray-4, #7f8c8d);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: var(--sg-shadow-lg);
+  font-size: 26px;
+  font-weight: bold;
+  text-align: center;
+  color: var(--sg-gray-5);
+  animation: sg-judge-flip 400ms ease-out;
+}
+
+.sg-judge-anim__face {
+  margin-left: 8px;
+}
+
+/* 结果 badge:命中绿/未命中红视觉区分(AC-1) */
+.sg-judge-anim__result {
+  padding: 2px 14px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.sg-judge-anim__result--hit {
+  background: #27ae60;
+}
+
+.sg-judge-anim__result--miss {
+  background: var(--sg-color-primary, #c0392b);
+}
+
+/* 主语+判定源(武将名 registry 单源解析;副标题=延时锦囊名/技能名) */
+.sg-judge-anim__owner {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+}
+
+@keyframes sg-judge-flip {
+  from {
+    transform: rotateY(90deg);
+    opacity: 0.3;
+  }
+  to {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+/* AC-4:reduced-motion 降级——无翻牌过渡,原地瞬显驻留(信息不丢) */
+@media (prefers-reduced-motion: reduce) {
+  .sg-judge-anim__card {
+    animation: none;
+  }
+}

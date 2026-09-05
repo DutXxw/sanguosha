@@ -176,8 +176,9 @@ export function formatDamageLog(
 // 修法=promptClosed 同族(服务端显式通知),🔍 行落 neutral tone(低频信息事件,
 // classifyLogTone 缺省即 neutral,零改动)。
 
-/** 判定牌面花色符号(Card.tsx SUIT_SYMBOLS 组件家族第 4 处,单源化留观察) */
-const JUDGE_SUIT_ICONS: Record<string, string> = {
+/** 判定牌面花色符号(Card.tsx SUIT_SYMBOLS 组件家族第 4 处,单源化留观察)
+ *  F011 批1 导出复用:判定动画层同源消费,不建第二份符号表(spec O-1 定案)。*/
+export const JUDGE_SUIT_ICONS: Record<string, string> = {
   spade: '♠',
   heart: '♥',
   club: '♣',

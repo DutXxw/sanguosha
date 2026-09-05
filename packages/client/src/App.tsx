@@ -23,6 +23,7 @@ import { LineupSelectOverlay } from './components/LineupSelectOverlay';
 import { RespondPanel } from './components/RespondPanel';
 import { VictoryOverlay } from './components/VictoryOverlay';
 import { CardAnimationLayer } from './components/CardAnimationLayer';
+import { JudgeAnimationLayer } from './components/JudgeAnimationLayer';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
@@ -44,6 +45,7 @@ import {
   measureArrowTargets,
   measureSeatCenterOffset,
 } from './cardAnimation';
+import { JudgeAnimPayload, JudgeAnimState, emptyJudgeAnimState, enqueueJudge, JUDGE_ANIM_DURATION_MS } from './judgeAnimation';
 import {
   formatPhaseLog,
   formatCardUsedLog,
@@ -83,6 +85,8 @@ function App() {
   const [cardAnimOrigin, setCardAnimOrigin] = useState<{ dx: number; dy: number } | null>(null);
   // F009 批2:C3 箭头终点几何(与 origin 同 effect 实测,未解析座位已剔除)
   const [cardAnimTargets, setCardAnimTargets] = useState<CardAnimArrowTarget[]>([]);
+  // F011 批1:判定动画单槽(与出牌动画队列独立——后到优先,spec 方案决策)
+  const [judgeAnim, setJudgeAnim] = useState<JudgeAnimState>(emptyJudgeAnimState);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
   // F006 P2/P4: 房间大厅 + 快速匹配
@@ -266,6 +270,9 @@ function App() {
               // 零呈现(引擎机械正常)。服务端显式通知(promptClosed 同族修法),
               // 与在线 socket 通道同构(家规)
               addLogEntry(formatJudgeLog(playersRef.current, ev.data as JudgeLogPayload));
+              // F011 批1:判定动画入队(离线 poll 接线点——与在线 handler 各自接线
+              // 调同一纯函数,F009 handleCardUsed 双点先例;恒等返回安全)
+              setJudgeAnim((s) => enqueueJudge(s, ev.data as JudgeAnimPayload));
             } else if (ev.event === 'game:playerDied') {
               addLogEntry(formatDeathLog(playersRef.current, ev.data as { player?: string }));
             } else if (ev.event === 'game:heroReplaced') {
@@ -313,6 +320,16 @@ function App() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curAnim?.seq]);
+
+  // F011 批1:判定动画驻留计时——单槽驻留 OQ1 1000ms 后清空(覆盖由入队时
+  // 直接替换承接,无队列无紧缩);依赖 curJudge.seq 仅指令更替时重设计时器。
+  const curJudge = judgeAnim.current;
+  useEffect(() => {
+    if (!curJudge) return;
+    const timer = setTimeout(() => setJudgeAnim(emptyJudgeAnimState), JUDGE_ANIM_DURATION_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curJudge?.seq]);
 
   useEffect(() => {
     if (!socketClient) return;
@@ -387,6 +404,9 @@ function App() {
     // 本事件是判定过程唯一呈现面,promptClosed 同族服务端显式通知)
     const handleJudgeAfter = (data: JudgeLogPayload) => {
       addLogEntry(formatJudgeLog(playersRef.current, data));
+      // F011 批1:判定动画入队(在线 socket 接线点——双点之二,漏此点=在线模式
+      // 零动画,管家 001739 B1 定案)
+      setJudgeAnim((s) => enqueueJudge(s, data as JudgeAnimPayload));
     };
 
     const handlePlayerDied = (data: { player: string }) => {
@@ -857,6 +877,7 @@ function App() {
     setCardAnim(emptyCardAnimState());
     setCardAnimOrigin(null);
     setCardAnimTargets([]);
+    setJudgeAnim(emptyJudgeAnimState()); // F011:判定动画同复位(F009 O1 同款惯例)
   }, [socketClient, resetGame]);
 
   // ===== F006 P3/P4: 快速匹配 (1v1 / identity-5) =====
@@ -1039,6 +1060,8 @@ function App() {
           )}
           {/* F009 批1:出牌动画层(fixed 定位,零布局壳依赖;pointer-events none 不扰交互) */}
           <CardAnimationLayer anim={cardAnim} players={players} origin={cardAnimOrigin} arrowTargets={cardAnimTargets} />
+          {/* F011 批1:判定动画层(与出牌动画层同族独立;pointer-events none 不扰交互) */}
+          <JudgeAnimationLayer anim={judgeAnim} players={players} />
           <GameBoard
             onCardClick={handleCardClick}
             onPlayerSelect={handlePlayerSelect}
