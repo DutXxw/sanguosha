@@ -1040,3 +1040,51 @@
     animation: none;
   }
 }
+
+/* ── F013 批B:摸牌动画层(牌背中央→座位飞行) ─────────────
+   与 F009 出牌/F011 判定同族异构独立层(spec 方案:单向飞行无箭头无翻牌)。
+   容器=fixed 中央锚点(同款 150 侧栏常量/42%vh——牌堆示意位,真牌堆元素
+   超范围);终点=摸牌者座位偏移(CSS 自定义属性 --sg-draw-to-x/y,Layer 内
+   measureSeatCenterOffset 实测,F009 同坐标系);OQ4 错峰=animation-delay
+   零 JS 计时器;单槽覆盖后到优先;z-index 50 同出牌层(OQ3 定案:摸牌与出牌
+   同瞬重叠面窄,后到覆盖,F011 判定 55 仍最高);全程 face-down(sg-card-back
+   复用,含自己摸牌——牌面由手牌区权威呈现,动画纯装饰零信息职责);
+   pointer-events 恒 none+aria-hidden 装饰层。驻留由 App 计时 1200ms 控制
+   (飞行 500+常规最大错峰 450+缓冲)。 */
+.sg-draw-anim {
+  position: fixed;
+  left: calc(50% - 150px);
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 50;
+  pointer-events: none;
+}
+
+.sg-draw-anim__card {
+  position: absolute;
+  width: 74px;
+  height: 104px;
+  border-radius: 8px;
+  box-shadow: var(--sg-shadow-lg);
+  animation: sg-draw-fly 500ms ease-in forwards;
+}
+
+@keyframes sg-draw-fly {
+  from {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0.25;
+  }
+  to {
+    transform: translate(var(--sg-draw-to-x, 0px), var(--sg-draw-to-y, 0px)) scale(1);
+    opacity: 1;
+  }
+}
+
+/* AC-5:reduced-motion 降级——无飞行过渡,牌背瞬现于目标座位驻留(信息不丢:
+ * 日志面 formatDrawLog 保真),animation-delay 同失效(错峰无意义) */
+@media (prefers-reduced-motion: reduce) {
+  .sg-draw-anim__card {
+    animation: none;
+    transform: translate(var(--sg-draw-to-x, 0px), var(--sg-draw-to-y, 0px));
+  }
+}
