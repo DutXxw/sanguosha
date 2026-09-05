@@ -8,7 +8,7 @@ created: 2026-09-06
 
 # F017: 调试模式（批1：离线局调试命令核心集）
 
-> Status: 批1 已落地待审(2026-09-06) | Owner: 宪宪_研发
+> Status: 批1 已放行(管家 review 001907,2026-09-06)待 operator 目验 | Owner: 宪宪_研发
 
 ## Why
 
@@ -42,6 +42,9 @@ operator 2026-09-05 点名（BACKLOG 48 行,管家记录）：可执行调试命
 - [x] AC-6: 回归护栏——全仓 **872 绿**（engine 526(+6)/server 184(+2)/client 162(+4)）+ 四包 typecheck 零错
 
 ## 落地批注（author 2026-09-06）
+
+- **review 裁定（管家 001907）**：批1 放行 ✅——commit 直读亲验（570cdda 15 文件 +804/-5）+ 全仓独立复跑（872 全绿，engine dist 重建后）+ F016 生产 bug 修复代码级验证。管家自认 F016 review 盲区（`opts.logDir!` 非空断言未推演实参流）并内化教训：**配置解析→消费的跨函数数据流必须推演缺省路径**。
+- **留观 1 项（nit 级，reviewer 001907 登记）**：`dealTop` 压顶后被调试者不摸牌而弃牌/被弃时指定牌可能流转——调试语义自然边界（干预只保证「下次摸牌吃到」），非缺陷；operator 目验遇困惑可看 F016 日志 debugAction 行还原干预时序。
 
 - **交付面（7 文件）**：engine（CardPile.moveCardsToTop 原语 + Game.debugDealTop/debugSetHp 薄 API + TimingEvent 'debugAction' 一行）/ server（POST /api/offline/debug/:playerId 白名单分发,query 调试面不脱敏）/ client（DebugPanel+DebugPanelBody 纯展示拆分 + game.css 样式块 + App sidebar 挂载 visible 门禁）/ F016 接线一行（RECORDED_EVENTS + debugAction）。
 - **集成测试抓出真实生产 bug（F016 面）**：`attachGameLogRecorder` 解析 env logDir 后未透传给 `create(opts)`——生产路径（env 配置、无显式注入）logDir=undefined 必然炸;F016 单测全走显式注入未覆盖此形态。已修（`{...opts, logDir}` 透传）+ 防回归单测（env 路径 attach 落文件断言）。教训:**单测全 mock/注入显式依赖时,env→默认值的生产装配路径必须有集成面覆盖**。
