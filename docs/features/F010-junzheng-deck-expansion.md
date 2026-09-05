@@ -8,7 +8,7 @@ created: 2026-09-05
 
 # F010: 军争篇牌堆扩展（酒 / 火攻 / 铁索连环 / 藤甲 [+属性杀]）
 
-> Status: spec 已放行（管家 review 2026-09-05；审点 O-a 行号校准 / O-b 酒自救不受限一次 / O-c 酒花色双源复核，消化注记随批1落库）。**2026-09-05 口径事故修正**：立项"多源交叉"停在搜索摘要层，花色点数被摘要拼接污染；批3 前置复核升级为四源原文层验证（BWIKI MediaWiki API / B站专栏 cv667905 / cv22299704 / gltjk 官方规则集 3.0），批1/批2 已落码数据同步修正（见 Batches 修正注记） | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
+> Status: spec 已放行（管家 review 2026-09-05；审点 O-a 行号校准 / O-b 酒自救不受限一次 / O-c 酒花色双源复核，消化注记随批1落库）。**2026-09-05 口径事故修正**：立项"多源交叉"停在搜索摘要层，花色点数被摘要拼接污染；批3 前置复核升级为四源原文层验证（BWIKI MediaWiki API / B站专栏 cv667905 / cv22299704 / gltjk 官方规则集 3.0），批1/批2 已落码数据同步修正（见 Batches 修正注记）。**批4 属性杀 2026-09-05 落码（BWIKI 原文定案口径零修订）——F010 四批全落地，收官待管家终审** | Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
 
 ## Why
 
@@ -43,8 +43,8 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 | 火攻 | 3 | ♥2 **♥3** ♦Q（均红） | trick | 立项误作 ♥12，批2 已落码随修正 |
 | 铁索连环 | 6 | **♠J ♠Q ♣10 ♣J ♣Q ♣K**（均黑） | trick | 立项误作 ♠5♠6♠11♣5♣10♣11，批3 按定案落码 |
 | 藤甲 | 2 | **♠2 ♣2**（均黑） | equip/armor | 立项误作 ♣2♦2"一黑一红"，批3 按定案落码 |
-| （批4）火杀 | 5 | ♥4 ♥7 ♥10 ♦4 ♦5（待原文复核） | basic/杀 fire | 批4 前置 BWIKI 原文复核 |
-| （批4）雷杀 | 9 | ♠4-8 ♣5-8（待原文复核） | basic/杀 thunder | 批4 前置 BWIKI 原文复核 |
+| 火杀 | 5 | ♥4 ♥7 ♥10 ♦4 ♦5（均红） | basic/杀 fire | 批4 落码（BWIKI API wikitext 原文定案 2026-09-05，候选口径零修订） |
+| 雷杀 | 9 | ♠4-8 ♣5-8（均黑） | basic/杀 thunder | 批4 落码（同上原文定案，候选口径零修订） |
 
 **兵粮寸断口径差异（不回退）**：现有牌堆 3 张（♠10 ♣4 ♣5，2012 珍藏版口径注释在案）vs 军争主流口径 2 张（cv667905/cv22299704/gltjk 原文一致为 ♤10♧4）——保持现状，spec 不改已交付口径。
 
@@ -88,8 +88,8 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 - [x] AC-3: 火攻全链——展示→同花色弃牌→`element:'fire'` 伤害落 DamageInfo；不弃/无同花色零伤害；无手牌目标被 canUseCard 拒（批2：15 用例红先绿后 10 红起；双窗=展示窗复用 chooseFromRevealed 通道+title 区分 / 弃牌窗 respondCard all+suits 轴；权威校验 takeResponseCard 两轴——异花色/伪造 id 零伤害不误耗真牌）
 - [x] AC-4: 铁索横置/重置切换 + 属性伤害传导（同来源同属性）+ 传导后全体解除 + 传导不递归；普通伤害不传导（批3：15 用例红先绿后；传导 hook 挂 Game.damage() 尾部单点——`derived` 门防递归+originChained 扣血前快照（死亡起点传导不漏）+逐节点完整 damage 链含濒死挂点（管家 001655+BWIKI 官方原文双佐证）；resolve() 统一无懈窗自动继承）
 - [x] AC-5: 藤甲三轴——普杀免疫 / 南蛮万箭免疫 / 火焰伤害+1；属性杀不免疫；与八卦阵互斥不共存（armor 槽唯一）（批3：resolveSlashSingleTarget 藤甲分支前置短路（零闪窗）+AOE 双分支免疫+damage() 内 `vineArmorBonus` 单点（火攻/火杀/传导 fire 全覆盖）+传导节点逐个独立+1；AI_ARMOR_VALUES 护栏抓漏→藤甲=7 入表）
-- [x] AC-6: 牌堆统计守卫——新牌全量入堆断言更新（口径随批次推进：108→111→116→119→**127（批3铁索+6藤甲+2）**→批4 +14），getDeckStats 同步（批3：四处既有守卫+两处新用例同步 127/48/19）
-- [ ] AC-7: 全链零回归——既有闪电/乐不思蜀/兵粮判定系 + 杀/濒死系全量绿；四包 typecheck 零错（批3 时点已验：全仓 **762 绿**（engine 485/server 165/client 112）+四包 typecheck 零错+build 过；整项收官时终验）
+- [x] AC-6: 牌堆统计守卫——新牌全量入堆断言更新（口径随批次推进：108→111→116→119→127→**141（批4火杀5+雷杀9）**），getDeckStats 同步（批4：六文件守卫+新用例同步 141/74/48/19）
+- [x] AC-7: 全链零回归——既有闪电/乐不思蜀/兵粮判定系 + 杀/濒死系全量绿；四包 typecheck 零错（**F010 收官终验（批4 时点）**：全仓 **775 绿**（engine 498/server 165/client 112）+四包 typecheck 零错+build 过）
 
 ## Batches
 
@@ -97,7 +97,7 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 - **批2（火攻）✅ 已落地待审**（author 2026-09-05）：M2 全链 + 双交互窗（展示窗复用 chooseFromRevealed+title / 弃牌窗 respondCard all+suits，三 provider 通道全通——SocketResponseProvider 通用路径零改动）+ AI 双轴（Auto/Offline 两通道 suits 分支同策略）+ AC-3 + 牌堆 +3（119 张）；红先绿后 15 用例（fireattack.test.ts，10 红起），全仓 739 绿（engine 462/server 165/client 112）+ 四包 typecheck 零错 + build 过；坑记档：全链守恒断言须避开奸雄目标（曹操 damageAfter 主卡认领轴会让 fa1 直入其手牌，引擎正确行为——测试夹具换孙权）；火攻 3 张均红，同花色弃牌窗天然高命中。**⚠️ 口径修正**：火攻 ♥12 → ♥3（同上四源复核，机制面零影响，数据+断言随修正 commit）
 - **批3（铁索+藤甲）✅ 已落地待审**（author 2026-09-05）：M3 传导 hook 挂 Game.damage() 尾部单点（闪电 thunder/火攻 fire 天然覆盖；derived 单次广播防递归；originChained 扣血前快照保死亡起点传导）+ M4 藤甲三轴（resolveSlashSingleTarget 前置短路零闪窗 / AOE 双分支免疫 / damage() vineArmorBonus 单点逐节点独立生效）+ 铁索 resolve（toggle+cardEffect chained 事件，无懈窗/O1 主卡管廊自动继承）+ AI（decideIronChainTargets 只横未横置敌人≤2 最弱优先/priority 3/cardValue 3/藤甲防具值 7——AI_ARMOR_VALUES 护栏抓漏入表）+ client（tiesuo 1-2 目标多选白名单/PlayerSeat 🔗连环 badge/isChained wire 透传）+ AC-4/5/6 + 牌堆 +8（127 张）；红先绿后 23 用例（ironchain 15+vinearmor 9 交叉，19 红起），全仓 **762 绿**（engine 485/server 165/client 112）+ 四包 typecheck 零错 + build 过；坑记档：AC-6 断言推进 3 处随批次（批1/批2 口径行同步）+ BWIKI 铁索牌面原文含**重铸轴**（v1 不做，OQ4 留档）。**口径前置复核 ✅（四源原文定案）**：铁索 ♠J♠Q♣10♣J♣Q♣K、藤甲 ♠2♣2（均黑）
 - **批3 review 修复 ✅（管家 001696 B1/B2，author 2026-09-05）**：青釭剑×藤甲交互缺失两处——B1 藤甲普杀免疫分支补 `!hasQinggang` 排除（与八卦阵分支同构，官方 FAQ「藤甲三轴对青釭剑杀全不发动」）；B2 Game.damage 藤甲+1 补来源压制（非 derived + cardName==='杀' + 来源持青釭剑三条件——传导伤害独立新结算不受压制、火攻/AOE 照常 +1）。红先绿后 3 用例（vinearmor.test.ts 青釭剑×藤甲 describe，3 红起），全仓 **765 绿**（engine 488/server 165/client 112）+ 四包 typecheck 零错 + build 过
-- **批4（属性杀，OQ1 定夺）**：M5 + 藤甲/铁索属性交互测试 + **青釭剑×新防具普查用例（review O-3，见 Risk 表）** + AC-6 收口 + 牌堆 +14
+- **批4（属性杀）✅ 已落地待审**（author 2026-09-05，**F010 收官批**）：M5 火杀5/雷杀9 入堆（**141 张**；BWIKI API wikitext 原文定案——`|花色=♥️4，7，10♦️4，5` / `|花色=♠️4，5，6，7，8♣️5，6，7，8`，cv22299704/cv667905 原文交叉一致，spec 候选口径零修订）+ **引擎零改动**（subType→element 轴/藤甲属性杀不免疫/传导 hook 批2/3 已预留，批4 用**真实牌堆卡**验证全链）+ 雷杀×铁索传导（thunder 元素传导行为证明）+ 酒+火杀×藤甲=3 伤（酒增益+1 与藤甲火轴+1 双轴独立叠加）+ **O-3 普查落码**（青釭剑×藤甲×属性杀矩阵真实卡复核——普杀免疫无视/火杀+1 压制/雷杀不免疫）+ AC-6 收口 + AC-7 终验；红先绿后 10 用例（elementalslash.test.ts，9 红起），全仓 **775 绿**（engine 498/server 165/client 112）+四包 typecheck 零错+build 过；坑记：deckSlash 取牌须带 subType 轴（♦5/♣5-8 与标准杀点数重叠，find 不带轴取到先入堆的标准杀）+ `suit:number` 字符串字典序坑（'10'<'4'）+ O-3 普杀用例首写把 B1 语义写反（青釭剑在装备时普杀×藤甲=免疫无视，非免疫照旧）
 
 ## Risk
 
@@ -109,7 +109,7 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 | 藤甲与既有防具面 | armor 槽唯一互斥（装备唯一性既有语义）；八卦阵路径零改动 |
 | 铁索 × 闪电交互 | 闪电 thunder 已走正规 damage 链（V2-D）——传导 hook 挂 damage() 内自然覆盖，既有 274 判定用例回归面 |
 | 新防具×既有防具/武器交互面（批3 review O-3 根因：青釭剑×藤甲两处缺失同源） | 批4 落码时补「青釭剑×新防具」普查矩阵用例（八卦阵先例 effects.test L256-270）；后续新防具分支对照既有防具同构自检 |
-| 口径版本差异 | 批3 复核已完成（四源原文定案，见官方口径节）；批4 落码前属性杀仍逐张 BWIKI **原文层**复核（API 直拉/页面亲读，禁用搜索摘要转述）；冲突即 spec 修订再落码 |
+| 口径版本差异 | 批3/批4 复核已完成（BWIKI API wikitext **原文层**定案，见官方口径节）；后续新牌沿用原文层流程（API 直拉/页面亲读，禁用搜索摘要转述）；冲突即 spec 修订再落码 |
 
 ## Open Questions
 
