@@ -601,6 +601,14 @@ export class GameRoom {
       this.emitToRoom('game:playerDied', event.data);
     });
 
+    // 判定可见性批(operator 2026-09-05「没有判定阶段?判定牌没生效」上报):
+    // judgeAfter 从未上 wire→判定阶段/结果对客户端零呈现(引擎判定机械正常,
+    // 可观测性缺口,promptClosed 同族修法)。V2-D 装配化后 judge 相位不再进入,
+    // 本事件即判定过程的唯一呈现面(载荷含最终判定牌面/命中与否)
+    this.game.getEventBus().on('judgeAfter', (event) => {
+      this.emitToRoom('game:judgeAfter', event.data);
+    });
+
     // F007:换将事件载荷(playerId/prevHeroId/newHeroId/remaining)全公开面——
     // 阵亡与亮将本就全场可见,remaining 可由公开死亡数推导,不泄保密面
     this.game.getEventBus().on('heroReplaced', (event) => {

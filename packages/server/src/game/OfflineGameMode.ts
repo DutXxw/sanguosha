@@ -438,6 +438,13 @@ export class OfflineGameMode {
       this.emitToHuman('game:playerDied', event.data);
     });
 
+    // 判定可见性批(operator 2026-09-05「没有判定阶段?判定牌没生效」上报):
+    // judgeAfter 从未上 wire→判定阶段/结果零呈现(引擎机械正常,可观测性缺口,
+    // promptClosed 同族修法)——与 GameRoom 在线通道同构(家规)
+    bus.on('judgeAfter', (event) => {
+      this.emitToHuman('game:judgeAfter', event.data);
+    });
+
     // F007:换将事件(载荷全公开面,同 GameRoom——保密面在下行投影,不在事件)
     bus.on('heroReplaced', (event) => {
       this.emitToHuman('game:heroReplaced', event.data);

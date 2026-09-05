@@ -169,6 +169,39 @@ export function formatDamageLog(
   return `⚔️ ${resolvePlayerLabel(players, d.source)} → ${resolvePlayerLabel(players, d.target)} 造成 ${d.amount ?? 0} 点伤害`;
 }
 
+// ── 判定可见性批(operator 2026-09-05 07:04 上报「没有判定阶段?判定牌没生效」) ──
+// 定性:引擎判定机械正常(装配化结算,判定系 274 用例当日亲跑全绿),真缺口=可观测
+// 性——V2-D 装配化后 judge 相位从不进入(phaseStart('judge') 不发射)+judgeAfter
+// 从不上 wire(双通道白名单无注册)+客户端零格式化,判定全程对操作者零呈现。
+// 修法=promptClosed 同族(服务端显式通知),🔍 行落 neutral tone(低频信息事件,
+// classifyLogTone 缺省即 neutral,零改动)。
+
+/** 判定牌面花色符号(Card.tsx SUIT_SYMBOLS 组件家族第 4 处,单源化留观察) */
+const JUDGE_SUIT_ICONS: Record<string, string> = {
+  spade: '♠',
+  heart: '♥',
+  club: '♣',
+  diamond: '♦',
+};
+
+/** 判定结果 wire 载荷(engine performJudge judgeAfter 事件 data 形状) */
+export interface JudgeLogPayload {
+  owner?: string;
+  source?: string;
+  success?: boolean;
+  judgeCard?: { name?: string; suit?: string; number?: number } | null;
+}
+
+/** 🔍 判定结果(source=延时锦囊名/技能名;判定牌=最终生效牌面[鬼才/鬼道替换后];
+ *  judgeCard 缺失=牌堆耗尽判定取消,防御显示不抛) */
+export function formatJudgeLog(players: PlayerLabelSource, d: JudgeLogPayload): string {
+  const c = d.judgeCard;
+  const face = c
+    ? `${c.name ?? ''} ${JUDGE_SUIT_ICONS[c.suit ?? ''] ?? c.suit ?? ''}${c.number ?? ''}`.trim()
+    : '(判定取消)';
+  return `🔍 ${resolvePlayerLabel(players, d.owner)} 判定[${d.source ?? ''}]: ${face} → ${d.success ? '命中' : '未命中'}`;
+}
+
 /** 💚 回复体力 */
 export function formatHealLog(
   players: PlayerLabelSource,

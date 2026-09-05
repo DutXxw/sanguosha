@@ -51,6 +51,8 @@ import {
   formatHealLog,
   formatDrawLog,
   formatDeathLog,
+  formatJudgeLog,
+  type JudgeLogPayload,
 } from './logPresentation';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
 
@@ -257,6 +259,12 @@ function App() {
               addLogEntry(formatHealLog(playersRef.current, ev.data as { target?: string; amount?: number }));
             } else if (ev.event === 'game:draw') {
               addLogEntry(formatDrawLog(playersRef.current, ev.data as { player?: string; count?: number }));
+            } else if (ev.event === 'game:judgeAfter') {
+              // 判定可见性批(operator 2026-09-05「没有判定阶段?判定牌没生效」上报):
+              // V2-D 装配化后 judge 相位从不进入+judgeAfter 从不上 wire,判定全程
+              // 零呈现(引擎机械正常)。服务端显式通知(promptClosed 同族修法),
+              // 与在线 socket 通道同构(家规)
+              addLogEntry(formatJudgeLog(playersRef.current, ev.data as JudgeLogPayload));
             } else if (ev.event === 'game:playerDied') {
               addLogEntry(formatDeathLog(playersRef.current, ev.data as { player?: string }));
             } else if (ev.event === 'game:heroReplaced') {
@@ -372,6 +380,13 @@ function App() {
       addLogEntry(formatDrawLog(playersRef.current, data));
     };
 
+    // 判定可见性批(operator 2026-09-05「没有判定阶段?判定牌没生效」上报):
+    // 判定结果落日志(离线 poll 通道同构;V2-D 装配化后 judge 相位不进,
+    // 本事件是判定过程唯一呈现面,promptClosed 同族服务端显式通知)
+    const handleJudgeAfter = (data: JudgeLogPayload) => {
+      addLogEntry(formatJudgeLog(playersRef.current, data));
+    };
+
     const handlePlayerDied = (data: { player: string }) => {
       addLogEntry(formatDeathLog(playersRef.current, data));
     };
@@ -401,6 +416,7 @@ function App() {
     socket.on('game:damage', handleDamage);
     socket.on('game:heal', handleHeal);
     socket.on('game:draw', handleDraw);
+    socket.on('game:judgeAfter', handleJudgeAfter);
     socket.on('game:playerDied', handlePlayerDied);
     socket.on('game:heroReplaced', handleHeroReplaced);
     socket.on('game:over', handleGameOver);

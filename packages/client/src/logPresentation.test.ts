@@ -16,6 +16,7 @@ import {
   formatHealLog,
   formatDrawLog,
   formatDeathLog,
+  formatJudgeLog,
   type LogEntry,
 } from './logPresentation';
 
@@ -167,5 +168,42 @@ describe('体验优化⑥批3:对局事件 formatter(两通道共用文案单源
     expect(formatDrawLog(SEATS, { player: 'p2', count: 2 })).toBe('🃏 张飞 摸了 2 张牌');
     expect(formatDrawLog(SEATS, { player: 'p2' })).toBe('🃏 张飞 摸了 1 张牌');
     expect(formatDeathLog(SEATS, { player: 'p3' })).toBe('💀 p3 阵亡');
+  });
+});
+
+describe('formatJudgeLog(判定可见性批:operator「没有判定阶段?判定牌没生效」上报)', () => {
+  const JUDGE_SEATS = [{ id: 'p1', heroId: 'liubei' }];
+  it('命中:主语武将名化+来源+最终判定牌面(替换后)+命中话术', () => {
+    expect(
+      formatJudgeLog(JUDGE_SEATS, {
+        owner: 'p1',
+        source: '乐不思蜀',
+        judgeCard: { name: '无懈可击', suit: 'spade', number: 7 },
+        success: true,
+      }),
+    ).toBe('🔍 刘备 判定[乐不思蜀]: 无懈可击 ♠7 → 命中');
+  });
+  it('未命中话术(闪电未中/乐红桃失效)', () => {
+    expect(
+      formatJudgeLog(JUDGE_SEATS, {
+        owner: 'p1',
+        source: '闪电',
+        judgeCard: { name: '桃', suit: 'heart', number: 5 },
+        success: false,
+      }),
+    ).toBe('🔍 刘备 判定[闪电]: 桃 ♥5 → 未命中');
+  });
+  it('未知玩家回退原始 id(降级同款);缺 judgeCard 防御不抛', () => {
+    expect(
+      formatJudgeLog(JUDGE_SEATS, {
+        owner: 'ghost',
+        source: '兵粮寸断',
+        judgeCard: { name: '杀', suit: 'club', number: 4 },
+        success: false,
+      }),
+    ).toBe('🔍 ghost 判定[兵粮寸断]: 杀 ♣4 → 未命中');
+    expect(
+      formatJudgeLog(JUDGE_SEATS, { owner: 'p1', source: '刚烈', success: true }),
+    ).toBe('🔍 刘备 判定[刚烈]: (判定取消) → 命中');
   });
 });
