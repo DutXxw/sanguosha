@@ -66,6 +66,30 @@ describe('operator bug③ 玩家主动弃牌门禁 playerDiscard', () => {
     expect(game.playerDiscard('p2', [p2.hand[0].id])).toEqual([]);
     expect(p2.hand.length).toBe(before);
   });
+
+  // F012 批A(OQ3 引擎单点,管家 001762 更优解):超选权威拒绝——
+  // operator 诉求③「不能选中比需要弃的数量多的牌」的引擎侧防线;
+  // 返回 [] 走两模式 case 'discard' 既有 failed 路径,server 零新增。
+  it('F012:弃牌阶段超选(cardIds>req)全拒零副作用,恰好/低于 req 正常弃', () => {
+    game.endPlayPhase();
+    expect(game.getPhaseMachine().getCurrentPhase()).toBe('discard');
+    const p1 = game.getPlayer('p1')!;
+    // 夹具:塞 2 张凑超载,保证 req>=2(开局手牌数随模式,动态断言不钉死)
+    p1.hand.push(makeCard('f012_x1', '杀', 'basic'), makeCard('f012_x2', '闪', 'basic'));
+    const req = game.getDiscardRequirement('p1');
+    expect(req).toBeGreaterThanOrEqual(2);
+    const before = p1.hand.length;
+
+    // 超选 req+1 张 → 全拒零副作用(RED:当前超选会被全弃)
+    const overIds = p1.hand.slice(0, req + 1).map((c) => c.id);
+    expect(game.playerDiscard('p1', overIds)).toEqual([]);
+    expect(p1.hand.length).toBe(before);
+
+    // 恰好 req 张 → 成功弃 req 张
+    const exactIds = p1.hand.slice(0, req).map((c) => c.id);
+    expect(game.playerDiscard('p1', exactIds)).toHaveLength(req);
+    expect(p1.hand.length).toBe(before - req);
+  });
 });
 
 describe('operator bug④ 制衡显式选牌通道', () => {

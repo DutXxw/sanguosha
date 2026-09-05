@@ -488,6 +488,11 @@ export class Game {
     if (this.status !== 'running') return [];
     if (this.phaseMachine.getCurrentPhase() !== 'discard') return [];
     if (this.getCurrentPlayer().id !== playerId) return [];
+    // F012 批A(OQ3 引擎单点,管家 001762 更优解):超选权威拒绝——operator
+    // 诉求③「不能弃比需弃数量多的牌」的引擎侧防线;req 现查同文件单源,
+    // 返回 [] 走两模式 case 'discard' 既有 failed 路径(server 零新增)。
+    // 欠选不拒(部分弃=既有语义,推进靠 autoEnd 门禁,client 确认门禁===req)。
+    if (cardIds.length > this.getDiscardRequirement(playerId)) return [];
     return this.discardCards(playerId, cardIds);
   }
 

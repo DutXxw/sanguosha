@@ -411,9 +411,25 @@ export class OfflineGameMode {
 
     bus.on('phaseStart', (event) => {
       this.emitToHuman('game:phaseStart', event.data);
-      // 体验优化①: 人类回合进入弃牌阶段且无需弃牌时,自动移交下一回合
-      // (AI 回合方法内自查跳过,由 OfflineAIPlayer 自行推进)
+      // F012 批A(体验优化⑬诉求①数量提示): req>0 合成 discardPrompt 上 wire
+      // (B' 提示语义裸 emit,管家 001762 裁定——不挂 askForResponse,offline
+      // case 'discard' 不经 provider 是两模式同构现状,挂窗=30s 超时假生命周期;
+      // 形状与 GameRoom L564-570 同构,judgeAfter L441-446 同族修法先例)。
+      // 仅人类回合(emitToHuman 定向+AI 弃牌由 OfflineAIPlayer.discardPhase 自行推进)。
       if (event.data.phase === 'discard') {
+        const req = this.game.getDiscardRequirement(this.humanPlayerId);
+        const current = this.game.getCurrentPlayer();
+        if (current.id === this.humanPlayerId && req > 0) {
+          this.emitToHuman('game:prompt', {
+            type: 'discard' as const,
+            message: `${current.name} 进入弃牌阶段，需要弃 ${req} 张牌`,
+            minCards: req,
+            maxCards: req,
+            timeout: 30,
+          });
+        }
+        // 体验优化①: 人类回合进入弃牌阶段且无需弃牌时,自动移交下一回合
+        // (AI 回合方法内自查跳过,由 OfflineAIPlayer 自行推进)
         this.autoEndDiscardIfSettled();
       }
     });
