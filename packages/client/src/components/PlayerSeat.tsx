@@ -76,7 +76,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   ].filter(Boolean).join(' ');
 
   return (
-    <div className={seatClasses} onClick={onClick} style={style}>
+    <div className={seatClasses} data-player-id={player.id} onClick={onClick} style={style}>
       <div className="sg-seat__header">
         <div className="sg-seat__identity">
           <div className="sg-seat__avatar" style={{ background: factionColor }}>

@@ -874,3 +874,62 @@
 .sg-lineup__cancel:hover {
   opacity: 0.75;
 }
+
+/* ── F009 批1:出牌动画层(中央展示 + 座位飞入) ─────────────
+   fixed 定位零布局壳依赖;锚点 = 视口水平中央扣侧栏半宽(150,与
+   .sg-overlay right:300px 同源常量) + 42% 视口高。pointer-events
+   恒 none(prompt 交互优先,AC-3);z-index 低于选将遮罩(100)/胜利
+   面板(200)。飞入起点经 --sg-anim-from-x/y(App 实测 getBoundingClientRect
+   透传,缺失时 var 默认 0 = 就地淡入);reduced-motion 降级见文件尾。 */
+.sg-card-anim {
+  position: fixed;
+  left: calc(50% - 150px);
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.sg-card-anim__card {
+  min-width: 120px;
+  padding: 14px 26px;
+  border: 2px solid var(--sg-color-primary, #c0392b);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: var(--sg-shadow-lg);
+  font-size: 26px;
+  font-weight: bold;
+  text-align: center;
+  color: var(--sg-gray-5);
+  animation: sg-card-fly 600ms ease-out;
+}
+
+.sg-card-anim__source {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+}
+
+@keyframes sg-card-fly {
+  from {
+    transform: translate(var(--sg-anim-from-x, 0px), var(--sg-anim-from-y, 0px)) scale(0.6);
+    opacity: 0.25;
+  }
+  to {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* AC-5:reduced-motion 降级——无飞入过渡,原地瞬显驻留(信息不丢) */
+@media (prefers-reduced-motion: reduce) {
+  .sg-card-anim__card {
+    animation: none;
+  }
+}

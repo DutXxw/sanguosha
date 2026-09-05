@@ -154,7 +154,8 @@ describe('体验优化⑥批3:对局事件 formatter(两通道共用文案单源
       '🃏 张飞 使用 杀 → 刘备',
     );
     expect(formatCardUsedLog(SEATS, { source: 'p1', cardName: '无中生有' })).toBe('🃏 刘备 使用 无中生有');
-    // 离线 poll 载荷无 targetIds 字段:同款无目标文案
+    // 载荷不含 targetIds 时(如 F009 通道事实修正案的 SkillResolver 濒死求桃
+    // 特例路径):同款无目标文案
     expect(formatCardUsedLog(SEATS, { source: 'p1', cardName: '杀' })).toBe('🃏 刘备 使用 杀');
   });
   it('伤害行:无来源伤害(如闪电)主语空串沿用既有语义', () => {

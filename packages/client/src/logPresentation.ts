@@ -148,7 +148,9 @@ export function formatPhaseLog(
   return `📖 ${resolvePlayerLabel(players, d.player)} 进入 ${label} 阶段`;
 }
 
-/** 🃏 使用牌(在线通道携带 targetIds→顺带武将名化目标;离线 payload 无此字段不显示) */
+/** 🃏 使用牌(targetIds→顺带武将名化目标;无目标不显示箭头段。
+ *  注:F009 通道事实修正——双通道 wire 均含 targetIds(engine emit 自始在,
+ *  透传零裁剪),早期「离线无此字段」系夹具窄对象假设,非 wire 实证) */
 export function formatCardUsedLog(
   players: PlayerLabelSource,
   d: { source?: string; cardName?: string; targetIds?: string[] },

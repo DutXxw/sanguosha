@@ -17,6 +17,7 @@ import { HeroSelectOverlay } from './components/HeroSelectOverlay';
 import { LineupSelectOverlay } from './components/LineupSelectOverlay';
 import { RespondPanel } from './components/RespondPanel';
 import { VictoryOverlay } from './components/VictoryOverlay';
+import { CardAnimationLayer } from './components/CardAnimationLayer';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
@@ -26,6 +27,16 @@ import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
 import type { LogEntry } from './logPresentation';
+import {
+  CARD_ANIM_CONFIG,
+  CardAnimState,
+  CardUsedPayload,
+  cardAnimDuration,
+  emptyCardAnimState,
+  enqueueCardUsed,
+  finishCurrentCardAnim,
+  measureSeatCenterOffset,
+} from './cardAnimation';
 import {
   formatPhaseLog,
   formatCardUsedLog,
@@ -57,6 +68,10 @@ function App() {
   // 体验优化⑧:离线 KOF 编队窗开关(menu 屏渲染 LineupSelectOverlay,确认后携带 lineup 开局)
   const [showOfflineLineup, setShowOfflineLineup] = useState(false);
   const [gameLog, setGameLog] = useState<LogEntry[]>([]);
+  // F009 批1:出牌动画指令队列(C2 中央展示;离线 poll/在线 socket 双通道同点入队,
+  // 纯函数规则见 cardAnimation.ts;origin=C1 座位飞入起点,当前指令更替时实测)
+  const [cardAnim, setCardAnim] = useState<CardAnimState>(emptyCardAnimState);
+  const [cardAnimOrigin, setCardAnimOrigin] = useState<{ dx: number; dy: number } | null>(null);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
   // F006 P2/P4: 房间大厅 + 快速匹配
@@ -223,7 +238,10 @@ function App() {
               // 体验优化②(BACKLOG): 阶段名中文化;批3:主语武将名化(formatter 单源)
               if (d.phase) addLogEntry(formatPhaseLog(playersRef.current, d));
             } else if (ev.event === 'game:cardUsed') {
-              addLogEntry(formatCardUsedLog(playersRef.current, ev.data as { source?: string; cardName?: string }));
+              const d = ev.data as CardUsedPayload;
+              addLogEntry(formatCardUsedLog(playersRef.current, d));
+              // F009 批1:动画入队(wire 实含 targetIds——spec 通道事实修正案,批1 不消费)
+              setCardAnim((s) => enqueueCardUsed(s, d));
             } else if (ev.event === 'game:damage') {
               addLogEntry(formatDamageLog(playersRef.current, ev.data as { source?: string; target?: string; amount?: number }));
             } else if (ev.event === 'game:heal') {
@@ -262,6 +280,18 @@ function App() {
 
     return () => clearInterval(poll);
   }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, setGameOver, addLogEntry]);
+
+  // F009 批1:动画指令推进——当前指令驻留到期后出队拉下一张(AC-3 串行;OQ2 积压紧缩)。
+  // 依赖 curAnim.seq:仅当前指令更替时重设计时器,pending 追加不重置(防连发饿死推进)。
+  const curAnim = cardAnim.current;
+  useEffect(() => {
+    if (!curAnim) return;
+    setCardAnimOrigin(measureSeatCenterOffset(curAnim.sourcePlayerId));
+    const ms = cardAnimDuration(cardAnim, CARD_ANIM_CONFIG);
+    const timer = setTimeout(() => setCardAnim(finishCurrentCardAnim), ms);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curAnim?.seq]);
 
   useEffect(() => {
     if (!socketClient) return;
@@ -314,6 +344,8 @@ function App() {
 
     const handleCardUsed = (data: { source: string; cardName: string; targetIds?: string[] }) => {
       addLogEntry(formatCardUsedLog(playersRef.current, data));
+      // F009 批1:动画入队(在线通道,与离线 poll 同点同构)
+      setCardAnim((s) => enqueueCardUsed(s, data));
     };
 
     const handleDamage = (data: { source: string; target: string; amount: number }) => {
@@ -962,6 +994,8 @@ function App() {
               onGiveUp={handleGiveUpResponse}
             />
           )}
+          {/* F009 批1:出牌动画层(fixed 定位,零布局壳依赖;pointer-events none 不扰交互) */}
+          <CardAnimationLayer anim={cardAnim} players={players} origin={cardAnimOrigin} />
           <GameBoard
             onCardClick={handleCardClick}
             onPlayerSelect={handlePlayerSelect}
