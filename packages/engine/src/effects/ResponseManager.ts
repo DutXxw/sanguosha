@@ -36,6 +36,15 @@ export class AutoResponseProvider implements ResponseProvider {
   async askForResponse(prompt: GamePrompt, player: Player, _game: Game): Promise<CardResponse> {
     switch (prompt.type) {
       case 'respondCard': {
+        // F010 批2:火攻弃牌窗(types:['all']+suits 同花色轴)——AI 使用者有同花色
+        // 手牌即弃(1点火焰伤害换1牌,进攻面对敌方纯赚;现存窗中唯火攻带 suits 轴,
+        // 贯石斧/鬼才的 ['all'] 窗不带,天然不误触)。
+        if (prompt.cardFilter?.suits?.length) {
+          const suitCard = player.hand.find((c) => c.suit === prompt.cardFilter!.suits![0]);
+          if (suitCard) {
+            return { playerId: player.id, type: 'none', card: suitCard };
+          }
+        }
         if (prompt.cardFilter?.types?.includes('nullify')) {
           return { playerId: player.id, type: 'none' };
         }
@@ -291,6 +300,59 @@ export class ResponseManager {
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);
+  }
+
+  /**
+   * F010 M2 火攻·窗1:目标展示一张手牌(官方"目标角色展示一张手牌",必须展示)。
+   * 结构化选牌窗复用 chooseFromRevealed 通道——候选=目标手牌视图,title 字段区分
+   * 火攻语义(client ChooseCardPanel 据此渲染标题,五谷缺省不变)。选中合法性
+   * (∈目标手牌)由调用方引擎权威校验,此处只编组透传(通道不含规则);
+   * 缺省/非法选择由调用方兜底首张(官方必须展示,不得放弃)。
+   */
+  async askForFireAttackShow(target: Player, game: Game): Promise<{ shownCard?: Card }> {
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '🔥 火攻：请展示一张手牌',
+      message: `【火攻】${target.name} 被指定：请选择一张手牌展示（对方可弃同花色手牌令你受到1点火焰伤害）`,
+      cards: target.hand.map((c) => ({
+        id: c.id,
+        name: c.name,
+        suit: c.suit,
+        number: c.number,
+        type: c.type,
+        subType: c.subType,
+      })),
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, target, game);
+    const shown = response.chosenCardId
+      ? target.hand.find((c) => c.id === response.chosenCardId)
+      : undefined;
+    return { shownCard: shown ?? target.hand[0] };
+  }
+
+  /**
+   * F010 M2 火攻·窗2:使用者可弃置一张与展示牌同花色的手牌(官方"可以"=可选)。
+   * respondCard types:['all'] + suits 轴——SocketResponseProvider 通用路径天然受理
+   * (手牌查找,types 无已知 token → responseType none),client 据 suits 置灰
+   * (isCardAllowed 'all' 通配+suits 独立生效,既有能力);合法性由调用方
+   * takeResponseCard 两轴权威校验(在手+同花色),provider 层不可信。
+   */
+  async askForFireAttackDiscard(source: Player, game: Game, shownCard: Card): Promise<CardResponse> {
+    const suitNames: Record<string, string> = {
+      spade: '黑桃',
+      heart: '红桃',
+      club: '梅花',
+      diamond: '方块',
+    };
+    const suitCn = suitNames[shownCard.suit] ?? shownCard.suit;
+    const prompt: GamePrompt = {
+      type: 'respondCard',
+      message: `【火攻】对方展示了 ${shownCard.name}（${suitCn}），是否弃置一张${suitCn}手牌，令其受到1点火焰伤害？`,
+      cardFilter: { types: ['all'], suits: [shownCard.suit] },
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, source, game);
   }
 
   async askForBountifulHarvestChoice(

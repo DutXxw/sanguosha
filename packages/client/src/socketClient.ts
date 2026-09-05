@@ -36,6 +36,8 @@ export interface PromptCardView {
 export interface GamePrompt {
   type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone';
   message: string;
+  /** F010 批2:结构化选牌窗标题(火攻展示窗区分五谷缺省;缺省=面板内置默认) */
+  title?: string;
   cardFilter?: { types?: string[]; suits?: string[] };
   minTargets?: number;
   maxTargets?: number;

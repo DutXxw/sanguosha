@@ -39,7 +39,7 @@ export const ChooseCardPanel: React.FC<ChooseCardPanelProps> = ({ prompt, onChoo
   return (
     <div className="sg-panel sg-panel--choose">
       <div className="sg-panel__title">
-        {isZone ? '🎯 选择一张牌' : '🌾 五谷丰登:选择一张获得的牌'}
+        {prompt.title ?? (isZone ? '🎯 选择一张牌' : '🌾 五谷丰登:选择一张获得的牌')}
       </div>
       <div className="sg-panel__hint">
         {prompt.message}

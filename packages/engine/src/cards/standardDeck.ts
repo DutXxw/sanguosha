@@ -39,7 +39,7 @@ add('酒', 'spade', [3, 9], 'basic');                            // 2
 add('酒', 'club', [3, 9], 'basic');                             // 2
 add('酒', 'heart', [3], 'basic');                               // 1
 
-// === 锦囊牌 (39) ===
+// === 锦囊牌 (39,军争批2火攻 +3 → 42) ===
 // 即时锦囊
 add('无中生有', 'heart', [7, 8, 9, 11], 'trick', 'immediate');  // 4
 add('过河拆桥', 'spade', [3, 4, 12], 'trick', 'immediate');     // 3
@@ -61,6 +61,9 @@ add('无懈可击', 'club', [12, 13], 'trick', 'immediate');        // 2
 add('无懈可击', 'diamond', [12], 'trick', 'immediate');         // 1
 add('五谷丰登', 'heart', [3], 'trick', 'immediate');            // 1
 add('五谷丰登', 'club', [3], 'trick', 'immediate');             // 1
+// 火攻(军争篇 F010 批2):♥2 ♥12 ♦12 共 3 张(均红;BWIKI/B站专栏双源口径,spec M2)
+add('火攻', 'heart', [2, 12], 'trick', 'immediate');            // 2
+add('火攻', 'diamond', [12], 'trick', 'immediate');             // 1
 
 // 延时锦囊
 add('闪电', 'spade', [1], 'trick', 'delay');                    // 1

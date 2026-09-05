@@ -26,6 +26,15 @@ export class OfflineAIProvider implements ResponseProvider {
       }
     }
 
+    // F010 批2:火攻弃牌窗(types:['all']+suits 同花色轴)——同花色手牌即弃
+    //(与 AutoResponseProvider 同策略;types 循环对 'all' 无名可配,天然不冲突)。
+    if (cardFilter.suits?.length) {
+      const suitCard = hand.find((c) => c.suit === cardFilter.suits![0]);
+      if (suitCard) {
+        return { playerId: player.id, type: 'none', card: suitCard };
+      }
+    }
+
     return { playerId: player.id, type: 'none' };
   }
 

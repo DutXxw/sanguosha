@@ -31,6 +31,19 @@ const RESPONSE_CARD_LABELS: Record<string, string> = {
 export function formatNeededCards(cardFilter?: GamePrompt['cardFilter']): string {
   const types = cardFilter?.types ?? [];
   if (types.length === 0) return '';
+  // F010 批2:'all' 通配(火攻弃牌窗/贯石斧/鬼才)渲染通用话术——带 suits 轴时
+  // 提示花色约束,不带则"任意牌"(原样渲染裸 token 'all' 不可读)
+  if (types.includes('all')) {
+    const suits = cardFilter?.suits ?? [];
+    if (suits.length === 0) return '任意牌';
+    const suitNames: Record<string, string> = {
+      spade: '黑桃',
+      heart: '红桃',
+      club: '梅花',
+      diamond: '方块',
+    };
+    return `任意牌（限${suits.map((s) => suitNames[s] ?? s).join('/')}）`;
+  }
   return types.map((t) => RESPONSE_CARD_LABELS[t] ?? t).join('/');
 }
 

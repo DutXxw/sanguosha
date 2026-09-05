@@ -36,6 +36,7 @@ export interface UseAsOptions {
  * 单点收口;F006b 免选自动自挂为主路径,显式自目标协议过渡兼容)。 */
 export const SELF_TARGET_FORBIDDEN: ReadonlySet<string> = new Set([
   '杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '乐不思蜀', '兵粮寸断',
+  '火攻', // F010 批2:官方"对一名有手牌的其他角色",同名单收编(client targeting 跨包单源自动生效)
 ]);
 
 export class CardEffectResolver {
@@ -188,6 +189,8 @@ export class CardEffectResolver {
         return this.resolveExNihilo(ctx);
       case '决斗':
         return this.resolveDuel(ctx);
+      case '火攻':
+        return this.resolveFireAttack(ctx);
       case '南蛮入侵':
         return this.resolveBarbarianInvasion(ctx);
       case '万箭齐发':
@@ -334,6 +337,11 @@ export class CardEffectResolver {
         // F001 Phase 1: 空城（诸葛亮）— 不能成为决斗的目标
         if (this.hasCannotBeTargetModifier(targets[0], '决斗')) return false;
         return true;
+      case '火攻': {
+        // F010 M2(批2):任一**有手牌**的其他角色(无距离轴,官方);自指轴由
+        // SELF_TARGET_FORBIDDEN 头部单源收口;目标无手牌=不可被火攻(官方口径)。
+        return targets.length === 1 && targets[0].hand.length > 0;
+      }
       case '南蛮入侵':
       case '万箭齐发':
       case '桃园结义':
@@ -644,6 +652,75 @@ export class CardEffectResolver {
       await this.game.damage(dmg);
       damageDealt.push(dmg);
     }
+
+    return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
+  }
+
+  /**
+   * F010 M2 火攻(批2):出牌阶段对一名有手牌的其他角色 → 目标展示一张手牌 →
+   * 使用者可弃一张同花色手牌 → 目标受 1 点火焰伤害(element:'fire')。
+   * 双窗编排(通道不含规则,合法性引擎权威):
+   * - 窗1 展示(官方"目标角色展示一张手牌",必须展示):结构化选牌窗复用
+   *   chooseFromRevealed 通道(payload=目标手牌视图,title 区分火攻语义);
+   *   缺省/非法选择引擎兜底首张(官方必须展示,不得放弃,参照五谷兜底先例)。
+   * - 窗2 弃牌(官方"可以"=可选):respondCard types:['all']+suits 轴——
+   *   client 据 suits 置灰,takeResponseCard 两轴权威校验(在手+同花色),
+   *   异花色/伪造 id=未弃牌,零伤害不误耗真牌(V2-F provider 不可信原则)。
+   * 无距离轴;主卡非 keeper,resolve() 既有管廊结算后入弃牌堆;无懈窗口由
+   * resolve() 的 trick 分支天然覆盖(抵消则双窗全不发生)。
+   */
+  private async resolveFireAttack(ctx: UseCardContext): Promise<UseCardResult> {
+    const { source, card, targets } = ctx;
+    const target = targets[0];
+    if (!target || target.hand.length === 0) {
+      return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+
+    this.game.getEventBus().emit('cardTargeted', {
+      source: source.id,
+      target: target.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+
+    const { shownCard } = await this.responseManager.askForFireAttackShow(target, this.game);
+    if (!shownCard) {
+      return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+
+    const discardResponse = await this.responseManager.askForFireAttackDiscard(
+      source,
+      this.game,
+      shownCard,
+    );
+    // V2-F 单点权威校验:异花色/伪造 id = 未弃牌(不误耗真牌,官方"不弃→无事发生")
+    const discarded = discardResponse.card
+      ? this.game.takeResponseCard(source.id, discardResponse.card.id, {
+          types: ['all'],
+          suits: [shownCard.suit],
+        })
+      : undefined;
+
+    const damageDealt: DamageInfo[] = [];
+    if (discarded) {
+      const dmg: DamageInfo = {
+        source: source.id,
+        target: target.id,
+        amount: 1,
+        element: 'fire',
+        cardId: card.id,
+        cardName: card.name,
+      };
+      await this.game.damage(dmg);
+      damageDealt.push(dmg);
+    }
+
+    this.game.getEventBus().emit('cardResolved', {
+      source: source.id,
+      target: target.id,
+      cardName: card.name,
+      suitMatched: discarded !== undefined,
+    });
 
     return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
   }

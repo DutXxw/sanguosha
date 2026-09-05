@@ -7,7 +7,7 @@ import { canTargetSelf } from './targeting';
 
 describe('canTargetSelf 出牌自指门控(引擎名单单源镜像)', () => {
   it('名单牌(含新收编的兵粮寸断):自指拒绝', () => {
-    for (const name of ['杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '乐不思蜀', '兵粮寸断']) {
+    for (const name of ['杀', '决斗', '过河拆桥', '顺手牵羊', '借刀杀人', '乐不思蜀', '兵粮寸断', '火攻']) {
       expect(canTargetSelf(name), `${name} 不应能选自己`).toBe(false);
     }
   });
