@@ -40,7 +40,7 @@ operator 三条动画诉求的第三条（F009 出牌 / F011 判定 / 本条摸�
 **批A server wire 脱敏**：两通道 `game:draw` 载荷 `{player, cards}` → `{player, count: cards.length}`。
 
 - 脱敏点=server emit 单层（OfflineGameMode L449 / GameRoom L596 各一行）,两模式同构（家规）。引擎 drawAfter 的 cards 字段不动（引擎内部技能消费不受 server emit 面影响）。
-- 泄漏面关闭：身份局其他玩家 client 不再收到任何牌面;摸牌者本人的牌面本就由 game:state 手牌区权威呈现,零信息损失。
+- 泄漏面关闭：身份局其他玩家 client 不再收到任何牌面;摸牌者本人的牌面本就由 game:state 手牌区权威呈现,零信息损失。**offline 同族面对称关闭**（管家 001797 观察 O-1 口径补全）：OfflineGameMode L449 系无条件 `emitToHuman`——AI 摸牌完整牌面同样到达人类 client（单机语境危害低,operator 本可读代码,但同形泄漏面）;批A 双通道脱敏恰好对称覆盖此面,防「在线修了 offline 留着」的复用视线误导。
 - formatDrawLog 消费端**零改动**：count 真值到达即修恒 1 bug（AC-2）。
 - 红先绿后：新 wire 测试钉形状（count===cards.length）+ 泄漏护栏断言（载荷**不含 cards 字段**）,offline/online 双轴。
 
