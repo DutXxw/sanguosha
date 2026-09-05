@@ -158,6 +158,20 @@ export class SkillResolver {
       return { executed: false };
     }
 
+    // 华佗②:玩家显式目标权威预校验——带 chooseTarget effect 的技能(青囊),client
+    // 提交的 targetIds 须逐个过活+filter 轴,非法零副作用拒绝(cost 未执行=弃牌不发生,
+    // 官方「弃一张手牌+选目标」是整体动作)。自动触发链 event.data 无 targetIds 不受影响
+    // (全仓 chooseTarget effect 唯一用户=青囊 active 手动通道,零误伤面)。
+    const targetEffect = def.effect.find(
+      (e) => (e as Record<string, unknown>).type === 'chooseTarget',
+    ) as Record<string, unknown> | undefined;
+    const submitted = event.data.targetIds as string[] | undefined;
+    if (targetEffect && submitted && submitted.length > 0) {
+      if (!this.validateSubmittedTargets(targetEffect, game, player, submitted)) {
+        return { executed: false };
+      }
+    }
+
     if (def.cost && def.cost.length > 0) {
       for (const cost of def.cost) {
         if (!this.applyCost(cost, def, game, player, event)) {
@@ -298,8 +312,37 @@ export class SkillResolver {
     }
   }
 
-  private findAllies(game: Game, player: Player): Player[] {
-    const myIdentity = player.identity;
+  /**
+   * 华佗②:玩家显式目标逐轴权威校验(chooseTarget effect 技能)。
+   * 轴:数量=count / 活体 / 去重 / 自指门(allowSelf 豁免)/ injured / gender。
+   * 预校验在 cost 之前——非法目标零副作用(cost 弃牌不发生,整体动作语义)。
+   */
+  private validateSubmittedTargets(
+    effect: Record<string, unknown>,
+    game: Game,
+    player: Player,
+    submitted: string[],
+  ): boolean {
+    const count = (effect.count as number) || 1;
+    if (submitted.length !== count) return false;
+    const filter = effect.filter as Record<string, unknown> | undefined;
+    const allowSelf = effect.allowSelf === true;
+    const alive = new Set(game.getAlivePlayers().map((p) => p.id));
+    const seen = new Set<string>();
+    for (const id of submitted) {
+      if (!alive.has(id)) return false;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      const target = game.getPlayer(id)!;
+      // 轴校验含自己(allowSelf 自救同样须满足 injured——满血自救非法)
+      if (filter?.injured && target.hp >= target.maxHp) return false;
+      if (filter?.gender && target.gender !== filter.gender) return false;
+      if (id === player.id && !allowSelf) return false;
+    }
+    return true;
+  }
+
+  private findAllies(game: Game, player: Player): Player[] {    const myIdentity = player.identity;
     return game.getAlivePlayers().filter((p) => {
       if (p.id === player.id) return false;
       if (myIdentity === 'lord' || myIdentity === 'loyalist') {
@@ -385,9 +428,19 @@ export class SkillResolver {
       case 'chooseTarget': {
         const count = (effect.count as number) || 1;
         const filter = effect.filter as Record<string, unknown> | undefined;
+        const allowSelf = effect.allowSelf === true;
+        const submitted = event.data.targetIds as string[] | undefined;
+
+        // 华佗②:玩家显式目标(resolveFromDefinition 预校验已把关)直接使用——
+        // 原实现无视提交值按座序自动选并覆盖,玩家选谁都落在候选首位
+        if (submitted && submitted.length === count) {
+          break; // targetIds 已在 event.data,下游 effect 直接消费
+        }
 
         const candidates = game.getAlivePlayers().filter((p) => {
-          if (p.id === player.id) return false;
+          // allowSelf 自救轴:受伤的自己入候选(官方青囊「一名已受伤角色」含自己;
+          // 默认仍排除自己——雷击「一名其他角色」语义不受影响)
+          if (p.id === player.id) return allowSelf && p.hp < p.maxHp;
           if (filter?.injured && p.hp >= p.maxHp) return false;
           return true;
         });

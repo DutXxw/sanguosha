@@ -154,7 +154,12 @@ const huatuo: HeroDefinition = {
       type: 'active',
       trigger: 'phaseStart:play',
       cost: [{ type: 'discardCards', min: 1, max: 1 }],
-      effect: [{ type: 'chooseTarget', count: 1, filter: { injured: true } }, { type: 'heal', value: 1 }],
+      // 华佗②:allowSelf 自救轴(官方「一名已受伤角色」含自己,旧通用路径无条件
+      // 排除自己=受伤华佗不能自救);玩家显式目标走 resolveFromDefinition 预校验
+      effect: [
+        { type: 'chooseTarget', count: 1, filter: { injured: true }, allowSelf: true },
+        { type: 'heal', value: 1 },
+      ],
     },
     {
       id: 'jijiu',

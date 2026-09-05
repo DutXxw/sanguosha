@@ -205,3 +205,106 @@ describe('华佗①附 急救红装当桃(官方「红色牌」含装备区,zone
     expect(p5.equipment.armor).toBeUndefined();
   });
 });
+
+describe('华佗② 青囊目标校验(玩家显式目标权威+allowSelf 自救)', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame();
+  });
+
+  it('玩家显式满血目标 → 技能整体拒绝零副作用(手牌不被弃)', async () => {
+    const p5 = game.getPlayer('p5')!;
+    const before = p5.hand.length;
+    expect(before).toBeGreaterThan(0);
+    const full = game.getPlayer('p2')!;
+    expect(full.hp).toBe(full.maxHp); // 满血前置
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p2'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const result = await resolver.resolve('qingnang', game, p5, event);
+
+    // RED:chooseTarget effect 无视玩家提交值按座序自动选(还覆盖 targetIds)
+    expect(result.executed).toBe(false);
+    expect(p5.hand.length).toBe(before); // 零副作用:官方「弃牌+选目标」整体动作
+  });
+
+  it('玩家显式受伤目标 → 使用玩家目标(非座序自动选)', async () => {
+    const p5 = game.getPlayer('p5')!;
+    const p3 = game.getPlayer('p3')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.hp = p2.maxHp - 1; // p2 座序在 p3 前:自动选会落 p2
+    p3.hp = p3.maxHp - 2; // 玩家显式选 p3
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p3'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const result = await resolver.resolve('qingnang', game, p5, event);
+
+    expect(result.executed).toBe(true);
+    // 玩家目标 p3 被治(青囊 heal 1:掉2回1);RED 相=自动选落 p2(座序首位受伤者)
+    expect(p3.hp).toBe(p3.maxHp - 1);
+    expect(p2.hp).toBe(p2.maxHp - 1); // p2 不被误治
+  });
+
+  it('allowSelf:受伤华佗可青囊自救(官方「一名已受伤角色」含自己)', async () => {
+    const p5 = game.getPlayer('p5')!;
+    p5.hp = p5.maxHp - 1;
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p5'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const result = await resolver.resolve('qingnang', game, p5, event);
+
+    // RED:chooseTarget 通用路径无条件排除自己
+    expect(result.executed).toBe(true);
+    expect(p5.hp).toBe(p5.maxHp);
+  });
+
+  it('满血自救被拒:allowSelf 不豁免 injured 轴', async () => {
+    const p5 = game.getPlayer('p5')!;
+    expect(p5.hp).toBe(p5.maxHp); // 满血
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play', targetIds: ['p5'] },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const result = await resolver.resolve('qingnang', game, p5, event);
+
+    expect(result.executed).toBe(false);
+  });
+
+  it('无显式目标(AI 自动链):座序首个受伤者被治(既有语义保持)', async () => {
+    const p5 = game.getPlayer('p5')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.hp = p2.maxHp - 1;
+
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    const result = await resolver.resolve('qingnang', game, p5, event);
+
+    expect(result.executed).toBe(true);
+    expect(p2.hp).toBe(p2.maxHp);
+  });
+});
