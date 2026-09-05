@@ -5,7 +5,12 @@
  * 批②只动表现:JSX 迁往 components/{MenuScreen,GameToolbar,HeroSelectOverlay},
  * 内联样式迁往 styles/screens.css;全部状态、副作用与处理器保持原语义。
  */
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+
+// F009 批1:动画推进用 layout 时序——飞入起点必须先于首帧实测(useEffect 在
+// paint 后跑,首帧会拿上一张的 origin 造成跨帧跳变);SSR 渲染契约(零 jsdom)
+// 走 useEffect 分支避开 React 的 useLayoutEffect SSR 警告。
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import { GameBoard } from './components/GameBoard';
 import { GuanxingPanel } from './components/GuanxingPanel';
 import { ChooseCardPanel } from './components/ChooseCardPanel';
@@ -283,8 +288,9 @@ function App() {
 
   // F009 批1:动画指令推进——当前指令驻留到期后出队拉下一张(AC-3 串行;OQ2 积压紧缩)。
   // 依赖 curAnim.seq:仅当前指令更替时重设计时器,pending 追加不重置(防连发饿死推进)。
+  // layout 时序:起点实测先于首帧(见 useIsoLayoutEffect 注)。
   const curAnim = cardAnim.current;
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     if (!curAnim) return;
     setCardAnimOrigin(measureSeatCenterOffset(curAnim.sourcePlayerId));
     const ms = cardAnimDuration(cardAnim, CARD_ANIM_CONFIG);
