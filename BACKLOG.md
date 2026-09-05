@@ -55,3 +55,10 @@ created: 2026-06-21
 > - 引擎合法性面 ✅ 无 bug:canUseCard `case '决斗'`(CardEffectResolver L322-326)= 单目标+空城 cannotBeTarget 校验 → `return true`,**无距离轴**——人类出牌不可能被引擎以距离拒绝(距离族对照:杀 L314 全员须射程/顺手牵羊 L337 限1/兵粮寸断 L375 限1/借刀杀人 L351 被杀者须在持械者射程——决斗明确不在其列);client 全包零距离镜像(UI 不挡)。
 > - **根因候选(AI 面,唯一距离相关消费点)**:AI 决斗目标选择 `findBestTargets case '决斗'`(AIDecisionEngine L465)→ `findWeakestEnemy`(L502-508)**「优先射程内最弱敌,射程内无人时才回落全体」**——决斗目标被攻击范围偏好污染:远距离低血目标会被近距离次弱目标抢走,与官方「决斗无距离限制」语义不符(AI 战术偏差,非拒绝——fallback 存在故不完全是"不用",是"偏好近处")。同族连带观察:顺手牵羊 AI(L510 findRichestEnemy)**无距离预过滤**——官方限距1,AI 会选距离>1 最富敌再被 canUseCard 拒(浪费出牌尝试,与兵粮 L488-490 先过滤形成不对称),可顺手收。
 > - **待 operator 确认复现语境**(定 AI 面 vs 藏匿的人类侧路径):现象是「AI 用决斗不打远处的我/远距离低血目标」还是「我本人选决斗目标被拒」?若为后者需具体场景(模式/距离/提示)——引擎取证表明当前代码人类侧距离拒绝不可达,若实锤则另有隐藏路径。
+> **体验优化⑬:弃牌阶段提示+多选弃牌+客户端超选校验**(2026-09-05 07:14 operator 点名管家记录,~~待排期~~):「弃牌阶段应提示需要弃多少张牌,并且可以多选弃牌;客户端要对玩家的弃牌数做校验,不能选中比需要弃的数量多的牌」——三点诉求:①数量提示 ②多选弃牌 ③客户端超选上限校验。**现状基线**(管家 07:14 三面取证):
+> - server 弃牌窗数据**已就绪**:GameRoom.ts L563-573 `discardPrompt = { type:'discard', message:'XX 进入弃牌阶段,需要弃 N 张牌', minCards:req, maxCards:req, timeout:30 }`——「需要弃 N 张」文案+min/max 双字段已在 server 侧下发。
+> - client 消费**缺失**:全 client 包零 `discardPrompt` 消费命中(grep 零命中)——server 的 req 数据 client 未用于提示/上限,提示靠引擎侧日志消息(GameRoom L566,进日志面板非 UI 窗)。
+> - client 交互现状:App.tsx L809-813 `handleDiscard` = `selectedCardId` 单值 state,仅发单张数组 `[selectedCardId]`——**只能单张点弃,无多选、无数量提示、无超选校验**(单张天然不超);弃牌入口门禁 L791(phase==='discard' && 轮到自己,operator bug③ 时镜像)。
+> - 引擎权威在后不变:`playerDiscard` 单点守卫(GameRoom L244 注释)——client 侧校验属 UX 前置防超选(诉求③),非安全边界;引擎拒超量/违规的权威语义保留。
+> - 实现面估计:HandArea/App.tsx 弃牌态由单值 selectedCardId 扩多选 state + 弃牌按钮态(选中数===req 才可确认,类制衡 cost 弃牌 L749 多选先例)+ 提示文案消费 server discardPrompt(数据就绪纯 client 活);与 F007 坑注记同款注意「req=0 免弃牌自动移交」(体验优化①已实装,多选态须兼容 req=0 无窗)。
+> - 排期:体验优化低优先级统筹(⑪掉血动画/⑫判定动画/⑬本条目同族),可随 F010(军争篇)批次或独立小批搭车;实现前建议 author 先确认弃牌窗响应链(req 张一次弃 vs 逐张弃,server L570 注记「多张一次弃未来缺口」提示弃牌窗已按一次多张设计,client 多选正好补上)。
