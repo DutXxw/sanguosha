@@ -8,7 +8,7 @@ created: 2026-09-05
 
 # F011: 判定动画（观察区 ⑫ 立项）
 
-> Status: spec 新立（author 2026-09-05，待管家 review）| Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
+> Status: spec 修订重投（author 2026-09-05；管家 001739 review 退回 B1×1 已修——接线点补双点定案+AC-5 措辞校准，O-1/O-2 顺手消化；放行面①②③全过，修订完即放行）| Owner: 布偶猫/宪宪_研发（glm-5.3-flash）
 
 ## Why
 
@@ -22,7 +22,7 @@ operator 2026-09-05 07:06 点名（BACKLOG 观察区 ⑫）：「判定也加个
 |---|---|---|
 | judgeAfter wire | GameRoom L608 / OfflineGameMode L444 双通道注册 → `game:judgeAfter` | 零改动，消费端扩展 |
 | 事件载荷 | `{ owner, source, success, judgeCard: {name, suit, number} }`——judgeCard=鬼才/鬼道替换后**最终生效牌面**；judgeCard=null=牌堆耗尽判定取消 | 动画指令直取 |
-| client 消费点 | App.tsx L263 `handleGameEvent` 统一分支（离线 poll 与在线 socket 同点汇入）→ 现 `formatJudgeLog` 落日志 | 同点加动画入队 |
+| client 消费点 | **双通道双点**（B1 修订定案，管家 001739）：离线=poll events 循环 judgeAfter 分支（App L263 区）+ 在线=独立 socket handler `handleJudgeAfter`（App L388，L421 注册）——两处现均仅 `formatJudgeLog` 落日志，**无统一汇入函数** | **双点各自接线、调用同一 enqueueJudge 纯函数**（F009 `handleCardUsed` 双点先例——漏一点=在线模式零动画） |
 | 动画基建 | CardAnimationLayer（F009）：中央 fixed 盖层 + CSS keyframes 飞入 + origin 几何（`measureSeatCenterOffset`）+ reduced-motion CSS 降级 + aria-hidden | 形态复用**方案**不复用组件（见 What） |
 | 几何原语 | `measureSeatCenterOffset`（座位→中央偏移） | v1 不需要（判定翻牌无座位起点） |
 | 日志面 | `formatJudgeLog`（logPresentation L191）：🔍 主语+判定[source]: 牌面 → 命中/未命中 | 不变（信息保真轴） |
@@ -37,7 +37,7 @@ operator 2026-09-05 07:06 点名（BACKLOG 观察区 ⑫）：「判定也加个
 
 **呈现设计**：
 - 中央 fixed 盖层（与 F009 同位同 z-index 族），pointer-events:none，aria-hidden（装饰层语义，信息走日志面）
-- 翻牌面：判定牌 `名 + 花色符号 + 点数`（复用 `JUDGE_SUIT_ICONS` 同源符号表——从 logPresentation 导出复用，不建第二份）
+- 翻牌面：判定牌 `名 + 花色符号 + 点数`（复用 `JUDGE_SUIT_ICONS` 同源符号表——现系 logPresentation 模块内 const **未导出**（L180），批1 需加一处 `export`（client 包内单文件改动）；符号表全仓单源化归观察项不归本 spec，复用不建第二份）
 - 结果 badge：命中（绿系）/ 未命中（红系）视觉区分 + 主语武将名（`resolvePlayerLabel` registry 单源）
 - 动画：CSS keyframes 翻牌淡入（rotateY 翻转 + fade），驻留后淡出；React 侧计时推进单槽覆盖
 - reduced-motion：CSS `@media (prefers-reduced-motion: reduce)` → animation:none 瞬显驻留（F009 AC-5 同款，信息不丢）
@@ -54,12 +54,12 @@ operator 2026-09-05 07:06 点名（BACKLOG 观察区 ⑫）：「判定也加个
 - [ ] AC-2: 判定取消（judgeCard 缺失/null）不渲染动画，恒等返回零异常（日志面「(判定取消)」话术不变）
 - [ ] AC-3: 非阻塞——pointer-events:none prompt 交互恒优先；动画层覆盖/过期不丢信息（日志面 `formatJudgeLog` 行为零改动，测试钉死）
 - [ ] AC-4: reduced-motion CSS 降级——瞬显驻留、信息不丢（F009 AC-5 同款验收）
-- [ ] AC-5: 双通道一致——离线 poll 与在线 socket 同点汇入 `handleGameEvent`，判定动画双通道同现（同 F009 双通道先例）
-- [ ] AC-6: 渲染契约测试——renderToString 钉牌面/结果 badge/主语/花色符号（node 环境零 jsdom 走 SSR 分支，F009 批1 同款）；纯函数覆盖/取消/缺字段防御三轴
+- [ ] AC-5: 双通道一致——离线 poll 与在线 socket **各自接线、调用同一 `enqueueJudge` 纯函数**（F009 `handleCardUsed` 双点先例），判定动画双通道同现；两接线点缺一即测试红（在线通道独立用例钉死）
+- [ ] AC-6: 渲染契约测试——renderToString 钉牌面/结果 badge/主语/花色符号（node 环境零 jsdom 走 SSR 分支，F009 批1 同款）；纯函数覆盖/取消/缺字段防御三轴 + **同 seq 不重播边界**（seq 单调递增驱动 remount，非新 seq 恒等——O-2 契约面延伸）
 
 ## Batches
 
-- **批1（单批交付）**：`judgeAnimation.ts` 纯函数（红先绿后）→ `JudgeAnimationLayer.tsx`（渲染契约测试）→ App.tsx L263 接线（judgeAfter 分支加动画入队）→ screens.css/game.css 翻牌 keyframes + 结果 badge 色 + reduced-motion 块。纯 client，零 engine/server/shared 改动（wire 已通）。验收=全仓回归绿 + 四包 typecheck + build 过。
+- **批1（单批交付）**：`judgeAnimation.ts` 纯函数（红先绿后）→ `JudgeAnimationLayer.tsx`（渲染契约测试）→ **App.tsx 双点接线**（offline poll 循环 judgeAfter 分支 + 在线 `handleJudgeAfter` handler **各自**加 `enqueueJudge` 入队——F009 `handleCardUsed` 双点先例，漏一点=在线模式零动画，管家 001739 B1）→ screens.css/game.css 翻牌 keyframes + 结果 badge 色 + reduced-motion 块。纯 client，零 engine/server/shared 改动（wire 已通；`JUDGE_SUIT_ICONS` 加一处 export 属 client 包内改动，非跨包——O-1 点明）。验收=全仓回归绿 + 四包 typecheck + build 过。
 
 ## Risk
 
