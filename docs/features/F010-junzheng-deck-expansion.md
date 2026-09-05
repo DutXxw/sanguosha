@@ -86,16 +86,16 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 - [x] AC-1: 酒出牌阶段对自己使用生效，本回合下一张杀伤害 +1；第二张酒同回合被拒（限一次轴）；回合推进后状态清理（批1 `98d7a8d`：wineUsedThisTurn/wineBonusPending 双轴分离——增益消费后同回合仍不得再出酒，官方限一次语义；15 用例红先绿后）
 - [x] AC-2: 濒死时酒可作桃自救（回复 1），响应窗/伪造校验与桃同轴（批1 `98d7a8d`：仅濒死者本人可酒救——他人窗无 wine 轴+引擎权威双保险；不受限一次门，O-b 独立轴）
 - [x] AC-3: 火攻全链——展示→同花色弃牌→`element:'fire'` 伤害落 DamageInfo；不弃/无同花色零伤害；无手牌目标被 canUseCard 拒（批2：15 用例红先绿后 10 红起；双窗=展示窗复用 chooseFromRevealed 通道+title 区分 / 弃牌窗 respondCard all+suits 轴；权威校验 takeResponseCard 两轴——异花色/伪造 id 零伤害不误耗真牌）
-- [ ] AC-4: 铁索横置/重置切换 + 属性伤害传导（同来源同属性）+ 传导后全体解除 + 传导不递归；普通伤害不传导
-- [ ] AC-5: 藤甲三轴——普杀免疫 / 南蛮万箭免疫 / 火焰伤害+1；属性杀不免疫；与八卦阵互斥不共存（armor 槽唯一）
-- [ ] AC-6: 牌堆统计守卫——新牌全量入堆断言更新（口径随批次推进：108→111→116→**119（批2火攻+3）**→批3 +8→批4 +14），getDeckStats 同步
-- [ ] AC-7: 全链零回归——既有闪电/乐不思蜀/兵粮判定系 + 杀/濒死系全量绿；四包 typecheck 零错（批1 时点已验：全仓 724 绿+typecheck 零错+build 过，整项收官时终验）
+- [x] AC-4: 铁索横置/重置切换 + 属性伤害传导（同来源同属性）+ 传导后全体解除 + 传导不递归；普通伤害不传导（批3：15 用例红先绿后；传导 hook 挂 Game.damage() 尾部单点——`derived` 门防递归+originChained 扣血前快照（死亡起点传导不漏）+逐节点完整 damage 链含濒死挂点（管家 001655+BWIKI 官方原文双佐证）；resolve() 统一无懈窗自动继承）
+- [x] AC-5: 藤甲三轴——普杀免疫 / 南蛮万箭免疫 / 火焰伤害+1；属性杀不免疫；与八卦阵互斥不共存（armor 槽唯一）（批3：resolveSlashSingleTarget 藤甲分支前置短路（零闪窗）+AOE 双分支免疫+damage() 内 `vineArmorBonus` 单点（火攻/火杀/传导 fire 全覆盖）+传导节点逐个独立+1；AI_ARMOR_VALUES 护栏抓漏→藤甲=7 入表）
+- [x] AC-6: 牌堆统计守卫——新牌全量入堆断言更新（口径随批次推进：108→111→116→119→**127（批3铁索+6藤甲+2）**→批4 +14），getDeckStats 同步（批3：四处既有守卫+两处新用例同步 127/48/19）
+- [ ] AC-7: 全链零回归——既有闪电/乐不思蜀/兵粮判定系 + 杀/濒死系全量绿；四包 typecheck 零错（批3 时点已验：全仓 **762 绿**（engine 485/server 165/client 112）+四包 typecheck 零错+build 过；整项收官时终验）
 
 ## Batches
 
 - **批1（酒）✅ 已落地待审**（`98d7a8d`，author 2026-09-05）：M1 全语义 + AI 决策面（自救权重无桃才用酒/增益门=有杀且射程内有敌，priority 酒6>杀5）+ AC-1/2 + 牌堆 +5（116 张）；红先绿后 15 用例（wine.test.ts），全仓 724 绿+四包 typecheck 零错+build 过；坑记档：杀限一次门拒同回合第二杀（消耗语义测试需连弩夹具）、askForPeach card 判空前置。**⚠️ 口径修正**：酒 ♥3 → ♦9（2026-09-05 四源原文复核，机制面零影响，牌堆数据+口径断言随修正 commit）
 - **批2（火攻）✅ 已落地待审**（author 2026-09-05）：M2 全链 + 双交互窗（展示窗复用 chooseFromRevealed+title / 弃牌窗 respondCard all+suits，三 provider 通道全通——SocketResponseProvider 通用路径零改动）+ AI 双轴（Auto/Offline 两通道 suits 分支同策略）+ AC-3 + 牌堆 +3（119 张）；红先绿后 15 用例（fireattack.test.ts，10 红起），全仓 739 绿（engine 462/server 165/client 112）+ 四包 typecheck 零错 + build 过；坑记档：全链守恒断言须避开奸雄目标（曹操 damageAfter 主卡认领轴会让 fa1 直入其手牌，引擎正确行为——测试夹具换孙权）；火攻 3 张均红，同花色弃牌窗天然高命中。**⚠️ 口径修正**：火攻 ♥12 → ♥3（同上四源复核，机制面零影响，数据+断言随修正 commit）
-- **批3（铁索+藤甲）**：M3 + M4 + 传导 hook + AC-4/5 + 牌堆 +8（铁索6+藤甲2）。**口径前置复核 ✅（2026-09-05 四源原文定案）**：铁索 ♠J♠Q♣10♣J♣Q♣K、藤甲 ♠2♣2（均黑）；BWIKI 铁索页官方传导定义原文已补进 M3
+- **批3（铁索+藤甲）✅ 已落地待审**（author 2026-09-05）：M3 传导 hook 挂 Game.damage() 尾部单点（闪电 thunder/火攻 fire 天然覆盖；derived 单次广播防递归；originChained 扣血前快照保死亡起点传导）+ M4 藤甲三轴（resolveSlashSingleTarget 前置短路零闪窗 / AOE 双分支免疫 / damage() vineArmorBonus 单点逐节点独立生效）+ 铁索 resolve（toggle+cardEffect chained 事件，无懈窗/O1 主卡管廊自动继承）+ AI（decideIronChainTargets 只横未横置敌人≤2 最弱优先/priority 3/cardValue 3/藤甲防具值 7——AI_ARMOR_VALUES 护栏抓漏入表）+ client（tiesuo 1-2 目标多选白名单/PlayerSeat 🔗连环 badge/isChained wire 透传）+ AC-4/5/6 + 牌堆 +8（127 张）；红先绿后 23 用例（ironchain 15+vinearmor 9 交叉，19 红起），全仓 **762 绿**（engine 485/server 165/client 112）+ 四包 typecheck 零错 + build 过；坑记档：AC-6 断言推进 3 处随批次（批1/批2 口径行同步）+ BWIKI 铁索牌面原文含**重铸轴**（v1 不做，OQ4 留档）。**口径前置复核 ✅（四源原文定案）**：铁索 ♠J♠Q♣10♣J♣Q♣K、藤甲 ♠2♣2（均黑）
 - **批4（属性杀，OQ1 定夺）**：M5 + 藤甲/铁索属性交互测试 + AC-6 收口 + 牌堆 +14
 
 ## Risk
@@ -114,6 +114,7 @@ operator 2026-09-05 07:07 拍板方向（001611 Decision Packet 选项 1）「�
 - **OQ1 属性杀纳入与否**：推荐**纳入批4**（理由见 M5）——管家审点，operator 无需再拍（属性杀是军争牌堆原生构成，非新方向）
 - **OQ2 铁索装备用法**：推荐 v1 不做（treasure 槽建模成本），留档 v2
 - **OQ3 酒状态挂点**：推荐 extraState（与 slashUsedThisTurn 单源同域），不做 Player 字段
+- **OQ4 铁索重铸轴（批3 落码时发现）**：BWIKI 铁索牌面原文含「重铸：出牌阶段将此牌置入弃牌堆并摸一张牌」——spec M3 立项时未列。**推荐 v1 不做**（独立小机制，与传导主轴正交；补做需出牌阶段特殊动作轴+AI 决策面，收益=铁索手感优化），留档 v2 随批4 或独立小批消化
 
 ## Sources
 
