@@ -594,7 +594,12 @@ export class GameRoom {
     });
 
     this.game.getEventBus().on('drawAfter', (event) => {
-      this.emitToRoom('game:draw', event.data);
+      // F013 批A:server emit 单层脱敏——原样广播 {player, cards} 会把每个玩家
+      // 的完整摸牌牌面发给房间全员(身份局作弊向量,F010 收官修掉的 game:state
+      // 身份全量下发同族第二处);动画与日志只需要 {player, count}。引擎内部
+      // 技能消费(遗计/好施)经引擎层,不经本 emit 面。与 OfflineGameMode 同构。
+      const { cards } = event.data as { cards: unknown[] };
+      this.emitToRoom('game:draw', { player: event.data.player, count: cards.length });
     });
 
     this.game.getEventBus().on('dieAfter', (event) => {

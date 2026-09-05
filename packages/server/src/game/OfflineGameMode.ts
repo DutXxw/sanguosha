@@ -447,7 +447,12 @@ export class OfflineGameMode {
     });
 
     bus.on('drawAfter', (event) => {
-      this.emitToHuman('game:draw', event.data);
+      // F013 批A:server emit 单层脱敏——原样透传 {player, cards} 会把完整牌面
+      // 发给人类 client(AI 摸牌同形,单机危害低但与在线泄漏面同构);动画与日志
+      // 只需要 {player, count}。引擎 drawAfter 的 cards 不动(技能链经引擎层消费,
+      // 不经 server emit 面)。与 GameRoom 在线通道同构(家规)。
+      const { cards } = event.data as { cards: unknown[] };
+      this.emitToHuman('game:draw', { player: event.data.player, count: cards.length });
     });
 
     bus.on('dieAfter', (event) => {
