@@ -70,14 +70,14 @@ function makeNoneProvider(): {
 }
 
 describe('F010 批3 藤甲·牌堆(四源原文定案口径)', () => {
-  it('藤甲 2 张 ♠2♣2(均黑)入堆,equip/armor 属性,stats 127(total)/19(equip)', () => {
+  it('藤甲 2 张 ♠2♣2(均黑)入堆,equip/armor 属性,stats 141(total,批4+14)/19(equip)', () => {
     const deck = createStandardDeck();
     const vines = deck.filter((c) => c.name === '藤甲');
     expect(vines.length).toBe(2);
     expect(vines.map((c) => `${c.suit}:${c.number}`).sort()).toEqual(['club:2', 'spade:2']);
     expect(vines.every((c) => c.type === 'equip' && c.subType === 'armor')).toBe(true);
     const stats = getDeckStats();
-    expect(stats.total).toBe(127);
+    expect(stats.total).toBe(141);
     expect((stats as { equip?: number }).equip).toBe(19); // 17 + 2
   });
 });

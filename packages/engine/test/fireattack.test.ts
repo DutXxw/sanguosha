@@ -112,7 +112,7 @@ function discardHas(game: Game, id: string): boolean {
 }
 
 describe('F010 批2 火攻·牌堆(2026-09-05 四源原文复核口径)', () => {
-  it('火攻 3 张 ♥2 ♥3 ♦Q 入堆,stats 127(total,AC-6 随批3+8推进)/48(trick)/60(basic)', () => {
+  it('火攻 3 张 ♥2 ♥3 ♦Q 入堆,stats 141(total,AC-6 随批4+14推进)/48(trick)/74(basic)', () => {
     const deck = createStandardDeck();
     const fas = deck.filter((c) => c.name === '火攻');
     expect(fas.length).toBe(3);
@@ -122,9 +122,9 @@ describe('F010 批2 火攻·牌堆(2026-09-05 四源原文复核口径)', () => 
       'heart:3',
     ]);
     const stats = getDeckStats();
-    expect(stats.total).toBe(127);
+    expect(stats.total).toBe(141);
     expect(stats.trick).toBe(48);
-    expect(stats.basic).toBe(60);
+    expect(stats.basic).toBe(74);
   });
 });
 

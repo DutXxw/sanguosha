@@ -78,9 +78,9 @@ describe('F010 批3 铁索·牌堆(四源原文定案口径)', () => {
       'spade:12',
     ]);
     const stats = getDeckStats();
-    expect(stats.total).toBe(127); // 119 + 铁索6 + 藤甲2(批3 +8)
+    expect(stats.total).toBe(141); // 127 + 火杀5 + 雷杀9(批4 +14)
     expect(stats.trick).toBe(48); // 42 + 6
-    expect(stats.basic).toBe(60);
+    expect(stats.basic).toBe(74); // 60 + 14
   });
 });
 

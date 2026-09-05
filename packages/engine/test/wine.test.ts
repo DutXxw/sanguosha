@@ -70,7 +70,7 @@ function discardHas(game: Game, id: string): boolean {
 }
 
 describe('F010 批1 酒·牌堆(2026-09-05 四源原文复核口径)', () => {
-  it('酒 5 张 ♠3 ♠9 ♣3 ♣9 ♦9 入堆,stats 127(total,AC-6 随批3铁索藤甲+8推进)/60(basic)', () => {
+  it('酒 5 张 ♠3 ♠9 ♣3 ♣9 ♦9 入堆,stats 141(total,AC-6 随批4属性杀+14推进)/74(basic)', () => {
     const deck = createStandardDeck();
     const wines = deck.filter((c) => c.name === '酒');
     expect(wines.length).toBe(5);
@@ -78,8 +78,8 @@ describe('F010 批1 酒·牌堆(2026-09-05 四源原文复核口径)', () => {
       wines.map((c) => `${c.suit}:${c.number}`).sort()
     ).toEqual(['club:3', 'club:9', 'diamond:9', 'spade:3', 'spade:9']);
     const stats = getDeckStats();
-    expect(stats.total).toBe(127);
-    expect(stats.basic).toBe(60);
+    expect(stats.total).toBe(141);
+    expect(stats.basic).toBe(74);
   });
 });
 
