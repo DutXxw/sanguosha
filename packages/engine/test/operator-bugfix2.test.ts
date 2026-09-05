@@ -48,17 +48,17 @@ describe('张角② 雷击触发(打出闪事件面)', () => {
     game = makeGame();
   });
 
-  it('张角打出闪响应杀 → 雷击触发:座序首名其他角色判定♠吃2点雷伤', async () => {
+  it('张角打出闪响应杀 → 雷击询问窗到达(触发事实),不发动则零自动结算(F014 AC-6 语义)', async () => {
     const p4 = game.getPlayer('p4')!;
     const p1 = game.getPlayer('p1')!;
     const dodge = makeCard('zj_dodge', '闪', 'basic', undefined, 'heart', 5);
     p4.hand.push(dodge);
     const p4Before = p4.hand.length;
     const p1Before = p1.hp;
-    // 判定牌顶播种 ♠ → 雷击 then.suit='spade' 命中 → 2 点 thunder
+    // 判定牌顶播种 ♠(若误自动结算会被消耗)
     seedPileTop(game, makeCard('zj_judge', '杀', 'basic', undefined, 'spade', 5));
 
-    // p5(张角下家相邻)杀 p4;p4 打出闪响应
+    // p5(张角下家相邻)杀 p4;p4 打出闪响应;雷击窗默认放弃(none)
     const slash = makeCard('zj_slash', '杀', 'basic', undefined, 'spade', 7);
     game.getPlayer('p5')!.hand.push(slash);
     game.setResponseProvider({
@@ -73,13 +73,14 @@ describe('张角② 雷击触发(打出闪事件面)', () => {
 
     await game.useCard('p5', slash.id, ['p4']);
 
-    // 闪已消耗(雷击触发的前置事实)
+    // 闪已消耗(雷击触发的前置事实——F014 后此事实驱动询问窗,见 f014-leiji-ask.test)
     expect(p4.hand.length).toBe(p4Before - 1);
-    // RED:雷击未触发 → p1 无伤(修复后:判定♠ → p1 -2 thunder)
-    expect(p1.hp).toBe(p1Before - 2);
+    // F014:放弃雷击 → 零自动结算(旧自动行为=座序第一 p1 恒吃判定♠2雷伤,已消亡)
+    expect(p1.hp).toBe(p1Before);
+    expect((game.getState().cardPile as unknown as Card[]).some((c) => c.id === 'zj_judge')).toBe(true);
   });
 
-  it('张角打出闪响应万箭齐发 → 雷击同样触发(两路径同修)', async () => {
+  it('张角打出闪响应万箭齐发 → 触发事实成立,不发动则仅万箭本体伤(F014 AC-6 语义)', async () => {
     const p4 = game.getPlayer('p4')!;
     const p1 = game.getPlayer('p1')!;
     const dodge = makeCard('zj_dodge2', '闪', 'basic', undefined, 'heart', 6);
@@ -101,8 +102,8 @@ describe('张角② 雷击触发(打出闪事件面)', () => {
 
     await game.useCard('p5', arrow.id, []);
 
-    // p1 总伤=万箭本体1+雷击判定♠2=3(其余人未出闪各吃万箭1)
-    expect(p1.hp).toBe(p1Before - 3);
+    // p1 仅万箭本体1(旧=1+雷击判定♠2=3,自动结算已消亡 F014)
+    expect(p1.hp).toBe(p1Before - 1);
   });
 
   it('canTrigger selfSource 语义:仅张角本人打出闪触发(官方「当你」)', () => {

@@ -44,8 +44,12 @@ export interface SkillDefinition {
    * F001 #9: 结构化交互标记——引擎在特定时点按标记主动发起询问窗,
    * 不硬编码 skill id 字符串(替换窗 V2-G 的 effect 标记同款先例驱动思路)。
    * viewTopRearrange=观星族:回合开始观看牌堆顶 X 张,任意重排顶/底两组。
+   * F014 askTarget=雷击族:触发事实发生时(cardResolved)引擎显式询问「是否发动
+   * +选目标」——官方「你可以令一名其他角色」双决策点的 DSL 声明面;带此标记的
+   * 被动技不进 triggerSkills 自动结算链(Game.ts 分发点门禁),由结算点
+   * (CardEffectResolver.noteDodgePlayed → Game.triggerAskTargetSkills)驱动。
    */
-  interaction?: { type: 'viewTopRearrange' };
+  interaction?: { type: 'viewTopRearrange' } | { type: 'askTarget' };
 }
 
 /**

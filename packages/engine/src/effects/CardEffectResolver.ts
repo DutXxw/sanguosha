@@ -568,11 +568,7 @@ export class CardEffectResolver {
         // (cardName:'杀'),雷击永不匹配 → 永不触发。每次真实打出闪即发一次
         // (贯石斧/青龙刀后续改判不回滚「已打出」事实)。
         if (dodgeCard) {
-          this.game.getEventBus().emit('cardResolved', {
-            source: target.id,
-            target: target.id,
-            cardName: '闪',
-          });
+          await this.noteDodgePlayed(target.id);
         }
         dodged = dodgeCard !== undefined;
 
@@ -587,11 +583,7 @@ export class CardEffectResolver {
             dodged = false;
           } else {
             // 张角②:每打出一张闪=一次独立触发事实(官方每次打出均可发动)
-            this.game.getEventBus().emit('cardResolved', {
-              source: target.id,
-              target: target.id,
-              cardName: '闪',
-            });
+            await this.noteDodgePlayed(target.id);
           }
         }
 
@@ -881,11 +873,7 @@ export class CardEffectResolver {
         damageDealt.push(dmg);
       } else {
         // 张角②:万箭响应打出闪同雷击触发面(与杀路径同批补事件)
-        this.game.getEventBus().emit('cardResolved', {
-          source: player.id,
-          target: player.id,
-          cardName: '闪',
-        });
+        await this.noteDodgePlayed(player.id);
       }
     }
 
@@ -1286,6 +1274,23 @@ export class CardEffectResolver {
         this.game.drawCards(source.id, 1);
       }
     }
+  }
+
+  /**
+   * F014:打出闪事实单点收口——①cardResolved 事件(triggerSkills 分发面,非标记技
+   * 照旧自动链)②askTarget 标记技显式询问(Game.triggerAskTargetSkills,雷击官方
+   * 「你可以令一名其他角色」双决策点)。三补发点(杀首闪/无双次闪/万箭)全经此,
+   * 未来闪路径单一入口(侦察实证 12ae3a1「两处」漏计无双次闪,收口后不再漏)。
+   * 同一事件对象贯通:emit 返回 GameEvent,询问链直接消费(triggerSkills 与本
+   * 询问链互斥——askTarget 标记技已在分发点门禁摘除,无双结算)。
+   */
+  private async noteDodgePlayed(dodgerId: string): Promise<void> {
+    const event = this.game.getEventBus().emit('cardResolved', {
+      source: dodgerId,
+      target: dodgerId,
+      cardName: '闪',
+    });
+    await this.game.triggerAskTargetSkills(event);
   }
 
   private resolveEquip(ctx: UseCardContext): UseCardResult {

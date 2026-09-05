@@ -82,6 +82,20 @@ export class SocketResponseProvider implements ResponseProvider {
       return true;
     }
 
+    // F014:chooseTarget 选目标窗应答(雷击 askTarget 询问窗化)——透传 targetIds,
+    // pass/缺省=cancelled 不发动。分支必须在通用手牌应答路径之前(上方同位先例:
+    // 目标非应答者手牌,通用路径会错误解析为 none=RED 实锤)。合法性(数量/活体/
+    // ≠自己)由引擎权威校验(V2-A provider 不可信),此处只编组。雌雄 min0/max0
+    // 窗共存零回归:其读 type==='none' 行为不变(管家 001811 观察②)。
+    if (pending.prompt.type === 'chooseTarget') {
+      if (action.type === 'pass' || !action.targetIds?.length) {
+        pending.resolve({ playerId, type: 'none', cancelled: true });
+      } else {
+        pending.resolve({ playerId, type: 'none', targetIds: action.targetIds });
+      }
+      return true;
+    }
+
     if (action.type === 'pass' || (!action.cardId && !action.cardIds?.length)) {
       pending.resolve({ playerId, type: 'none' });
       return true;

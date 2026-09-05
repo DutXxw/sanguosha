@@ -285,6 +285,22 @@ export class ResponseManager {
     return this.provider.askForResponse(prompt, player, game);
   }
 
+  // F014:askTarget 标记技选目标窗(雷击「你可以令一名其他角色进行判定」)。
+  // askForJudgeReplace 同族——通道不含规则,只编组透传;协议零扩形:chooseTarget
+  // prompt type/minTargets/maxTargets/CardResponse.targetIds 全部现成(雌雄
+  // tryCixiongEffect chooseTarget prompt 上 wire 先例同型)。放弃=pass →
+  // cancelled;目标合法性(数量/活体/≠自己)由调用方引擎权威校验(V2-A)。
+  async askForSkillTarget(player: Player, game: Game, opts: { skillName: string; count: number }): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseTarget',
+      message: `${player.name} 是否发动【${opts.skillName}】？点击一名其他角色进行判定（放弃则不发动）`,
+      minTargets: opts.count,
+      maxTargets: opts.count,
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
   // F001 #9 观星:单点显式询问窗(viewTopRearrange)。prompt 携带 count 与被查看牌面
   //(cards,最顶在前)供 UI 渲染;响应划分(topIds/bottomIds)的合法性由引擎权威校验,
   // 此处只做编组透传(askForJudgeReplace 同款"通道不含规则"分层)。

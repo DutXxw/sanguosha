@@ -363,10 +363,46 @@ export class Game {
     return this.finishTurnSetup(currentPlayer);
   }
 
-  /** F001 #9:按结构化 interaction 标记查找技能(非 skill id 硬编码,两例再抽象惯例) */
-  private findInteractionSkill(player: Player, type: 'viewTopRearrange'): SkillDefinition | undefined {
+  /** F001 #9:按结构化 interaction 标记查找技能(非 skill id 硬编码,两例再抽象惯例;F014 扩 askTarget 轴) */
+  private findInteractionSkill(player: Player, type: 'viewTopRearrange' | 'askTarget'): SkillDefinition | undefined {
     const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
     return hero?.skills.find((s) => s.interaction?.type === type);
+  }
+
+  /**
+   * F014:askTarget 交互标记技显式询问链(雷击官方「你可以令一名其他角色进行判定」
+   * 双决策点兑现)。由打出闪结算点(CardEffectResolver.noteDodgePlayed)驱动,逐
+   * 存活持有者:canTrigger 复用(filter/cardName/selfSource 单源真相)→
+   * askForSkillTarget(askForJudgeReplace 同族,通道不含规则)→ targetIds 引擎
+   * 权威校验(数量/活体/≠自己,provider 不可信 V2-A)→ 放弃/超时/非法=零副作用
+   * 不发动 → 合法则预填 event.data.targetIds 复用声明式链(chooseTarget cost 对
+   * 显式目标不覆盖 + judge effect 读 targetIds[0] + trackPendingChain 全现成)。
+   * 不在 triggerSkills 自动链内(分发点门禁同批摘除,配对落地——管家 001811 观察①)。
+   */
+  async triggerAskTargetSkills(event: import('../events/EventBus.js').GameEvent): Promise<void> {
+    for (const player of this.getAlivePlayers()) {
+      const skill = this.findInteractionSkill(player, 'askTarget');
+      if (!skill || player.isDead) continue;
+      if (!this.skillResolver.canTrigger(skill.id, event, player.id)) continue;
+      const chooseCost = skill.cost?.find((c) => c.type === 'chooseTarget') as
+        | { count?: number }
+        | undefined;
+      const count = chooseCost?.count ?? 1;
+      const resp = await this.responseManager.askForSkillTarget(player, this, {
+        skillName: skill.name,
+        count,
+      });
+      const targetIds = resp.targetIds ?? [];
+      if (targetIds.length !== count) continue; // 放弃/超时/缺省=不发动(官方「你可以」)
+      const targetsValid = targetIds.every((id) => {
+        if (id === player.id) return false; // 「一名其他角色」自指门
+        const target = this.getPlayer(id);
+        return !!target && !target.isDead;
+      });
+      if (!targetsValid) continue; // 非法目标零副作用(V2-A provider 不可信)
+      event.data.targetIds = targetIds;
+      await this.skillResolver.resolve(skill.id, this, player, event);
+    }
   }
 
   /**
@@ -1147,6 +1183,13 @@ export class Game {
       for (const skill of hero.skills) {
         if (isPhaseEvent && skill.type !== 'passive' && skill.type !== 'locked') continue;
         if (isPhaseEvent && player.id !== phaseOwnerId) continue;
+        // F014:askTarget 交互标记技(雷击)不在自动链结算——自动 resolve 会绕过
+        // 官方「你可以令一名其他角色」的双决策点(可选发动权+目标选择权,
+        // applyCost chooseTarget 自动收集恒判座序第一活人=operator「无法选择
+        // 目标」根因,12ae3a1 定性)。改由打出闪结算点显式询问
+        // (CardEffectResolver.noteDodgePlayed → triggerAskTargetSkills)。
+        // 与询问 hook 配对落地(同批),中间态=双结算或零结算(管家 001811 观察①)。
+        if (skill.interaction?.type === 'askTarget') continue;
         // V2-H:传入持有者 id——canTrigger 据此对 damageAfter 族做"被打者本人"过滤
         if (this.skillResolver.canTrigger(skill.id, event, player.id)) {
           // 甲·离间起 resolve 可返回 Promise(async handler)——本分发上下文是同步

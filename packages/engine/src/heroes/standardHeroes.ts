@@ -106,6 +106,12 @@ const zhangjiao: HeroDefinition = {
       description: '当你使用或打出闪时，你可以令一名其他角色进行判定，若结果为黑桃，你对该角色造成2点雷电伤害',
       type: 'passive',
       trigger: 'cardResolved',
+      // F014:askTarget 交互标记——官方「你可以令一名其他角色进行判定」双决策点
+      // (可选发动权+目标选择权)的声明面。带标记技不进 triggerSkills 自动结算链
+      // (自动收集恒判座序第一活人=operator「无法选择目标」根因,12ae3a1 定性),
+      // 由打出闪结算点显式询问(CardEffectResolver.noteDodgePlayed →
+      // Game.triggerAskTargetSkills)。F001 #9 interaction 标记两例再抽象惯例。
+      interaction: { type: 'askTarget' },
       // 张角②:selfSource=官方「当你使用或打出闪」——仅本人打出闪触发;
       // cardResolved(闪) 事件在打出路径(杀/万箭响应)补发(见 CardEffectResolver)
       filter: { cardName: '闪', selfSource: true },
