@@ -155,6 +155,14 @@ function App() {
   const playersRef = useRef<PlayerState[]>([]);
   playersRef.current = players;
 
+  // F015:identity 呈现门禁(AC-5)——仅身份局(identity-5/8)亮身份;KOF/1v1 换将
+  // 阵亡同走 game:playerDied(引擎一律附载)但不得呈现身份词。ref 同 playersRef
+  // 范式:离线 poll effect deps 不含 offlineMode(陈旧闭包前例),在线 socket
+  // listener 同理——渲染期算好存 ref,事件时读即时值
+  const identityGate = (appMode === 'offline' ? offlineMode : roomMode).startsWith('identity');
+  const identityGateRef = useRef(false);
+  identityGateRef.current = identityGate;
+
   // ③孙权 KOF 技能错位:技能按钮武将源单源化到 game state(引擎 lineup[0] 权威
   // 值随 game:state 双通道下发)——单选残值 selectedHero 仅作未进局时的回落预览
   const myHeroId = resolveToolbarHeroId({ players, myPlayerId, selectedHero });
@@ -254,6 +262,10 @@ function App() {
             judgeCards: p.judgeCards as CardType[],
             isCurrentPlayer: p.id === state.currentPlayerId,
             isChained: (p as { isChained?: boolean }).isChained ?? false,
+            // F015:阵亡亮身份——离线 getHumanState 全量展开(数据面开局即真实),
+            // 白名单透传两字段(离线零 server 改动的 client 侧落点)
+            isDead: (p as { isDead?: boolean }).isDead ?? false,
+            identity: (p as { identity?: string }).identity,
           }));
           setPlayers(players);
           if (state.currentPhase) setPhase(state.currentPhase);
@@ -292,7 +304,13 @@ function App() {
               // 调同一纯函数,F009 handleCardUsed 双点先例;恒等返回安全)
               setJudgeAnim((s) => enqueueJudge(s, ev.data as JudgeAnimPayload));
             } else if (ev.event === 'game:playerDied') {
-              addLogEntry(formatDeathLog(playersRef.current, ev.data as { player?: string }));
+              // F015:身份词门禁在调用层(AC-5)——KOF/1v1 换将阵亡同样发 playerDied
+              //(引擎一律附载),非身份局传 undefined 回退纯阵亡文案
+              const d = ev.data as { player?: string; identity?: string };
+              addLogEntry(formatDeathLog(playersRef.current, {
+                ...d,
+                identity: identityGateRef.current ? d.identity : undefined,
+              }));
             } else if (ev.event === 'game:heroReplaced') {
               // F007 批4:换将呈现 offline 轮询通道(与在线 socket 通道同构,家规)
               addLogEntry(formatHeroReplacedLog(ev.data as { playerId: string; prevHeroId: string; newHeroId: string; remaining: number }));
@@ -379,6 +397,10 @@ function App() {
         judgeCards: p.judgeCards as CardType[],
         isCurrentPlayer: (p.id || p.playerId) === state.currentPlayerId,
         isChained: (p as { isChained?: boolean }).isChained ?? false,
+        // F015:阵亡亮身份——在线投影三面真实(死亡者/自己/主公),余 unknown;
+        // 徽标渲染 isDead && identity 双条件(PlayerSeat),此处白名单透传
+        isDead: (p as { isDead?: boolean }).isDead ?? false,
+        identity: (p as { identity?: string }).identity,
       }));
       setPlayers(players);
       if (state.phase) setPhase(state.phase);
@@ -440,8 +462,12 @@ function App() {
       setJudgeAnim((s) => enqueueJudge(s, data as JudgeAnimPayload));
     };
 
-    const handlePlayerDied = (data: { player: string }) => {
-      addLogEntry(formatDeathLog(playersRef.current, data));
+    const handlePlayerDied = (data: { player: string; identity?: string }) => {
+      // F015:身份词门禁同离线通道(identityGateRef 即时读,AC-5)
+      addLogEntry(formatDeathLog(playersRef.current, {
+        ...data,
+        identity: identityGateRef.current ? data.identity : undefined,
+      }));
     };
 
     // F007 批4:换将呈现——日志可见性(武将名 registry 单源解析);新将数据刷新由
@@ -1171,6 +1197,7 @@ function App() {
             onCardClick={handleCardClick}
             onPlayerSelect={handlePlayerSelect}
             onEquipClick={handleEquipClick}
+            showIdentityLabels={identityGate}
           />
         </div>
       </div>

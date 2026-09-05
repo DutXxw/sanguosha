@@ -5,6 +5,7 @@ import { JudgeArea } from './JudgeArea';
 import { EquipArea } from './EquipArea';
 import { PlayerState } from '../gameStore';
 import { GamePrompt } from '../socketClient';
+import { formatIdentityLabel } from '../gameOverUi';
 
 interface PlayerSeatProps {
   player: PlayerState;
@@ -25,6 +26,8 @@ interface PlayerSeatProps {
   onClick?: () => void;
   currentPrompt?: GamePrompt | null;
   disconnected?: boolean;
+  /** F015:身份局门禁(identity-5/8)——阵亡座位亮身份徽标;KOF/1v1 不呈现(AC-5) */
+  showIdentityLabels?: boolean;
   /** 体验优化⑨:环形排布槽位定位(grid-area,由 GameBoard 传 seatLayout 解析值) */
   style?: React.CSSProperties;
 }
@@ -63,6 +66,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   onClick,
   currentPrompt,
   disconnected,
+  showIdentityLabels,
   style,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
@@ -104,6 +108,15 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
           )}
           {player.isChained && (
             <div className="sg-seat__badge sg-seat__badge--chained" title="连环状态：受到属性伤害将传导至其他横置角色">🔗连环</div>
+          )}
+          {showIdentityLabels && player.isDead && formatIdentityLabel(player.identity) && (
+            // F015:阵亡亮身份(operator 12:46 诉求)——官方死亡即亮身份牌。
+            // 双条件渲染:isDead(死亡事实) × identity 有词(在线防作弊投影下
+            // 仅死亡者/自己/主公为真实值;unknown/缺失时 formatIdentityLabel
+            // 回退 undefined 不渲染);mode 门禁(AC-5)由 showIdentityLabels 承担
+            <div className="sg-seat__badge sg-seat__badge--identity">
+              {formatIdentityLabel(player.identity)}
+            </div>
           )}
         </div>
       </div>

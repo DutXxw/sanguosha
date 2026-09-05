@@ -472,6 +472,23 @@ describe('F001 #5: identity-8 行动合法性（socket 真实流，护栏建在 
     expect(died).toBeDefined();
     expect(died!.data.player).toBe(playerIds[1]);
     expect(died!.data.killer).toBe(playerIds[0]);
+    // F015 AC-1:官方唯一合法泄漏点——死亡广播附真实身份(loyalist,座位序表)
+    expect(died!.data.identity).toBe('loyalist');
+
+    // F015 AC-2 双向钉(防作弊不回归):非特权观者(座位2,loyalist,既非死者自见
+    // 也非 lord)视图——①死亡者 identity 真实值放开(阵亡即亮身份牌);
+    // ②幸存非主公(rebel 座位4)仍 unknown;③自见面/主公开面语义不变
+    //(回归护栏,管家 review 非阻塞观察①)
+    const view2 = await waitState(ctxs[2], (s) => {
+      const dead = (s.players as Array<Record<string, any>>).find((p) => p.id === playerIds[1]);
+      return !!dead && dead.isDead === true;
+    });
+    const byId = (id: string) =>
+      (view2.players as Array<Record<string, any>>).find((p) => p.id === id)!;
+    expect(byId(playerIds[1]).identity).toBe('loyalist'); // 死亡者放开
+    expect(byId(playerIds[4]).identity).toBe('unknown'); // 幸存 rebel 仍蒙
+    expect(byId(playerIds[2]).identity).toBe('loyalist'); // 自见面不变
+    expect(byId(playerIds[0]).identity).toBe('lord'); // 主公开面不变
 
     // 惩罚分支：主公手牌+装备全部弃置（杀已离手，剩 7 张含桃全入弃牌堆）
     const lord = game.getPlayer(playerIds[0])!;
@@ -510,6 +527,8 @@ describe('F001 #5: identity-8 行动合法性（socket 真实流，护栏建在 
     const died = feed.events.find((e) => e.type === 'game:playerDied');
     expect(died!.data.player).toBe(playerIds[4]);
     expect(died!.data.killer).toBe(playerIds[3]);
+    // F015 AC-1:死亡广播附真实身份(座位4=rebel,IDENTITY_8[4])——奖励分支死者面
+    expect(died!.data.identity).toBe('rebel');
 
     const p3 = game.getPlayer(playerIds[3])!;
     // 凶手摸 3：handBefore 含杀，杀离手后 +3

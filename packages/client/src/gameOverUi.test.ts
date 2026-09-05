@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import React from 'react';
-import { formatWinnerLabel, WINNER_LABELS } from './gameOverUi';
+import { formatWinnerLabel, WINNER_LABELS, IDENTITY_LABELS, formatIdentityLabel } from './gameOverUi';
 import { VictoryOverlay } from './components/VictoryOverlay';
 
 describe('批②终局交互:formatWinnerLabel(引擎 Identity 胜方值→中文)', () => {
@@ -34,5 +34,18 @@ describe('批②终局交互:VictoryOverlay 渲染契约', () => {
     const html = renderToString(React.createElement(VictoryOverlay, { onBackToMenu: () => {} }));
     expect(html).toContain('胜方:未知');
     expect(html).toContain('<button');
+  });
+});
+
+describe('F015:IDENTITY_LABELS 身份牌词(与 WINNER_LABELS 互指单源)', () => {
+  it('四身份全量映射——loyalist 独立成词(≠阵营终局话术的主公方)', () => {
+    expect(IDENTITY_LABELS).toEqual({ lord: '主公', loyalist: '忠臣', rebel: '反贼', spy: '内奸' });
+    expect(formatIdentityLabel('loyalist')).toBe('忠臣');
+    expect(formatIdentityLabel('spy')).toBe('内奸');
+  });
+  it('未知/缺失回退 undefined(调用方决定不渲染——徽标双条件兜底面)', () => {
+    expect(formatIdentityLabel('unknown')).toBeUndefined();
+    expect(formatIdentityLabel(undefined)).toBeUndefined();
+    expect(formatIdentityLabel('')).toBeUndefined();
   });
 });

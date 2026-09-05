@@ -209,6 +209,14 @@
   color: #8b5cf6;
 }
 
+/* F015:阵亡亮身份徽标(金底黑字,区别于状态族文字色;身份词由 IDENTITY_LABELS 单源) */
+.sg-seat__badge--identity {
+  background: #f1c40f;
+  color: #1a1a1a;
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
 .sg-seat__zones {
   display: flex;
   gap: var(--sg-space-2);

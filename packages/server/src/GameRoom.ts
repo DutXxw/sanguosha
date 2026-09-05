@@ -685,8 +685,10 @@ export class GameRoom {
             // 此前 getState 的 identity 全量下发，客户端 console 可看穿全场身份，
             // 而 game:start 只公开主公——两契约不一致。现对齐：自己可见自己的 +
             // 主公已公开 + 其余他人一律 unknown。手牌蒙版同理只遮他人。
+            // F015:死亡者放开(官方阵亡即亮身份牌)——只加 isDead 一个放行条件,
+            // 未死亡者防作弊面零扩张(identity8 e2e 幸存非主公 unknown 双向钉)
             identity:
-              p.id === player.playerId || p.identity === 'lord'
+              p.id === player.playerId || p.identity === 'lord' || p.isDead
                 ? p.identity
                 : ('unknown' as const),
             // F007 lineup 保密投影(官方二-4):编队余量与顺序仅本人可见——对手视图

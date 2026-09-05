@@ -13,6 +13,25 @@ export const WINNER_LABELS: Record<string, string> = {
   spy: '内奸',
 };
 
+/**
+ * F015:身份牌值 → 身份词(与 WINNER_LABELS 互指防漂移)。
+ * 语义区分:WINNER_LABELS 是阵营终局话术(主公方/反贼方——loyalist 缺席因胜利
+ * 归属合并进主公方);IDENTITY_LABELS 是身份牌面词(四身份全量,忠臣独立)。
+ * 消费面:formatDeathLog 死亡日志身份词 + PlayerSeat 阵亡亮身份徽标。
+ */
+export const IDENTITY_LABELS: Record<string, string> = {
+  lord: '主公',
+  loyalist: '忠臣',
+  rebel: '反贼',
+  spy: '内奸',
+};
+
+/** F015:身份牌值 → 身份词(未知/缺失回退 undefined,调用方决定是否渲染) */
+export function formatIdentityLabel(identity?: string): string | undefined {
+  if (!identity) return undefined;
+  return IDENTITY_LABELS[identity];
+}
+
 export function formatWinnerLabel(winner?: string): string {
   if (!winner) return '未知';
   return WINNER_LABELS[winner] ?? winner;

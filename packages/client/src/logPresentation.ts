@@ -1,5 +1,6 @@
 import { getHeroById } from '@sanguosha/engine';
 import { PHASE_LABELS } from './types';
+import { formatIdentityLabel } from './gameOverUi';
 
 /**
  * 体验优化⑥(BACKLOG,operator 2026-09-04 指示「右侧游戏日志可读性太差」):
@@ -219,10 +220,16 @@ export function formatDrawLog(
   return `🃏 ${resolvePlayerLabel(players, d.player)} 摸了 ${d.count ?? 1} 张牌`;
 }
 
-/** 💀 阵亡 */
+/**
+ * 💀 阵亡(F015:附带身份词「💀 X 阵亡（反贼）」形态)。
+ * identity 由调用方门禁后传入(KOF/1v1 换将阵亡不呈现身份词,AC-5 门禁在调用层)——
+ * formatter 只管渲染:identity 缺省/未知时静默回退纯阵亡文案(引擎 kof 也附载,
+ * 非身份局调用方须传 undefined)。
+ */
 export function formatDeathLog(
   players: PlayerLabelSource,
-  d: { player?: string },
+  d: { player?: string; identity?: string },
 ): string {
-  return `💀 ${resolvePlayerLabel(players, d.player)} 阵亡`;
+  const label = formatIdentityLabel(d.identity);
+  return `💀 ${resolvePlayerLabel(players, d.player)} 阵亡${label ? `（${label}）` : ''}`;
 }

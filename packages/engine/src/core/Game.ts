@@ -704,7 +704,10 @@ export class Game {
     // 扣血前取,死亡起点的传导触发不受本重置影响)
     player.isChained = false;
     player.isTurnedOver = false;
-    this.eventBus.emit('dieAfter', { player: playerId, killer: killerId });
+    // F015:阵亡即亮身份牌——dieAfter 附真实 identity=官方唯一合法泄漏点。
+    // killPlayer 是唯一死亡出口(KOF 换将同经此),附载即全出口覆盖;
+    // 呈现门禁(KOF/1v1 不呈现)在 client 层,引擎只保数据完整性。
+    this.eventBus.emit('dieAfter', { player: playerId, killer: killerId, identity: player.identity });
 
     this.discardCards(playerId, player.hand.map((c) => c.id));
 

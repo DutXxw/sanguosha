@@ -17,6 +17,14 @@ export interface PlayerState {
   gender?: string;
   /** F010 批3:连环状态(铁索横置)——PlayerSeat 🔗 标记消费;wire 随 engine Player 全量 spread */
   isChained?: boolean;
+  /**
+   * F015:阵亡亮身份——isDead=死亡标记(徽标渲染条件);identity=真实身份牌值。
+   * 注意:identity 仅在「死亡者/自己/主公」三面为真实值(在线防作弊投影
+   * GameRoom.broadcastGameState per-socket),其余为 'unknown'——徽标渲染须
+   * isDead && identity 双条件 + showIdentityLabels 门禁,勿单看 identity。
+   */
+  isDead?: boolean;
+  identity?: string;
 }
 
 export interface PlayCardOpts {

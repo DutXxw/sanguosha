@@ -207,3 +207,21 @@ describe('formatJudgeLog(判定可见性批:operator「没有判定阶段?判定
     ).toBe('🔍 刘备 判定[刚烈]: (判定取消) → 命中');
   });
 });
+
+describe('F015:formatDeathLog 身份词(阵亡亮身份)', () => {
+  it('身份局:四身份词齐「💀 X 阵亡（主公/忠臣/反贼/内奸）」', () => {
+    expect(formatDeathLog(SEATS, { player: 'p3', identity: 'rebel' })).toBe('💀 p3 阵亡（反贼）');
+    expect(formatDeathLog(SEATS, { player: 'p3', identity: 'lord' })).toBe('💀 p3 阵亡（主公）');
+    expect(formatDeathLog(SEATS, { player: 'p3', identity: 'loyalist' })).toBe('💀 p3 阵亡（忠臣）');
+    expect(formatDeathLog(SEATS, { player: 'p3', identity: 'spy' })).toBe('💀 p3 阵亡（内奸）');
+  });
+
+  it('AC-5 门禁回退:调用方传 undefined(KOF/1v1 换将阵亡)→ 纯阵亡文案', () => {
+    expect(formatDeathLog(SEATS, { player: 'p3', identity: undefined })).toBe('💀 p3 阵亡');
+  });
+
+  it('未知值防御:unknown/未来身份回退纯文案不渲染裸值(投影面/引擎扩身份不崩)', () => {
+    expect(formatDeathLog(SEATS, { player: 'p3', identity: 'unknown' })).toBe('💀 p3 阵亡');
+    expect(formatDeathLog(SEATS, { player: 'p3', identity: 'future-identity' })).toBe('💀 p3 阵亡');
+  });
+});

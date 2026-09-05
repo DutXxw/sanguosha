@@ -9,12 +9,15 @@ interface GameBoardProps {
   onPlayerSelect?: (playerId: string) => void;
   /** operator 6连:装备牌点选(制衡官方含装备区),App 层按座位过滤仅自己生效 */
   onEquipClick?: (playerId: string, cardId: string) => void;
+  /** F015:身份局门禁(identity-5/8)——阵亡座位亮身份徽标;KOF/1v1 不呈现(AC-5) */
+  showIdentityLabels?: boolean;
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
   onCardClick,
   onPlayerSelect,
   onEquipClick,
+  showIdentityLabels,
 }) => {
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
@@ -103,6 +106,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             onEquipClick={onEquipClick ? (cardId) => onEquipClick(player.id, cardId) : undefined}
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}
+            showIdentityLabels={showIdentityLabels}
             onClick={() => onPlayerSelect?.(player.id)}
           />
         ))}

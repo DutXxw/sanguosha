@@ -8,7 +8,7 @@ created: 2026-09-06
 
 # F015: 身份局阵亡亮身份（体验优化⑮）
 
-> Status: spec-pending-review | Owner: 宪宪_研发
+> Status: 已落地待审(2026-09-06 单批交付,红先绿后,全仓 852 绿+四包 typecheck 零错) | Owner: 宪宪_研发
 
 ## Why
 
@@ -32,12 +32,18 @@ operator 12:46 诉求（001788 同批登记）：「身份局内，玩家阵亡�
 
 ## Acceptance Criteria
 
-- [ ] AC-1: 身份局任一角色阵亡 → 双通道 `game:playerDied` 载荷含真实 identity（在线 emitToRoom 全房间=官方死亡即公开；离线 emitToHuman 同构）
-- [ ] AC-2: 防作弊不回归——在线投影未死亡且非 lord 且非自己 → identity 仍 `unknown`（identity5/8 e2e 防作弊护栏扩展断言：死亡者=真实值 + 幸存非主公=unknown 双向钉）
-- [ ] AC-3: client 死亡日志带身份词（「💀 X 阵亡（反贼）」形态）
-- [ ] AC-4: 阵亡玩家座位亮身份徽标（在线+离线双模式；未死亡者无徽标）
-- [ ] AC-5: KOF/1v1 局零揭示呈现（KOF 换将阵亡不误呈现为玩家出局亮身份）
-- [ ] AC-6: 接线保真 = review 亲验 + 实机目验（001753 校准口径）
+- [x] AC-1: 身份局任一角色阵亡 → 双通道 `game:playerDied` 载荷含真实 identity（在线 emitToRoom 全房间=官方死亡即公开；离线 emitToHuman 同构）——engine f015-dieafter-identity 3 用例（四身份+kof 换将+lord 无 killer）+ identity8 e2e 两死亡流载荷断言（loyalist/rebel）
+- [x] AC-2: 防作弊不回归——在线投影未死亡且非 lord 且非自己 → identity 仍 `unknown`（identity5/8 e2e 防作弊护栏扩展断言：死亡者=真实值 + 幸存非主公=unknown 双向钉）——identity8 e2e「主公杀忠臣」非特权观者(座位2)四断言:死亡者 loyalist 放开/幸存 rebel unknown/自见面/主公开面回归护栏(管家观察①);identity5 开局视角矩阵保持(死亡流护栏收敛单点 identity8,免重复基座)
+- [x] AC-3: client 死亡日志带身份词（「💀 X 阵亡（反贼）」形态）——formatDeathLog 扩展+IDENTITY_LABELS 单源(gameOverUi.ts,与 WINNER_LABELS 互指注释)+未知值防御;3 用例
+- [x] AC-4: 阵亡玩家座位亮身份徽标（在线+离线双模式；未死亡者无徽标）——PlayerSeat isDead×identity 双条件渲染+金底文字徽标(sg-seat__badge--identity);离线三处映射白名单补 identity/isDead 透传(getHumanState 数据已达,零 server 改动);renderToString 5 用例
+- [x] AC-5: KOF/1v1 局零揭示呈现（KOF 换将阵亡不误呈现为玩家出局亮身份）——App identityGate(offlineMode/roomMode startsWith('identity'))+identityGateRef 即时读(离线 poll effect deps 不含 offlineMode 陈旧闭包前例);门禁在调用层传 undefined,formatter/engine 附载不动;client 门禁面用例
+- [ ] AC-6: 接线保真 = review 亲验 + 实机目验（001753 校准口径）——待 管家 review + operator 目验
+
+## 落地批注（author 2026-09-06）
+
+- **OQ 定案**：OQ-1 引擎附载（单行 killPlayer 唯一出口覆盖）/ OQ-2 双面同批 / OQ-3 新建 IDENTITY_LABELS（gameOverUi.ts）/ OQ-4 金底黑字文字徽标（sg-seat badge 家族第 4 成员）——全按推荐落点。
+- **坑记（家族第 N 例：跨包解析走 dist）**：server e2e 首跑红（wire payload identity=undefined）——根因=server 解析 `@sanguosha/engine` 走 `dist/index.js`（构建产物停在我的 engine 改动前），非代码错；`pnpm --filter @sanguosha/engine build` 重建后全绿。改 engine 后跑 server 测试须先重建 engine dist。
+- **测试账**：engine 520（+3）/ client 158（+10：formatDeathLog 3+IDENTITY_LABELS 2+徽标 renderToString 5）/ server 174（两死亡流用例内扩断言不增数）= **852 绿**；四包 typecheck 零错。
 
 ## Dependencies
 
