@@ -1,7 +1,10 @@
 /**
- * F007 批4:1v1 有序编队选将遮罩(官方二-3 固定顺序制——从全量池有序选 3,确认后不可改)。
+ * F007 批4:有序编队选将遮罩(官方二-3 固定顺序制——从全量池有序选 3,确认后不可改)。
+ * F008 语义归位:轮换行为面= 'kof'(标题随 F008 批2 文案裁定同步,原「1v1 轮换制」
+ * 语义谎报退场)。在线 kof 房走 room:selectLineup 协议正路;离线 KOF(体验优化⑧)
+ * 复用本遮罩,onCancel 提供反悔出口(在线选将阶段无 cancel——server 门禁必选完才开局)。
  * 纯展示组件:候选卡点击=onToggle(选入按出场序排,点击已选=移除重选,逻辑在
- * lineupUi.toggleLineupPick);恰 3 名后确认走 room:selectLineup 协议正路(server 批2 在案)。
+ * lineupUi.toggleLineupPick)。
  * 保密面(官方二-4):本组件只渲染自己的编队会话态,对手 lineup 在 server state 投影已剥离。
  * 样式:sg-overlay 复用 + sg-lineup 系列(styles/screens.css)。
  */
@@ -15,14 +18,16 @@ interface LineupSelectOverlayProps {
   lineup: string[];
   onToggle: (heroId: string) => void;
   onConfirm: () => void;
+  /** 可选反悔出口(离线 KOF 用);不传则不渲染取消(在线选将阶段语义) */
+  onCancel?: () => void;
 }
 
-export function LineupSelectOverlay({ heroChoices, heroes, lineup, onToggle, onConfirm }: LineupSelectOverlayProps) {
+export function LineupSelectOverlay({ heroChoices, heroes, lineup, onToggle, onConfirm, onCancel }: LineupSelectOverlayProps) {
   return (
     <div className="sg-overlay">
-      <h2 className="sg-overlay__title">编队选将(1v1 轮换制)</h2>
+      <h2 className="sg-overlay__title">编队选将(KOF 三武将轮换)</h2>
       <p className="sg-overlay__hint">
-        按点击顺序决定出场顺序(第 1 位首发),选满 {LINEUP_PICK_SIZE} 名后确认;确认后不可更改
+        按点击顺序决定出场顺序(第 1 位首发主将),选满 {LINEUP_PICK_SIZE} 名后确认;确认后不可更改
       </p>
       <div className="sg-overlay__row">
         {heroChoices.map((hid) => {
@@ -65,6 +70,11 @@ export function LineupSelectOverlay({ heroChoices, heroes, lineup, onToggle, onC
       >
         确认编队({lineup.length}/{LINEUP_PICK_SIZE})
       </button>
+      {onCancel && (
+        <button className="sg-lineup__cancel" onClick={onCancel}>
+          取消
+        </button>
+      )}
     </div>
   );
 }

@@ -208,24 +208,31 @@ export function MenuScreen({
                 KOF
               </button>
             </div>
-            <select
-              className="sg-input"
-              value={selectedHero}
-              onChange={(e) => onHeroChange(e.target.value)}
-            >
-              {/* 硬化⑤(BACKLOG 体验优化项⑤):空列表不再兜底假「刘备」——
-                  loading/error 两态显式化,环境故障不得伪装成单武将列表 */}
-              {heroes.length === 0 && (
-                <option value="" disabled>
-                  {heroesError ? '武将列表加载失败' : '武将列表加载中…'}
-                </option>
-              )}
-              {heroes.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name} ({FACTION_NAMES[h.faction] || h.faction}) - {h.maxHp}HP
-                </option>
-              ))}
-            </select>
+            {/* 体验优化⑧:KOF 模式单选下拉隐藏——编队窗接管首发(lineup[0]);其余模式保留单选 */}
+            {offlineMode === 'kof' ? (
+              <div className="sg-menu__kof-hint">
+                ⚔️ KOF 轮换：点击「开始游戏」后在编队窗选择三武将出场序，首位为主将
+              </div>
+            ) : (
+              <select
+                className="sg-input"
+                value={selectedHero}
+                onChange={(e) => onHeroChange(e.target.value)}
+              >
+                {/* 硬化⑤(BACKLOG 体验优化项⑤):空列表不再兜底假「刘备」——
+                    loading/error 两态显式化,环境故障不得伪装成单武将列表 */}
+                {heroes.length === 0 && (
+                  <option value="" disabled>
+                    {heroesError ? '武将列表加载失败' : '武将列表加载中…'}
+                  </option>
+                )}
+                {heroes.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} ({FACTION_NAMES[h.faction] || h.faction}) - {h.maxHp}HP
+                  </option>
+                ))}
+              </select>
+            )}
             {/* 硬化⑤:失败显式行+一键补拉(轴 b v1);自动探测恢复补拉留后续增强 */}
             {heroes.length === 0 && heroesError && (
               <div className="sg-menu__hero-error">

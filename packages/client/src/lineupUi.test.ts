@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toggleLineupPick, isLineupMode, formatHeroReplacedLog } from './lineupUi';
+import { toggleLineupPick, isLineupMode, formatHeroReplacedLog, buildOfflineStartBody } from './lineupUi';
 
 /**
  * F007 批4:1v1 编队选将 UI 可测内核(纯逻辑)。
@@ -43,5 +43,37 @@ describe('F007 批4:编队选将 UI 纯逻辑', () => {
       remaining: 0,
     });
     expect(unknown).toContain('nope2'); // 回退 id,不抛
+  });
+});
+
+// 体验优化⑧:离线 KOF 编队开局载荷(server /api/offline/start 已透传 body.lineup
+// → OfflineGameMode.humanLineup;heroId=首发将同源语义,offline.test.ts 显式受理用例)
+describe('体验优化⑧:离线开局载荷 buildOfflineStartBody', () => {
+  it('KOF 携带满编队:heroId=lineup[0](首发将)+lineup 载荷', () => {
+    const body = buildOfflineStartBody({
+      playerId: 'human_1',
+      name: '玩家',
+      mode: 'kof',
+      selectedHero: 'liubei', // 单选下拉的残值,应被编队首位覆盖
+      lineup: ['guanyu', 'zhangfei', 'zhaoyun'],
+    });
+    expect(body.heroId).toBe('guanyu'); // RED:无此纯函数——heroId 覆盖语义单源
+    expect((body as { lineup?: string[] }).lineup).toEqual(['guanyu', 'zhangfei', 'zhaoyun']);
+  });
+
+  it('KOF 未满 3:回落单选(不携带 lineup,server synthLineup 降级承接)', () => {
+    const body = buildOfflineStartBody({
+      playerId: 'h1', name: 'A', mode: 'kof', selectedHero: 'caocao', lineup: ['guanyu'],
+    });
+    expect(body.heroId).toBe('caocao');
+    expect((body as { lineup?: string[] }).lineup).toBeUndefined();
+  });
+
+  it('非 KOF 模式:恒走单选,不携带 lineup(1v1/身份系零变化)', () => {
+    const body = buildOfflineStartBody({
+      playerId: 'h1', name: 'A', mode: '1v1', selectedHero: 'liubei', lineup: ['a', 'b', 'c'],
+    });
+    expect(body.heroId).toBe('liubei');
+    expect((body as { lineup?: string[] }).lineup).toBeUndefined();
   });
 });

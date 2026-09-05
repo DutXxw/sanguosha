@@ -1,0 +1,81 @@
+// 体验优化⑦(BACKLOG,operator 2026-09-04 指示):响应询问窗「跳过/取消」语义分离。
+// 红因(旧码):respondCard 询问(出闪/出桃/无懈/对决出杀)无专门面板——全靠 GameToolbar
+// 统一「跳过」按钮兼作放弃响应(语义混用:跳过=出牌阶段跳过 vs 放弃=不作答本次响应)。
+// 渲染断言用 react-dom/server(仓内纯逻辑测试文化,同 LineupSelectOverlay.test.tsx)。
+import { describe, it, expect } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { RespondPanel, formatNeededCards } from './RespondPanel';
+import { GameToolbar } from './GameToolbar';
+import type { GamePrompt } from '../socketClient';
+
+function prompt(overrides: Partial<GamePrompt> = {}): GamePrompt {
+  return {
+    type: 'respondCard',
+    message: '玩家A 被杀，是否使用闪？',
+    cardFilter: { types: ['dodge'] },
+    timeout: 30,
+    ...overrides,
+  } as GamePrompt;
+}
+
+function renderPanel(p: GamePrompt): string {
+  return renderToString(<RespondPanel prompt={p} onGiveUp={() => {}} />).replace(/<!-- -->/g, '');
+}
+
+describe('体验优化⑦:响应询问窗 RespondPanel', () => {
+  it('渲染询问话术 + 放弃响应按钮(与工具栏「跳过」语义分离)', () => {
+    const html = renderPanel(prompt());
+    expect(html).toContain('玩家A 被杀，是否使用闪？');
+    expect(html).toContain('放弃响应'); // RED:当前无此按钮
+  });
+
+  it('cardFilter.types 映射需求牌名提示(dodge=闪/slash=杀/peach=桃/nullify=无懈可击)', () => {
+    expect(formatNeededCards({ types: ['dodge'] })).toBe('闪');
+    expect(formatNeededCards({ types: ['slash'] })).toBe('杀');
+    expect(formatNeededCards({ types: ['peach'] })).toBe('桃');
+    expect(formatNeededCards({ types: ['nullify'] })).toBe('无懈可击');
+    const html = renderPanel(prompt({ cardFilter: { types: ['peach'] } }));
+    expect(html).toContain('桃'); // RED:当前需求牌名不可见
+  });
+
+  it('无 cardFilter 时只渲染话术不渲染需求行(如话术已含牌名)', () => {
+    const html = renderPanel(prompt({ message: '请响应', cardFilter: undefined }));
+    expect(html).toContain('请响应');
+    expect(html).not.toContain('需要');
+  });
+});
+
+describe('体验优化⑦:GameToolbar 跳过/放弃分钮', () => {
+  const baseProps = {
+    modeLabel: '房间: r1',
+    playerId: 'p1',
+    canReady: false,
+    canPlay: false,
+    asCardMode: false,
+    showSpear: false,
+    canDiscard: false,
+    skills: [],
+    selectedSkill: '',
+    costCount: 0,
+    targetCount: 0,
+    onReady: () => {},
+    onPlayCard: () => {},
+    onToggleAsCard: () => {},
+    onDiscard: () => {},
+    onSkillChange: () => {},
+    onUseSkill: () => {},
+    onPass: () => {},
+    onExit: () => {},
+  };
+
+  it('响应窗活跃:跳过按钮禁用+提示指向响应面板(不再兼作取消)', () => {
+    const html = renderToString(<GameToolbar {...baseProps} respondPromptActive />).replace(/<!-- -->/g, '');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>跳过/s); // RED:当前跳过恒可点
+    expect(html).toContain('响应面板'); // 指引可见
+  });
+
+  it('响应窗不活跃:跳过按钮可点(出牌阶段跳过原语义)', () => {
+    const html = renderToString(<GameToolbar {...baseProps} />).replace(/<!-- -->/g, '');
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>跳过/s);
+  });
+});

@@ -38,3 +38,35 @@ export function formatHeroReplacedLog(data: {
   const nameOf = (id: string) => getHeroById(id)?.name ?? id;
   return `🔄 ${data.playerId} 阵亡换将:${nameOf(data.newHeroId)} 上场(前任 ${nameOf(data.prevHeroId)},余 ${data.remaining} 名替补)`;
 }
+
+/**
+ * 体验优化⑧:离线开局载荷(server /api/offline/start 已透传 body.lineup →
+ * OfflineGameMode.humanLineup,F008 批 2 落地)。KOF 携带满 3 编队时 heroId=
+ * lineup[0](首发将,与 OnlineGameMode/GameRoom selectLineup 同源语义——出场序
+ * 首位亮面);未满 3 或非 KOF 恒走单选(不携带 lineup,server synthLineup 降级
+ * 承接,老 client 零改动可玩)。
+ */
+export function buildOfflineStartBody(args: {
+  playerId: string;
+  name: string;
+  mode: 'identity-5' | 'identity-8' | '1v1' | 'kof';
+  selectedHero: string;
+  lineup?: string[];
+}): {
+  playerId: string;
+  name: string;
+  heroId: string;
+  mode: 'identity-5' | 'identity-8' | '1v1' | 'kof';
+  lineup?: string[];
+} {
+  if (args.mode === 'kof' && args.lineup && args.lineup.length === LINEUP_PICK_SIZE) {
+    return {
+      playerId: args.playerId,
+      name: args.name,
+      heroId: args.lineup[0],
+      mode: args.mode,
+      lineup: args.lineup,
+    };
+  }
+  return { playerId: args.playerId, name: args.name, heroId: args.selectedHero, mode: args.mode };
+}

@@ -810,3 +810,31 @@
   gap: var(--sg-space-2);
   margin-bottom: var(--sg-space-4);
 }
+
+/* ── 体验优化⑧:离线 KOF 模式提示(单选下拉隐藏,编队窗接管首发) ── */
+.sg-menu__kof-hint {
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--sg-ink-accent, #16a085);
+  border-radius: var(--sg-radius-md);
+  color: var(--sg-ink-accent, #16a085);
+  font-size: 13px;
+  background: rgba(22, 160, 133, 0.06);
+}
+
+/* 编队遮罩取消按钮(离线 KOF 反悔出口;在线选将阶段不渲染) */
+.sg-lineup__cancel {
+  margin-top: 0.75rem;
+  margin-left: 0.75rem;
+  padding: 0.5rem 1.5rem;
+  border: 1px solid var(--sg-ink-muted, #95a5a6);
+  border-radius: var(--sg-radius-xl);
+  background: transparent;
+  color: var(--sg-ink-muted, #95a5a6);
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: opacity var(--sg-transition);
+}
+
+.sg-lineup__cancel:hover {
+  opacity: 0.75;
+}

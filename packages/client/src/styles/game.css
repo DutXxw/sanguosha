@@ -526,3 +526,83 @@
   bottom: auto;
   top: calc(100% + 6px);
 }
+
+/* ── 体验优化⑦:响应询问窗(respondCard 专窗,与工具栏「跳过」语义分离) ── */
+.sg-panel--respond {
+  background: #fdecea;
+  border: 1px solid var(--sg-color-danger);
+}
+
+.sg-panel--respond .sg-panel__hint {
+  color: #7a2e26;
+  font-size: 13px;
+}
+
+.sg-panel--respond .sg-panel__note {
+  color: var(--sg-color-primary);
+  font-weight: 600;
+}
+
+/* ── 体验优化⑥:日志分类着色(emoji 前缀→tone,分类单源 logPresentation.ts) ── */
+.sg-log__entry--damage {
+  color: var(--sg-color-danger);
+  background: #fdf0ef;
+  border-color: #f5c6c0;
+  font-weight: 600;
+}
+
+.sg-log__entry--heal {
+  color: #1e8449;
+  background: #effaf3;
+  border-color: #c3ecd3;
+}
+
+.sg-log__entry--death {
+  color: var(--sg-gray-4);
+  background: #f0f0f0;
+  border-color: var(--sg-gray-2);
+  text-decoration: line-through;
+  text-decoration-color: #b0b0b0;
+}
+
+.sg-log__entry--victory {
+  color: #9a6b00;
+  background: #fff6dd;
+  border-color: #ffe08a;
+  font-weight: 700;
+}
+
+.sg-log__entry--replace {
+  color: var(--sg-color-material);
+  background: #f7f0fb;
+  border-color: #ddc3ec;
+}
+
+.sg-log__entry--warn {
+  color: #b9770e;
+  background: #fff8e6;
+  border-color: #f5cba0;
+}
+
+/* 回合分隔条:上间距+居中分隔样式(低频结构事件) */
+.sg-log__entry--round {
+  margin-top: 10px;
+  background: var(--sg-gray-1);
+  border-left: 3px solid var(--sg-color-primary);
+  font-weight: 700;
+  color: var(--sg-gray-5);
+}
+
+/* 阶段日志高频(每回合×阶段数×人数):视觉降权不删除——信息保真 */
+.sg-log__entry--phase {
+  color: var(--sg-muted);
+  font-size: 12px;
+  padding: 3px var(--sg-space-2);
+  background: transparent;
+  border-color: transparent;
+}
+
+.sg-log__entry--action {
+  color: var(--sg-gray-5);
+  font-weight: 500;
+}

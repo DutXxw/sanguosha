@@ -1,0 +1,52 @@
+import React from 'react';
+import type { GamePrompt } from '../socketClient';
+
+/**
+ * 体验优化⑦(BACKLOG,operator 2026-09-04 指示):响应询问窗。
+ * 红因(旧码):respondCard 询问(出闪/出桃/无懈/对决出杀)无专门面板——
+ * GameToolbar 统一「跳过」按钮兼作放弃响应(语义混用:跳过=出牌阶段跳过 vs
+ * 放弃=关窗不作答本次响应)。本窗提供可见的询问话术+需求牌名提示+独立
+ * 「放弃响应」按钮;工具栏「跳过」在响应窗活跃时禁用(不再兼作取消)。
+ *
+ * 应答通道(零改动复用):点手牌对应牌 → 「出牌」按钮(playCard action 被
+ * server SocketResponseProvider.handleResponse 拦截转响应,cardFilter 映射
+ * responseType);放弃=pass action → resolve none。合法性引擎权威校验。
+ * 样式:sg-panel--respond(与观星/选牌窗同族,见 styles/game.css)。
+ */
+
+interface RespondPanelProps {
+  prompt: GamePrompt;
+  onGiveUp: () => void;
+}
+
+/** cardFilter.types → 中文牌名(引擎 ResponseManager 询问面全集) */
+const RESPONSE_CARD_LABELS: Record<string, string> = {
+  dodge: '闪',
+  slash: '杀',
+  peach: '桃',
+  nullify: '无懈可击',
+};
+
+export function formatNeededCards(cardFilter?: GamePrompt['cardFilter']): string {
+  const types = cardFilter?.types ?? [];
+  if (types.length === 0) return '';
+  return types.map((t) => RESPONSE_CARD_LABELS[t] ?? t).join('/');
+}
+
+export const RespondPanel: React.FC<RespondPanelProps> = ({ prompt, onGiveUp }) => {
+  const needed = formatNeededCards(prompt.cardFilter);
+  return (
+    <div className="sg-panel sg-panel--respond">
+      <div className="sg-panel__title">🛡️ 响应询问</div>
+      <div className="sg-panel__hint">{prompt.message}</div>
+      {needed && (
+        <div className="sg-panel__note">
+          需要：【{needed}】— 点击手牌中的对应牌，再点上方「出牌」确认响应
+        </div>
+      )}
+      <button className="sg-panel-btn" onClick={onGiveUp} title="放弃本次响应机会（不作答，流程继续）">
+        🚫 放弃响应
+      </button>
+    </div>
+  );
+};

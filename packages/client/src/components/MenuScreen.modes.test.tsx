@@ -42,7 +42,7 @@ function renderMenu(offlineMode: 'identity-5' | 'identity-8' | '1v1' | 'kof' = '
       onDismissError={() => {}}
       onRetryHeroes={() => {}}
     />,
-  );
+  ).replace(/<!-- -->/g, ''); // 插值边界注释伪影剥离(F007 坑记档:断言前须剥)
 }
 
 describe('MenuScreen 模式入口(F008 批2:单挑/KOF 拆分)', () => {
@@ -62,5 +62,13 @@ describe('MenuScreen 模式入口(F008 批2:单挑/KOF 拆分)', () => {
     expect(html).toContain('5人局');
     expect(html).toContain('8人局');
     expect(html).toMatch(/sg-mode-btn is-active[^>]*>KOF/); // 选中态跟随 offlineMode
+  });
+
+  it('体验优化⑧:KOF 模式单武将下拉隐藏(编队窗接管首发),其余模式保留', () => {
+    const kofHtml = renderMenu('kof');
+    expect(kofHtml).not.toContain('刘备 (蜀)'); // RED:当前 kof 仍渲染单选下拉武将选项
+    expect(kofHtml).toContain('编队'); // KOF 模式指引:开始游戏后选编队
+    expect(renderMenu('1v1')).toContain('刘备 (蜀)'); // 单挑保持单选
+    expect(renderMenu('identity-5')).toContain('刘备 (蜀)'); // 身份系保持单选
   });
 });

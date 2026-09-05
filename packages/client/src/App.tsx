@@ -15,6 +15,7 @@ import { MenuScreen } from './components/MenuScreen';
 import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
 import { LineupSelectOverlay } from './components/LineupSelectOverlay';
+import { RespondPanel } from './components/RespondPanel';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
 import { MatchClient } from './matchClient';
@@ -22,7 +23,7 @@ import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
-import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, LINEUP_PICK_SIZE } from './lineupUi';
+import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, LINEUP_PICK_SIZE } from './lineupUi';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
 import { PHASE_LABELS } from './types';
 
@@ -44,6 +45,8 @@ function App() {
   //(P4,客户端不靠候选数量推断);lineup=本地已选出场序(确认前可改序)
   const [roomMode, setRoomMode] = useState<string>('');
   const [lineup, setLineup] = useState<string[]>([]);
+  // 体验优化⑧:离线 KOF 编队窗开关(menu 屏渲染 LineupSelectOverlay,确认后携带 lineup 开局)
+  const [showOfflineLineup, setShowOfflineLineup] = useState(false);
   const [gameLog, setGameLog] = useState<string[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
@@ -433,33 +436,69 @@ function App() {
     handleConnectRef.current = handleConnect;
   }, [handleConnect]);
 
-  const handleStartOffline = useCallback(async () => {
-    if (!name || !selectedHero) return;
-    const offlinePlayerId = `human_${Date.now()}`;
-    playerIdRef.current = offlinePlayerId;
-    setPlayerId(offlinePlayerId);
-    setMyPlayerId(offlinePlayerId);
-    setConnected(true);
-    setAppMode('offline');
+  // 体验优化⑧:离线开局两段式——handleStartOffline 在 KOF 模式下先弹编队窗
+  // (MenuScreen 单选下拉已隐藏,编队首位=主将),确认后 startOfflineGame 携带
+  // lineup 载荷;其余模式直开(单选下拉路径零变化)。载荷形状由 buildOfflineStartBody
+  // 纯函数单源(KOF 满 3:heroId=lineup[0]+lineup;否则单选,server synthLineup 降级)。
+  const startOfflineGame = useCallback(
+    async (lineupArg?: string[]) => {
+      if (!name) return;
+      const offlinePlayerId = `human_${Date.now()}`;
+      playerIdRef.current = offlinePlayerId;
+      setPlayerId(offlinePlayerId);
+      setMyPlayerId(offlinePlayerId);
+      setConnected(true);
+      setAppMode('offline');
 
-    addLogEntry(`🎮 开始离线游戏，选择武将: ${selectedHero}`);
-
-    try {
-      const res = await fetch(`${API_BASE}/api/offline/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerId: offlinePlayerId, name, heroId: selectedHero, mode: offlineMode }),
+      const body = buildOfflineStartBody({
+        playerId: offlinePlayerId,
+        name,
+        mode: offlineMode,
+        selectedHero,
+        lineup: lineupArg,
       });
-      const data = await res.json();
-      if (data.success) {
-        addLogEntry('✅ 离线游戏已启动');
+      addLogEntry(`🎮 开始离线游戏，选择武将: ${body.heroId}`);
+
+      try {
+        const res = await fetch(`${API_BASE}/api/offline/start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (data.success) {
+          addLogEntry('✅ 离线游戏已启动');
+        }
+      } catch (err) {
+        // 网络层失败(后端未启动/不可达)与服务端错误分开提示,给可行动指引
+        setError('无法连接游戏服务:请确认后端已启动(pnpm dev:server)后重试');
+        addLogEntry(`❌ 离线游戏启动失败: ${err}(后端不可达?请运行 pnpm dev:server)`);
       }
-    } catch (err) {
-      // 网络层失败(后端未启动/不可达)与服务端错误分开提示,给可行动指引
-      setError('无法连接游戏服务:请确认后端已启动(pnpm dev:server)后重试');
-      addLogEntry(`❌ 离线游戏启动失败: ${err}(后端不可达?请运行 pnpm dev:server)`);
+    },
+    [name, selectedHero, offlineMode, setMyPlayerId, addLogEntry, setError],
+  );
+
+  const handleStartOffline = useCallback(() => {
+    if (offlineMode === 'kof') {
+      setLineup([]); // 干净编队起点(复用编队会话态,handleBackToMenu 复位同源)
+      setShowOfflineLineup(true);
+      return;
     }
-  }, [name, selectedHero, offlineMode, setMyPlayerId, addLogEntry, setError]);
+    void startOfflineGame();
+  }, [offlineMode, startOfflineGame]);
+
+  const handleConfirmOfflineLineup = useCallback(() => {
+    if (lineup.length !== LINEUP_PICK_SIZE) return;
+    setShowOfflineLineup(false);
+    const names = lineup.map((id) => heroes.find((h) => h.id === id)?.name ?? id).join(' → ');
+    addLogEntry(`📋 编队确认(出场序):${names}`);
+    void startOfflineGame(lineup);
+  }, [lineup, heroes, addLogEntry, startOfflineGame]);
+
+  const handleCancelOfflineLineup = useCallback(() => {
+    setShowOfflineLineup(false);
+    setLineup([]);
+  }, []);
 
   const handleOfflineAction = useCallback(async (action: { type: string; cardId?: string; skillId?: string; targetIds?: string[]; cardIds?: string[]; topIds?: string[]; bottomIds?: string[] }) => {
     if (appMode !== 'offline') return;
@@ -582,6 +621,20 @@ function App() {
     }
     dequeuePrompt();
     addLogEntry('🌟 观星:不发动');
+  }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
+
+  // 体验优化⑦:响应询问窗专钮「放弃响应」——与工具栏「跳过」语义分离(operator
+  // 指示:跳过=出牌阶段跳过,放弃=不作答本次响应)。通道同观星 skip:pass action
+  // 被 server SocketResponseProvider.handleResponse 拦截 resolve none,流程继续。
+  const handleGiveUpResponse = useCallback(() => {
+    const action = { type: 'pass' as const };
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit(action);
+    } else if (appMode === 'offline') {
+      handleOfflineAction(action);
+    }
+    dequeuePrompt();
+    addLogEntry('🚫 放弃响应');
   }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
 
   // operator 6连:选牌窗应答(五谷 chooseFromRevealed / 过拆顺牵 chooseFromZone)。
@@ -756,32 +809,45 @@ function App() {
 
   if (appMode === 'menu') {
     return (
-      <MenuScreen
-        name={name}
-        roomId={roomId}
-        offlineMode={offlineMode}
-        selectedHero={selectedHero}
-        heroes={heroes}
-        heroesError={heroesError}
-        onRetryHeroes={() => {
-          void loadHeroes();
-        }}
-        roomSummaries={roomSummaries}
-        matchStatus={matchStatus}
-        matchMessage={matchMessage}
-        serverUnreachable={serverUnreachable}
-        error={error}
-        onNameChange={setName}
-        onRoomIdChange={setRoomId}
-        onConnect={() => handleConnect()}
-        onOfflineModeChange={setOfflineMode}
-        onHeroChange={setSelectedHero}
-        onStartOffline={handleStartOffline}
-        onQuickMatch={handleQuickMatch}
-        onCancelMatch={handleCancelMatch}
-        onOpenEditor={() => setAppMode('editor')}
-        onDismissError={() => setError(null)}
-      />
+      <>
+        <MenuScreen
+          name={name}
+          roomId={roomId}
+          offlineMode={offlineMode}
+          selectedHero={selectedHero}
+          heroes={heroes}
+          heroesError={heroesError}
+          onRetryHeroes={() => {
+            void loadHeroes();
+          }}
+          roomSummaries={roomSummaries}
+          matchStatus={matchStatus}
+          matchMessage={matchMessage}
+          serverUnreachable={serverUnreachable}
+          error={error}
+          onNameChange={setName}
+          onRoomIdChange={setRoomId}
+          onConnect={() => handleConnect()}
+          onOfflineModeChange={setOfflineMode}
+          onHeroChange={setSelectedHero}
+          onStartOffline={handleStartOffline}
+          onQuickMatch={handleQuickMatch}
+          onCancelMatch={handleCancelMatch}
+          onOpenEditor={() => setAppMode('editor')}
+          onDismissError={() => setError(null)}
+        />
+        {/* 体验优化⑧:离线 KOF 编队窗(全量池有序选 3,首位=主将;取消=反悔回菜单) */}
+        {showOfflineLineup && (
+          <LineupSelectOverlay
+            heroChoices={heroes.map((h) => h.id)}
+            heroes={heroes}
+            lineup={lineup}
+            onToggle={handleToggleLineup}
+            onConfirm={handleConfirmOfflineLineup}
+            onCancel={handleCancelOfflineLineup}
+          />
+        )}
+      </>
     );
   }
 
@@ -834,6 +900,7 @@ function App() {
           selectedSkill={selectedSkill}
           costCount={skillCostCardIds.length}
           targetCount={selectedPlayerIds.length}
+          respondPromptActive={promptQueue[0]?.type === 'respondCard'}
           onReady={handleReady}
           onPlayCard={handlePlayCard}
           onToggleAsCard={toggleAsCardMode}
@@ -859,6 +926,14 @@ function App() {
             <ChooseCardPanel
               prompt={promptQueue[0]}
               onChoose={handleChooseCard}
+            />
+          )}
+          {/* 体验优化⑦:响应询问窗(respondCard)——话术/需求牌名可见+放弃专钮,
+              工具栏「跳过」同时禁用(语义分离,不再兼作取消) */}
+          {promptQueue[0]?.type === 'respondCard' && (
+            <RespondPanel
+              prompt={promptQueue[0]}
+              onGiveUp={handleGiveUpResponse}
             />
           )}
           <GameBoard

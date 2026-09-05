@@ -19,6 +19,8 @@ interface GameToolbarProps {
   selectedSkill: string;
   costCount: number;
   targetCount: number;
+  /** 体验优化⑦:respondCard 响应窗活跃——「跳过」禁用(放弃响应走 RespondPanel 专钮,语义分离) */
+  respondPromptActive?: boolean;
   onReady: () => void;
   onPlayCard: () => void;
   onToggleAsCard: () => void;
@@ -41,6 +43,7 @@ export function GameToolbar({
   selectedSkill,
   costCount,
   targetCount,
+  respondPromptActive = false,
   onReady,
   onPlayCard,
   onToggleAsCard,
@@ -99,7 +102,15 @@ export function GameToolbar({
       {skillSpec && (
         <span className="sg-toolbar__hint">{skillSpec.hint}</span>
       )}
-      <button className="sg-toolbar__btn" onClick={onPass}>跳过</button>
+      {/* 体验优化⑦:响应窗活跃时禁用——放弃响应请用响应面板专钮,不再语义混用 */}
+      <button
+        className="sg-toolbar__btn"
+        onClick={onPass}
+        disabled={respondPromptActive}
+        title={respondPromptActive ? '响应询问进行中——请在响应面板放弃响应' : undefined}
+      >
+        跳过
+      </button>
       <button className="sg-toolbar__btn sg-toolbar__spacer" onClick={onExit}>
         ← 退出
       </button>
