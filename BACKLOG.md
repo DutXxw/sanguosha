@@ -65,3 +65,11 @@ created: 2026-06-21
 > - 引擎权威在后不变:`playerDiscard` 单点守卫(GameRoom L244 注释)——client 侧校验属 UX 前置防超选(诉求③),非安全边界;引擎拒超量/违规的权威语义保留。
 > - 实现面估计:HandArea/App.tsx 弃牌态由单值 selectedCardId 扩多选 state + 弃牌按钮态(选中数===req 才可确认,类制衡 cost 弃牌 L749 多选先例)+ 提示文案消费 server discardPrompt(数据就绪纯 client 活);与 F007 坑注记同款注意「req=0 免弃牌自动移交」(体验优化①已实装,多选态须兼容 req=0 无窗)。
 > - 排期:体验优化低优先级统筹(⑪掉血动画/⑫判定动画/⑬本条目同族),可随 F010(军争篇)批次或独立小批搭车;实现前建议 author 先确认弃牌窗响应链(req 张一次弃 vs 逐张弃,server L570 注记「多张一次弃未来缺口」提示弃牌窗已按一次多张设计,client 多选正好补上)。
+> **张角双 bug：鬼道装备改判不可达 + 雷击触发不了**(2026-09-05 08:46 operator 点名管家记录,~~待复现定位~~):「张角的改判好像没法用装备改判;而且雷击好像也触发不了」——同武将双问题,疑离线试玩。**初检记录(管家,非根因定性)**:
+> - **鬼道·引擎执行面实锤**:官方「当一名角色的判定牌生效前,你可以打出一张黑色牌代替之」——黑色牌含**装备区的黑色装备牌**(官方 FAQ/规则集确认,打出进弃牌堆);引擎 DSL cost `playCard` 执行面 = **`player.hand` 仅手牌筛选**(SkillResolver L265-268,color:'black'→♠♣)——装备区黑装备零候选,改判不可达实锤。⚠️ playCard 是通用原语(急救同用,官方急救亦可红装当桃)——扩装备候选波及面归 author 定性定界;张角技能描述文字亦写「黑色手牌」(heroes L122)与官方「黑色牌」有出入,一并校准。
+> - **雷击·嫌疑面**(未验证):引擎定义在(heroes L104-116:trigger cardResolved + filter 闪 → judge spade → damage thunder 2);operator「触发不了」最可能形态=「**打出**闪」响应杀路径(ResponseManager 走 response 链)是否发 cardResolved 事件——若只覆盖「使用」面,打出闪触发的雷击永不响(离线 AI 战人类多为打出闪响应);次嫌疑=judge→then damage 链与改判交互。待 author 定性(复现语境:模式/触发方式/有无改判介入)。
+> - **关联**:鬼道改判与 07:04 判定可见性批(78f8e36)同域(判定事件链);⑫判定动画依赖同一锚。
+> **华佗双项:青囊选目标无高亮 + 可对满血目标发起**(2026-09-05 08:50 operator 点名管家记录,优化~~待排期~~/bug~~待复现定位~~):「华佗的青囊选中武将没有高亮,玩家不知道自己选中的是哪个武将;青囊不应该能对满血目标使用」——同技能一 UI 优化一规则 bug。
+> - **高亮·client 呈现缺失**:技能选目标选中态(selectedPlayerIds)无视觉高亮反馈(全 client grep 高亮/highlight 零命中;锚点:App.tsx selectedPlayerIds state → PlayerSeat/GameBoard 渲染面)——玩家看不出选中谁,目标确认无回显。⑪掉血动画同域(PlayerSeat 呈现面)。
+> - **满血目标·引擎面半实锤**:青囊定义 injured:true 在案(heroes L155)+ **自动目标选择路径**应用 injured(L374 `hp>=maxHp` 排除)——但 **cost 可用性检查路径未应用任何 filter**(L273-278 只数非己活角色)+ **client 零 injured 镜像**(全包 grep 零命中)→ 人类玩家可选中满血角色发起青囊;受理与否取决于 server 端 targetIds 合法性校验面(若校验仅数目标不查 injured=满血回复无效/静默;若查=UI 白选)——待 author 定性。
+> - **附带观察(同链)**:chooseTarget effect 通用路径**排除自己**(L373 `p.id===player.id return false`)——受伤华佗不能青囊自救,官方语义可对自己使用(受伤的自己);若属通用语义需 per-skill self 例外面(反向 SELF_TARGET_FORBIDDEN)。
