@@ -12,12 +12,16 @@ import { SAFE_DAY, SAFE_FILENAME } from './replayRouter.js';
  * 胜负认领(唯一规则源=claimResult,官方口径):
  * - winner='lord' → 主公+忠臣胜(忠臣随主公)
  * - winner='rebel' → 反贼胜;winner='spy' → 内奸胜(单人)
- * - winner=null(弃局) → unfinished;identity 缺失(旧日志存量) → unclaimed
+ * - winner=null(真弃局,有 summary 行) → unfinished;identity 缺失(旧日志存量) → unclaimed
+ * - winner=undefined(局中文件:meta 开局即写/summary 终局才写) → **整局跳过**——
+ *   战绩=终局后历史局,局中活人 identity 不经本路由下发(F025 复审 P1 修法裁定)
  *
  * 鉴权面:与 F022 同族无鉴权只读——历史局公开面无作弊增量;账号绑定(F005)留观。
  * 防泄漏轴:identity 只在此服务端聚合消费,本 API 下发面**包含** identity(战绩
- * 语义=终局后历史局,身份已按 F015 揭示;本路由不提供单局局中态)——局中保密
- * 面的堵口在 replayRouter 列表/详情两出口(F025 AC-2),与战绩历史面互不相干。
+ * 语义=终局后历史局,身份已按 F015 揭示)——**终局性由 summary 行钉死**:无
+ * summary 行=局中文件,整局跳过(复审 P1:曾走 unfinished 分列且 games[] 带
+ * identity 下发=局中偷活人身份)。局中保密面的堵口另在 replayRouter 列表/
+ * 详情两出口(F025 AC-2),两轴互为纵深。
  */
 
 export type ClaimResult = 'win' | 'loss' | 'unknown';
@@ -115,12 +119,13 @@ export function createRecordsRouter(logDir: string | null | undefined): Router {
         try {
           const { meta, winner } = parseJsonl(path.join(dir, day, f));
           if (!meta?.players) continue; // 无 meta 行(半写文件)不进统计
+          if (winner === undefined) continue; // 局中文件(无 summary 行):整局跳过,活人 identity 不经本路由下发(F025 复审 P1)
           for (const p of meta.players) {
             if (typeof p.name !== 'string') continue;
             const rec = recordFor(p.name);
             rec.total++;
             const result = claimResult(winner, p.identity);
-            if (winner === null || winner === undefined) rec.unfinished++;
+            if (winner === null) rec.unfinished++;
             else if (result === 'win') rec.wins++;
             else if (result === 'loss') rec.losses++;
             else rec.unclaimed++;

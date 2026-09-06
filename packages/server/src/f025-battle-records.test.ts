@@ -38,11 +38,13 @@ interface WriteGameOptions {
   day?: string;
   players: FixturePlayer[];
   winner?: string | null;
+  /** 局中态:meta 开局即写,summary 终局才写——真实磁盘中间形状(F025 复审 P1 检测器) */
+  inProgress?: boolean;
 }
 
 /** 按 F016 真实布局写一局 JSONL;players 可带 identity(新日志)/不带(旧日志) */
 function writeGame(dir: string, opts: WriteGameOptions): string {
-  const { file, mode = 'identity-5', day = DAY, players, winner = 'lord' } = opts;
+  const { file, mode = 'identity-5', day = DAY, players, winner = 'lord', inProgress = false } = opts;
   const meta = {
     t: `${DAY}T01:00:00.000Z`, seq: 0, type: 'meta',
     data: {
@@ -57,7 +59,8 @@ function writeGame(dir: string, opts: WriteGameOptions): string {
   };
   const dayDir = path.join(dir, day);
   fs.mkdirSync(dayDir, { recursive: true });
-  fs.writeFileSync(path.join(dayDir, file), [meta, sum].map((o) => JSON.stringify(o)).join('\n'));
+  const lines = inProgress ? [meta] : [meta, sum]; // 局中态只有 meta 行(summary 终局才落)
+  fs.writeFileSync(path.join(dayDir, file), lines.map((o) => JSON.stringify(o)).join('\n'));
   return `${day}/${file}`;
 }
 
@@ -330,6 +333,63 @@ describe('F025 AC-3/4: GET /api/records 胜负认领', () => {
       expect(old.wins).toBe(1);
       expect(old.unclaimed).toBe(1); // 旧日志不可认领,不误判
       expect(old.games.find((g) => g.identity === undefined)?.result).toBe('unknown');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('P1 退回修复:局中文件(meta 有/summary 无)整局跳过——活人 identity 不经战绩下发', async () => {
+    const dir = makeTmpLogDir();
+    try {
+      // 局中态:F016 开局即写 meta(带 identity),summary 终局才写——真实磁盘中间形状
+      // (复审 P1:旧实现走 unfinished 分列且 games[] 带 identity = 局中偷活人身份)
+      writeGame(dir, { file: '070000-identity-5-live.jsonl', players: ID5_PLAYERS, inProgress: true });
+      // 同目录终局局共存:证明排除是精确打击(只跳局中)而非全目录误伤
+      writeGame(dir, {
+        file: '080000-1v1-done.jsonl',
+        mode: '1v1',
+        players: [
+          { id: 'd0', name: 'Olga', heroId: 'liubei', faction: 'shu', identity: 'lord' },
+          { id: 'd1', name: 'Peg', heroId: 'caocao', faction: 'wei', identity: 'rebel' },
+        ],
+        winner: 'lord',
+      });
+      const records = await fetchRecords(dir);
+
+      // 局中玩家零记录(total/unfinished/games 任何分列都不出现)
+      for (const p of ID5_PLAYERS) {
+        expect(records.find((r) => r.name === p.name), `in-progress player ${p.name}`).toBeUndefined();
+      }
+      // 局中文件零引用
+      const allGames = records.flatMap((r) => r.games);
+      expect(allGames.some((g) => g.file.includes('070000'))).toBe(false);
+      // 终局局照常认领(排除不误伤)
+      expect(findByName(records, 'Olga').wins).toBe(1);
+      expect(findByName(records, 'Peg').losses).toBe(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('P1 对照:显式弃局(winner=null,有 summary 行)保留 unfinished——跳过仅限局中文件', async () => {
+    // 复审修法裁定:winner=undefined(局中)与 winner=null(真弃局)语义必须分叉——
+    // 本测钉「过度修复」也红(若把 null 一并跳过,弃局局E/本测同时红)
+    const dir = makeTmpLogDir();
+    try {
+      writeGame(dir, {
+        file: '090000-1v1-abandoned.jsonl',
+        mode: '1v1',
+        players: [
+          { id: 'a0', name: 'Ruth', heroId: 'liubei', faction: 'shu', identity: 'lord' },
+          { id: 'a1', name: 'Sam', heroId: 'caocao', faction: 'wei', identity: 'rebel' },
+        ],
+        winner: null,
+      });
+      const records = await fetchRecords(dir);
+      const ruth = findByName(records, 'Ruth');
+      expect(ruth.total).toBe(1);
+      expect(ruth.unfinished).toBe(1);
+      expect(ruth.wins + ruth.losses).toBe(0);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

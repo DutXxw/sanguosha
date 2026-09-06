@@ -25,7 +25,8 @@
    - `winner === 'lord'` → 胜者 = `{lord, loyalist}`（忠臣随主公胜，官方口径）
    - `winner === 'rebel'` → 胜者 = `{rebel}`；`winner === 'spy'` → 胜者 = `{spy}`
    - 旧日志无 identity（本批之前的存量）→ 计 total、胜负不计（不误判）
-   - `winner === null`（弃局/无胜方）→ unfinished，不计胜负
+   - `winner === null`（真弃局，有 summary 行）→ unfinished，不计胜负
+   - `winner === undefined`（**局中文件**：meta 开局即写/summary 终局才写）→ **整局跳过**——战绩=终局后历史局，局中活人 identity 不经本路由下发（F025 复审 P1 修法裁定）
    - name 匹配大小写敏感精确匹配（与 seat name 同源字符串）
    - 鉴权面：与 F022 回放 API 同族**无鉴权只读**——历史局公开面无作弊增量；账号绑定留观。
 4. **顺手收 F024 留观①**（reviewer 002142 定性批3 顺手）：`reconnectPlayer` 同名双断线误拒——`find(disconnected && name)` 取首匹配，同名双断线时本人 token 绑第二座位会误拒。修法=**遍历全部同名断线座位，任一 token 匹配即认领**；全不匹配才 `bad-token`。fail-closed 方向不变（无劫持增量），红测试钉两座位各 token 各自认领。
@@ -49,6 +50,7 @@
 - [x] AC-4: 旧日志（无 identity）与弃局（winner null）→ 计 total、胜负不计不误判
 - [x] AC-5: 战绩屏——入口/统计头/明细列表（含身份与结果徽标）/跳复盘联动
 - [x] AC-6: F024 留观①——同名双断线两座位各持各 token 各自认领；错 token 仍 bad-token 全拒
+- [x] AC-7（复审退回驱动）: 局中文件（meta 有/summary 无）**整局跳过**——活人 identity 不经 `/api/records` 下发（局中玩家零记录/局中文件零引用/终局局共存不误伤）；显式 `winner:null`（真弃局）保留 unfinished（过度修复对照测钉）
 
 ## 测试账
 
@@ -68,3 +70,10 @@
 - **裁量②**：client 载荷类型本地定义（server 包不在 client 依赖图,跨包 type import 不可行;shared 类型面不动=F024 批注既定先例）。
 - **裁量③**：全量返回无分页（家庭部署规模,功能面 YAGNI）。
 - **App 级 glue 边界（同 F024 如实账①）**：records 屏→App replayFile state→ReplayScreen initialFile 预选联动为纯接线,单测面在 RecordsScreen 静态壳+纯函数与 ReplayScreen 既有面;initialFile 一次消费 ref 守卫（App onBack 清 state 防回退重放）。
+
+## 复审退回批注（002152 P1 → 修复）
+
+- **P1 实锤（reviewer 002152）**：records 聚合把**局中文件**（meta 已写/summary 未写 → `winner===undefined`）计入 unfinished 分列且 `games[]` 携带 identity → 局中 curl `/api/records` 一次偷全场活人身份。**送审如实账①「本路由不提供任何局中态」与实现矛盾，reviewer 实锤成立**——上文裁量①按此修正:终局性现由 summary 行钉死,该声明才与实现一致。
+- **修法（照复审定案）**：`winner===undefined` 整局跳过（`continue` 先于聚合循环）;显式 `winner:null`（有 summary 行=真弃局）保留 unfinished——两语义分叉,`unfinished` 定义收窄为「终局但无胜方」。
+- **检测器**：`writeGame` +`inProgress` 选项（真实磁盘中间形状——修复前 fixture 恒写两行,局中态零覆盖,reviewer 定性「合成数据掩盖」第三次出现:F022 布局/F023 cardPile 顶层/本局局中态）;红测断言三面=局中玩家零记录（任何分列不出现）+局中文件零引用+终局局共存不误伤;对照测钉过度修复（把 null 一并跳过则弃局语义红）。
+- **绿轮**：F025 套件 11/11 → 全仓 **989 绿**（engine 551 / server 226(+2) / client 212）+ 四包 typecheck 零错。首跑全仓并行 3 个 `fetch failed` 定性**负载 flake**（证据链:单文件 11/11 绿+单包 226/226 绿+全仓复跑全绿,零代码变更重跑通过——flake 协议:复跑判稳不追鬼）。
