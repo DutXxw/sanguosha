@@ -334,7 +334,7 @@ describe('CardEffectResolver - new weapon effects', () => {
 
     // 异性：触发（source 摸牌）
     p2.gender = 'female';
-    game.setExtraState('slashUsedThisTurn', 0);
+    game.setExtraState('slashUsedThisTurn_p1', 0);
     const slash2 = makeCard('test_slash2', '杀', 'basic');
     p1.hand.push(slash2);
     const r2 = await game.useCard('p1', 'test_slash2', ['p2']);

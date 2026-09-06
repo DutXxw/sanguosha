@@ -303,7 +303,8 @@ export class CardEffectResolver {
     }
     switch (effective.name) {
       case '杀': {
-        const slashUsed = this.game.getExtraState('slashUsedThisTurn') as number || 0;
+        // F021 review 退回 P1-2:per-player 计数——每回合限一次杀按使用者各记各的
+        const slashUsed = this.game.getExtraState(`slashUsedThisTurn_${player.id}`) as number || 0;
         const hasZhugeCrossbow = player.equipment.weapon?.name === '诸葛连弩';
         // F001 Phase 1: 咆哮（张飞）— locked unlimitedSlash 解除每回合一次杀限制
         const hasUnlimitedSlash = this.game.getSkillResolver().getActiveModifiers(this.game, player, 'unlimitedSlash').length > 0;
@@ -489,7 +490,9 @@ export class CardEffectResolver {
       totalDamageDealt.push(...singleResult.damageDealt);
     }
 
-    this.game.setExtraState('slashUsedThisTurn', ((this.game.getExtraState('slashUsedThisTurn') as number) || 0) + 1);
+    // F021 review 退回 P1-2:按出杀者记账(per-player 前缀)——离间等强制视为
+    // 使用杀场景,使用记在实际出杀者名下,不污染他人(吕蒙)的克己判定
+    this.game.setExtraState(`slashUsedThisTurn_${source.id}`, ((this.game.getExtraState(`slashUsedThisTurn_${source.id}`) as number) || 0) + 1);
 
     return { resolved: true, damageDealt: totalDamageDealt, cardsDrawn: 0, cancelled: false };
   }

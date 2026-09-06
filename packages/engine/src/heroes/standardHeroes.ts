@@ -498,15 +498,19 @@ const huanggai: HeroDefinition = {
     {
       id: 'kuru',
       name: '苦肉',
-      description: '出牌阶段限一次，你可以弃一张牌，然后失去1点体力',
+      // 官方标准版口径(F021 review 002047 退回 P1-1:立项未做官方双源核实,
+      // 旧「弃1牌+失1血」零收益废技,spec+实现一致地错——失血换摸牌才是本技)
+      description: '出牌阶段限一次，你可以失去1点体力，然后摸两张牌',
       type: 'active',
       trigger: 'phaseStart:play',
       // F021:limitOncePerTurn 通用轴声明(离间/缔盟 handler 自查同键的声明式收口)
       limitOncePerTurn: true,
-      cost: [{ type: 'discardCards', min: 1, max: 1 }],
-      // 官方「失去1点体力」以无来源伤害建模(V2-H),targetFrom:'self'(F018 轴)
-      // 恒指发动者本人——1血苦肉走既有濒死链
-      effect: [{ type: 'damage', value: 1, targetFrom: 'self' }],
+      // 「失去1点体力」以无来源伤害建模(V2-H),targetFrom:'self'(F018 轴)
+      // 恒指发动者本人——1血苦肉走既有濒死链;无弃牌 cost
+      effect: [
+        { type: 'damage', value: 1, targetFrom: 'self' },
+        { type: 'drawCards', count: 2 },
+      ],
     },
   ],
 };

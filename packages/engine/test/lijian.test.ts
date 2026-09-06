@@ -74,8 +74,10 @@ describe('甲·离间——强制视为使用【决斗】(review P1 修单 红�
     // 弃置的 cost 牌入堆;虚拟决斗本身不产生第二张
     expect(game.getDiscardPile().length).toBe(pileBefore + 1);
     expect(game.getDiscardPile().filter((c) => c.id === 'cost1').length).toBe(1);
-    // 决斗非杀:不递增出杀者本回合杀次数(P1 语义轴)
-    expect(game.getExtraState('slashUsedThisTurn') ?? 0).toBe(0);
+    // 决斗非杀:不递增任何在场者本回合杀次数(P1 语义轴,per-player 键归属轴)
+    expect(game.getExtraState('slashUsedThisTurn_p1') ?? 0).toBe(0);
+    expect(game.getExtraState('slashUsedThisTurn_p2') ?? 0).toBe(0);
+    expect(game.getExtraState('slashUsedThisTurn_p3') ?? 0).toBe(0);
   });
 
   it('红b 轮流打杀:目标先出杀、出决斗者跟上,出决斗者先断→受对方(目标)1 伤', async () => {

@@ -58,15 +58,15 @@ describe('锁定技规则修改器', () => {
       const canUse1 = resolver.canUseCard(zhangFei, zhangFei.hand[0], [target]);
       expect(canUse1).toBe(true);
 
-      // 模拟出第一张杀后，slashUsedThisTurn 应该增加
-      game.setExtraState('slashUsedThisTurn', 1);
+      // 模拟出第一张杀后，slashUsedThisTurn 应该增加(per-player 键:谁使用记谁)
+      game.setExtraState('slashUsedThisTurn_p0', 1);
 
       // 第二张杀仍然应该可以使用（咆哮解除限制）
       const canUse2 = resolver.canUseCard(zhangFei, zhangFei.hand[1], [target]);
       expect(canUse2).toBe(true);
 
       // 第三张杀也应该可以使用
-      game.setExtraState('slashUsedThisTurn', 2);
+      game.setExtraState('slashUsedThisTurn_p0', 2);
       const canUse3 = resolver.canUseCard(zhangFei, zhangFei.hand[2], [target]);
       expect(canUse3).toBe(true);
     });
@@ -85,7 +85,7 @@ describe('锁定技规则修改器', () => {
       expect(canUse1).toBe(true);
 
       // 模拟出第一张杀后
-      game.setExtraState('slashUsedThisTurn', 1);
+      game.setExtraState('slashUsedThisTurn_p1', 1);
 
       // 第二张杀应该不能使用（无咆哮技能）
       const canUse2 = resolver.canUseCard(zhuGeLiang, zhuGeLiang.hand[1], [zhangFei]);

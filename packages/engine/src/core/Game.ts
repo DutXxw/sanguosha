@@ -295,8 +295,10 @@ export class Game {
     // getActiveModifiers 同时覆盖标准+自定义武将,F003 天然兼容)
     const modifiers = this.skillResolver.getActiveModifiers(this, player, 'skipDiscardIfNoSlash');
     if (modifiers.length > 0) {
-      const used = (this.getExtraState('slashUsedThisTurn') as number) || 0;
-      const played = (this.getExtraState('slashPlayedThisTurn') as number) || 0;
+      // F021 review 退回 P1-2:杀计数 per-player 前缀化(旧全局单值会把他人在本回合
+      // 打出/使用的杀记到吕蒙头上——决斗响应/离间强制出杀均误阻断克己)
+      const used = (this.getExtraState(`slashUsedThisTurn_${playerId}`) as number) || 0;
+      const played = (this.getExtraState(`slashPlayedThisTurn_${playerId}`) as number) || 0;
       if (used === 0 && played === 0) return 0;
     }
     return Math.max(0, player.hand.length - player.hp);
@@ -317,6 +319,12 @@ export class Game {
     this.setExtraState('slashUsedThisTurn', 0);
     // F021 克己:打出杀轴(slashUsedThisTurn 同构,nextTurn 同位清零)
     this.setExtraState('slashPlayedThisTurn', 0);
+    // F021 review 退回 P1-2:per-player 杀计数随回合边界清零(givenCards_${p.id}
+    // 同构——全局旧键保留清零兼容历史状态,消费面已全量迁 per-player)
+    for (const p of this.players) {
+      this.setExtraState(`slashUsedThisTurn_${p.id}`, 0);
+      this.setExtraState(`slashPlayedThisTurn_${p.id}`, 0);
+    }
     // F010 M1:酒限一次门+待消费增益随回合边界清理(slashUsedThisTurn 同构先例;
     // 双轴生命周期见 CardEffectResolver.resolveWine 注释)
     this.setExtraState('wineUsedThisTurn', 0);
@@ -635,10 +643,12 @@ export class Game {
     // F021 克己轴:决斗/南蛮「打出一张杀」权威单点(takeResponseCard types:['slash']
     // 三处调用全走此通道,V2-F 校验通过=真打出),与 slashUsedThisTurn(使用轴,
     // resolveSlash 单点)同构,nextTurn 同位清零
+    // F021 review 退回 P1-2:按响应者记账(per-player 前缀)——决斗/南蛮是他人
+    // 在吕蒙回合内打出杀的场景,全局单值会把打出记到吕蒙头上误阻断克己
     if (removed.length > 0 && filter?.types?.includes('slash')) {
       this.setExtraState(
-        'slashPlayedThisTurn',
-        ((this.getExtraState('slashPlayedThisTurn') as number) || 0) + 1,
+        `slashPlayedThisTurn_${playerId}`,
+        ((this.getExtraState(`slashPlayedThisTurn_${playerId}`) as number) || 0) + 1,
       );
     }
     return removed.length > 0 ? removed[0] : undefined;

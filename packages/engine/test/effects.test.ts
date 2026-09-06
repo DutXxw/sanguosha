@@ -558,7 +558,7 @@ describe('Game - extra state management', () => {
     p1.hand.push(slash);
 
     await game.useCard('p1', 'test_slash', ['p2']);
-    expect(game.getExtraState('slashUsedThisTurn')).toBe(1);
+    expect(game.getExtraState('slashUsedThisTurn_p1')).toBe(1);
   });
 });
 
@@ -581,13 +581,13 @@ describe('Game - slash reset across turns', () => {
     p1.hand.push(slash1, slash2);
 
     await game.useCard('p1', 's1', ['p2']);
-    expect(game.getExtraState('slashUsedThisTurn')).toBe(1);
+    expect(game.getExtraState('slashUsedThisTurn_p1')).toBe(1);
 
     const r2 = await game.useCard('p1', 's2', ['p2']);
     expect(r2.success).toBe(false);
 
     game.nextTurn();
-    expect(game.getExtraState('slashUsedThisTurn')).toBe(0);
+    expect(game.getExtraState('slashUsedThisTurn_p1')).toBe(0);
 
     const slash3 = makeCard('s3', '杀', 'basic');
     p1.hand.push(slash3);
@@ -870,7 +870,7 @@ describe('Game - play phase cycle', () => {
 
      p1.hand.push(slash);
      await game.useCard('p1', 's1', ['p2']);
-     expect(game.getExtraState('slashUsedThisTurn')).toBe(1);
+     expect(game.getExtraState('slashUsedThisTurn_p1')).toBe(1);
 
      game.endPlayPhase();
      expect(game.getPhaseMachine().getCurrentPhase()).toBe('discard');
