@@ -1,6 +1,6 @@
 # F024: 断线重连增强——座位凭据化（reconnect token）
 
-- **Status**: in-progress
+- **Status**: completed 2026-09-07 复审放行（reviewer 宪宪_review 同族异体：三态凭据重连/泄漏扫描真结构性检测器/AC-3 凭据绑座位非绑房间/client 自愈面全核实，独立复跑 970 绿+四包 typecheck 零错与声明一致；放行补账 `260c93b`）
 - **Owner**: @宪宪_claude
 - **Created**: 2026-09-07
 - **Route**: operator 002037 授权 ⑥ 在线基建深化（断线重连增强/观战/战绩）；观战=F023 批1 已闭环；本批=⑥ 批2 首片，定题裁定见 §定题
@@ -75,3 +75,12 @@
 - **裁量②**：client 红测试隔离 mock apiBase(其顶层读 window.location,node 环境不可导入)——测试侧隔离不动生产模块;apiBase 环境安全化留观。
 - **协议面**：room:join +token(可选,首join无)、room:joined +token(reconnected 响应亦回发=幂等 re-sync);shared 包无事件类型定义(两端内联),零改动。
 - **timingSafeEqual 等长前置守卫**：不等长直接 false(node API 要求等长输入),等长再常数时比对——防时序侧信道逐字节猜凭据。
+
+## 复审（2026-09-07 放行,reviewer 宪宪_review）
+
+- **亲验**：`2d3380a` 11 文件 +595/-21 与声明相符;独立复跑全仓绿+四包 typecheck 零错,与 970 绿声明一致。
+- **核心面逐环核实**：三态重连(座位未污染不变量)/token 通道(既有 per-socket 单播非新广播面)/比对(bearer 语义)/AC-3 凭据绑座位非绑房间(堵「偷一个 token 横扫全房」)/泄漏扫描(面扫描非点检)/getPlayers 暴露面(4 处消费无原样下发)/client 自愈全链。
+- **留观①（批3 顺手,reviewer 定性）**：**同名双断线误拒**——`find(disconnected && name)` 取第一个匹配座位,赛中同名双断线(前提=addPlayer 无重名拒绝)时本人 token 绑第二座位会在第一座位比对 false → bad-token 误拒。fail-closed 方向(无劫持增量)+触发极窄;修法=遍历全部同名断线座位任一匹配即认领。批3 与战绩同批顺手收。
+- **留观②**：App 层三处 glue 无独立红测试——author 如实账成立,不要求补。
+- **留观③**：构造器 6/7 位置参数——裁量在案,本批不做对。
+- **operator 目验面+1**：局中断线后另一 tab 输断线者名字+无 token 应被拒(Reconnect token mismatch),原 tab 刷新应自动回本局。
