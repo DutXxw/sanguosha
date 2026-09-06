@@ -427,7 +427,7 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       // F023 退回 P3-2:持座者(任意房)拒绝观战——座位流与观战流互斥,协议层堵
       // 「玩家态+蒙版态」双路灌入(旧实现放行,蒙版流还会覆盖玩家流)
       if (findSeatedRoom(socket.id)) {
-        socket.emit('room:spectateFailed', { reason: 'Seated players cannot spectate (先离开座位)' });
+        socket.emit('room:spectateFailed', { reason: 'Seated players cannot spectate' });
         return;
       }
       const room = rooms.get(data.roomId);
