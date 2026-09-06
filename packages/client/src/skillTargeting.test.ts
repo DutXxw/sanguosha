@@ -31,6 +31,16 @@ describe('getSkillTargetSpec 技能目标规格', () => {
     expect(spec!.allowSelf).toBe(true); // 官方「一名已受伤角色」含自己
   });
 
+  it('仁德(F018):单目标,任意数量选牌下限 1,cost 限手牌', () => {
+    const spec = getSkillTargetSpec('rende');
+    expect(spec).toBeDefined();
+    expect(spec!.count).toBe(1);
+    expect(spec!.ordered).toBe(false);
+    expect(spec!.minCostCards).toBe(1); // 「任意数量」轴:至少 1 张,上限=手牌数
+    expect(spec!.needCostCards).toBeUndefined(); // 不走精确门(区别于离间)
+    expect(spec!.costZones).toEqual(['hand']); // 官方「手牌」——装备点选前置镜像拒
+  });
+
   it('无目标规格技能(制衡)与未选技能:undefined', () => {
     expect(getSkillTargetSpec('zhiheng')).toBeUndefined();
     expect(getSkillTargetSpec(undefined)).toBeUndefined();
@@ -57,6 +67,12 @@ describe('resolveSkillCostCount cost 牌数求值(乙·缔盟动态轴)', () => 
     const lijian = getSkillTargetSpec('lijian')!;
     expect(resolveSkillCostCount(lijian, [])).toBe(1);
     expect(resolveSkillCostCount(lijian, [5, 7])).toBe(1);
+  });
+
+  it('仁德(F018):resolveSkillCostCount 恒 0——任意数量轴不进精确门,门禁走 minCostCards 分支', () => {
+    const rende = getSkillTargetSpec('rende')!;
+    expect(resolveSkillCostCount(rende, [])).toBe(0);
+    expect(resolveSkillCostCount(rende, [2, 5])).toBe(0);
   });
 });
 

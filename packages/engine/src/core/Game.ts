@@ -310,6 +310,11 @@ export class Game {
     this.setExtraState('wineBonusPending', 0);
     // 甲·离间:通用"出牌阶段限一次"态随回合移交重置(制衡等后续限一次技能同源复用)
     this.setExtraState(ONCE_PER_TURN_KEY, new Set<string>());
+    // F018 仁德:累计给出牌数随回合边界清零(官方「每回合以此法给出两张」)——
+    // 旧实现从不清理,上回合累计污染下回合「首次达到两张」回血判定
+    for (const p of this.players) {
+      this.setExtraState(`givenCards_${p.id}`, 0);
+    }
 
     const nextIndex = this.findNextAlivePlayer(this.currentTurnIndex);
     if (nextIndex === this.currentTurnIndex) {

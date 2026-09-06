@@ -18,6 +18,12 @@ export interface SkillTargetSpec {
   allowSelf?: boolean;
   /** 需要先点选的 cost 手牌数(0=无 cost 选牌;与 dynamicCost 互斥,静态值) */
   needCostCards?: number;
+  /** F018 仁德:cost 选牌下限(官方「任意数量」轴,上限=手牌数天然封顶;
+   *  与 needCostCards 精确门互斥——命中本字段走「至少 N 张」门) */
+  minCostCards?: number;
+  /** F018 仁德:cost 可选区(声明即前置镜像,引擎 zones 同源权威校验兜底;
+   *  缺省不限制=制衡手牌/装备均可;rende 官方「手牌」限 hand) */
+  costZones?: Array<'hand' | 'equipment'>;
   /** 动态 cost 牌数(乙·缔盟:'handCountDiff'=两名目标手牌数的差,
    *  需先点满目标才能算出;引擎同式权威校验,此处仅省必败往返) */
   dynamicCost?: 'handCountDiff';
@@ -50,6 +56,16 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     injured: true,
     allowSelf: true,
     hint: '点选一名已受伤角色(可点自己自救),可先点手牌指定弃置,弃一张牌令其回复1点体力',
+  },
+  // F018 仁德:此前无 spec——目标轴不激活点座位零反馈(engine 侧 giveCards 硬取
+  // allies[0],双端同根因,引擎面同批修复见 f018-rende-target.test.ts)
+  rende: {
+    name: '仁德',
+    count: 1,
+    ordered: false,
+    minCostCards: 1,
+    costZones: ['hand'],
+    hint: '点选一名其他角色,再点任意张手牌(至少1张)交给其;每回合累计给出2张后你回复1点体力',
   },
 };
 

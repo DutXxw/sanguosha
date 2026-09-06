@@ -19,7 +19,11 @@ const liubei: HeroDefinition = {
         {
           type: 'conditional',
           condition: 'givenCardsThisRound >= 2',
-          effect: { type: 'heal', value: 1 },
+          // F018:官方「首次达到两张」——每回合至多回血一次(oncePerTurn 轴,
+          // nextTurn 随 ONCE_PER_TURN_KEY 重置);targetFrom:'self'=回血恒指刘备
+          // 本人(缺省 targetIds[0] 会错指受牌者)
+          oncePerTurn: true,
+          effect: { type: 'heal', value: 1, targetFrom: 'self' },
         },
       ],
     },

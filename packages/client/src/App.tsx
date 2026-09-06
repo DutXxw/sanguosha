@@ -862,12 +862,18 @@ function App() {
 
   // operator 6连:装备牌点选(技能 cost 选牌模式)——仅自己座位、且技能待发动时生效,
   // 与手牌 cost 多选同通道(toggleSkillCostCard),引擎侧按 cost.zones 权威校验。
+  // F018:spec.costZones 前置镜像(仁德官方限手牌)——点装备即拒留提示,不等引擎吞。
   const handleEquipClick = useCallback((ownerId: string, cardId: string) => {
     if (ownerId !== myPlayerId) return;
     if (selectedSkill) {
+      const spec = getSkillTargetSpec(selectedSkill);
+      if (spec?.costZones && !spec.costZones.includes('equipment')) {
+        addLogEntry(`⚠️ ${spec.name}:只能选新手牌`);
+        return;
+      }
       toggleSkillCostCard(cardId);
     }
-  }, [myPlayerId, selectedSkill, toggleSkillCostCard]);
+  }, [myPlayerId, selectedSkill, toggleSkillCostCard, addLogEntry]);
 
   const handleSelectHero = useCallback((heroId: string) => {
     setSelectedHero(heroId);
@@ -899,19 +905,28 @@ function App() {
         addLogEntry(`⚠️ ${spec.hint}`);
         return;
       }
-      // 乙·缔盟:cost 牌数动态=两名目标手牌数之差,须点满目标后求值
-      // (handCount 与引擎同式;差为 0 时免弃牌可直接发动)
-      const handCounts = selectedPlayerIds.map(
-        (id) => players.find((p) => p.id === id)?.handCount ?? 0,
-      );
-      const needCost = resolveSkillCostCount(spec, handCounts);
-      if (skillCostCardIds.length !== needCost) {
-        addLogEntry(
-          needCost === 0
-            ? `⚠️ ${spec.name}:两名目标手牌数相同,无需弃牌,可直接发动`
-            : `⚠️ ${spec.name}:需弃置 ${needCost} 张牌(两名角色手牌数之差,手牌或装备均可)`,
+      if (spec.minCostCards !== undefined) {
+        // F018 仁德:任意数量轴——至少 min 张(上限=手牌数,多选天然封顶;引擎
+        // giveCards 同轴权威校验兜底)
+        if (skillCostCardIds.length < spec.minCostCards) {
+          addLogEntry(`⚠️ ${spec.name}:请先点选至少 ${spec.minCostCards} 张手牌`);
+          return;
+        }
+      } else {
+        // 乙·缔盟:cost 牌数动态=两名目标手牌数之差,须点满目标后求值
+        // (handCount 与引擎同式;差为 0 时免弃牌可直接发动)
+        const handCounts = selectedPlayerIds.map(
+          (id) => players.find((p) => p.id === id)?.handCount ?? 0,
         );
-        return;
+        const needCost = resolveSkillCostCount(spec, handCounts);
+        if (skillCostCardIds.length !== needCost) {
+          addLogEntry(
+            needCost === 0
+              ? `⚠️ ${spec.name}:两名目标手牌数相同,无需弃牌,可直接发动`
+              : `⚠️ ${spec.name}:需弃置 ${needCost} 张牌(两名角色手牌数之差,手牌或装备均可)`,
+          );
+          return;
+        }
       }
     }
 

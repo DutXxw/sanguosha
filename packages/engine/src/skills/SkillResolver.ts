@@ -198,17 +198,55 @@ export class SkillResolver {
 
     switch (type) {
       case 'giveCards': {
+        // F018 仁德修复(operator 2026-09-06 实测「没法指定把牌给谁」):旧实现
+        // ①目标硬取 allies[0] 无视显式 targetIds ②牌恒 splice(0,1) 无视显式
+        // cardIds(官方「任意数量」不成立) ③候选=身份盟友(1v1/KOF 盟友恒空=
+        // 技能整个不可用,身份局也只能送队友)。三处一并收口。
         const min = (cost.min as number) || 1;
         if (player.hand.length < min) return false;
 
-        const allies = this.findAllies(game, player);
-        if (allies.length === 0) return false;
+        // 官方口径候选=一名「其他角色」(与 DSL 描述「交给其他角色」一致)
+        const candidates = game.getAlivePlayers().filter((p) => p.id !== player.id);
+        if (candidates.length === 0) return false;
 
-        const givenCount = Math.min(min, player.hand.length);
-        const cardsToGive = player.hand.splice(0, givenCount);
-        const target = allies[0];
+        // 玩家显式选牌通道(operator bug④ 制衡同构):去重、全在手牌、
+        // min ≤ n ≤ max(max 缺省=手牌数即官方「任意数量」;显式 max 仍可收紧)。
+        // 非法整体拒绝零副作用(provider 不可信,V2-A)。不提供(AI/内部路径)
+        // 回落 slice 前 min 张——既有行为零迁移。
+        const handIds = new Set(player.hand.map((c) => c.id));
+        const chosenIds = Array.isArray(event.data.cardIds) && (event.data.cardIds as string[]).length > 0
+          ? [...new Set(event.data.cardIds as string[])]
+          : undefined;
+        let giveIds: string[];
+        if (chosenIds) {
+          const max = (cost.max as number) ?? player.hand.length;
+          if (chosenIds.length < min || chosenIds.length > max) return false;
+          if (!chosenIds.every((id) => handIds.has(id))) return false;
+          giveIds = chosenIds;
+        } else {
+          giveIds = player.hand.slice(0, Math.min(min, player.hand.length)).map((c) => c.id);
+        }
+
+        // 玩家显式目标通道:恰 1、活体、非自己(自指门)。显式=权威使用;
+        // 缺省自动收集=座序第一其他角色(chooseTarget 同款「显式不覆盖」分工,
+        // AI 显式提交 allies 目标直接受益,内部路径零迁移)。
+        const submitted = event.data.targetIds as string[] | undefined;
+        let targetId: string;
+        if (Array.isArray(submitted) && submitted.length > 0) {
+          if (submitted.length !== 1) return false;
+          if (!candidates.some((p) => p.id === submitted[0])) return false;
+          targetId = submitted[0];
+        } else {
+          targetId = candidates[0].id;
+        }
+
+        const giveSet = new Set(giveIds);
+        const cardsToGive = player.hand.filter((c) => giveSet.has(c.id));
+        player.hand = player.hand.filter((c) => !giveSet.has(c.id));
+        const target = game.getPlayer(targetId)!;
         target.hand.push(...cardsToGive);
 
+        const givenCount = cardsToGive.length;
         const currentGiven = (game.getExtraState(`givenCards_${player.id}`) as number) || 0;
         game.setExtraState(`givenCards_${player.id}`, currentGiven + givenCount);
         event.data.givenCardsThisRound = currentGiven + givenCount;
@@ -342,26 +380,19 @@ export class SkillResolver {
     return true;
   }
 
-  private findAllies(game: Game, player: Player): Player[] {    const myIdentity = player.identity;
-    return game.getAlivePlayers().filter((p) => {
-      if (p.id === player.id) return false;
-      if (myIdentity === 'lord' || myIdentity === 'loyalist') {
-        return p.identity === 'lord' || p.identity === 'loyalist';
-      }
-      if (myIdentity === 'rebel') {
-        return p.identity === 'rebel';
-      }
-      return false;
-    });
-  }
-
   private applyEffect(effect: Record<string, unknown>, game: Game, player: Player, event: GameEvent, def?: SkillDefinition): void {
     const type = effect.type as string;
 
     switch (type) {
       case 'heal': {
         const value = (effect.value as number) || 1;
-        const targetId = (effect.targetId as string) || (event.data.targetIds as string[] | undefined)?.[0] || player.id;
+        // F018:targetFrom:'self' 轴(damage 的 damageSource 轴同构)——仁德回血恒指
+        // 技能持有者(官方「你回复1点体力」)。旧缺省 targetIds[0] fallback 在 rende
+        // 显式目标通道落地后会把回血错指给受牌者(红测试抓现形)。
+        const targetId = (effect.targetId as string)
+          || (effect.targetFrom === 'self' ? player.id : undefined)
+          || (event.data.targetIds as string[] | undefined)?.[0]
+          || player.id;
         game.heal({ source: player.id, target: targetId, amount: value });
         break;
       }
@@ -592,6 +623,14 @@ export class SkillResolver {
       case 'conditional': {
         const condition = effect.condition as string;
         if (this.evaluateCondition(condition, game, player, event)) {
+          // F018 oncePerTurn 轴(仁德「每回合以此法给出两张牌后回复1点体力」官方
+          // 「首次达到」语义):命中即占用通用出牌阶段限一次态,随 ONCE_PER_TURN_KEY
+          // 在 nextTurn 整体重置——不声明零影响(离间/缔盟 customHandler 同源键)。
+          if (effect.oncePerTurn === true && def) {
+            const used = game.getExtraState(ONCE_PER_TURN_KEY) as Set<string> | undefined;
+            if (used?.has(`${player.id}:${def.id}`)) break;
+            markOncePerTurn(game, player.id, def.id);
+          }
           const innerEffect = effect.effect as Record<string, unknown>;
           if (innerEffect) this.applyEffect(innerEffect, game, player, event, def);
         }
