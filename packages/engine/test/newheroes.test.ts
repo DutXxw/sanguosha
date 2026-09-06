@@ -4,8 +4,8 @@ import { STANDARD_HEROES, getHeroById } from '../src/heroes/standardHeroes.js';
 import type { PlayerConfig } from '../src/core/types.js';
 
 describe('New Heroes - Registration', () => {
-  it('all 18 standard heroes are defined', () => {
-    expect(STANDARD_HEROES.length).toBe(18);
+  it('all 21 standard heroes are defined', () => {
+    expect(STANDARD_HEROES.length).toBe(21);
   });
 
   it('guanyu has wusheng skill', () => {

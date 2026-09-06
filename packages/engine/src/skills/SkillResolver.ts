@@ -96,16 +96,28 @@ export class SkillResolver {
     const registered = this.skills.get(skillId);
     if (!registered) return { executed: false };
 
-    const customHandler = this.customHandlers.get(skillId);
-    if (customHandler) {
-      return customHandler(game, player, event, registered.definition);
-    }
+    const def = registered.definition;
+    // F021:通用「出牌阶段限一次」轴(声明式 active 技)——resolve 入口检查通用
+    // oncePerTurnSkills 态,占用在成功路径收口。声明式/自定义 handler 两条路统一
+    // 受门(离间/缔盟 handler 内自查同键,重复检查幂等无害)。
+    const onceKey = `${player.id}:${skillId}`;
+    const onceSet = (game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
+    const limitOnce = def.limitOncePerTurn === true;
 
-    if (registered.handler) {
-      return registered.handler(game, player, event, registered.definition);
-    }
+    if (limitOnce && onceSet.has(onceKey)) return { executed: false };
 
-    return this.resolveFromDefinition(registered.definition, game, player, event);
+    const dispatch = async (): Promise<SkillResult> => {
+      const customHandler = this.customHandlers.get(skillId);
+      if (customHandler) return await customHandler(game, player, event, def);
+      if (registered.handler) return await registered.handler(game, player, event, def);
+      return await this.resolveFromDefinition(def, game, player, event);
+    };
+
+    const result = await dispatch();
+    if (limitOnce && result.executed) {
+      markOncePerTurn(game, player.id, skillId);
+    }
+    return result;
   }
 
   /**

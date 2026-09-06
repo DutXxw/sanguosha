@@ -41,8 +41,21 @@ describe('getSkillTargetSpec 技能目标规格', () => {
     expect(spec!.costZones).toEqual(['hand']); // 官方「手牌」——装备点选前置镜像拒
   });
 
-  it('无目标规格技能(制衡)与未选技能:undefined', () => {
+  it('结姻(F021):单目标,受伤男性,恰 2 张 cost 手牌(引擎 discardCards min2 权威同源)', () => {
+    const spec = getSkillTargetSpec('jieyin');
+    expect(spec).toBeDefined();
+    expect(spec!.count).toBe(1);
+    expect(spec!.ordered).toBe(false);
+    expect(spec!.gender).toBe('male'); // 官方「一名已受伤的男性角色」
+    expect(spec!.injured).toBe(true); // 满血目标不可选(引擎 injured 轴同源)
+    expect(spec!.allowSelf).toBeUndefined(); // 不含自己(官方「男性角色」非自救)
+    expect(spec!.needCostCards).toBe(2);
+    expect(spec!.costZones).toEqual(['hand']);
+  });
+
+  it('无目标规格技能(制衡/苦肉)与未选技能:undefined', () => {
     expect(getSkillTargetSpec('zhiheng')).toBeUndefined();
+    expect(getSkillTargetSpec('kuru')).toBeUndefined(); // F021 苦肉:无目标轴,走通用弃牌面
     expect(getSkillTargetSpec(undefined)).toBeUndefined();
     expect(getSkillTargetSpec('ghost_skill')).toBeUndefined();
   });

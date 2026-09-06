@@ -67,6 +67,18 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     costZones: ['hand'],
     hint: '点选一名其他角色,再点任意张手牌(至少1张)交给其;每回合累计给出2张后你回复1点体力',
   },
+  // F021 结姻(孙尚香):目标轴激活——官方「一名已受伤的男性角色」;
+  // needCostCards=2(官方「弃置两张手牌」,engine discardCards min2/max2 权威同源)
+  jieyin: {
+    name: '结姻',
+    count: 1,
+    ordered: false,
+    gender: 'male',
+    injured: true,
+    needCostCards: 2,
+    costZones: ['hand'],
+    hint: '点选一名已受伤的男性角色,再点两张手牌弃置——你与其各回复1点体力(每回合限一次)',
+  },
 };
 
 export function getSkillTargetSpec(skillId: string | undefined): SkillTargetSpec | undefined {

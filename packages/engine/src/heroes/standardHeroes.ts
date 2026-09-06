@@ -486,6 +486,78 @@ const diaochan: HeroDefinition = {
   ],
 };
 
+// F021 武将扩展第一批(吴势力三连)——选将原则见
+// docs/features/F021-hero-expansion-batch1.md:零/最小引擎增量优先
+const huanggai: HeroDefinition = {
+  id: 'huanggai',
+  name: '黄盖',
+  faction: 'wu',
+  maxHp: 4,
+  gender: 'male',
+  skills: [
+    {
+      id: 'kuru',
+      name: '苦肉',
+      description: '出牌阶段限一次，你可以弃一张牌，然后失去1点体力',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      // F021:limitOncePerTurn 通用轴声明(离间/缔盟 handler 自查同键的声明式收口)
+      limitOncePerTurn: true,
+      cost: [{ type: 'discardCards', min: 1, max: 1 }],
+      // 官方「失去1点体力」以无来源伤害建模(V2-H),targetFrom:'self'(F018 轴)
+      // 恒指发动者本人——1血苦肉走既有濒死链
+      effect: [{ type: 'damage', value: 1, targetFrom: 'self' }],
+    },
+  ],
+};
+
+const sunshangxiang: HeroDefinition = {
+  id: 'sunshangxiang',
+  name: '孙尚香',
+  faction: 'wu',
+  maxHp: 3,
+  gender: 'female',
+  skills: [
+    {
+      id: 'jieyin',
+      name: '结姻',
+      description: '出牌阶段限一次，你可以弃置两张手牌，选择一名已受伤的男性角色，你与其各回复1点体力',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      limitOncePerTurn: true,
+      cost: [{ type: 'discardCards', min: 2, max: 2 }],
+      // filter 双轴:gender(离间先例)+injured(青囊 allowSelf 受伤门同源);
+      // 官方「一名男性角色」不含自己——allowSelf 缺省排除同款
+      effect: [
+        { type: 'chooseTarget', count: 1, filter: { gender: 'male', injured: true } },
+        { type: 'heal', value: 1 },
+        { type: 'heal', value: 1, targetFrom: 'self' },
+      ],
+    },
+    // 枭姬(失去装备区牌时摸2)待装备失去事件面(F021 spec 机制债 #3,二期)
+  ],
+};
+
+const lvmeng: HeroDefinition = {
+  id: 'lvmeng',
+  name: '吕蒙',
+  faction: 'wu',
+  maxHp: 4,
+  gender: 'male',
+  skills: [
+    {
+      id: 'keji',
+      name: '克己',
+      description: '锁定技，若你未在出牌阶段内使用或打出过杀，你的弃牌阶段跳过',
+      type: 'locked',
+      // 运行时判定收口 Game.getDiscardRequirement(单一真相源,弃牌窗/结算同源);
+      // 使用记录=slashUsedThisTurn(使用)+slashPlayedThisTurn(打出,F021 新增轴)
+      trigger: 'phaseStart:play',
+      modify: { type: 'skipDiscardIfNoSlash' },
+    },
+  ],
+};
+
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
@@ -505,6 +577,9 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   ganning,
   lvbu,
   diaochan,
+  huanggai,
+  sunshangxiang,
+  lvmeng,
 ];
 
 export function getHeroById(id: string): HeroDefinition | undefined {

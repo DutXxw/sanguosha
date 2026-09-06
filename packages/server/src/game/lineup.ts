@@ -47,7 +47,7 @@ export function lineupFaction(firstHeroId: string): 'shu' | 'wei' | 'wu' | 'qun'
  * 批 2 的"剩余池前 3 占位"升级为价值 top-3)。v1 启发式评分,非平衡测试结论:
  * 伤害转化/额外资源(杀数、换牌、额外摸)高分 > 生存反制(刚烈/反馈)中分 >
  * 依赖他人/依赖特定局势(离间需双男性目标、缔盟需队友、乐不思蜀赌判定)低分。
- * 完整性护栏:标准 18 将漏定义即红(f007-1v1-lineup.test.ts,AI_WEAPON_VALUES 同范式)。
+ * 完整性护栏:标准将漏定义即红(f007-1v1-lineup.test.ts,AI_WEAPON_VALUES 同范式)。
  */
 export const AI_LINEUP_VALUES: Record<string, number> = {
   liubei: 4, // 仁德:1v1 送牌给对手,负资产
@@ -68,6 +68,10 @@ export const AI_LINEUP_VALUES: Record<string, number> = {
   ganning: 6, // 奇袭:黑牌当过拆,拆防输出
   lvbu: 8, // 无双:杀/决斗双倍应答,单挑天花板
   diaochan: 2, // 离间:需双男性目标,1v1 完全不可发动
+  // F021 三将(1v1/KOF 编队价值)
+  huanggai: 5, // 苦肉:自主掉血,1v1 纯自损无队友收益,中档
+  sunshangxiang: 5, // 结姻:需受伤男性对手(满血即不可发动),3 血
+  lvmeng: 7, // 克己:不用杀即不弃牌,手牌囤积防守流,单挑强
 };
 
 /** 自定义武将(F003)保守兜底档:用户定义强度不可静态枚举,不入护栏,按中性偏下参与排序 */

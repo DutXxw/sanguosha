@@ -50,6 +50,13 @@ export interface SkillDefinition {
    * (CardEffectResolver.noteDodgePlayed → Game.triggerAskTargetSkills)驱动。
    */
   interaction?: { type: 'viewTopRearrange' } | { type: 'askTarget' };
+  /**
+   * F021:通用「出牌阶段限一次」轴(active 技声明面)——resolve 入口检查通用
+   * oncePerTurnSkills 态,占用/重置单点收口(SkillResolver)。离间/缔盟走自定义
+   * handler 自行消费同一通用态;制衡逐技自实现键为历史遗留,后续可迁移归一。
+   * 苦肉/结姻(F021)为声明式首个消费者。
+   */
+  limitOncePerTurn?: boolean;
 }
 
 /**
@@ -62,7 +69,8 @@ export interface SkillModifier {
     | 'unlimitedSlash'        // 咆哮（张飞）：解除每回合一次杀限制
     | 'cannotBeTarget'        // 空城（诸葛亮）：无手牌时不能成为指定卡牌的目标
     | 'requireMultipleDodge'  // 无双（吕布）：杀需目标出两张闪抵消
-    | 'forceHit';              // 烈弓（黄忠）：条件满足时杀强制命中（闪无效）
+    | 'forceHit'              // 烈弓（黄忠）：条件满足时杀强制命中（闪无效）
+    | 'skipDiscardIfNoSlash'; // 克己（吕蒙）：本回合未使用/打出过杀则弃牌阶段跳过
   /** 限定卡牌名（如 cannotBeTarget 限杀/决斗） */
   cardName?: string;
   /**

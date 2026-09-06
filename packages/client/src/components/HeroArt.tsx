@@ -124,7 +124,33 @@ const MoonGlyph: React.FC = () => (
   <path d="M29 4.5 C17 8.5 9.5 19.5 12.5 30.5 C14.5 38.5 21.5 43.5 29 44.5 C20 40.5 15 31.5 18 21.5 C20 13.5 24 7.5 29 4.5 Z" />
 );
 
-/** heroId → 武将纹章注册表(18 全量,F019 批2)。
+/** F021:黄盖——铁鞭(苦肉负伤的老将铁鞭) */
+const IronWhipGlyph: React.FC = () => (
+  <>
+    <rect x="21.5" y="6" width="5" height="26" rx="2" />
+    <rect x="19.5" y="32" width="9" height="4" rx="1.5" />
+    <circle cx="24" cy="41" r="3.2" />
+  </>
+);
+
+/** F021:孙尚香——弓(枭姬善射,弓腰姬) */
+const XiangjiBow: React.FC = () => (
+  <>
+    <path d="M14 8 C34 14 34 34 14 40" fill="none" stroke="currentColor" strokeWidth="3" />
+    <path d="M14 8 L14 40" stroke="currentColor" strokeWidth="2" />
+    <path d="M14 8 L38 24 L14 40" fill="none" stroke="currentColor" strokeWidth="1.8" />
+  </>
+);
+
+/** F021:吕蒙——书卷(白衣渡江,士别三日) */
+const ScrollGlyph: React.FC = () => (
+  <>
+    <rect x="10" y="14" width="28" height="20" rx="2" fill="none" stroke="currentColor" strokeWidth="2.5" />
+    <path d="M15 20 L33 20 M15 26 L33 26 M15 32 L27 32" stroke="currentColor" strokeWidth="2" />
+  </>
+);
+
+/** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
   // === 蜀 ===
@@ -144,6 +170,9 @@ export const HERO_ART: Record<string, React.FC> = {
   zhouyu: ZhouYuCrest, // 赤壁火
   lusu: JadeBiGlyph, // 好施玉璧
   ganning: BellGlyph, // 锦帆铃
+  huanggai: IronWhipGlyph, // 铁鞭(F021)
+  sunshangxiang: XiangjiBow, // 弓腰姬之弓(F021)
+  lvmeng: ScrollGlyph, // 书卷(F021)
   // === 群 ===
   zhangjiao: StaffGlyph, // 黄天九节杖
   huatuo: GourdGlyph, // 药葫芦

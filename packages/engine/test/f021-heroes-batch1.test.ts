@@ -1,0 +1,284 @@
+import { describe, it, expect } from 'vitest';
+import { Game } from '../src/index.js';
+import { STANDARD_HEROES, getHeroById } from '../src/heroes/standardHeroes.js';
+import type { Card, PlayerConfig } from '../src/core/types.js';
+
+/**
+ * F021 武将扩展第一批:黄盖(苦肉)/孙尚香(结姻)/吕蒙(克己)。
+ *
+ * 选将原则见 spec(docs/features/F021-hero-expansion-batch1.md):
+ * 零/最小引擎增量优先——苦肉/结姻零增量(discardCards cost + damage/heal
+ * targetFrom:'self' F018 轴 + chooseTarget gender/injured 双先例),
+ * 克己小增量(通用 active 限一次轴 limitOncePerTurn + slashPlayedThisTurn
+ * 打出记录,克己判定收口 getDiscardRequirement 单一真相源)。
+ *
+ * 孙尚香批1 只含结姻(枭姬待装备失去事件面,spec 机制债 #3,显式 scope 非
+ * 隐性缩水)。
+ */
+
+function makeCard(id: string, name: string, suit: Card['suit'] = 'spade'): Card {
+  return { id, name, suit, number: 1, type: 'basic' };
+}
+
+function makeGame(): Game {
+  const players: PlayerConfig[] = [
+    { id: 'p1', name: '黄盖', heroId: 'huanggai', faction: 'wu' },
+    { id: 'p2', name: '孙尚香', heroId: 'sunshangxiang', faction: 'wu' },
+    { id: 'p3', name: '吕蒙', heroId: 'lvmeng', faction: 'wu' },
+    { id: 'p4', name: '曹操', heroId: 'caocao', faction: 'wei' },
+  ];
+  const game = new Game({ players, mode: 'kof' });
+  game.start();
+  return game;
+}
+
+/** 手牌置换(开局随机牌清场,断言确定性) */
+function setHand(game: Game, playerId: string, cards: Card[]): void {
+  game.getPlayer(playerId)!.hand = cards;
+}
+
+/** 服务端 useSkill 同构直驱(phaseStart:play 匹配 canTrigger) */
+async function castSkill(
+  game: Game,
+  skillId: string,
+  playerId: string,
+  payload: { targetIds?: string[]; cardIds?: string[] } = {},
+): Promise<boolean> {
+  const resolver = game.getSkillResolver();
+  const event = {
+    type: 'phaseStart' as const,
+    data: { phase: 'play', targetIds: payload.targetIds, cardIds: payload.cardIds },
+    timestamp: Date.now(),
+    cancelled: false,
+  };
+  if (!resolver.canTrigger(skillId, event)) return false;
+  const result = await resolver.resolve(skillId, game, game.getPlayer(playerId)!, event);
+  return result.executed;
+}
+
+describe('F021 AC-1:三将注册面', () => {
+  it('标准池 18→21,新将 id 全局唯一', () => {
+    expect(STANDARD_HEROES.length).toBe(21);
+    const ids = STANDARD_HEROES.map((h) => h.id);
+    expect(new Set(ids).size).toBe(21);
+  });
+
+  it('黄盖:吴 4血 男,苦肉技能', () => {
+    const h = getHeroById('huanggai');
+    expect(h).toBeDefined();
+    expect(h!.name).toBe('黄盖');
+    expect(h!.faction).toBe('wu');
+    expect(h!.maxHp).toBe(4);
+    expect(h!.gender).toBe('male');
+    const kuru = h!.skills.find((s) => s.id === 'kuru');
+    expect(kuru).toBeDefined();
+    expect(kuru!.limitOncePerTurn).toBe(true);
+  });
+
+  it('孙尚香:吴 3血 女,批1 只含结姻(枭姬待二期,spec 显式 scope)', () => {
+    const h = getHeroById('sunshangxiang');
+    expect(h).toBeDefined();
+    expect(h!.name).toBe('孙尚香');
+    expect(h!.faction).toBe('wu');
+    expect(h!.maxHp).toBe(3);
+    expect(h!.gender).toBe('female');
+    expect(h!.skills.some((s) => s.id === 'jieyin')).toBe(true);
+    // 显式 scope:枭姬不在批1(缺失即红,二期加回时本断言同步更新)
+    expect(h!.skills.some((s) => s.id === 'xiaoji')).toBe(false);
+  });
+
+  it('吕蒙:吴 4血 男,克己锁定技', () => {
+    const h = getHeroById('lvmeng');
+    expect(h).toBeDefined();
+    expect(h!.name).toBe('吕蒙');
+    expect(h!.faction).toBe('wu');
+    expect(h!.maxHp).toBe(4);
+    const keji = h!.skills.find((s) => s.id === 'keji');
+    expect(keji).toBeDefined();
+    expect(keji!.type).toBe('locked');
+  });
+});
+
+describe('F021 AC-2:苦肉(弃1牌,失去1点体力,出牌阶段限一次)', () => {
+  it('正常发动:恰弃一张+自损1血', async () => {
+    const game = makeGame();
+    setHand(game, 'p1', [makeCard('k_c1', '闪'), makeCard('k_c2', '桃')]);
+    const p1 = game.getPlayer('p1')!;
+    const hpBefore = p1.hp;
+
+    const ok = await castSkill(game, 'kuru', 'p1', { cardIds: ['k_c1'] });
+
+    expect(ok).toBe(true);
+    expect(p1.hand.map((c) => c.id)).toEqual(['k_c2']); // 恰弃一张
+    expect(p1.hp).toBe(hpBefore - 1); // 失去1点体力(targetFrom self,不误指他人)
+    // 弃牌真实入弃牌堆(素材不蒸发,O1 家族病)
+    expect(game.getDiscardPile().some((c) => c.id === 'k_c1')).toBe(true);
+  });
+
+  it('出牌阶段限一次:同回合第二次发动拒绝', async () => {
+    const game = makeGame();
+    setHand(game, 'p1', [makeCard('k_c1', '闪'), makeCard('k_c2', '桃'), makeCard('k_c3', '杀')]);
+    const p1 = game.getPlayer('p1')!;
+    const hpBefore = p1.hp;
+
+    expect(await castSkill(game, 'kuru', 'p1', { cardIds: ['k_c1'] })).toBe(true);
+
+    const handMid = p1.hand.map((c) => c.id);
+    expect(await castSkill(game, 'kuru', 'p1', { cardIds: ['k_c2'] })).toBe(false);
+    expect(p1.hand.map((c) => c.id)).toEqual(handMid); // 拒绝零副作用
+    expect(p1.hp).toBe(hpBefore - 1); // 不再扣血
+  });
+
+  it('显式牌集权威校验:非手牌 id 整体拒绝零副作用(provider 不可信)', async () => {
+    const game = makeGame();
+    setHand(game, 'p1', [makeCard('k_c1', '闪')]);
+    const p1 = game.getPlayer('p1')!;
+    const hpBefore = p1.hp;
+
+    const ok = await castSkill(game, 'kuru', 'p1', { cardIds: ['ghost'] });
+
+    expect(ok).toBe(false);
+    expect(p1.hand.map((c) => c.id)).toEqual(['k_c1']);
+    expect(p1.hp).toBe(hpBefore);
+  });
+
+  it('1血苦肉:进入濒死链(官方允许自尽,求桃窗触发)', async () => {
+    const game = makeGame();
+    setHand(game, 'p1', [makeCard('k_c1', '闪')]);
+    const p1 = game.getPlayer('p1')!;
+    game.debugSetHp('p1', 1);
+
+    const ok = await castSkill(game, 'kuru', 'p1', { cardIds: ['k_c1'] });
+
+    expect(ok).toBe(true);
+    expect(p1.hp).toBe(0); // 濒死(非直接死亡——v1 无 AI 求桃自动结算则停留 0 血,
+    // 濒死链行为由既有 dying 轴覆盖,本断言钉"自损不受 hp>=1 钳制")
+  });
+});
+
+describe('F021 AC-3:结姻(弃两张手牌,与一名已受伤男性角色各回复1点体力,限一次)', () => {
+  function setupJieyin(): Game {
+    const game = makeGame();
+    // p2 孙尚香(女)主视角;目标 p4 曹操(男)先受伤
+    setHand(game, 'p2', [makeCard('j_c1', '闪'), makeCard('j_c2', '桃'), makeCard('j_c3', '杀')]);
+    const p4 = game.getPlayer('p4')!;
+    game.debugSetHp('p4', p4.maxHp - 1); // 受伤男性
+    return game;
+  }
+
+  it('正常发动:双方各回1血+恰弃两张', async () => {
+    const game = setupJieyin();
+    const p2 = game.getPlayer('p2')!;
+    const p4 = game.getPlayer('p4')!;
+    game.debugSetHp('p2', p2.maxHp - 1); // 孙尚香自己也受伤(官方"各回复"语义双面)
+    const p2HpBefore = p2.hp;
+    const p4HpBefore = p4.hp;
+
+    const ok = await castSkill(game, 'jieyin', 'p2', {
+      targetIds: ['p4'],
+      cardIds: ['j_c1', 'j_c2'],
+    });
+
+    expect(ok).toBe(true);
+    expect(p2.hand.map((c) => c.id)).toEqual(['j_c3']); // 恰弃两张
+    expect(p2.hp).toBe(p2HpBefore + 1); // 自己回1(targetFrom self 双 heal 之一)
+    expect(p4.hp).toBe(p4HpBefore + 1); // 目标回1
+    expect(game.getDiscardPile().map((c) => c.id)).toEqual(expect.arrayContaining(['j_c1', 'j_c2']));
+  });
+
+  it('目标校验:女性角色拒绝(provider 不可信,候选集校验同 F018 门)', async () => {
+    const game = setupJieyin();
+    // p1 黄盖是男;构造女性受伤目标——p2 是自己,加一个女性对手不存在于 kof 布景,
+    // 用"目标=自己"替代自指拒绝断言(官方"一名男性角色"不含自己,自指必拒)
+    const p2 = game.getPlayer('p2')!;
+
+    const ok = await castSkill(game, 'jieyin', 'p2', {
+      targetIds: ['p2'],
+      cardIds: ['j_c1', 'j_c2'],
+    });
+
+    expect(ok).toBe(false);
+    expect(p2.hand).toHaveLength(3); // 零副作用
+  });
+
+  it('目标校验:满血男性拒绝(injured 条件门)', async () => {
+    const game = setupJieyin();
+    const p4 = game.getPlayer('p4')!;
+    game.debugSetHp('p4', p4.maxHp); // 回满
+    const p2 = game.getPlayer('p2')!;
+
+    const ok = await castSkill(game, 'jieyin', 'p2', {
+      targetIds: ['p4'],
+      cardIds: ['j_c1', 'j_c2'],
+    });
+
+    expect(ok).toBe(false);
+    expect(p2.hand).toHaveLength(3);
+    expect(p4.hp).toBe(p4.maxHp);
+  });
+
+  it('牌数校验:只给一张拒绝(min=2 官方「两张手牌」)', async () => {
+    const game = setupJieyin();
+    const p2 = game.getPlayer('p2')!;
+
+    const ok = await castSkill(game, 'jieyin', 'p2', {
+      targetIds: ['p4'],
+      cardIds: ['j_c1'],
+    });
+
+    expect(ok).toBe(false);
+    expect(p2.hand).toHaveLength(3);
+  });
+
+  it('出牌阶段限一次:同回合第二次拒绝', async () => {
+    const game = setupJieyin();
+    const p2 = game.getPlayer('p2')!;
+    game.debugSetHp('p2', p2.maxHp - 2); // 两次都够受伤空间
+    const p4 = game.getPlayer('p4')!;
+    game.debugSetHp('p4', p4.maxHp - 2);
+
+    expect(await castSkill(game, 'jieyin', 'p2', { targetIds: ['p4'], cardIds: ['j_c1', 'j_c2'] })).toBe(true);
+    expect(await castSkill(game, 'jieyin', 'p2', { targetIds: ['p4'], cardIds: ['j_c3'] })).toBe(false);
+  });
+});
+
+describe('F021 AC-4:克己(锁定技,未使用或打出杀则跳过弃牌阶段)', () => {
+  it('未使用/打出杀:弃牌需求为 0(手牌超血上限也不弃)', () => {
+    const game = makeGame();
+    const p3 = game.getPlayer('p3')!;
+    setHand(game, 'p3', Array.from({ length: 6 }, (_, i) => makeCard(`ke_c${i}`, '闪')));
+    // 6 手牌 4 血=超 2 张,克己成立时不弃
+    expect(game.getDiscardRequirement('p3')).toBe(0);
+  });
+
+  it('本回合使用过杀:克己失效,正常弃牌需求恢复', async () => {
+    const game = makeGame();
+    const p3 = game.getPlayer('p3')!;
+    setHand(game, 'p3', [...Array.from({ length: 6 }, (_, i) => makeCard(`ke_c${i}`, '闪')), makeCard('ke_slash', '杀')]);
+    // 模拟本回合使用杀(直接置位,与 resolveSlash 单点同源)
+    game.setExtraState('slashUsedThisTurn', 1);
+    expect(game.getDiscardRequirement('p3')).toBe(p3.hand.length - p3.hp);
+  });
+
+  it('本回合打出过杀(决斗响应):克己同样失效(slashPlayedThisTurn 轴)', async () => {
+    const game = makeGame();
+    const p3 = game.getPlayer('p3')!;
+    setHand(game, 'p3', Array.from({ length: 6 }, (_, i) => makeCard(`ke_c${i}`, '闪')));
+    game.setExtraState('slashPlayedThisTurn', 1);
+    expect(game.getDiscardRequirement('p3')).toBe(p3.hand.length - p3.hp);
+  });
+
+  it('回合边界清理:nextTurn 后 slashPlayedThisTurn 随 slashUsedThisTurn 同位清零', () => {
+    const game = makeGame();
+    game.setExtraState('slashPlayedThisTurn', 2);
+    game.nextTurn();
+    expect(game.getExtraState('slashPlayedThisTurn')).toBe(0);
+  });
+
+  it('仅吕蒙生效:其他武将超牌照常弃(锁定技持有权)', () => {
+    const game = makeGame();
+    const p1 = game.getPlayer('p1')!; // 黄盖,无克己
+    setHand(game, 'p1', Array.from({ length: 6 }, (_, i) => makeCard(`kg_c${i}`, '闪')));
+    expect(game.getDiscardRequirement('p1')).toBe(p1.hand.length - p1.hp);
+  });
+});

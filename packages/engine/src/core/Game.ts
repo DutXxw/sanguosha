@@ -274,7 +274,9 @@ export class Game {
     if (this.phaseMachine.getCurrentPhase() !== 'discard') return;
 
     const currentPlayer = this.getCurrentPlayer();
-    const excess = currentPlayer.hand.length - currentPlayer.hp;
+    // F021:弃牌需求改走 getDiscardRequirement 单一真相源(克己收口在此生效,
+    // 弃牌窗与结算面不再各算各的——旧实现两处重复 hand-hp,克己会漏结算面)
+    const excess = this.getDiscardRequirement(currentPlayer.id);
     if (excess > 0) {
       const toDiscard = currentPlayer.hand.slice(0, excess);
       this.discardCards(currentPlayer.id, toDiscard.map((c) => c.id));
@@ -288,6 +290,15 @@ export class Game {
   getDiscardRequirement(playerId: string): number {
     const player = this.getPlayer(playerId);
     if (!player) return 0;
+    // F021 克己(锁定 modify 'skipDiscardIfNoSlash'):本回合未使用/打出过杀则
+    // 弃牌需求为 0(弃牌窗询问面与 endDiscardPhase 结算面同源收口,单一真相源;
+    // getActiveModifiers 同时覆盖标准+自定义武将,F003 天然兼容)
+    const modifiers = this.skillResolver.getActiveModifiers(this, player, 'skipDiscardIfNoSlash');
+    if (modifiers.length > 0) {
+      const used = (this.getExtraState('slashUsedThisTurn') as number) || 0;
+      const played = (this.getExtraState('slashPlayedThisTurn') as number) || 0;
+      if (used === 0 && played === 0) return 0;
+    }
     return Math.max(0, player.hand.length - player.hp);
   }
 
@@ -304,6 +315,8 @@ export class Game {
     this.eventBus.emit('roundEnd', { player: prevPlayer.id, round: this.roundNumber });
 
     this.setExtraState('slashUsedThisTurn', 0);
+    // F021 克己:打出杀轴(slashUsedThisTurn 同构,nextTurn 同位清零)
+    this.setExtraState('slashPlayedThisTurn', 0);
     // F010 M1:酒限一次门+待消费增益随回合边界清理(slashUsedThisTurn 同构先例;
     // 双轴生命周期见 CardEffectResolver.resolveWine 注释)
     this.setExtraState('wineUsedThisTurn', 0);
@@ -619,6 +632,15 @@ export class Game {
     if (!inHand) return undefined; // 轴1:伪造 id / 不在手
     if (!cardMatchesResponseFilter(inHand, filter)) return undefined; // 轴2:错名牌
     const removed = this.discardCards(playerId, [cardId]);
+    // F021 克己轴:决斗/南蛮「打出一张杀」权威单点(takeResponseCard types:['slash']
+    // 三处调用全走此通道,V2-F 校验通过=真打出),与 slashUsedThisTurn(使用轴,
+    // resolveSlash 单点)同构,nextTurn 同位清零
+    if (removed.length > 0 && filter?.types?.includes('slash')) {
+      this.setExtraState(
+        'slashPlayedThisTurn',
+        ((this.getExtraState('slashPlayedThisTurn') as number) || 0) + 1,
+      );
+    }
     return removed.length > 0 ? removed[0] : undefined;
   }
 
