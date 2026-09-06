@@ -200,11 +200,13 @@ describe('GameRoom', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 10));
 
+    // F024:重连凭据化——断线前捕获座位 token(断线后 socketId 已清,accessor 不可达)
+    const token0 = room.getReconnectToken('socket0');
     room.removePlayer('socket0');
     expect(room.getPlayerCount()).toBe(4);
 
-    const reconnected = room.reconnectPlayer('new_socket', 'Player0');
-    expect(reconnected).toBe(true);
+    const reconnected = room.reconnectPlayer('new_socket', 'Player0', token0);
+    expect(reconnected).toBe('reconnected');
     expect(room.getPlayerCount()).toBe(5);
     expect(room.getSocketId('player_0')).toBe('new_socket');
 
@@ -222,8 +224,9 @@ describe('GameRoom', () => {
 
     room.removePlayer('socket0');
 
+    // F024:未知名 → no-seat(无此断线座位;回落新入座路径)
     const reconnected = room.reconnectPlayer('new_socket', 'WrongName');
-    expect(reconnected).toBe(false);
+    expect(reconnected).toBe('no-seat');
   });
 
   // ===== F002 断线重连端到端验证 =====
@@ -240,11 +243,13 @@ describe('GameRoom', () => {
     setupRunningGame();
     await new Promise((resolve) => setTimeout(resolve, 50));
 
+    // F024:凭据认领(断线前捕获座位 token——已随 room:joined 下发本人)
+    const token0 = room.getReconnectToken('socket0');
     room.removePlayer('socket0');
     emitToPlayer.mockClear();
 
-    const reconnected = room.reconnectPlayer('new_socket', 'Player0');
-    expect(reconnected).toBe(true);
+    const reconnected = room.reconnectPlayer('new_socket', 'Player0', token0);
+    expect(reconnected).toBe('reconnected');
 
     // 重连玩家收到专属广播
     const stateCall = emitToPlayer.mock.calls.find(

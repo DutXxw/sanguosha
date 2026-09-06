@@ -30,6 +30,7 @@ import { JudgeAnimationLayer } from './components/JudgeAnimationLayer';
 import { DrawAnimationLayer } from './components/DrawAnimationLayer';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
+import { saveSession, loadSession, clearSession, setSessionStorage } from './sessionStore';
 import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
@@ -602,19 +603,42 @@ function App() {
     };
   }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, setGameOver, addLogEntry]);
 
-  const handleConnect = useCallback((roomOverride?: string) => {
+  const handleConnect = useCallback((roomOverride?: string, reconnect?: { name: string; token: string }) => {
     const targetRoom = roomOverride || roomId;
-    if (!targetRoom || !name) return;
-    const client = new SocketClient(targetRoom, name, (assignedId) => {
-      playerIdRef.current = assignedId;
-      setPlayerId(assignedId);
-      setMyPlayerId(assignedId);
-    });
+    const targetName = reconnect?.name || name;
+    if (!targetRoom || !targetName) return;
+    const autoRejoining = Boolean(reconnect); // F024:凭据重入=自动重连(失败兜底回菜单)
+    const client = new SocketClient(
+      targetRoom,
+      targetName,
+      (assignedId) => {
+        playerIdRef.current = assignedId;
+        setPlayerId(assignedId);
+        setMyPlayerId(assignedId);
+        // F024:座位凭据落档(sessionStorage 按 tab 隔离)——刷新本 tab 自动凭据重入
+        const token = client.getToken(); // 同作用域 const,回调异步触发时已初始化
+        if (token) saveSession({ roomId: targetRoom, name: targetName, token });
+      },
+      undefined,
+      'play',
+      reconnect?.token,
+      (reason) => {
+        // F024:joinFailed 兜底——自动重连遭拒(房已散/凭据失效)清档回菜单不卡空在线态;
+        // 手动入座失败仅清档(无有效会话可清,幂等)
+        clearSession();
+        if (autoRejoining) {
+          setAppMode('menu');
+          setConnected(false);
+          setSocketClient(null);
+          addLogEntry(`⚠️ 自动重连失败(${reason}),已返回主菜单`);
+        }
+      },
+    );
     setSocketClient(client);
     setConnected(true);
     setConnectedRoom(targetRoom); // 批2:调试 URL 用实际房间号(match 房≠输入框值)
     setAppMode('online');
-    addLogEntry(`🔗 已连接到房间 ${targetRoom}`);
+    addLogEntry(autoRejoining ? `🔄 自动重连房间 ${targetRoom}(${targetName})` : `🔗 已连接到房间 ${targetRoom}`);
   }, [roomId, name, setMyPlayerId, addLogEntry]);
 
   // F006: 匹配成功回调里调 handleConnect,用 ref 规避闭包依赖环
@@ -622,6 +646,17 @@ function App() {
   useEffect(() => {
     handleConnectRef.current = handleConnect;
   }, [handleConnect]);
+
+  // F024:刷新自愈——装载时注入 sessionStorage 并检测存量会话,凭据自动重连。
+  // sessionStorage 按 tab 隔离=「刷新本 tab 回到本局」,新 tab 不误重入;
+  // 失败由 handleConnect 内 onJoinFailed 兜底(清档+回菜单)。
+  useEffect(() => {
+    setSessionStorage(window.sessionStorage);
+    const saved = loadSession();
+    if (saved) handleConnectRef.current(saved.roomId, { name: saved.name, token: saved.token });
+    // 装载期一次性自愈;后续连接走菜单/匹配显式路径
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // F023 观战批1(spec §What-3):以观战身份进房——SocketClient spectate 模式
   // (room:spectate 挂载,不持座);myPlayerId 置空=操作面天然只读(当前回合归属
@@ -1054,6 +1089,7 @@ function App() {
     if (socketClient) {
       socketClient.disconnect();
     }
+    clearSession(); // F024:主动退菜单=放弃本会话,清刷新自愈存档(防下次进 App 误重入)
     setSocketClient(null);
     setConnected(false);
     setAppMode('menu');

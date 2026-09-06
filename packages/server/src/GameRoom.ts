@@ -1,3 +1,4 @@
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
 import { getHeroById, STANDARD_HEROES, AutoResponseProvider, HeroRegistry } from '@sanguosha/engine';
@@ -16,6 +17,12 @@ interface RoomPlayer {
   ready: boolean;
   heroChoices: string[];
   disconnected: boolean;
+  /**
+   * F024:座位 bearer credential(randomUUID)——重连认领断线座位的唯一凭据。
+   * name 在房间内公开可抄(广播面),name-only 认领=局中座位劫持作弊面;
+   * token 只经 index.ts room:joined 单播达本人,永不进广播面/投影面。
+   */
+  token: string;
   /** F007:1v1 轮换制有序编队(官方二-4 对对战方保密——下行投影在 broadcastGameState) */
   lineup?: string[];
 }
@@ -76,6 +83,7 @@ export class GameRoom {
       ready: false,
       heroChoices,
       disconnected: false,
+      token: randomUUID(), // F024:座位凭据(随 room:joined 单播本人)
     });
 
     // F008 批4 前向兼容:仅 'kof' 房载荷带 mode(编队选将窗分流判定,P4 单一真相源);
@@ -134,9 +142,22 @@ export class GameRoom {
     }
   }
 
-  reconnectPlayer(socketId: string, name: string): boolean {
+  /**
+   * F024:座位凭据三态重连。
+   * - 'reconnected':name+token 双匹配,认领座位(广播 playerReconnected+全量投影)
+   * - 'bad-token':有此断线座位但凭据缺失/不匹配 → index.ts 发 joinFailed 拒绝,
+   *   座位保持 disconnected 原态(可被本人原 token 随后认领)
+   * - 'no-seat':无此断线座位 → index.ts 回落 addPlayer 新入座路径(既有行为)
+   * token 比对走 timingSafeEqual(等长前置守卫)——防时序侧信道逐字节猜凭据。
+   */
+  reconnectPlayer(
+    socketId: string,
+    name: string,
+    token?: string,
+  ): 'reconnected' | 'no-seat' | 'bad-token' {
     const player = this.players.find((p) => p.disconnected && p.name === name);
-    if (!player) return false;
+    if (!player) return 'no-seat';
+    if (!this.tokenMatches(player.token, token)) return 'bad-token';
 
     player.socketId = socketId;
     player.disconnected = false;
@@ -150,7 +171,20 @@ export class GameRoom {
     // Send current game state to reconnected player
     this.broadcastGameState();
 
-    return true;
+    return 'reconnected';
+  }
+
+  /** F024:座位凭据读取——index.ts 在 room:joined 单播时随载荷发本人 */
+  getReconnectToken(socketId: string): string | undefined {
+    return this.players.find((p) => p.socketId === socketId)?.token;
+  }
+
+  private tokenMatches(seatToken: string, presented: string | undefined): boolean {
+    if (!presented) return false;
+    const a = Buffer.from(seatToken, 'utf8');
+    const b = Buffer.from(presented, 'utf8');
+    if (a.length !== b.length) return false; // timingSafeEqual 要求等长
+    return timingSafeEqual(a, b);
   }
 
   getReconnectablePlayers(): { playerId: string; name: string }[] {

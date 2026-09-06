@@ -80,6 +80,10 @@ export class SocketClient {
   private onPlayerIdAssigned?: (playerId: string) => void;
   /** F023 观战批1:'spectate'=room:spectate 挂载,不持座(playerId 恒空) */
   private mode: 'play' | 'spectate';
+  /** F024:座位 bearer credential——room:joined 捕获,瞬断重连/刷新重入时随 room:join 上行 */
+  private token?: string;
+  /** F024:重连被拒(Reconnect token mismatch 等)透传——App 清档回菜单防卡空在线态 */
+  private onJoinFailed?: (reason: string) => void;
 
   constructor(
     roomId: string,
@@ -87,10 +91,19 @@ export class SocketClient {
     onPlayerIdAssigned?: (playerId: string) => void,
     serverUrl: string = SOCKET_URL,
     mode: 'play' | 'spectate' = 'play',
+    token?: string,
+    onJoinFailed?: (reason: string) => void,
   ) {
     this.onPlayerIdAssigned = onPlayerIdAssigned;
     this.mode = mode;
+    this.token = token;
+    this.onJoinFailed = onJoinFailed;
     this.connect(roomId, name, serverUrl);
+  }
+
+  /** F024:App 在 room:joined 回调里读走,持久化到 sessionStorage(刷新自愈存档) */
+  getToken(): string | undefined {
+    return this.token;
   }
 
   private connect(roomId: string, name: string, serverUrl: string): void {
@@ -103,11 +116,15 @@ export class SocketClient {
       if (this.mode === 'spectate') {
         this.socket!.emit('room:spectate', { roomId, name });
       } else {
-        this.socket!.emit('room:join', { roomId, name });
+        // F024:持 token 即凭据认领(瞬断自愈/刷新重入),无 token=首join(server 下发)
+        this.socket!.emit(
+          'room:join',
+          this.token ? { roomId, name, token: this.token } : { roomId, name },
+        );
       }
     });
 
-    this.socket.on('room:joined', (data: { roomId: string; playerId: number; reconnected?: boolean }) => {
+    this.socket.on('room:joined', (data: { roomId: string; playerId: number; reconnected?: boolean; token?: string }) => {
       // F023:观战模式不持座——防御性跳过(观战者本不该收到 per-socket room:joined,
       // 结构上已保证;此守卫防未来协议漂移静默持座)
       if (this.mode === 'spectate') {
@@ -116,12 +133,14 @@ export class SocketClient {
       }
       this.playerId = `player_${data.playerId}`;
       this.reconnected = data.reconnected ?? false;
+      if (data.token) this.token = data.token; // F024:捕获座位凭据(重连不轮换,幂等覆写)
       console.log('[SocketClient] Joined room', data.roomId, 'as', this.playerId, data.reconnected ? '(reconnected)' : '');
       this.onPlayerIdAssigned?.(this.playerId);
     });
 
     this.socket.on('room:joinFailed', (data: { reason: string }) => {
       console.error('[SocketClient] Join failed:', data.reason);
+      this.onJoinFailed?.(data.reason);
     });
 
     this.socket.on('connect_error', (error) => {

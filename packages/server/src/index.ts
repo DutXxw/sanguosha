@@ -353,7 +353,7 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
   io.on('connection', (socket) => {
     console.log('Player connected:', socket.id);
 
-    socket.on('room:join', (data: { roomId: string; name: string }) => {
+    socket.on('room:join', (data: { roomId: string; name: string; token?: string }) => {
       // F023 退回 P3:入座成功即清观战身份(旧房 spectator 记录 + socket.io 通道)——
       // 防「观战 A 房 + 入座 B 房」双流残留;失败不清(保持原态)
       const spectatedRoomId: string | undefined = socket.data.spectator ? socket.data.roomId : undefined;
@@ -366,8 +366,16 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       };
       const room = getOrCreateRoom(data.roomId);
 
-      // Try reconnection first
-      if (room.reconnectPlayer(socket.id, data.name)) {
+      // F024:重连先于新入座,凭据化三态分流——
+      // 'bad-token' → joinFailed 拒绝(座位保持断线原态,不再被 name-only 静默认领);
+      // 'reconnected' → 认领+token 随单播回本人(座位级稳定,不轮换);
+      // 'no-seat' → 回落既有新入座路径(行为不变)
+      const reconnect = room.reconnectPlayer(socket.id, data.name, data.token);
+      if (reconnect === 'bad-token') {
+        socket.emit('room:joinFailed', { reason: 'Reconnect token mismatch' });
+        return;
+      }
+      if (reconnect === 'reconnected') {
         clearSpectatorIdentity();
         socket.join(data.roomId);
         socket.data.roomId = data.roomId;
@@ -376,6 +384,7 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
           roomId: data.roomId,
           playerId: playerIdx,
           reconnected: true,
+          token: room.getReconnectToken(socket.id),
         });
         return;
       }
@@ -388,6 +397,7 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
         socket.emit('room:joined', {
           roomId: data.roomId,
           playerId: room.getPlayerCount() - 1,
+          token: room.getReconnectToken(socket.id),
         });
       } else {
         socket.emit('room:joinFailed', { reason: 'Room is full or game already started' });
