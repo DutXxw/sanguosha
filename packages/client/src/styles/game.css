@@ -786,3 +786,47 @@
   border-color: #e8b93b;
   background: rgba(120, 92, 24, 0.9);
 }
+
+/* ===== F019 批1(体验优化⑯):程序化牌面图/武将纹章(纹章器物剪影风) ===== */
+
+/* 牌面图:花色行与牌名行之间的装饰层,墨色剪影(currentColor) */
+.sg-card__art {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2f3640;
+  pointer-events: none;
+}
+
+.sg-card__art svg {
+  width: 72%;
+  height: 72%;
+}
+
+/* 武将纹章:撑满消费方容器,颜色继承(avatar 反白/选将卡势力色) */
+.sg-hero-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sg-seat__avatar .sg-hero-art {
+  width: 22px;
+  height: 22px;
+}
+
+/* 选将/编队卡纹章槽:固定高度防卡高抖动(未注册武将回退势力首字同槽) */
+.sg-hero-choice__art {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.sg-hero-choice__art svg {
+  width: 40px;
+  height: 40px;
+}

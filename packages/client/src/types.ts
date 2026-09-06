@@ -39,6 +39,15 @@ export const FACTION_NAMES: Record<string, string> = {
   god: '神',
 };
 
+/** F019(体验优化⑯):势力色单源(PlayerSeat avatar 底色/选将纹章色共用,原 PlayerSeat 私有表收编) */
+export const FACTION_COLORS: Record<string, string> = {
+  wei: '#3498db',
+  shu: '#e74c3c',
+  wu: '#2ecc71',
+  qun: '#95a5a6',
+  god: '#f1c40f',
+};
+
 /** 引擎 PhaseMachine.PHASE_ORDER 的阶段中文名(日志展示用,未知值回退原值) */
 export const PHASE_LABELS: Record<string, string> = {
   prepare: '准备',

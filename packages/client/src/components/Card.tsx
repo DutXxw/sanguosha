@@ -1,5 +1,6 @@
 import React from 'react';
 import { getCardDescription } from '@sanguosha/engine';
+import { CardArt } from './CardArt';
 import { Card as CardType } from '../socketClient';
 
 interface CardProps {
@@ -114,6 +115,8 @@ export const Card: React.FC<CardProps> = ({
       <div className={`sg-card__suit${suitClass}`}>
         {suitSymbol} {card.number}
       </div>
+      {/* F019 批1:程序化牌面图(注册表未命中返回 null,布局不破降级纯文字) */}
+      <CardArt name={card.name} />
       <div className="sg-card__name">
         {card.name}
       </div>

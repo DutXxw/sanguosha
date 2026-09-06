@@ -3,8 +3,10 @@ import { getHeroById } from '@sanguosha/engine';
 import { HandArea } from './HandArea';
 import { JudgeArea } from './JudgeArea';
 import { EquipArea } from './EquipArea';
+import { HeroArt } from './HeroArt';
 import { PlayerState } from '../gameStore';
 import { GamePrompt } from '../socketClient';
+import { FACTION_COLORS } from '../types';
 import { formatIdentityLabel } from '../gameOverUi';
 
 interface PlayerSeatProps {
@@ -31,14 +33,6 @@ interface PlayerSeatProps {
   /** 体验优化⑨:环形排布槽位定位(grid-area,由 GameBoard 传 seatLayout 解析值) */
   style?: React.CSSProperties;
 }
-
-const FACTION_COLORS: Record<string, string> = {
-  wei: '#3498db',
-  shu: '#e74c3c',
-  wu: '#2ecc71',
-  qun: '#95a5a6',
-  god: '#f1c40f',
-};
 
 /**
  * 批④(体验优化④):武将悬停 tooltip。
@@ -87,7 +81,8 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
       <div className="sg-seat__header">
         <div className="sg-seat__identity">
           <div className="sg-seat__avatar" style={{ background: factionColor }}>
-            {player.faction.charAt(0).toUpperCase()}
+            {/* F019 批1:注册武将渲染纹章(反白),未注册回退势力首字母(原形态) */}
+            <HeroArt heroId={player.heroId} fallback={player.faction.charAt(0).toUpperCase()} />
           </div>
           <div>
             <div className="sg-seat__name">{player.name}</div>

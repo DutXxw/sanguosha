@@ -8,9 +8,10 @@
  * 保密面(官方二-4):本组件只渲染自己的编队会话态,对手 lineup 在 server state 投影已剥离。
  * 样式:sg-overlay 复用 + sg-lineup 系列(styles/screens.css)。
  */
-import { FACTION_NAMES } from '../types';
+import { FACTION_NAMES, FACTION_COLORS } from '../types';
 import type { HeroInfo } from '../types';
 import { LINEUP_PICK_SIZE } from '../lineupUi';
+import { HeroArt } from './HeroArt';
 
 interface LineupSelectOverlayProps {
   heroChoices: string[];
@@ -41,6 +42,13 @@ export function LineupSelectOverlay({ heroChoices, heroes, lineup, onToggle, onC
               onClick={() => onToggle(hid)}
             >
               {picked && <div className="sg-lineup__badge">第{pos + 1}位出场</div>}
+              {/* F019 批1:武将纹章槽(势力色,未注册回退势力首字),与 HeroSelectOverlay 同构 */}
+              <div
+                className="sg-hero-choice__art"
+                style={{ color: FACTION_COLORS[hero?.faction ?? ''] }}
+              >
+                <HeroArt heroId={hid} fallback={hero?.faction?.charAt(0).toUpperCase() ?? '?'} />
+              </div>
               <div className="sg-hero-choice__name">{hero?.name ?? hid}</div>
               <div className="sg-hero-choice__meta">
                 {FACTION_NAMES[hero?.faction ?? ''] ?? hero?.faction} · {hero?.maxHp}HP

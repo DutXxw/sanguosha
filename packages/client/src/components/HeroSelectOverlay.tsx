@@ -4,8 +4,9 @@
  * (App 侧 handleSelectHero 同步本地态 + socket 上报)。
  * 样式:sg-overlay 与 sg-hero-choice 系列(暗色,见 styles/screens.css)。
  */
-import { FACTION_NAMES } from '../types';
+import { FACTION_NAMES, FACTION_COLORS } from '../types';
 import type { HeroInfo } from '../types';
+import { HeroArt } from './HeroArt';
 
 interface HeroSelectOverlayProps {
   heroChoices: string[];
@@ -27,6 +28,13 @@ export function HeroSelectOverlay({ heroChoices, heroes, selectedHero, onSelect 
               className={`sg-hero-choice${selectedHero === hid ? ' is-selected' : ''}`}
               onClick={() => onSelect(hid)}
             >
+              {/* F019 批1:武将纹章槽(势力色,未注册回退势力首字),固定高度防选将卡高度抖动 */}
+              <div
+                className="sg-hero-choice__art"
+                style={{ color: FACTION_COLORS[hero?.faction ?? ''] }}
+              >
+                <HeroArt heroId={hid} fallback={hero?.faction?.charAt(0).toUpperCase() ?? '?'} />
+              </div>
               <div className="sg-hero-choice__name">{hero?.name ?? hid}</div>
               <div className="sg-hero-choice__meta">
                 {FACTION_NAMES[hero?.faction ?? ''] ?? hero?.faction} · {hero?.maxHp}HP

@@ -54,3 +54,27 @@ describe('cardTipOf 悬停文案', () => {
     expect(cardTipOf(ghost)).toBeUndefined();
   });
 });
+
+// F019 批1(体验优化⑯):牌面图接线——Card 消费 CardArt 的集成契约
+import { renderToString } from 'react-dom/server';
+import React from 'react';
+import { Card } from './Card';
+
+describe('Card 牌面图接线(F019 批1)', () => {
+  it('注册牌名(杀)渲染牌面 svg 图', () => {
+    const html = renderToString(React.createElement(Card, { card: slash }));
+    expect(html).toContain('<svg');
+  });
+
+  it('未注册牌名(桃=批2 铺开)保持纯文字牌面,无空壳 DOM', () => {
+    const html = renderToString(React.createElement(Card, { card: peach }));
+    expect(html).not.toContain('<svg');
+  });
+
+  it('背面卡走 card_back 早退分支,零牌面图', () => {
+    const html = renderToString(
+      React.createElement(Card, { card: slash, isBack: true })
+    );
+    expect(html).not.toContain('<svg');
+  });
+});
