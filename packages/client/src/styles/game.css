@@ -169,7 +169,48 @@
   font-weight: bold;
   font-size: 12px;
   box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.15);
+  /* F020:受击层定位壳——absolute 覆盖不外溢(圆内红闪) */
+  position: relative;
+  overflow: hidden;
   /* 背景色=势力色,动态值保留内联 */
+}
+
+/* F020 掉血受击层:红闪+缩放脉冲,瞬态反馈(动画播完归零,驻留清空由
+   App effect 卸载 span)。--sg-hit-power=钳制后伤害额 1..5,时长反比缩放
+   (打得越狠闪得越快,基准 600ms=DAMAGE_ANIM_DURATION_MS 同源留档);
+   纯装饰 aria-hidden——信息权威=HP 数字+日志 formatDamageLog(F009 原则) */
+.sg-seat__hit {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 68, 68, 0.9) 0%, rgba(178, 34, 34, 0.55) 55%, transparent 100%);
+  opacity: 0;
+  animation: sg-hit-flash calc(600ms / var(--sg-hit-power, 1)) ease-out 1;
+}
+
+@keyframes sg-hit-flash {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.85);
+  }
+  55% {
+    opacity: 0.55;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+/* AC-4:reduced-motion 降级——不播(受击层为瞬态反馈非信息承载,与
+   F011/F013「瞬显驻留」不同:红印驻留反而误导状态;HP 数字本身是信息权威,
+   直接不播=信息不丢) */
+@media (prefers-reduced-motion: reduce) {
+  .sg-seat__hit {
+    animation: none;
+  }
 }
 
 .sg-seat__name {

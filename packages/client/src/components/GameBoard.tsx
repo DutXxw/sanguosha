@@ -3,6 +3,7 @@ import { PlayerSeat } from './PlayerSeat';
 import { useGameStore, PlayerState, maskOpponentHand } from '../gameStore';
 import { GamePrompt } from '../socketClient';
 import { resolveSeatSlots, RingSlot } from '../seatLayout';
+import { DamageAnimInstruction } from '../damageAnimation';
 
 interface GameBoardProps {
   onCardClick?: (cardId: string) => void;
@@ -11,6 +12,8 @@ interface GameBoardProps {
   onEquipClick?: (playerId: string, cardId: string) => void;
   /** F015:身份局门禁(identity-5/8)——阵亡座位亮身份徽标;KOF/1v1 不呈现(AC-5) */
   showIdentityLabels?: boolean;
+  /** F020:掉血受击层指令(单槽,App 双通道入队后按座位比对透传) */
+  damageHit?: DamageAnimInstruction | null;
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
@@ -18,6 +21,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   onPlayerSelect,
   onEquipClick,
   showIdentityLabels,
+  damageHit,
 }) => {
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
@@ -107,6 +111,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}
             showIdentityLabels={showIdentityLabels}
+            hitFx={damageHit && damageHit.playerId === player.id ? damageHit : null}
             onClick={() => onPlayerSelect?.(player.id)}
           />
         ))}

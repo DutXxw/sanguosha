@@ -30,6 +30,8 @@ interface PlayerSeatProps {
   disconnected?: boolean;
   /** F015:身份局门禁(identity-5/8)——阵亡座位亮身份徽标;KOF/1v1 不呈现(AC-5) */
   showIdentityLabels?: boolean;
+  /** F020:掉血受击层指令(单槽,GameBoard 按 playerId 比对透传;null=常态零渲染) */
+  hitFx?: { seq: number; amount: number } | null;
   /** 体验优化⑨:环形排布槽位定位(grid-area,由 GameBoard 传 seatLayout 解析值) */
   style?: React.CSSProperties;
 }
@@ -61,6 +63,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   currentPrompt,
   disconnected,
   showIdentityLabels,
+  hitFx,
   style,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
@@ -83,6 +86,16 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
           <div className="sg-seat__avatar" style={{ background: factionColor }}>
             {/* F019 批1:注册武将渲染纹章(反白),未注册回退势力首字母(原形态) */}
             <HeroArt heroId={player.heroId} fallback={player.faction.charAt(0).toUpperCase()} />
+            {/* F020:掉血受击层(key=seq remount 重播,amount→power 时长反比);
+                aria-hidden 纯装饰——信息权威=HP 数字+日志 formatDamageLog(F009 原则) */}
+            {hitFx && (
+              <span
+                key={hitFx.seq}
+                className="sg-seat__hit"
+                aria-hidden="true"
+                style={{ ['--sg-hit-power' as string]: String(hitFx.amount) }}
+              />
+            )}
           </div>
           <div>
             <div className="sg-seat__name">{player.name}</div>

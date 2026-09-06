@@ -51,6 +51,7 @@ import {
 } from './cardAnimation';
 import { JudgeAnimPayload, JudgeAnimState, emptyJudgeAnimState, enqueueJudge, JUDGE_ANIM_DURATION_MS } from './judgeAnimation';
 import { DrawAnimPayload, DrawAnimState, emptyDrawAnimState, enqueueDraw, DRAW_ANIM_DURATION_MS } from './drawAnimation';
+import { DamageAnimPayload, DamageAnimState, emptyDamageAnimState, enqueueDamage, DAMAGE_ANIM_DURATION_MS } from './damageAnimation';
 import {
   formatPhaseLog,
   formatCardUsedLog,
@@ -94,6 +95,8 @@ function App() {
   const [judgeAnim, setJudgeAnim] = useState<JudgeAnimState>(emptyJudgeAnimState);
   // F013 批B:摸牌动画单槽(三动画层互相独立——牌背中央→座位单向飞行)
   const [drawAnim, setDrawAnim] = useState<DrawAnimState>(emptyDrawAnimState);
+  // F020:掉血受击动画(单槽,PlayerSeat 内联受击层——无独立 Layer,同族异构)
+  const [damageAnim, setDamageAnim] = useState<DamageAnimState>(emptyDamageAnimState);
   const [selectedSkill, setSelectedSkill] = useState<string>('');
   const playerIdRef = useRef<string>('');
   // F006 P2/P4: 房间大厅 + 快速匹配
@@ -288,6 +291,9 @@ function App() {
               setCardAnim((s) => enqueueCardUsed(s, d));
             } else if (ev.event === 'game:damage') {
               addLogEntry(formatDamageLog(playersRef.current, ev.data as { source?: string; target?: string; amount?: number }));
+              // F020:掉血动画入队(离线 poll 接线点——与在线 handler 各自接线
+              // 调同一纯函数,F009/F011/F013 双点先例;缺字段恒等返回安全)
+              setDamageAnim((s) => enqueueDamage(s, ev.data as DamageAnimPayload));
             } else if (ev.event === 'game:heal') {
               addLogEntry(formatHealLog(playersRef.current, ev.data as { target?: string; amount?: number }));
             } else if (ev.event === 'game:draw') {
@@ -378,6 +384,16 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curDraw?.seq]);
 
+  // F020:掉血受击层驻留清空(三动画层惯例齐)——CSS 动画播完本就归零,
+  // 清空只为卸载受击 span 保 DOM 干净;覆盖由入队时直接替换承接(F011 同款)。
+  const curDamage = damageAnim.current;
+  useEffect(() => {
+    if (!curDamage) return;
+    const timer = setTimeout(() => setDamageAnim(emptyDamageAnimState), DAMAGE_ANIM_DURATION_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curDamage?.seq]);
+
   useEffect(() => {
     if (!socketClient) return;
 
@@ -440,6 +456,8 @@ function App() {
 
     const handleDamage = (data: { source: string; target: string; amount: number }) => {
       addLogEntry(formatDamageLog(playersRef.current, data));
+      // F020:掉血动画入队(在线 socket 接线点,与离线 poll 调同一纯函数)
+      setDamageAnim((s) => enqueueDamage(s, data));
     };
 
     const handleHeal = (data: { source: string; target: string; amount: number }) => {
@@ -1012,6 +1030,7 @@ function App() {
     setCardAnimTargets([]);
     setJudgeAnim(emptyJudgeAnimState()); // F011:判定动画同复位(F009 O1 同款惯例)
     setDrawAnim(emptyDrawAnimState()); // F013:摸牌动画同复位(三动画层惯例齐)
+    setDamageAnim(emptyDamageAnimState()); // F020:掉血受击层同复位(四动画层惯例齐)
   }, [socketClient, resetGame]);
 
   // ===== F006 P3/P4: 快速匹配 (1v1 / identity-5) =====
@@ -1214,6 +1233,7 @@ function App() {
             onPlayerSelect={handlePlayerSelect}
             onEquipClick={handleEquipClick}
             showIdentityLabels={identityGate}
+            damageHit={damageAnim.current}
           />
         </div>
       </div>
