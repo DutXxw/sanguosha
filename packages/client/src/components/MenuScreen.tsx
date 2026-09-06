@@ -30,6 +30,8 @@ interface MenuScreenProps {
   onOpenEditor: () => void;
   /** F022:对局复盘入口 */
   onOpenReplays: () => void;
+  /** F023 观战批1:以观战身份进房(不占座,只读实况) */
+  onSpectate: (roomId: string) => void;
   onDismissError: () => void;
 }
 
@@ -56,6 +58,7 @@ export function MenuScreen({
   onCancelMatch,
   onOpenEditor,
   onOpenReplays,
+  onSpectate,
   onDismissError,
 }: MenuScreenProps) {
   const canEnterRoom = !!roomId && !!name;
@@ -165,7 +168,19 @@ export function MenuScreen({
                   <span className={r.gameStarted ? 'sg-room-row__meta--started' : 'sg-room-row__meta--open'}>
                     {MODE_LABELS[r.mode] || r.mode} {r.playerCount}/{r.maxPlayers}
                     {r.gameStarted ? ' · 对局中' : ''}
+                    {r.spectatorCount > 0 ? ` · 👁${r.spectatorCount}` : ''}
                   </span>
+                  {/* F023 观战批1:不占座进房看实况(stopPropagation 防误填房号) */}
+                  <button
+                    type="button"
+                    className="sg-room-row__watch"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSpectate(r.roomId);
+                    }}
+                  >
+                    👁 观战
+                  </button>
                 </div>
               ))}
             </div>

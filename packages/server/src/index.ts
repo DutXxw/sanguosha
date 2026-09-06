@@ -395,6 +395,26 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       room?.selectLineup(socket.id, data?.lineup);
     });
 
+    // F023 观战批1(spec §What-2):只进已存在房间(rooms.get 落空即拒——观战请求
+    // 不得 materialize 幽灵房,大厅 0 人房过滤防线不破);socket.join(roomId) 复用
+    // 既有 emitToRoom 广播通道=房间事件免费可达,对局投影由 broadcastGameState
+    // 观战分支蒙版下发。观战者动作面天然惰性:handleAction/selectHero/ready 按
+    // socketId 找 player 落空即 no-op(结构保证,spec §安全边界 2)。
+    socket.on('room:spectate', (data: { roomId: string; name?: string }) => {
+      if (!data?.roomId) return;
+      if (socket.data.spectator && socket.data.roomId === data.roomId) return; // 幂等:重复观战同房
+      const room = rooms.get(data.roomId);
+      if (!room) {
+        socket.emit('room:spectateFailed', { reason: 'Room not found' });
+        return;
+      }
+      socket.join(data.roomId);
+      socket.data.roomId = data.roomId;
+      socket.data.spectator = true;
+      room.addSpectator(socket.id, typeof data.name === 'string' ? data.name : '');
+      socket.emit('room:spectated', { roomId: data.roomId });
+    });
+
     socket.on('game:action', (action: any) => {
       const roomId = socket.data.roomId;
       if (!roomId) return;
@@ -437,7 +457,9 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
       if (roomId) {
         const room = rooms.get(roomId);
         room?.removePlayer(socket.id);
-        if (room && room.getPlayerCount() === 0) {
+        room?.removeSpectator(socket.id); // F023:观战者断线卸载(与玩家路径同一入口)
+        // F023:拆房条件补观战轴——观战在场(纯观战房)不被提前拆房
+        if (room && room.getPlayerCount() === 0 && room.getSpectatorCount() === 0) {
           rooms.delete(roomId);
         }
       }

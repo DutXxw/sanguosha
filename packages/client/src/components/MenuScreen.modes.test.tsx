@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { MenuScreen } from './MenuScreen';
-import type { HeroInfo } from '../types';
+import type { HeroInfo, RoomSummary } from '../types';
 
 const hero = (id: string, name: string): HeroInfo => ({
   id,
@@ -16,7 +16,7 @@ const hero = (id: string, name: string): HeroInfo => ({
   skills: [{ id: `${id}-s1`, name: '技能', description: '', type: 'active' }],
 });
 
-function renderMenu(offlineMode: 'identity-5' | 'identity-8' | '1v1' | 'kof' = 'identity-5') {
+function renderMenu(offlineMode: 'identity-5' | 'identity-8' | '1v1' | 'kof' = 'identity-5', roomSummaries: RoomSummary[] = []) {
   return renderToString(
     <MenuScreen
       name="玩家42"
@@ -25,7 +25,7 @@ function renderMenu(offlineMode: 'identity-5' | 'identity-8' | '1v1' | 'kof' = '
       selectedHero="liubei"
       heroes={[hero('liubei', '刘备'), hero('caocao', '曹操')]}
       heroesError={false}
-      roomSummaries={[]}
+      roomSummaries={roomSummaries}
       matchStatus="idle"
       matchMessage=""
       serverUnreachable={false}
@@ -40,6 +40,7 @@ function renderMenu(offlineMode: 'identity-5' | 'identity-8' | '1v1' | 'kof' = '
       onCancelMatch={() => {}}
       onOpenEditor={() => {}}
       onOpenReplays={() => {}}
+      onSpectate={() => {}}
       onDismissError={() => {}}
       onRetryHeroes={() => {}}
     />,
@@ -71,5 +72,24 @@ describe('MenuScreen 模式入口(F008 批2:单挑/KOF 拆分)', () => {
     expect(kofHtml).toContain('编队'); // KOF 模式指引:开始游戏后选编队
     expect(renderMenu('1v1')).toContain('刘备 (蜀)'); // 单挑保持单选
     expect(renderMenu('identity-5')).toContain('刘备 (蜀)'); // 身份系保持单选
+  });
+});
+
+describe('F023 观战批1:大厅观战入口', () => {
+  const roomRow = (spectatorCount: number): RoomSummary[] => [
+    { roomId: 'room_x', mode: '1v1', playerCount: 2, maxPlayers: 2, gameStarted: true, spectatorCount },
+  ];
+
+  it('房间行渲染「👁 观战」按钮;观战人数>0 时显示 👁N', () => {
+    const html = renderMenu('identity-5', roomRow(2));
+    expect(html).toContain('👁 观战');
+    expect(html).toContain('👁2');
+    expect(html).toContain('对局中');
+  });
+
+  it('观战人数为 0 时不显示计数(零噪音)', () => {
+    const html = renderMenu('identity-5', roomRow(0));
+    expect(html).toContain('👁 观战');
+    expect(html).not.toContain('👁0');
   });
 });

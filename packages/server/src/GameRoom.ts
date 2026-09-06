@@ -24,6 +24,8 @@ export class GameRoom {
   id: string;
   private config: RoomConfig;
   private players: RoomPlayer[] = [];
+  /** F023 观战批1:socketId→name。不占座位不进 players 表——动作面天然惰性(spec §安全边界 2) */
+  private spectators = new Map<string, string>();
   private game: Game | null = null;
   private responseProvider: SocketResponseProvider | null = null;
   private emitToPlayer: (socketId: string, event: string, data: unknown) => void;
@@ -439,6 +441,25 @@ export class GameRoom {
   }
 
   /**
+   * F023 观战批1(spec §What-2):观战挂载/卸载。观战者不占座位、不影响任何
+   * 就绪/开局判定;对局中挂载即时收到蒙版投影(不等下一次变更,与重连同 UX)。
+   */
+  addSpectator(socketId: string, name: string): void {
+    this.spectators.set(socketId, name);
+    this.emitToRoom('room:spectatorJoined', { spectatorCount: this.spectators.size, name });
+    if (this.game) this.broadcastGameState();
+  }
+
+  removeSpectator(socketId: string): void {
+    if (!this.spectators.delete(socketId)) return;
+    this.emitToRoom('room:spectatorLeft', { spectatorCount: this.spectators.size });
+  }
+
+  getSpectatorCount(): number {
+    return this.spectators.size;
+  }
+
+  /**
    * F017 批2(spec §批2 What-1):调试变更后的全房状态重投影。broadcastGameState
    * 是唯一投影出口(身份/lineup/手牌蒙版规则全在内)——调试干预走同一出口,
    * 不旁路开新广播面;setHp 后全房立即可见,不等下一次玩家动作。
@@ -727,6 +748,30 @@ export class GameRoom {
       this.emitToPlayer(player.socketId, 'game:state', playerState);
       sent += 1;
     }
+
+    // F023 观战投影(spec §安全边界 1):蒙版第三视角——全场手牌一律牌背(开天眼
+    // 观战=多人局作弊面破口)、身份仅主公/阵亡可见、lineup 全剥离。与玩家投影
+    // 同出口同方法:蒙版规则一处维护,不旁路开新广播面。
+    if (this.spectators.size > 0) {
+      const spectatorState = {
+        ...state,
+        players: state.players.map((p) => ({
+          ...p,
+          identity: p.identity === 'lord' || p.isDead ? p.identity : ('unknown' as const),
+          lineup: undefined,
+          lineupIndex: undefined,
+          hand: p.hand.map((c) => ({ ...c, suit: 'spade' as const, number: 0, name: 'card_back', type: 'basic' as const })),
+          equip: Object.values(p.equipment ?? {}).filter(Boolean),
+          disconnected: this.players.find((rp) => rp.playerId === p.id)?.disconnected ?? false,
+        })),
+        currentPlayerId: this.game!.getCurrentPlayer().id,
+        winner: this.game!.getWinner(),
+      };
+      for (const socketId of this.spectators.keys()) {
+        this.emitToPlayer(socketId, 'game:state', spectatorState);
+      }
+    }
+
     return { sent, skipped };
   }
 

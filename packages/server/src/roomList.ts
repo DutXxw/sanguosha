@@ -15,6 +15,8 @@ export interface RoomSummary {
   maxPlayers: number;
   /** 引擎对局是否已开始(开局后加入走重连路径而非入座) */
   gameStarted: boolean;
+  /** F023 观战批1:在场观战者数(大厅热度显示) */
+  spectatorCount: number;
 }
 
 export function toRoomSummary(room: GameRoom): RoomSummary {
@@ -24,6 +26,7 @@ export function toRoomSummary(room: GameRoom): RoomSummary {
     playerCount: room.getPlayerCount(),
     maxPlayers: room.getMaxPlayers(),
     gameStarted: room.hasStarted(),
+    spectatorCount: room.getSpectatorCount(),
   };
 }
 

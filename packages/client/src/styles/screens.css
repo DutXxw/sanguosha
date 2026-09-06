@@ -593,6 +593,23 @@
   color: var(--sg-ink-accent);
 }
 
+/* F023 观战批1:房间行内观战入口(不抢行点击;菜单暗色令牌同族) */
+.sg-room-row__watch {
+  padding: 2px 8px;
+  border: 1px solid var(--sg-gray-2);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sg-ink-teal);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--sg-transition);
+}
+
+.sg-room-row__watch:hover {
+  background: rgba(15, 52, 96, 0.5);
+}
+
 /* ── 编辑器屏(批④:App 返回条 + HeroEditor 表单层) ────── */
 .sg-editor {
   font-family: var(--sg-font-ui);

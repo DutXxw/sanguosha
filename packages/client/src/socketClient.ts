@@ -78,14 +78,18 @@ export class SocketClient {
   private playerId: string = '';
   private reconnected: boolean = false;
   private onPlayerIdAssigned?: (playerId: string) => void;
+  /** F023 观战批1:'spectate'=room:spectate 挂载,不持座(playerId 恒空) */
+  private mode: 'play' | 'spectate';
 
   constructor(
     roomId: string,
     name: string,
     onPlayerIdAssigned?: (playerId: string) => void,
     serverUrl: string = SOCKET_URL,
+    mode: 'play' | 'spectate' = 'play',
   ) {
     this.onPlayerIdAssigned = onPlayerIdAssigned;
+    this.mode = mode;
     this.connect(roomId, name, serverUrl);
   }
 
@@ -96,10 +100,20 @@ export class SocketClient {
 
     this.socket.on('connect', () => {
       console.log('[SocketClient] Connected', this.socket!.id);
-      this.socket!.emit('room:join', { roomId, name });
+      if (this.mode === 'spectate') {
+        this.socket!.emit('room:spectate', { roomId, name });
+      } else {
+        this.socket!.emit('room:join', { roomId, name });
+      }
     });
 
     this.socket.on('room:joined', (data: { roomId: string; playerId: number; reconnected?: boolean }) => {
+      // F023:观战模式不持座——防御性跳过(观战者本不该收到 per-socket room:joined,
+      // 结构上已保证;此守卫防未来协议漂移静默持座)
+      if (this.mode === 'spectate') {
+        console.warn('[SocketClient] spectator received room:joined (unexpected), ignored');
+        return;
+      }
       this.playerId = `player_${data.playerId}`;
       this.reconnected = data.reconnected ?? false;
       console.log('[SocketClient] Joined room', data.roomId, 'as', this.playerId, data.reconnected ? '(reconnected)' : '');

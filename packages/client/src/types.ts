@@ -17,6 +17,8 @@ export interface RoomSummary {
   playerCount: number;
   maxPlayers: number;
   gameStarted: boolean;
+  /** F023 观战批1:在场观战者数 */
+  spectatorCount: number;
 }
 
 export type MatchStatus = 'idle' | 'queued' | 'rejected';

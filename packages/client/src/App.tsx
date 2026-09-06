@@ -623,6 +623,20 @@ function App() {
     handleConnectRef.current = handleConnect;
   }, [handleConnect]);
 
+  // F023 观战批1(spec §What-3):以观战身份进房——SocketClient spectate 模式
+  // (room:spectate 挂载,不持座);myPlayerId 置空=操作面天然只读(当前回合归属
+  // 判定 currentPlayerId===myPlayerId 恒假,结构保证非补丁拦截)。
+  const handleSpectate = useCallback((targetRoom: string) => {
+    if (!targetRoom) return;
+    const client = new SocketClient(targetRoom, name || '觀戰', undefined, undefined, 'spectate');
+    setSocketClient(client);
+    setConnected(true);
+    setConnectedRoom(targetRoom);
+    setMyPlayerId('');
+    setAppMode('online');
+    addLogEntry(`👁 已进入观战 ${targetRoom}(只读实况,牌面蒙版)`);
+  }, [name, setMyPlayerId, addLogEntry]);
+
   // F017 批2:进在线局 probe 调试开关(服务端 SANGUOSHA_DEBUG 显式开的镜像)。
   // effect 内 fetch(renderToString 不跑 effect,零测试环境风险);非 2xx/异常一律
   // 回落 false 安全默认(默认关=生产在线局零面板,与服务端默认关同哲学)。
@@ -1134,6 +1148,7 @@ function App() {
           onCancelMatch={handleCancelMatch}
           onOpenReplays={() => setAppMode('replays')}
           onOpenEditor={() => setAppMode('editor')}
+          onSpectate={handleSpectate}
           onDismissError={() => setError(null)}
         />
         {/* 体验优化⑧:离线 KOF 编队窗(全量池有序选 3,首位=主将;取消=反悔回菜单) */}

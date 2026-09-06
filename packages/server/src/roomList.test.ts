@@ -18,6 +18,7 @@ describe('F006 Phase 2: 房间列表', () => {
       playerCount: 1,
       maxPlayers: 2,
       gameStarted: false,
+      spectatorCount: 0, // F023 观战批1:摘要字段扩容(默认 0)
     });
   });
 
