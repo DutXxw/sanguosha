@@ -66,8 +66,9 @@ describe('Card 牌面图接线(F019 批1)', () => {
     expect(html).toContain('<svg');
   });
 
-  it('未注册牌名(桃=批2 铺开)保持纯文字牌面,无空壳 DOM', () => {
-    const html = renderToString(React.createElement(Card, { card: peach }));
+  it('未注册牌名(幽灵牌=防御性降级)保持纯文字牌面,无空壳 DOM', () => {
+    const ghost: CardType = { id: 'gh1', name: '幽灵牌', suit: 'heart', number: 9, type: 'basic' };
+    const html = renderToString(React.createElement(Card, { card: ghost }));
     expect(html).not.toContain('<svg');
   });
 

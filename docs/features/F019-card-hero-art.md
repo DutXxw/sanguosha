@@ -1,6 +1,6 @@
 # F019: 卡牌/武将程序化 SVG 图 — 纹章器物剪影风
 
-> **Status**: 批1（机制+3样本）落地待审 → operator 样本目验 → 批2 全量铺开
+> **Status**: 批1 已放行（管家 001975）→ **批2 全量铺开已落地待审**（2026-09-06，operator「继续开发吧」002009 为继续 signal）
 > **来源**: 2026-09-06 03:17 operator「给每张牌加一个图吧, 武将/手牌」；同日 04:18 拍板管家推荐组合（①程序化 SVG 打底 + 3 样本先行目验，AI 插画留 v2）
 > **BACKLOG**: 体验优化⑯（管家登记 `73066cb`，侦查基线在案）
 
@@ -44,3 +44,20 @@
 - 红先绿后：AC-1/2/4 测试先行（注册表为空时红 → 实现后绿）
 - client 包 renderToString 范式（GameLog.test 先例，插值间 `<!-- -->` 伪影断言前剥离）
 - 样本目验：operator 离线开局即可见（刘备选将/座位 avatar + 杀/诸葛连弩手牌）
+
+## 批2 落地记录（2026-09-06，operator 002009「继续开发吧」为继续 signal）
+
+- **全量铺开**：CARD_ART 35 牌名全量（基本 4/锦囊 15/武器 8/防具 2/坐骑 6——坐骑六马共用蹄铁剪影，+1/-1 方向语义由牌名文字与 tooltip 承担，视觉分化留观察项）；HERO_ART 18 武将全量（招牌兵器/器物剪影：刘备双股剑/关羽偃月刀/张飞蛇矛/赵云红缨枪/诸葛亮羽扇/黄忠弓/曹操倚天剑/司马懿翔鹰/夏侯惇独目盾/郭嘉锦囊/孙权玉玺/周瑜赤壁火/鲁肃玉璧/甘宁锦帆铃/张角九节杖符幡/华佗药葫芦/吕布画戟/貂蝉闭月）
+- **共享原语**：Sword/Shield/Bow/Flame/PoleBlade/SnakeSpear/Halberd/Spear/CrossedSwords 等 10 件从 CardArt 导出，牌面武器与武将招牌兵器同源单点维护
+- **护栏升级批1→批2**：双向完整性护栏（牌堆唯一牌名 ⊆ CARD_ART、STANDARD_HEROES ⊆ HERO_ART 双向钉死——新牌漏图/新将漏纹章/垃圾键三路即红）；批1 的「过渡期长红」顾虑随全量消失
+- **观察①清**：.cat-cafe 运行时文件 untrack + .gitignore（capabilities.json/governance-bootstrap-report.json 系平台生成物，文件留磁盘退出追踪）
+- **观察②清**：CardArt svg 冗余 role/aria-label 移除（外层 aria-hidden 足够），测试钉防回归
+- **观察③防**：.sg-card__art svg 尺寸 72%→62% + max-height 硬上限（长牌名先缩图不挤文字）；目验仍有挤压再调
+- **测试账**：全仓 897 绿（engine 533 / server 186 / client 178(+3)）+ 四包 typecheck 零错
+
+### 批2 AC
+
+- **AC-6** 全量完整性：牌堆唯一牌名 = CARD_ART 键集（双向）、STANDARD_HEROES = HERO_ART 键集（双向）——测试钉
+- **AC-7** 全部注册项可渲染（注册表无死键：CardArt/HeroArt 逐类抽样 svg 断言 + 键值非空遍历）
+- **观察①②③** 处置如上（①untrack+ignore ②测试钉 ③CSS 防御+目验留观）
+- **降级面保持**：未注册 heroId（F003 自定义武将）fallback 契约不回归

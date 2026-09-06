@@ -1,37 +1,160 @@
 /**
- * F019 批1(体验优化⑯):程序化武将纹章——纹章器物剪影风,零外部图片依赖。
+ * F019(体验优化⑯):程序化武将纹章——纹章器物剪影风,零外部图片依赖。
  *
  * 单一真相源:HERO_ART 注册表(heroId → 剪影),照 cardText.ts 先例。
- * 降级纪律:未命中(含 F003 自定义武将)渲染 fallback 节点(调用方传入,
- * 如势力首字母/色块),布局不破零崩溃;HeroArt.test.tsx 反向卫生护栏
- * 强制注册表键 ⊆ STANDARD_HEROES id(垃圾键即红);批2 全量铺开时补
- * 正向完整性护栏(STANDARD_HEROES ⊆ HERO_ART,漏配即红)。
+ * 双向完整性护栏(HeroArt.test.tsx):STANDARD_HEROES id 集 = HERO_ART 键集
+ * (批2 全量铺开后双向钉死——新武将漏配纹章/注册表垃圾键都即红)。
+ * 降级语义保留:未注册 heroId(F003 自定义武将)渲染 fallback 节点
+ * (调用方传入,如势力首字母),布局不破零崩溃。
  *
  * 主题化纪律:fill=currentColor,武将纹章色由消费方给(势力色/白色反白)。
+ * 剪影原语自 CardArt 导入——武将招牌兵器与牌面武器同源单点维护。
  */
 import React from 'react';
-import { SwordGlyph } from './CardArt';
+import {
+  SwordGlyph,
+  CrossedSwordsGlyph,
+  ShieldGlyph,
+  BowGlyph,
+  FlameGlyph,
+  SpearGlyph,
+  PoleBladeGlyph,
+  SnakeSpearGlyph,
+  HalberdGlyph,
+} from './CardArt';
 
-/** 刘备:雌雄双股剑(双剑交叉纹章,±35° 旋转复用立剑剪影) */
-const LiuBeiCrest: React.FC = () => (
+/* ============ 武将专属纹章 ============ */
+
+/** 曹操:倚天剑(剑镡宝珠) */
+const CaoCaoCrest: React.FC = () => (
   <>
-    <g transform="rotate(35 24 24)">
-      <SwordGlyph />
-    </g>
-    <g transform="rotate(-35 24 24)">
-      <SwordGlyph />
-    </g>
+    <path d="M24 3 L26.5 8 L26.5 31 L21.5 31 L21.5 8 Z" />
+    <path d="M15.5 31 L32.5 31 L32.5 34 L15.5 34 Z" />
+    <circle cx="24" cy="26.5" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M22.5 34 L25.5 34 L25.5 40 L22.5 40 Z" />
+    <circle cx="24" cy="42.5" r="2.5" />
   </>
 );
 
-/** heroId → 武将纹章注册表。批1 样本:刘备(主公+蜀势力色最典型)。 */
+/** 诸葛亮:羽扇 */
+const FanGlyph: React.FC = () => (
+  <>
+    <path d="M24 39 L10.5 14 M24 39 L37.5 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M10.5 14 C18 6.5 30 6.5 37.5 14" fill="none" stroke="currentColor" strokeWidth="2.5" />
+    <path d="M24 39 L17 10.5 M24 39 L31 10.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M24 39 L24 45" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+  </>
+);
+
+/** 司马懿:鹰视狼顾(翔鹰剪影) */
+const EagleGlyph: React.FC = () => (
+  <>
+    <path d="M22 23 C14 14.5 7.5 14 3.5 18.5 C9.5 20 15.5 23.5 21.5 27.5 Z" />
+    <path d="M26 23 C34 14.5 40.5 14 44.5 18.5 C38.5 20 32.5 23.5 26.5 27.5 Z" />
+    <path d="M22 22 L26 22 L26.5 33 L24 40 L21.5 33 Z" />
+  </>
+);
+
+/** 夏侯惇:独目(盲夏侯·盾上独眼) */
+const ShieldEyeGlyph: React.FC = () => (
+  <ShieldGlyph>
+    <ellipse cx="24" cy="23.5" rx="7" ry="4.5" fill="none" stroke="currentColor" strokeWidth="2.5" />
+    <circle cx="24" cy="23.5" r="2.2" />
+  </ShieldGlyph>
+);
+
+/** 郭嘉:遗计锦囊 */
+const PouchGlyph: React.FC = () => (
+  <>
+    <path d="M18.5 14 L21.5 8.5 L26.5 8.5 L29.5 14 Z" />
+    <path d="M18 17.5 L30 17.5" fill="none" stroke="currentColor" strokeWidth="2.5" />
+    <path d="M16 18 C11.5 24 11.5 33 16 38.5 C20 43.5 28 43.5 32 38.5 C36.5 33 36.5 24 32 18 Z" />
+  </>
+);
+
+/** 孙权:传国玉玺 */
+const SealGlyph: React.FC = () => (
+  <>
+    <circle cx="24" cy="9" r="3" />
+    <path d="M19.5 15.5 C19.5 10.5 28.5 10.5 28.5 15.5 L28.5 19 L19.5 19 Z" />
+    <rect x="12" y="19" width="24" height="23" rx="2.5" />
+  </>
+);
+
+/** 周瑜:赤壁火(与牌面火攻同源火焰) */
+const ZhouYuCrest: React.FC = () => <FlameGlyph />;
+
+/** 鲁肃:好施玉璧(敦厚赠璧) */
+const JadeBiGlyph: React.FC = () => (
+  <path
+    fillRule="evenodd"
+    d="M24 6 A18 18 0 1 0 24 42 A18 18 0 1 0 24 6 Z M24 17.5 A6.5 6.5 0 1 1 24 30.5 A6.5 6.5 0 1 1 24 17.5 Z"
+  />
+);
+
+/** 甘宁:锦帆铃(铃铛) */
+const BellGlyph: React.FC = () => (
+  <>
+    <path d="M21.5 11.5 C21.5 7.5 26.5 7.5 26.5 11.5" fill="none" stroke="currentColor" strokeWidth="2.5" />
+    <path d="M15.5 29 C15.5 17 18 10.5 24 10.5 C30 10.5 32.5 17 32.5 29 L36 33.5 L12 33.5 Z" />
+    <circle cx="24" cy="38.5" r="3" />
+  </>
+);
+
+/** 张角:黄天九节杖(杖+符幡) */
+const StaffGlyph: React.FC = () => (
+  <>
+    <path d="M19 44 L19 7" fill="none" stroke="currentColor" strokeWidth="3" />
+    <circle cx="19" cy="5" r="2.8" />
+    <path d="M19 11 L37 15.5 L19 22 Z" />
+  </>
+);
+
+/** 华佗:药葫芦 */
+const GourdGlyph: React.FC = () => (
+  <>
+    <path d="M24 8 L24 4.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <circle cx="24" cy="15" r="6.8" />
+    <circle cx="24" cy="31" r="10.5" />
+  </>
+);
+
+/** 貂蝉:闭月(新月) */
+const MoonGlyph: React.FC = () => (
+  <path d="M29 4.5 C17 8.5 9.5 19.5 12.5 30.5 C14.5 38.5 21.5 43.5 29 44.5 C20 40.5 15 31.5 18 21.5 C20 13.5 24 7.5 29 4.5 Z" />
+);
+
+/** heroId → 武将纹章注册表(18 全量,F019 批2)。
+ *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
-  liubei: LiuBeiCrest,
+  // === 蜀 ===
+  liubei: CrossedSwordsGlyph, // 雌雄双股剑(批1 样本)
+  guanyu: PoleBladeGlyph, // 青龙偃月刀
+  zhangfei: SnakeSpearGlyph, // 丈八蛇矛
+  zhaoyun: SpearGlyph, // 亮银枪
+  zhugeliang: FanGlyph, // 羽扇
+  huangzhong: BowGlyph, // 百步穿杨之弓
+  // === 魏 ===
+  caocao: CaoCaoCrest, // 倚天剑
+  simayi: EagleGlyph, // 鹰视狼顾
+  xiahoudun: ShieldEyeGlyph, // 盲夏侯独目盾
+  guojia: PouchGlyph, // 遗计锦囊
+  // === 吴 ===
+  sunquan: SealGlyph, // 传国玉玺
+  zhouyu: ZhouYuCrest, // 赤壁火
+  lusu: JadeBiGlyph, // 好施玉璧
+  ganning: BellGlyph, // 锦帆铃
+  // === 群 ===
+  zhangjiao: StaffGlyph, // 黄天九节杖
+  huatuo: GourdGlyph, // 药葫芦
+  lvbu: HalberdGlyph, // 方天画戟
+  diaochan: MoonGlyph, // 闭月
 };
 
 /**
- * 武将纹章:命中渲染 SVG;未命中渲染 fallback ReactNode(调用方控制降级形态)。
- * 三点位消费:PlayerSeat avatar(反白)/ HeroSelectOverlay / LineupSelectOverlay(势力色)。
+ * 武将纹章:命中渲染 SVG;未命中(自定义武将)渲染 fallback ReactNode
+ * (调用方控制降级形态)。三点位消费:PlayerSeat avatar(反白)/
+ * HeroSelectOverlay / LineupSelectOverlay(势力色)。
  */
 export const HeroArt: React.FC<{ heroId: string; fallback?: React.ReactNode }> = ({
   heroId,
