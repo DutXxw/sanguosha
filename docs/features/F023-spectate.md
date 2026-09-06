@@ -50,6 +50,8 @@ operator 002037 全权授权路线（002033 提案「1和2并行开工,然后开
 - [x] AC-5: 生命周期——观战者断线计数回落；空房删除条件含 spectatorCount（观战在场不被拆房）；RoomSummary 带 spectatorCount
 - [x] AC-6: client——SocketClient spectate 模式不持座；MenuScreen 观战按钮渲染；观战会话 myPlayerId=''=操作面天然只读
 - [x] AC-7: 回归护栏——全仓绿+四包 typecheck 零错（批1 零破坏：既有玩家路径零改动断言）
+- [x] AC-8: 投影顶层牌序收口（退回 P1）——玩家/观战 game:state 顶层 `cardPile` 蒙为数量（number）非明序数组；engine `getState()` 不动（引擎测试播种面/录制面）；弃牌堆保留（官方公开信息）
+- [x] AC-9: 观战身份互斥（退回 P3）——持座者（任意房）room:spectate → spectateFailed；切房观战旧房 spectator 记录+socket.io 通道同步卸载；入座成功即清观战身份（失败不清）
 
 ## 落地批注（author 2026-09-06）
 
@@ -59,6 +61,14 @@ operator 002037 全权授权路线（002033 提案「1和2并行开工,然后开
 - **安全默认**：观战投影不开天眼（全场手牌背面+身份仅主公/阵亡）——报点即作弊，与 F010 防作弊族同哲学；调试开天眼走 F017 批2 开关门控，两通道不混线。
 - **留观（非阻断）**：①GC 对「0 座位纯观战房」无豁免（10 分钟 TTL 足够宽,批2 候选）；②观战者可收 room:spectatorJoined 广播含 name（无敏感面）；③观战会话切菜单后 socketClient 全量复位走既有 handleBackToMenu（零新增清理面）。
 - **operator 目验路径**：双窗口——A 正常匹配进房打牌，B 大厅房间行点「👁 观战」→ B 看到实况（全员牌背）+ 对局日志跟随 + 终局面板；房间列表显示 👁N。
+
+## 退回修复批注（author 2026-09-07，复审退回 002094：P1×1 + P3 观察簇）
+
+- **P1 牌序天眼（修）**：`broadcastGameState` 玩家/观战双投影 `{...state}` 浅展开把顶层 `cardPile`（摸牌堆全量明序）原样透传——手牌/身份/lineup 三轴蒙版全对，被顶层字段旁路。修在投影层：解构剔除、蒙为 `cardPile.length`（数量是公开可推知信息，牌序不是）。engine `getState()` 不动——它是引擎测试播种面（30+ 用例以 `getState().cardPile` 播种压顶）与 GameLogRecorder 录制面。玩家面同款透传（F006 起 latent，F010 修身份轴未覆盖牌堆轴）同方法一并收口（成本≈0）。client 零消费 game:state.cardPile（DebugPanel drawPileSize 走 F017 门控 debug query 通道，「调试开天眼与观战不混线」同哲学）→ 零 UI 成本。
+- **P3 观战身份互斥（修）**：①持座者（任意房）发 room:spectate → spectateFailed（座位流与观战流互斥，防玩家态+蒙版态双路灌入）；②切房观战先卸旧房 spectator 记录 + `socket.leave`（旧实现只覆盖 socket.data.roomId——旧房计数虚高 + 双路投影互灌）；③入座成功即清观战身份（「观战 A 房 + 入座 B 房」残留防；失败不清保持原态）。client 无正常路径（观战→入座走回菜单新建连接），此为协议层防御性收口。
+- **检测器**：单元钉投影顶层 `Array.isArray(cardPile)===false`+数量语义（旧实现必红）+ E2E 钉切房旧房计数回落 / 持座者 spectateFailed。红先绿后：红轮 3 红全因实现缺失 → 绿轮 9/9。
+- **测试账**：server 202→**205**（+3：P1 单元 1 + P3 E2E 2）。全仓 **954 绿**（engine 551 / server 205 / client 198）+ 四包 typecheck 零错。
+- **新发现留观（跨 F016/F022，本批不修，已建任务单）**：GameLogRecorder 把 `initialPile`（摸牌堆全量明序）在**开局**写入日志 meta 记录（`fs.appendFileSync` 即时落盘），而 F022 回放 API 无鉴权可列可读——局中 GET 回放文件即得牌序，与 P1 同性质作弊面但通道在录制/回放轴。属 F016 录制设计（initialPile 为重放驱动预留）× F022 文件服务组合出的新通道，候选修法：终局后才可读 / meta.pile 不随 API 下发 / 落盘延迟到 close——留复审定案，不扩本批 scope。
 
 ## Dependencies
 

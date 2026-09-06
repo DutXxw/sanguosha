@@ -95,6 +95,33 @@ describe('F023 GameRoom 单元:观战集+蒙版投影+惰性', () => {
     vi.useRealTimers();
   });
 
+  it('退回-P1 牌序天眼收口:玩家/观战投影顶层 cardPile 蒙为数量(旧实现透传明序数组必红)', async () => {
+    vi.useFakeTimers();
+    const { room, toPlayer } = setupIdentity5Room();
+    for (let i = 0; i < 5; i++) room.setReady(`s${i}`, true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(room.hasStarted()).toBe(true);
+
+    room.addSpectator('watch1', '路人');
+    toPlayer.length = 0;
+    room.debugSyncState();
+
+    // 顶层 cardPile 检测器:蒙版断言只看 players 内字段,顶层透传(摸牌堆全量明序)
+    // 曾是盲区——旧实现此处 Array.isArray(cardPile)===true 必红
+    const watchStates = toPlayer.filter((e) => e.socketId === 'watch1' && e.event === 'game:state');
+    const sView = watchStates[0].data as unknown as { cardPile: unknown };
+    expect(Array.isArray(sView.cardPile)).toBe(false);
+    expect(typeof sView.cardPile).toBe('number'); // 蒙为数量:可推知的公开信息
+    expect(sView.cardPile as number).toBeGreaterThan(0);
+
+    // 玩家投影同款透传=既有 latent 天眼(F006 起),同方法成本≈0 一并收口
+    const p0States = toPlayer.filter((e) => e.socketId === 's0' && e.event === 'game:state');
+    const p0View = p0States[0].data as unknown as { cardPile: unknown };
+    expect(Array.isArray(p0View.cardPile)).toBe(false);
+    expect(typeof p0View.cardPile).toBe('number');
+    vi.useRealTimers();
+  });
+
   it('AC-4 惰性:观战者 socketId 发动作/选将/ready 全部 no-op', async () => {
     vi.useFakeTimers();
     const { room } = setupIdentity5Room();
@@ -258,6 +285,73 @@ describe('F023 E2E:纯观战房不被拆房(AC-5 空房删除条件)', () => {
           );
         });
         expect(kept).toBe(true);
+      } finally {
+        for (const c of clients) c.disconnect();
+        await new Promise<void>((resolve) => handle.io.close(() => resolve()));
+      }
+    } finally {
+      // 无全局态
+    }
+  });
+});
+
+// ==================== 退回修复(002094):P3 观战身份互斥 ====================
+
+describe('F023 退回修复 E2E:P3 观战身份清理', () => {
+  it('P3-1 切房观战:旧房 spectator 记录卸载(socket.io 通道同步退出)', async () => {
+    const clients: ClientSocket[] = [];
+    try {
+      const handle = startServer({ port: 0 });
+      const port = await listen(handle);
+      const url = `http://127.0.0.1:${port}`;
+      try {
+        const watcher = await connectClient(url, clients);
+        const p1 = await connectClient(url, clients);
+        const p2 = await connectClient(url, clients);
+        const j1 = waitFor(p1, 'room:joined');
+        p1.emit('room:join', { roomId: 'room_f023_a', name: 'P1' });
+        await j1;
+        const j2 = waitFor(p2, 'room:joined');
+        p2.emit('room:join', { roomId: 'room_f023_b', name: 'P2' });
+        await j2;
+
+        const w1 = waitFor(watcher, 'room:spectated');
+        watcher.emit('room:spectate', { roomId: 'room_f023_a', name: '路人' });
+        await w1;
+        expect((await fetchRooms(port)).rooms.find((r) => r.roomId === 'room_f023_a')?.spectatorCount).toBe(1);
+
+        // 切房观战 B:旧代码只覆盖 socket.data.roomId,A 房 spectator 残留(计数虚高+双路投影)→ 红
+        const w2 = waitFor(watcher, 'room:spectated');
+        watcher.emit('room:spectate', { roomId: 'room_f023_b', name: '路人' });
+        await w2;
+        const roomsNow = await fetchRooms(port);
+        expect(roomsNow.rooms.find((r) => r.roomId === 'room_f023_a')?.spectatorCount).toBe(0);
+        expect(roomsNow.rooms.find((r) => r.roomId === 'room_f023_b')?.spectatorCount).toBe(1);
+      } finally {
+        for (const c of clients) c.disconnect();
+        await new Promise<void>((resolve) => handle.io.close(() => resolve()));
+      }
+    } finally {
+      // 无全局态
+    }
+  });
+
+  it('P3-2 持座者观战被拒:座位与观战身份互斥(旧实现叠双路 game:state 必红)', async () => {
+    const clients: ClientSocket[] = [];
+    try {
+      const handle = startServer({ port: 0 });
+      const port = await listen(handle);
+      const url = `http://127.0.0.1:${port}`;
+      try {
+        const p1 = await connectClient(url, clients);
+        const p2 = await connectClient(url, clients);
+        const roomId = await setup1v1(url, [p1, p2]); // p1/p2 已入座开局
+
+        // 持座玩家请求观战本房:旧代码放行 → 玩家流+观战蒙版流双路灌入 → 红
+        const failP = waitFor(p1, 'room:spectateFailed');
+        p1.emit('room:spectate', { roomId, name: 'P1' });
+        expect((await failP).reason).toBeTruthy();
+        expect((await fetchRooms(port)).rooms.find((r) => r.roomId === roomId)?.spectatorCount).toBe(0);
       } finally {
         for (const c of clients) c.disconnect();
         await new Promise<void>((resolve) => handle.io.close(() => resolve()));

@@ -705,6 +705,12 @@ export class GameRoom {
     if (!this.game) return { sent: 0, skipped: 0 };
 
     const state = this.game.getState();
+    // F023 退回 P1(牌序天眼收口):getState 顶层 cardPile=摸牌堆全量明序(engine
+    // getState 是引擎测试播种面/录制面,不动),投影原样透传——F010 修身份轴时未覆盖
+    // 牌堆轴,观战者(玩家同款 latent)开 console 即知全场接下来摸什么牌=报点作弊面。
+    // 蒙在投影层:只发数量不发序。弃牌堆(discardPile)是官方公开信息,保留。
+    const { cardPile, ...publicState } = state;
+    const cardPileCount = cardPile.length;
     let sent = 0;
     let skipped = 0;
 
@@ -715,7 +721,8 @@ export class GameRoom {
       }
 
       const playerState = {
-        ...state,
+        ...publicState,
+        cardPile: cardPileCount,
         players: state.players.map((p) => {
           const roomPlayer = this.players.find((rp) => rp.playerId === p.id);
           return {
@@ -754,7 +761,8 @@ export class GameRoom {
     // 同出口同方法:蒙版规则一处维护,不旁路开新广播面。
     if (this.spectators.size > 0) {
       const spectatorState = {
-        ...state,
+        ...publicState,
+        cardPile: cardPileCount,
         players: state.players.map((p) => ({
           ...p,
           identity: p.identity === 'lord' || p.isDead ? p.identity : ('unknown' as const),

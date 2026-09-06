@@ -331,6 +331,15 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
   gcTimer.unref();
   httpServer.on('close', () => clearInterval(gcTimer));
 
+  // F023 退回 P3-2:座位归属查询(任意房)——观战与持座身份互斥的判定底座,
+  // 防止"玩家流+观战蒙版流"双路 game:state 同时灌给同一 socket
+  function findSeatedRoom(socketId: string): GameRoom | null {
+    for (const room of rooms.values()) {
+      if (room.getPlayers().some((p) => p.socketId === socketId)) return room;
+    }
+    return null;
+  }
+
   // F006 快速匹配队列 —— 成局时创建空房，N 人再走既有 room:join 路径入座。
   // Phase 3: factory 接住 queue 给的 mode，identity-5 房容量由 GameRoom.getMaxPlayers 决定
   const matchQueue = new MatchQueue((roomId, mode) => {
@@ -345,10 +354,21 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     console.log('Player connected:', socket.id);
 
     socket.on('room:join', (data: { roomId: string; name: string }) => {
+      // F023 退回 P3:入座成功即清观战身份(旧房 spectator 记录 + socket.io 通道)——
+      // 防「观战 A 房 + 入座 B 房」双流残留;失败不清(保持原态)
+      const spectatedRoomId: string | undefined = socket.data.spectator ? socket.data.roomId : undefined;
+      const clearSpectatorIdentity = () => {
+        if (spectatedRoomId) {
+          rooms.get(spectatedRoomId)?.removeSpectator(socket.id);
+          socket.leave(spectatedRoomId); // socket.io 房间通道同步退出(emitToRoom 广播不再灌入)
+        }
+        socket.data.spectator = false;
+      };
       const room = getOrCreateRoom(data.roomId);
 
       // Try reconnection first
       if (room.reconnectPlayer(socket.id, data.name)) {
+        clearSpectatorIdentity();
         socket.join(data.roomId);
         socket.data.roomId = data.roomId;
         const playerIdx = room.getPlayers().findIndex((p: any) => p.socketId === socket.id);
@@ -362,6 +382,7 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
 
       const joined = room.addPlayer(socket.id, data.name);
       if (joined) {
+        clearSpectatorIdentity();
         socket.join(data.roomId);
         socket.data.roomId = data.roomId;
         socket.emit('room:joined', {
@@ -403,10 +424,22 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
     socket.on('room:spectate', (data: { roomId: string; name?: string }) => {
       if (!data?.roomId) return;
       if (socket.data.spectator && socket.data.roomId === data.roomId) return; // 幂等:重复观战同房
+      // F023 退回 P3-2:持座者(任意房)拒绝观战——座位流与观战流互斥,协议层堵
+      // 「玩家态+蒙版态」双路灌入(旧实现放行,蒙版流还会覆盖玩家流)
+      if (findSeatedRoom(socket.id)) {
+        socket.emit('room:spectateFailed', { reason: 'Seated players cannot spectate (先离开座位)' });
+        return;
+      }
       const room = rooms.get(data.roomId);
       if (!room) {
         socket.emit('room:spectateFailed', { reason: 'Room not found' });
         return;
+      }
+      // F023 退回 P3-1:切房观战先卸旧房 spectator 记录 + socket.io 通道——旧实现只
+      // 覆盖 socket.data.roomId,旧房计数虚高且双路投影互灌
+      if (socket.data.spectator && socket.data.roomId && socket.data.roomId !== data.roomId) {
+        rooms.get(socket.data.roomId)?.removeSpectator(socket.id);
+        socket.leave(socket.data.roomId);
       }
       socket.join(data.roomId);
       socket.data.roomId = data.roomId;
