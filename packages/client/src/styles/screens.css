@@ -1088,3 +1088,52 @@
     transform: translate(var(--sg-draw-to-x, 0px), var(--sg-draw-to-y, 0px));
   }
 }
+
+/* F022:对局复盘页(菜单卡同族暗色令牌) */
+.sg-replay {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: var(--sg-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sg-space-3);
+}
+
+.sg-replay__error {
+  color: var(--sg-danger, #e74c3c);
+  padding: var(--sg-space-2);
+}
+
+.sg-replay__empty {
+  color: var(--sg-gray-3, #999);
+  padding: var(--sg-space-3);
+  text-align: center;
+}
+
+.sg-replay__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sg-space-2);
+}
+
+.sg-replay__item {
+  text-align: left;
+  padding: var(--sg-space-2) var(--sg-space-3);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.sg-replay__item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.sg-replay__timeline {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-left: var(--sg-space-4);
+  line-height: 1.9;
+  font-size: 14px;
+}

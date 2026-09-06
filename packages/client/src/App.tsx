@@ -17,6 +17,7 @@ import { ChooseCardPanel } from './components/ChooseCardPanel';
 import { HeroEditor } from './components/HeroEditor';
 import { GameLog } from './components/GameLog';
 import { DebugPanel } from './components/DebugPanel';
+import { ReplayScreen } from './components/ReplayScreen';
 import { MenuScreen } from './components/MenuScreen';
 import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
@@ -64,7 +65,7 @@ import {
 } from './logPresentation';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
 
-type GameMode = 'menu' | 'online' | 'offline' | 'editor';
+type GameMode = 'menu' | 'online' | 'offline' | 'editor' | 'replays';
 
 function App() {
   const [appMode, setAppMode] = useState<GameMode>('menu');
@@ -1103,6 +1104,7 @@ function App() {
           onStartOffline={handleStartOffline}
           onQuickMatch={handleQuickMatch}
           onCancelMatch={handleCancelMatch}
+          onOpenReplays={() => setAppMode('replays')}
           onOpenEditor={() => setAppMode('editor')}
           onDismissError={() => setError(null)}
         />
@@ -1118,6 +1120,14 @@ function App() {
           />
         )}
       </>
+    );
+  }
+
+  if (appMode === 'replays') {
+    return (
+      <div className="sg-app">
+        <ReplayScreen apiBase={API_BASE} onBack={() => setAppMode('menu')} />
+      </div>
     );
   }
 

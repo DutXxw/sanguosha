@@ -28,6 +28,8 @@ interface MenuScreenProps {
   onQuickMatch: (mode: OfflineMode) => void;
   onCancelMatch: () => void;
   onOpenEditor: () => void;
+  /** F022:对局复盘入口 */
+  onOpenReplays: () => void;
   onDismissError: () => void;
 }
 
@@ -53,6 +55,7 @@ export function MenuScreen({
   onQuickMatch,
   onCancelMatch,
   onOpenEditor,
+  onOpenReplays,
   onDismissError,
 }: MenuScreenProps) {
   const canEnterRoom = !!roomId && !!name;
@@ -257,6 +260,14 @@ export function MenuScreen({
           <p className="sg-menu-card__desc">自定义武将和技能</p>
           <button className="sg-btn sg-btn--gold sg-btn--lg sg-btn--block" onClick={onOpenEditor}>
             打开编辑器
+          </button>
+        </div>
+
+        <div className="sg-menu-card">
+          <h2 className="sg-menu-card__title">📜 对局复盘</h2>
+          <p className="sg-menu-card__desc">回看历史对局记录</p>
+          <button className="sg-btn sg-btn--lg sg-btn--block" onClick={onOpenReplays}>
+            打开复盘
           </button>
         </div>
       </div>

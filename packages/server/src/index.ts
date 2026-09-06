@@ -7,6 +7,8 @@ import { MatchQueue } from './MatchQueue.js';
 import { findStaleEmptyRoomIds } from './roomGC.js';
 import { createRoomsRouter } from './roomList.js';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
+import { resolveGameLogDir } from './game/GameLogRecorder.js';
+import { createReplayRouter } from './game/replayRouter.js';
 import { AuthService } from './auth/AuthService.js';
 import { createAuthRouter } from './auth/authRouter.js';
 import { InMemoryUserRepository } from './db/UserRepository.js';
@@ -17,6 +19,12 @@ export interface StartServerOptions {
    * 从 httpServer.address() 取实际值）；缺省仅装配不监听（测试/复用场景）。
    */
   port?: number;
+  /**
+   * F022 回放日志目录:缺省 undefined=走 resolveGameLogDir() env 生产装配
+   * (F017 教训:生产缺省路径必须有集成面覆盖);显式 string=测试注入 tmpdir;
+   * 显式 null=禁用(off 空列表,F016 off 语义)。
+   */
+  replayLogDir?: string | null;
 }
 
 export interface ServerHandle {
@@ -49,6 +57,11 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
   const rooms = new Map<string, GameRoom>();
   // F006 Phase 2: 房间列表
   app.use('/api/rooms', createRoomsRouter(() => [...rooms.values()]));
+
+  // F022:对局回放只读 API(logDir 三态见 StartServerOptions.replayLogDir)
+  const replayLogDir =
+    options.replayLogDir === undefined ? resolveGameLogDir() : options.replayLogDir;
+  app.use('/api/replays', createReplayRouter(replayLogDir));
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: Date.now() });
