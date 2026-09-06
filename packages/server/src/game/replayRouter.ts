@@ -49,6 +49,20 @@ function parseLines(filePath: string): Array<Record<string, unknown>> {
   return lines;
 }
 
+/**
+ * F023 复审定案(002107)牌序防泄漏:详情下发剥离 meta.data.pile(摸牌堆全量明序)。
+ * 磁盘文件保留(initialPile 为未来重放驱动/重模拟预留的数据源),复盘 UI 是事件
+ * 时间轴零消费 pile——局中 GET 详情即得牌序=无鉴权 API 上的报点作弊面,只在服务
+ * 出口剥离。只剥 meta 行:其余行类型将来若合法携带 pile 字段(如观星公开面)不受扰。
+ */
+function stripMetaPile(line: Record<string, unknown>): Record<string, unknown> {
+  if (line.type !== 'meta') return line;
+  const data = line.data as Record<string, unknown> | undefined;
+  if (!data || !('pile' in data)) return line;
+  const { pile: _pileOnDiskOnly, ...rest } = data;
+  return { ...line, data: rest };
+}
+
 export function createReplayRouter(logDir: string | null | undefined): Router {
   const router = Router();
 
@@ -137,7 +151,7 @@ export function createReplayRouter(logDir: string | null | undefined): Router {
       return;
     }
     try {
-      res.json({ file: `${day}/${file}`, lines: parseLines(full) });
+      res.json({ file: `${day}/${file}`, lines: parseLines(full).map(stripMetaPile) });
     } catch {
       res.status(500).json({ error: 'read failed' });
     }

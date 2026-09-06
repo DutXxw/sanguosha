@@ -178,6 +178,54 @@ describe('F022 GET /api/replays/:day/:file(AC-2 两段读取+安全面)', () => 
     }
   });
 
+  it('F023 复审定案:详情 API 剥离 meta.pile(牌序防泄漏)——磁盘保留,下发剥离(旧实现透传必红)', async () => {
+    const dir = makeTmpLogDir();
+    // 真实 recorder + 非空 initialPile(全量明序=F016 开局 meta 头行真实形状)
+    const realPile = [
+      { id: 'c1', name: '杀', type: 'basic', suit: 'spade', number: 7 },
+      { id: 'c2', name: '桃', type: 'basic', suit: 'heart', number: 5 },
+    ];
+    const rec = GameLogRecorder.create(
+      {
+        mode: '1v1', gameKey: 'room-pile-strip',
+        players: [{ id: 'h1', name: '玩家一', heroId: 'liubei', faction: 'shu' }],
+        logDir: dir,
+      },
+      realPile,
+    );
+    rec!.record('damageTaken', { source: 'h1', target: 'ai_1', amount: 1 });
+    rec!.close('h1');
+    const rel = path.relative(dir, rec!.getFilePath()).replace(/\\/g, '/');
+
+    // 磁盘文件保留 initialPile(未来重放驱动/重模拟数据源——剥离只发生在 API 下发面)
+    const rawOnDisk = fs.readFileSync(path.join(dir, rel), 'utf-8');
+    const diskMeta = JSON.parse(rawOnDisk.split('\n')[0]) as { data: { pile?: unknown } };
+    expect(diskMeta.data.pile).toEqual(realPile);
+
+    const { httpServer } = startServer({ replayLogDir: dir });
+    await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+    const port = (httpServer.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/replays/${rel}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { lines: Array<{ type: string; data?: Record<string, unknown> }> };
+      const meta = body.lines.find((l) => l.type === 'meta');
+      expect(meta).toBeDefined();
+      // 🔴 检测器:旧实现 meta.data.pile 全量明序透传 → 必红
+      expect(meta!.data).not.toHaveProperty('pile');
+      // 其余 meta 字段不受扰(mode/players 照常服务,列表 API 同源取用)
+      expect(meta!.data?.mode).toBe('1v1');
+      expect(meta!.data?.players).toBeTruthy();
+      // 事件/summary 行不受扰(只剥 meta 行——将来合法携带 pile 的事件面不误伤)
+      expect(body.lines.find((l) => l.type === 'damageTaken')?.data).toEqual({
+        source: 'h1', target: 'ai_1', amount: 1,
+      });
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('404-first:不存在文件 404;穿越攻击(../ 逃逸)拒绝不泄盘', async () => {
     const dir = makeTmpLogDir();
     writeGame(dir, 'safe.jsonl');

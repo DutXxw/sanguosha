@@ -15,7 +15,7 @@
 
 - **server 只读 API**(F017 debug REST 同族:独立通道,零玩家协议污染):
   - `GET /api/replays` → 列表(扫描日期子目录,逐文件解析 meta 行:mode/players/createdAt;file=`日期/文件` 两段 id,复合字典序倒序=新局在前)
-  - `GET /api/replays/:day/:file` → 单局全行(meta+事件+summary)
+  - `GET /api/replays/:day/:file` → 单局全行(meta+事件+summary;**meta.pile 下发时剥离**——牌序防泄漏,AC-6/批注)
   - `resolveGameLogDir` 单一真相源复用(F016 同一 env);off/null → 空列表
   - **路径安全**:日期段 `^\d{4}-\d{2}-\d{2}$` + 文件名 `^[\w.-]+\.jsonl$` 双段白名单 + resolve 后前缀校验纵深(词法解析,不解析符号链接)
 - **client 复盘页**:菜单"复盘"入口 → 列表(mode/时间/玩家)→ 详情(meta 头+时间轴事件流);已知类型中文化格式化(以引擎真实 emit 载荷为准:damageTaken/phaseStart/cardUsed/judgeAfter/drawAfter/healAfter/dieAfter/debugAction/summary),未知类型 type 徽章+精简 data fallback;玩家 id→名字映射从 meta 解析
@@ -28,3 +28,10 @@
 - [x] AC-3 client 列表/详情渲染(renderToString)+**formatter 真实载荷断言**(damageTaken/无来源/judgeCard 对象/phaseStart 无 player)
 - [x] AC-4 菜单入口+App 路由态('replays')
 - [x] AC-5 全仓回归绿+四包 typecheck 零错(review 亲验)
+- [x] AC-6 详情 API 牌序防泄漏(F023 复审定案 002107):下发剥离 `meta.data.pile`,磁盘保留;真实 recorder 非空 initialPile 三断言(磁盘含 pile/API 无 pile/meta 其余字段+事件行不受扰,旧实现必红)
+
+## F023 复审定案批注(2026-09-07,牌序防泄漏——F023 复审 002107 亲验定性的组合通道)
+
+- **通道**:F016 recorder 开局把 `initialPile`(摸牌堆全量明序)写进 meta 头行(重放驱动预留)× 本 spec 详情 API 全量 lines 下发零门控 → 局中 GET 详情即得牌序=无鉴权 API 上的报点作弊面(比 F023 投影通道更直接,连 console 都不用开)。
+- **修法(002107 裁定)**:详情 API 下发时剥离 `meta.data.pile`(`stripMetaPile` 只剥 meta 行——其余行类型将来若合法携带 pile(如观星公开面)不误伤);**磁盘文件保留**(重放驱动/重模拟数据源),复盘 UI 事件时间轴零消费 pile 零 UI 成本。落选:终局延迟可读(改文件生命周期复杂)/调试门控(误锁正常复盘)。
+- **检测器**:真实 recorder 写**非空** initialPile → 三断言:①磁盘 meta 仍含 pile(剥离只在服务出口)②API 详情 meta 无 pile 字段(旧实现透传必红)③meta 其余字段(mode/players)照常服务+事件/summary 行不受扰。红先绿后:红轮断言①过②红(实现缺失)→ 绿轮全绿。server 205→**206**(+1),全仓 **955 绿**(engine 551/server 206/client 198)+四包 typecheck 零错。
