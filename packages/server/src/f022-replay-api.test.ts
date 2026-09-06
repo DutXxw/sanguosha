@@ -4,22 +4,30 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'net';
 import { startServer } from './index.js';
+import { GameLogRecorder } from './game/GameLogRecorder.js';
 
 /**
  * F022(spec AC-1/AC-2):对局回放只读 API——列表 meta 解析、单局全文、
  * off 门空列表、404-first、路径穿越双轴拒绝(白名单+resolve 前缀)。
  * 范式照 f017(listen 0 + fetch + finally close);logDir 显式注入
  * (StartServerOptions.replayLogDir——缺省走 env 生产装配路径)。
+ *
+ * F022 review(宪宪_review 002060)退回 P1 修复:布局对齐真实 F016 writer——
+ * 落盘在日期子目录 `<logDir>/YYYY-MM-DD/<HHmmss>-<mode>-<key>.jsonl`,
+ * 列表/详情 API 按 `日期/文件` 两段路径表达;并补真实 GameLogRecorder
+ * 写盘的集成面测试(合成平铺文件掩盖布局不匹配的同族教训,F017 教训布局版)。
  */
 
 process.env.JWT_SECRET ??= 'test-secret-for-f022-replay';
+
+const DAY = '2026-09-06';
 
 function makeTmpLogDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'f022-replays-'));
 }
 
-/** 写一局最小合法 JSONL(meta+事件+summary) */
-function writeGame(dir: string, file: string, mode = '1v1'): void {
+/** 按 F016 真实布局写一局最小合法 JSONL:<logDir>/<day>/<file> */
+function writeGame(dir: string, file: string, mode = '1v1', day = DAY): void {
   const meta = {
     t: '2026-09-06T01:34:14.951Z', seq: 0, type: 'meta',
     data: {
@@ -31,16 +39,18 @@ function writeGame(dir: string, file: string, mode = '1v1'): void {
       pile: [],
     },
   };
-  const ev = { t: '2026-09-06T01:34:15Z', seq: 1, type: 'phaseStart', data: { phase: 'draw', player: 'h1' } };
+  const ev = { t: '2026-09-06T01:34:15Z', seq: 1, type: 'damageTaken', data: { source: 'h1', target: 'ai_1', amount: 1 } };
   const sum = { t: '2026-09-06T01:40:00Z', seq: 2, type: 'summary', data: { winner: 'h1', durationMs: 345000, eventCount: 1 } };
-  fs.writeFileSync(path.join(dir, file), [meta, ev, sum].map((o) => JSON.stringify(o)).join('\n'));
+  const dayDir = path.join(dir, day);
+  fs.mkdirSync(dayDir, { recursive: true });
+  fs.writeFileSync(path.join(dayDir, file), [meta, ev, sum].map((o) => JSON.stringify(o)).join('\n'));
 }
 
-describe('F022 GET /api/replays(AC-1 列表)', () => {
-  it('两局文件:meta 解析成列表(mode/players/createdAt),summary 胜方并入', async () => {
+describe('F022 GET /api/replays(AC-1 列表,日期子目录布局)', () => {
+  it('跨日两局:meta 解析成列表(mode/players/createdAt)+summary 胜方并入,file=日期/文件 两段 id', async () => {
     const dir = makeTmpLogDir();
     writeGame(dir, '013414-1v1-a.jsonl');
-    writeGame(dir, '090000-identity-5-b.jsonl', 'identity-5');
+    writeGame(dir, '090000-identity-5-b.jsonl', 'identity-5', '2026-09-05');
     const { httpServer } = startServer({ replayLogDir: dir });
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
@@ -49,11 +59,47 @@ describe('F022 GET /api/replays(AC-1 列表)', () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as { replays: Array<Record<string, unknown>> };
       expect(body.replays).toHaveLength(2);
-      const first = body.replays.find((r) => r.file === '013414-1v1-a.jsonl');
-      expect(first).toBeDefined();
-      expect(first!.mode).toBe('1v1');
-      expect((first!.players as Array<{ name: string }>)[0].name).toBe('玩家一');
-      expect(first!.winner).toBe('h1'); // summary 胜方并入列表(免二次请求)
+      // 新局在前:复合 id 字典序倒序=日期新者先
+      expect(body.replays[0].file).toBe(`${DAY}/013414-1v1-a.jsonl`);
+      const first = body.replays[0];
+      expect(first.mode).toBe('1v1');
+      expect((first.players as Array<{ name: string }>)[0].name).toBe('玩家一');
+      expect(first.winner).toBe('h1'); // summary 胜方并入列表(免二次请求)
+      expect(body.replays[1].file).toBe(`2026-09-05/090000-identity-5-b.jsonl`);
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('真实 GameLogRecorder 写盘 → 列表可见(review P1 集成面:防布局漂移活体)', async () => {
+    const dir = makeTmpLogDir();
+    // 真 writer 全链:create(日期子目录+meta 头行)→record→close(summary 尾行)
+    const rec = GameLogRecorder.create(
+      {
+        mode: '1v1', gameKey: 'room-it',
+        players: [{ id: 'h1', name: '玩家一', heroId: 'liubei', faction: 'shu' }],
+        logDir: dir,
+      },
+      [],
+    );
+    expect(rec).not.toBeNull();
+    rec!.record('damageTaken', { source: 'h1', target: 'ai_1', amount: 1 });
+    rec!.close('h1');
+    expect(rec!.getFilePath()).toContain(DAY); // writer 真实落盘在日期子目录(布局锚)
+
+    const { httpServer } = startServer({ replayLogDir: dir });
+    await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+    const port = (httpServer.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/replays`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { replays: Array<Record<string, unknown>> };
+      // 旧实现(只列根目录)此处恒空列表——本断言即退回 P1 的红转绿钉
+      expect(body.replays).toHaveLength(1);
+      expect(String(body.replays[0].file)).toMatch(/^\d{4}-\d{2}-\d{2}\/[\w.-]+\.jsonl$/);
+      expect(body.replays[0].mode).toBe('1v1');
+      expect(body.replays[0].winner).toBe('h1');
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       fs.rmSync(dir, { recursive: true, force: true });
@@ -85,18 +131,47 @@ describe('F022 GET /api/replays(AC-1 列表)', () => {
   });
 });
 
-describe('F022 GET /api/replays/:file(AC-2 读取+安全面)', () => {
-  it('合法文件:三段全行返回(meta/事件/summary)', async () => {
+describe('F022 GET /api/replays/:day/:file(AC-2 两段读取+安全面)', () => {
+  it('合法两段路径:三段全行返回(meta/事件/summary)', async () => {
     const dir = makeTmpLogDir();
     writeGame(dir, '013414-1v1-a.jsonl');
     const { httpServer } = startServer({ replayLogDir: dir });
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/replays/013414-1v1-a.jsonl`);
+      const res = await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/013414-1v1-a.jsonl`);
       expect(res.status).toBe(200);
       const body = (await res.json()) as { lines: Array<{ type: string }> };
-      expect(body.lines.map((l) => l.type)).toEqual(['meta', 'phaseStart', 'summary']);
+      expect(body.lines.map((l) => l.type)).toEqual(['meta', 'damageTaken', 'summary']);
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('真实 recorder 写盘 → 两段详情可读(集成面全链)', async () => {
+    const dir = makeTmpLogDir();
+    const rec = GameLogRecorder.create(
+      {
+        mode: 'kof', gameKey: 'room-it2',
+        players: [{ id: 'h1', name: '玩家一', heroId: 'liubei', faction: 'shu' }],
+        logDir: dir,
+      },
+      [],
+    );
+    rec!.record('damageTaken', { source: 'ai_1', target: 'h1', amount: 2 });
+    rec!.close(null);
+    const rel = path.relative(dir, rec!.getFilePath()).replace(/\\/g, '/'); // <day>/<file>
+
+    const { httpServer } = startServer({ replayLogDir: dir });
+    await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+    const port = (httpServer.address() as AddressInfo).port;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/replays/${rel}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { lines: Array<{ type: string; data?: Record<string, unknown> }> };
+      expect(body.lines.map((l) => l.type)).toEqual(['meta', 'damageTaken', 'summary']);
+      expect(body.lines[1].data).toEqual({ source: 'ai_1', target: 'h1', amount: 2 });
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       fs.rmSync(dir, { recursive: true, force: true });
@@ -112,18 +187,20 @@ describe('F022 GET /api/replays/:file(AC-2 读取+安全面)', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/no_such.jsonl`)).status).toBe(404);
-      // 穿越轴0(URL 编码逃逸):express 路由匹配先于 decode,%2F 段无字面 / 照进
-      // handler——decode 后 `%` 不在白名字符类 [\w.-] → 400 白名单拒(不泄盘)
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/..%2Ff022-secret.jsonl`)).status).toBe(400);
-      // 穿越轴1a:裸 `..` 段被 http 栈路径规范化(/api/replays/.. → /api/replays/)
+      // 合法形状但不存在 → 404
+      expect((await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/no_such.jsonl`)).status).toBe(404);
+      expect((await fetch(`http://127.0.0.1:${port}/api/replays/2099-01-01/no_such.jsonl`)).status).toBe(404);
+      // 穿越轴0(URL 编码逃逸):%2F decode 后 `/`/`%` 不在白名单字符类 → 白名单拒
+      expect((await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/..%2Ff022-secret.jsonl`)).status).toBe(400);
+      expect((await fetch(`http://127.0.0.1:${port}/api/replays/..%2F${DAY}/safe.jsonl`)).status).toBe(400);
+      // 穿越轴1a:裸 `..` 段被 http 栈路径规范化(/api/replays/../x → /api/x)
       // → 404 兜底拒(规范化先于路由,白名单不可达此形态)
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/..`)).status).toBe(404);
-      // 穿越轴1b 白名单 400 直测:非 .jsonl 后缀白名单拒(段内可达形态)
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/secret.txt`)).status).toBe(400);
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/a%2F..%2Fsecret.jsonl`)).status).toBe(400);
+      expect((await fetch(`http://127.0.0.1:${port}/api/replays/../f022-secret.jsonl`)).status).toBe(404);
+      // 穿越轴1b 白名单 400 直测:非 .jsonl 后缀/非法日期段(段内可达形态)
+      expect((await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/secret.txt`)).status).toBe(400);
+      expect((await fetch(`http://127.0.0.1:${port}/api/replays/not-a-day/safe.jsonl`)).status).toBe(400);
       // 轴2 resolve 前缀校验为纵深防御(无 URL 层可达形态——出界必含分隔符被轴0/1 挡),
-      // 实现在案防未来 dir 来源变化/符号链接
+      // 实现在案防未来 dir 来源变化(词法 resolve,不解析符号链接——留观察)
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       fs.rmSync(dir, { recursive: true, force: true });

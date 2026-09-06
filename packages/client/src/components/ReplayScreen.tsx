@@ -13,7 +13,8 @@ export interface ReplaySummary {
   mode?: string;
   createdAt?: string;
   players?: Array<{ id: string; name: string; heroId: string; faction?: string }>;
-  winner?: string;
+  /** 运行时可为 null(recorder close(winner ?? null)——中途弃局无胜方),client 用真值判断消费 */
+  winner?: string | null;
 }
 
 export interface ReplayLine {
@@ -31,7 +32,10 @@ function nameOf(nameMap: Map<string, string>, id: unknown): string {
   return (typeof id === 'string' && nameMap.get(id)) || String(id ?? '?');
 }
 
-/** 事件行中文化(纯函数):已知类型语义格式,未知类型 type 徽章+精简 data fallback */
+/** 事件行中文化(纯函数):已知类型语义格式,未知类型 type 徽章+精简 data fallback。
+ * 载荷形状以引擎真实 emit 为准(F022 review 002060 退回修复:formatter 曾对想象
+ * 载荷书写——damageAfter 不存在实为 damageTaken/phaseStart 无 player/judgeAfter
+ * 的牌在 judgeCard 对象里),未核实载荷的类型一律走 fallback 不猜。 */
 export function formatReplayEvent(line: ReplayLine, nameMap: Map<string, string>): string {
   const d = (line.data ?? {}) as Record<string, unknown>;
   switch (line.type) {
@@ -40,8 +44,9 @@ export function formatReplayEvent(line: ReplayLine, nameMap: Map<string, string>
     case 'gameStart':
       return '🎮 游戏开始';
     case 'phaseStart': {
+      // 引擎真实载荷 { phase }(PhaseMachine),无 player 字段
       const phase = PHASE_CN[String(d.phase)] ?? String(d.phase ?? '');
-      return `▶ ${nameOf(nameMap, d.player)} 进入${phase}阶段`;
+      return `▶ 进入${phase}阶段`;
     }
     case 'drawAfter':
       return `🎴 ${nameOf(nameMap, d.player)} 摸 ${Array.isArray(d.cards) ? d.cards.length : '?'} 张`;
@@ -49,15 +54,29 @@ export function formatReplayEvent(line: ReplayLine, nameMap: Map<string, string>
       return `🗑 ${nameOf(nameMap, d.player)} 弃置 ${Array.isArray(d.cards) ? d.cards.length : '?'} 张`;
     case 'cardUsed':
       return `🃏 ${nameOf(nameMap, d.source)} 使用【${String(d.cardName ?? '?')}】`;
-    case 'damageAfter':
-      return `⚔️ ${nameOf(nameMap, d.source)} → ${nameOf(nameMap, d.target)} 造成 ${String(d.amount ?? '?')} 点伤害`;
+    case 'damageTaken': {
+      // 引擎真实事件名(F016 RECORDED_EVENTS),载荷 { source, target, amount, element };
+      // 无来源伤害(闪电等)source 缺省时不展示来源轴
+      const amount = String(d.amount ?? '?');
+      const target = nameOf(nameMap, d.target);
+      return typeof d.source === 'string'
+        ? `⚔️ ${target} 受到 ${nameOf(nameMap, d.source)} 造成的 ${amount} 点伤害`
+        : `⚔️ ${target} 受到 ${amount} 点伤害`;
+    }
     case 'healAfter':
       return `❤️ ${nameOf(nameMap, d.target)} 回复 ${String(d.amount ?? '?')} 点体力`;
-    case 'judgeAfter':
-      return `🎲 ${nameOf(nameMap, d.owner ?? d.player)} 判定【${String(d.cardName ?? '?')}】`;
+    case 'judgeAfter': {
+      // 引擎真实载荷 { owner, source, judgeCard(牌对象), success }
+      const card = d.judgeCard as { name?: unknown } | undefined;
+      const verdict = d.success === true ? '生效' : d.success === false ? '未生效' : '';
+      return `🎲 ${nameOf(nameMap, d.owner)} 判定【${String(card?.name ?? '?')}】${verdict}`.trimEnd();
+    }
     case 'dieAfter':
     case 'playerDied':
       return `💀 ${nameOf(nameMap, d.player ?? d.target)} 阵亡`;
+    case 'debugAction':
+      // F017 调试干预全量落盘({ cmd, args, result })——复盘证据链可见
+      return `🛠 调试干预:${String(d.cmd ?? '?')}`;
     case 'summary': {
       const dur = typeof d.durationMs === 'number' ? `(${Math.round(d.durationMs / 1000)}s)` : '';
       return `🏆 游戏结束,胜方:${nameOf(nameMap, d.winner)} ${dur}`;
@@ -91,7 +110,15 @@ export const ReplayScreen: React.FC<{
   }, [apiBase]);
 
   const openReplay = (file: string): void => {
-    fetch(`${apiBase}/api/replays/${encodeURIComponent(file)}`)
+    // file=「日期/文件」两段 id(F022 review P1 修复后 server 布局),逐段编码拼两段 URL
+    const sep = file.indexOf('/');
+    if (sep <= 0) {
+      setError('无法加载该对局详情');
+      return;
+    }
+    const day = file.slice(0, sep);
+    const name = file.slice(sep + 1);
+    fetch(`${apiBase}/api/replays/${encodeURIComponent(day)}/${encodeURIComponent(name)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((b: { lines: ReplayLine[] }) => setSelected({ file, lines: b.lines }))
       .catch(() => setError('无法加载该对局详情'));

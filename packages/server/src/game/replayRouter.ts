@@ -7,20 +7,30 @@ import path from 'node:path';
  * 数据源=F016 JSONL 落盘(logDir 由 startServer 注入,缺省 resolveGameLogDir
  * env 生产装配;off/null → 空列表,F016 off 语义对齐)。
  *
- * 安全面:文件名白名单 `^[\w.-]+\.jsonl$`(../ 与路径分隔符不可达)+
- * resolve 后前缀校验纵深双轴(测试钉 ../%2F 与出界两形态)。
+ * 布局(F022 review 002060 退回 P1 修复):F016 writer 真实落盘在日期子目录
+ * `<logDir>/YYYY-MM-DD/<HHmmss>-<mode>-<key>.jsonl`——列表/详情按 `日期/文件`
+ * 两段路径表达(旧实现只列根目录,真实日志永远不可见)。
+ *
+ * 安全面(双段各自白名单 + resolve 前缀纵深):
+ * - 日期段 `^\d{4}-\d{2}-\d{2}$`(拒绝 ../ / 分隔符 / 任意点)
+ * - 文件名段 `^[\w.-]+\.jsonl$`(拒绝路径分隔符与 ..)
+ * - resolve 后前缀校验(词法解析,不解析符号链接——纵深防御,防未来 dir 来源变化)
  * 只读纪律:零写操作,日志目录永不因回放面变更。
  */
 
 /** 文件名白名单:字母数字下划线点横线 + .jsonl 后缀(拒绝路径分隔符与 ..) */
 const SAFE_FILENAME = /^[\w.-]+\.jsonl$/;
 
+/** 日期子目录白名单:F016 writer 的 day 目录形状(ISO 日期) */
+const SAFE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 interface ReplayMetaSummary {
   file: string;
   mode?: string;
   createdAt?: string;
   players?: Array<{ id: string; name: string; heroId: string; faction?: string }>;
-  winner?: string;
+  /** 运行时可为 null(recorder close(winner ?? null)——中途弃局无胜方) */
+  winner?: string | null;
 }
 
 /** 读单文件并解析全部行(坏行跳过——观测面不因单行损坏整体失败) */
@@ -54,15 +64,28 @@ export function createReplayRouter(logDir: string | null | undefined): Router {
       res.json({ replays: [] });
       return;
     }
-    const files = fs
-      .readdirSync(dir)
-      .filter((f) => SAFE_FILENAME.test(f))
-      .sort()
-      .reverse(); // 新局在前(文件名前缀=时间)
-    const replays: ReplayMetaSummary[] = [];
-    for (const file of files) {
+    // 日期子目录扫描(F016 布局):仅白名单形状的目录,其余条目跳过
+    const days = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && SAFE_DAY.test(e.name))
+      .map((e) => e.name);
+    const ids: string[] = [];
+    for (const day of days) {
+      let files: string[] = [];
       try {
-        const lines = parseLines(path.join(dir, file));
+        files = fs.readdirSync(path.join(dir, day));
+      } catch {
+        continue; // 单日读失败跳过,列表其余可用
+      }
+      for (const f of files) {
+        if (SAFE_FILENAME.test(f)) ids.push(`${day}/${f}`);
+      }
+    }
+    ids.sort().reverse(); // 新局在前(复合 id 字典序=日期+时间)
+    const replays: ReplayMetaSummary[] = [];
+    for (const id of ids) {
+      try {
+        const lines = parseLines(path.join(dir, id));
         const meta = lines.find((l) => l.type === 'meta')?.data as
           | { mode?: string; createdAt?: string; players?: ReplayMetaSummary['players'] }
           | undefined;
@@ -70,7 +93,7 @@ export function createReplayRouter(logDir: string | null | undefined): Router {
           | { winner?: string }
           | undefined;
         replays.push({
-          file,
+          file: id,
           mode: meta?.mode,
           createdAt: meta?.createdAt,
           players: meta?.players,
@@ -83,21 +106,29 @@ export function createReplayRouter(logDir: string | null | undefined): Router {
     res.json({ replays });
   });
 
-  router.get('/:file', (req, res) => {
+  router.get('/:day/:file', (req, res) => {
     const dir = resolveDir();
     if (!dir) {
       res.status(404).json({ error: 'replay log disabled' });
       return;
     }
-    const file = req.params.file;
-    // 轴1 白名单:../ 与路径分隔符不可达(优先 400,404-first 惯例让位安全轴)
+    const { day, file } = req.params;
+    // 轴1a 日期段白名单(优先 400;404-first 惯例让位安全轴)
+    if (!SAFE_DAY.test(day)) {
+      res.status(400).json({ error: 'invalid date segment' });
+      return;
+    }
+    // 轴1b 文件名白名单:../ 与路径分隔符不可达
     if (!SAFE_FILENAME.test(file)) {
       res.status(400).json({ error: 'invalid file name' });
       return;
     }
-    const full = path.join(dir, file);
-    // 轴2 纵深:resolve 出界拒绝(防御未来 dir 来源变化/符号链接)
-    if (path.resolve(full) !== path.resolve(dir, file) || !path.resolve(full).startsWith(path.resolve(dir))) {
+    const full = path.join(dir, day, file);
+    // 轴2 纵深:resolve 出界拒绝(词法解析防未来 dir 来源变化;含分隔符卫生)
+    if (
+      path.resolve(full) !== path.resolve(dir, day, file) ||
+      !path.resolve(full).startsWith(path.resolve(dir) + path.sep)
+    ) {
       res.status(400).json({ error: 'invalid path' });
       return;
     }
@@ -106,7 +137,7 @@ export function createReplayRouter(logDir: string | null | undefined): Router {
       return;
     }
     try {
-      res.json({ file, lines: parseLines(full) });
+      res.json({ file: `${day}/${file}`, lines: parseLines(full) });
     } catch {
       res.status(500).json({ error: 'read failed' });
     }
