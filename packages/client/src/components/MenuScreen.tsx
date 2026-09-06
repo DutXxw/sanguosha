@@ -30,6 +30,8 @@ interface MenuScreenProps {
   onOpenEditor: () => void;
   /** F022:对局复盘入口 */
   onOpenReplays: () => void;
+  /** F025:战绩屏入口 */
+  onOpenRecords: () => void;
   /** F023 观战批1:以观战身份进房(不占座,只读实况) */
   onSpectate: (roomId: string) => void;
   onDismissError: () => void;
@@ -58,6 +60,7 @@ export function MenuScreen({
   onCancelMatch,
   onOpenEditor,
   onOpenReplays,
+  onOpenRecords,
   onSpectate,
   onDismissError,
 }: MenuScreenProps) {
@@ -283,6 +286,15 @@ export function MenuScreen({
           <p className="sg-menu-card__desc">回看历史对局记录</p>
           <button className="sg-btn sg-btn--lg sg-btn--block" onClick={onOpenReplays}>
             打开复盘
+          </button>
+        </div>
+
+        {/* F025:战绩入口(与复盘同族卡片;数据源=/api/records 按玩家聚合) */}
+        <div className="sg-menu-card">
+          <h2 className="sg-menu-card__title">📊 战绩</h2>
+          <p className="sg-menu-card__desc">按玩家查看历史胜负</p>
+          <button className="sg-btn sg-btn--lg sg-btn--block" onClick={onOpenRecords}>
+            查看战绩
           </button>
         </div>
       </div>

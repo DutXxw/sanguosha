@@ -88,8 +88,10 @@ export function formatReplayEvent(line: ReplayLine, nameMap: Map<string, string>
 
 export const ReplayScreen: React.FC<{
   apiBase: string;
+  /** F025:战绩明细跳转预选局(file=`日期/文件`)——挂载时直接打开该局详情 */
+  initialFile?: string;
   onBack: () => void;
-}> = ({ apiBase, onBack }) => {
+}> = ({ apiBase, initialFile, onBack }) => {
   const [replays, setReplays] = React.useState<ReplaySummary[] | null>(null);
   const [selected, setSelected] = React.useState<{ file: string; lines: ReplayLine[] } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -123,6 +125,15 @@ export const ReplayScreen: React.FC<{
       .then((b: { lines: ReplayLine[] }) => setSelected({ file, lines: b.lines }))
       .catch(() => setError('无法加载该对局详情'));
   };
+
+  // F025:外部预选(战绩明细→复盘联动)——挂载即拉详情,不依赖列表加载完成
+  const initialFileRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!initialFile || initialFileRef.current) return;
+    initialFileRef.current = true; // 只消费一次(App 侧 onBack 已清 state)
+    void openReplay(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const nameMap = React.useMemo(() => {
     const m = new Map<string, string>();

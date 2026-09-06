@@ -149,15 +149,19 @@ export class GameRoom {
    *   座位保持 disconnected 原态(可被本人原 token 随后认领)
    * - 'no-seat':无此断线座位 → index.ts 回落 addPlayer 新入座路径(既有行为)
    * token 比对走 timingSafeEqual(等长前置守卫)——防时序侧信道逐字节猜凭据。
+   * F025(留观① 收口):同名多断线时**遍历全部同名断线座位**,任一 token 匹配即
+   * 认领该座——find 首匹配会让「本人 token 绑第二座位」在第一座位比对 false 而
+   * 误拒;fail-closed 语义不变(全不匹配才 bad-token,无劫持增量)。
    */
   reconnectPlayer(
     socketId: string,
     name: string,
     token?: string,
   ): 'reconnected' | 'no-seat' | 'bad-token' {
-    const player = this.players.find((p) => p.disconnected && p.name === name);
-    if (!player) return 'no-seat';
-    if (!this.tokenMatches(player.token, token)) return 'bad-token';
+    const candidates = this.players.filter((p) => p.disconnected && p.name === name);
+    if (candidates.length === 0) return 'no-seat';
+    const player = candidates.find((p) => this.tokenMatches(p.token, token));
+    if (!player) return 'bad-token';
 
     player.socketId = socketId;
     player.disconnected = false;

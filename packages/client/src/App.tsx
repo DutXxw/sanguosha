@@ -18,6 +18,7 @@ import { HeroEditor } from './components/HeroEditor';
 import { GameLog } from './components/GameLog';
 import { DebugPanel } from './components/DebugPanel';
 import { ReplayScreen } from './components/ReplayScreen';
+import { RecordsScreen } from './components/RecordsScreen';
 import { MenuScreen } from './components/MenuScreen';
 import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
@@ -67,7 +68,7 @@ import {
 } from './logPresentation';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
 
-type GameMode = 'menu' | 'online' | 'offline' | 'editor' | 'replays';
+type GameMode = 'menu' | 'online' | 'offline' | 'editor' | 'replays' | 'records';
 
 function App() {
   const [appMode, setAppMode] = useState<GameMode>('menu');
@@ -80,6 +81,8 @@ function App() {
   const [playerId, setPlayerId] = useState<string>('');
   const [name, setName] = useState<string>(`玩家${Math.floor(Math.random() * 1000)}`);
   const [roomId, setRoomId] = useState<string>('');
+  /** F025:战绩明细跳复盘的预选局(file=`日期/文件` 复合 id)——''=无预选 */
+  const [replayFile, setReplayFile] = useState<string>('');
   const [offlineMode, setOfflineMode] = useState<OfflineMode>('identity-5');
   const [connected, setConnected] = useState(false);
   const [heroes, setHeroes] = useState<HeroInfo[]>([]);
@@ -1183,6 +1186,7 @@ function App() {
           onQuickMatch={handleQuickMatch}
           onCancelMatch={handleCancelMatch}
           onOpenReplays={() => setAppMode('replays')}
+          onOpenRecords={() => setAppMode('records')}
           onOpenEditor={() => setAppMode('editor')}
           onSpectate={handleSpectate}
           onDismissError={() => setError(null)}
@@ -1205,7 +1209,32 @@ function App() {
   if (appMode === 'replays') {
     return (
       <div className="sg-app">
-        <ReplayScreen apiBase={API_BASE} onBack={() => setAppMode('menu')} />
+        {/* F025:recordsFile 存在=战绩明细跳转预选该局;消费后清防回退重放 */}
+        <ReplayScreen
+          apiBase={API_BASE}
+          initialFile={replayFile}
+          onBack={() => {
+            setReplayFile('');
+            setAppMode('menu');
+          }}
+        />
+      </div>
+    );
+  }
+
+  // F025:战绩屏(数据源 /api/records;明细点击带 file 跳复盘预选)
+  if (appMode === 'records') {
+    return (
+      <div className="sg-app">
+        <RecordsScreen
+          apiBase={API_BASE}
+          initialName={name}
+          onBack={() => setAppMode('menu')}
+          onOpenReplay={(file) => {
+            setReplayFile(file);
+            setAppMode('replays');
+          }}
+        />
       </div>
     );
   }

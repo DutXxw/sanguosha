@@ -42,6 +42,7 @@ function renderMenu(overrides: { heroes?: HeroInfo[]; heroesError?: boolean } = 
       onCancelMatch={() => {}}
       onOpenEditor={() => {}}
       onOpenReplays={() => {}}
+      onOpenRecords={() => {}}
       onSpectate={() => {}}
       onDismissError={() => {}}
       onRetryHeroes={() => {}}

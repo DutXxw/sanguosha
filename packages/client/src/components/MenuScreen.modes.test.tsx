@@ -40,6 +40,7 @@ function renderMenu(offlineMode: 'identity-5' | 'identity-8' | '1v1' | 'kof' = '
       onCancelMatch={() => {}}
       onOpenEditor={() => {}}
       onOpenReplays={() => {}}
+      onOpenRecords={() => {}}
       onSpectate={() => {}}
       onDismissError={() => {}}
       onRetryHeroes={() => {}}

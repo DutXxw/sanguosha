@@ -115,6 +115,65 @@ describe('F024 GameRoom 单元:座位凭据三态重连', () => {
     room.removePlayer('s0');
     expect(room.reconnectPlayer('newcomer', 'Unknown')).toBe('no-seat');
   });
+
+  it('F025 AC-6 同名双断线:各 token 各自认领本座,不因 find 首匹配误拒', async () => {
+    // 双座位同名 'Twin'(addPlayer 无重名拒绝=赛前重名非目标面);双双断线后
+    // 先认领第二座位:现行 find(disconnected && name) 首匹配座位0 → token1
+    // 比对座位0 凭据 false → bad-token 误拒(F024 review 002142 留观①)
+    const toPlayer: { socketId: string; event: string; data: Record<string, unknown> }[] = [];
+    const room = new GameRoom(
+      'room_f025_twin',
+      { mode: 'identity-5' },
+      (socketId, event, data) => toPlayer.push({ socketId, event, data: data as Record<string, unknown> }),
+      vi.fn(),
+    );
+    const names = ['Twin', 'Twin', 'P2', 'P3', 'P4'];
+    for (let i = 0; i < 5; i++) {
+      room.addPlayer(`s${i}`, names[i]);
+      const player = (room as unknown as { players: { socketId: string; heroChoices: string[] }[] }).players
+        .find((p) => p.socketId === `s${i}`);
+      if (player) player.heroChoices = [...STANDARD_HEROES.map((h) => h.id)];
+      room.selectHero(`s${i}`, SEAT_HEROES[i]);
+      room.setReady(`s${i}`, true);
+    }
+    await tick();
+    const token0 = room.getReconnectToken('s0');
+    const token1 = room.getReconnectToken('s1');
+    room.removePlayer('s0');
+    room.removePlayer('s1');
+
+    // 先认领第二座位(误拒场景):token1 应认领 player_1 而非碰座位0 被拒
+    expect(room.reconnectPlayer('s1back', 'Twin', token1)).toBe('reconnected');
+    expect(room.getSocketId('player_1')).toBe('s1back');
+    // 第一座位随后照常认领
+    expect(room.reconnectPlayer('s0back', 'Twin', token0)).toBe('reconnected');
+    expect(room.getSocketId('player_0')).toBe('s0back');
+  });
+
+  it('F025 AC-6 同名双断线:错 token 仍全拒(fail-closed 不因遍历放宽)', async () => {
+    const toPlayer: { socketId: string; event: string; data: Record<string, unknown> }[] = [];
+    const room = new GameRoom(
+      'room_f025_twin2',
+      { mode: 'identity-5' },
+      (socketId, event, data) => toPlayer.push({ socketId, event, data: data as Record<string, unknown> }),
+      vi.fn(),
+    );
+    const names = ['Twin', 'Twin', 'P2', 'P3', 'P4'];
+    for (let i = 0; i < 5; i++) {
+      room.addPlayer(`s${i}`, names[i]);
+      const player = (room as unknown as { players: { socketId: string; heroChoices: string[] }[] }).players
+        .find((p) => p.socketId === `s${i}`);
+      if (player) player.heroChoices = [...STANDARD_HEROES.map((h) => h.id)];
+      room.selectHero(`s${i}`, SEAT_HEROES[i]);
+      room.setReady(`s${i}`, true);
+    }
+    await tick();
+    const token3 = room.getReconnectToken('s3'); // 第三方合法 token(绑座位3,非 Twin)
+    room.removePlayer('s0');
+    room.removePlayer('s1');
+    expect(room.reconnectPlayer('attacker', 'Twin', token3!)).toBe('bad-token');
+    expect(room.getPlayerCount()).toBe(3); // 两座位均未被占
+  });
 });
 
 // ==================== 真 socket E2E ====================

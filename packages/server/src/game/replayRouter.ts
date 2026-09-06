@@ -19,10 +19,10 @@ import path from 'node:path';
  */
 
 /** 文件名白名单:字母数字下划线点横线 + .jsonl 后缀(拒绝路径分隔符与 ..) */
-const SAFE_FILENAME = /^[\w.-]+\.jsonl$/;
+export const SAFE_FILENAME = /^[\w.-]+\.jsonl$/;
 
 /** 日期子目录白名单:F016 writer 的 day 目录形状(ISO 日期) */
-const SAFE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const SAFE_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 interface ReplayMetaSummary {
   file: string;
@@ -63,6 +63,29 @@ function stripMetaPile(line: Record<string, unknown>): Record<string, unknown> {
   return { ...line, data: rest };
 }
 
+/**
+ * F025 同族防泄漏:players[].identity 局中保密面(F015 死亡揭示语义)——meta 落盘
+ * identity 后,无鉴权出口不剥=局中 GET 即偷全场活人身份(比 F023 牌序天眼更直接)。
+ * 磁盘保留(F025 战绩聚合数据源),列表+详情两出口同堵;只剥 meta 行 players 项的
+ * identity 键,其余数据不受扰(stripMetaPile 同款只剥不误伤哲学)。
+ */
+export function stripPlayersIdentity(line: Record<string, unknown>): Record<string, unknown> {
+  if (line.type !== 'meta') return line;
+  const data = line.data as Record<string, unknown> | undefined;
+  if (!data || !Array.isArray(data.players)) return line;
+  return {
+    ...line,
+    data: {
+      ...data,
+      players: (data.players as Array<Record<string, unknown>>).map((p) => {
+        if (typeof p !== 'object' || p === null || !('identity' in p)) return p;
+        const { identity: _identityOnDiskOnly, ...rest } = p;
+        return rest;
+      }),
+    },
+  };
+}
+
 export function createReplayRouter(logDir: string | null | undefined): Router {
   const router = Router();
 
@@ -100,9 +123,14 @@ export function createReplayRouter(logDir: string | null | undefined): Router {
     for (const id of ids) {
       try {
         const lines = parseLines(path.join(dir, id));
-        const meta = lines.find((l) => l.type === 'meta')?.data as
-          | { mode?: string; createdAt?: string; players?: ReplayMetaSummary['players'] }
-          | undefined;
+        const metaLine = lines.find((l) => l.type === 'meta');
+        const meta = metaLine
+          ? (stripPlayersIdentity(metaLine).data as {
+              mode?: string;
+              createdAt?: string;
+              players?: ReplayMetaSummary['players'];
+            })
+          : undefined;
         const summary = lines.find((l) => l.type === 'summary')?.data as
           | { winner?: string }
           | undefined;
@@ -151,7 +179,11 @@ export function createReplayRouter(logDir: string | null | undefined): Router {
       return;
     }
     try {
-      res.json({ file: `${day}/${file}`, lines: parseLines(full).map(stripMetaPile) });
+      // F023 剥 meta.pile(牌序)+F025 剥 players[].identity(身份)——双防泄漏族
+      res.json({
+        file: `${day}/${file}`,
+        lines: parseLines(full).map((l) => stripPlayersIdentity(stripMetaPile(l))),
+      });
     } catch {
       res.status(500).json({ error: 'read failed' });
     }

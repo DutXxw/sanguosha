@@ -48,6 +48,12 @@ export interface GameLogPlayerMeta {
   name: string;
   heroId: string;
   faction: string;
+  /**
+   * F025:引擎身份(lord/loyalist/rebel/spy)——战绩胜负认领依据(winner=阵营值)。
+   * 局中保密面(F015 死亡揭示语义):磁盘保留供复盘/聚合,无鉴权服务出口剥离
+   * (replayRouter stripPlayersIdentity 同族)。
+   */
+  identity?: string;
 }
 
 export interface AttachGameLogOptions {
@@ -177,7 +183,10 @@ export function attachGameLogRecorder(game: Game, opts: AttachGameLogOptions): v
         // 此刻=发牌前(Game.ts gameStart emit 先于 dealt),pile 即初始洗牌序。
         // logDir 必须显式透传给 create——opts.logDir 在生产路径(env 配置)下是
         // undefined,f017 集成测试抓出的真实 bug(F016 单测全走显式注入未覆盖)
-        recorder = GameLogRecorder.create({ ...opts, logDir }, safePileSnapshot(game));
+        recorder = GameLogRecorder.create(
+          { ...opts, logDir, players: withIdentities(game, opts.players) },
+          safePileSnapshot(game),
+        );
         if (!recorder) return; // 建文件失败:本局后续零尝试,不再逐事件吞错刷屏
       }
       recorder?.record(event, ev.data);
@@ -186,6 +195,24 @@ export function attachGameLogRecorder(game: Game, opts: AttachGameLogOptions): v
         recorder = null; // 局已收尾,防 gameOver 后迟到事件写坏 summary 语义
       }
     });
+  }
+}
+
+/**
+ * F025:meta.players 合入引擎身份——战绩胜负认领的依据。引擎终局 winner 是
+ * 阵营值(lord/rebel/spy),落盘无 identity 则「谁赢了」无法落到玩家。
+ * Game 构造器内 identityTable 已分配,gameStart(attach 之后)读即得;
+ * 读失败按旧日志语义降级(无 identity=不可认领),零抛出不伤落盘(F016 AC-3 同哲学)。
+ */
+function withIdentities(game: Game, players: AttachGameLogOptions['players']): AttachGameLogOptions['players'] {
+  try {
+    const enginePlayers = game.getState().players;
+    return players.map((p) => {
+      const identity = enginePlayers.find((ep) => ep.id === p.id)?.identity;
+      return identity ? { ...p, identity } : p;
+    });
+  } catch {
+    return players;
   }
 }
 

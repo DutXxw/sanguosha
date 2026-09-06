@@ -10,6 +10,7 @@ import { createRoomsRouter } from './roomList.js';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
 import { resolveGameLogDir } from './game/GameLogRecorder.js';
 import { createReplayRouter } from './game/replayRouter.js';
+import { createRecordsRouter } from './game/recordsRouter.js';
 import { AuthService } from './auth/AuthService.js';
 import { createAuthRouter } from './auth/authRouter.js';
 import { InMemoryUserRepository } from './db/UserRepository.js';
@@ -83,6 +84,9 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
   const replayLogDir =
     options.replayLogDir === undefined ? resolveGameLogDir() : options.replayLogDir;
   app.use('/api/replays', createReplayRouter(replayLogDir));
+
+  // F025:战绩只读聚合 API(F022 同族数据源/同 logDir 三态)
+  app.use('/api/records', createRecordsRouter(replayLogDir));
 
   // F017 批2:在线调试开关(三态解析见 StartServerOptions.debug/resolveDebugEnabled)
   const debugEnabled = resolveDebugEnabled(options.debug);
