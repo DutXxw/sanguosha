@@ -2,6 +2,7 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import { createServer, Server as HTTPServer } from 'http';
 import { Server } from 'socket.io';
+import type { Game } from '@sanguosha/engine';
 import { GameRoom } from './GameRoom.js';
 import { MatchQueue } from './MatchQueue.js';
 import { findStaleEmptyRoomIds } from './roomGC.js';
@@ -25,6 +26,26 @@ export interface StartServerOptions {
    * 显式 null=禁用(off 空列表,F016 off 语义)。
    */
   replayLogDir?: string | null;
+  /**
+   * F017 批2 在线调试开关(spec §批2 安全边界定案,author 自决):三态——
+   * undefined=走 resolveDebugEnabled env 生产装配(SANGUOSHA_DEBUG=1/true 才开,
+   * 默认关;生产缺省路径同上须有集成面覆盖);true/false=显式注入压过 env
+   * (测试/部署覆写)。关=老行为零变化,在线调试端点 403 显式拒绝绝不静默。
+   */
+  debug?: boolean;
+}
+
+/**
+ * F017 批2 开关解析单源:显式注入 > env;env 仅认字面 '1'/'true'(区分大小写,
+ * 拒绝 'yes'/'TRUE' 类模糊值静默开调试面)。默认关=多人局作弊面不破(spec OQ-2 定案)。
+ */
+export function resolveDebugEnabled(
+  explicit: boolean | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (explicit !== undefined) return explicit;
+  const v = env.SANGUOSHA_DEBUG;
+  return v === '1' || v === 'true';
 }
 
 export interface ServerHandle {
@@ -62,6 +83,9 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
   const replayLogDir =
     options.replayLogDir === undefined ? resolveGameLogDir() : options.replayLogDir;
   app.use('/api/replays', createReplayRouter(replayLogDir));
+
+  // F017 批2:在线调试开关(三态解析见 StartServerOptions.debug/resolveDebugEnabled)
+  const debugEnabled = resolveDebugEnabled(options.debug);
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: Date.now() });
@@ -142,30 +166,31 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
   });
 
   // F017 调试模式批1(spec §What-2):离线局调试命令——协议零污染(独立 REST,
-  // 不进 GameAction 玩家动作协议面);仅对 offlineGames 存量局生效,在线 GameRoom
-  // 零接触(多人局作弊面不破,spec OQ-2 默认不开)。cmd 白名单分发,引擎 API 内
-  // emit debugAction → F016 日志全量落盘(复盘证据链)。
+  // 不进 GameAction 玩家动作协议面)。批2 起分发逻辑单源共享(offline/online
+  // 同构,家规);在线面另见下方 /api/rooms/:roomId/debug 门禁层。
+  // cmd 白名单分发,引擎 API 内 emit debugAction → F016 日志全量落盘(复盘证据链)。
   const VALID_DEBUG_CMDS = new Set(['dealTop', 'setHp', 'query']);
 
-  app.post('/api/offline/debug/:playerId', (req, res) => {
-    const game = offlineGames.get(req.params.playerId);
-    if (!game) {
-      res.status(404).json({ error: 'Offline game not found' });
-      return;
-    }
-    const { cmd, cardIds, playerId: targetPlayerId, hp } = req.body ?? {};
+  function dispatchDebugCommand(
+    engine: Game,
+    body: Record<string, unknown> | undefined,
+    res: express.Response,
+    afterMutate?: () => void,
+  ): void {
+    const { cmd, cardIds, playerId: targetPlayerId, hp } = body ?? {};
     if (typeof cmd !== 'string' || !VALID_DEBUG_CMDS.has(cmd)) {
       res.status(400).json({ error: `cmd 必须是 ${[...VALID_DEBUG_CMDS].join(' / ')}` });
       return;
     }
-    const engine = game.getGame();
 
     if (cmd === 'dealTop') {
       if (!Array.isArray(cardIds) || cardIds.some((c) => typeof c !== 'string') || cardIds.length === 0) {
         res.status(400).json({ error: 'dealTop 需要 cardIds: string[](非空)' });
         return;
       }
-      res.json({ success: true, result: engine.debugDealTop(cardIds) });
+      const result = engine.debugDealTop(cardIds);
+      afterMutate?.();
+      res.json({ success: true, result });
       return;
     }
 
@@ -179,12 +204,14 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
         res.status(400).json({ error: `玩家 ${targetPlayerId} 不存在` });
         return;
       }
+      afterMutate?.();
       res.json({ success: true, result: { applied } });
       return;
     }
 
-    // cmd === 'query':调试查询面不脱敏(离线单人无保密面,spec §What-2)。
-    // cardPile 数组尾=堆顶(drawPile.pop 出牌),top 卡=下一次将被摸到的牌序
+    // cmd === 'query':调试查询面不脱敏(信任边界=server 级调试开关,spec §批2
+    // 安全边界 1)。cardPile 数组尾=堆顶(drawPile.pop 出牌),top 卡=下一次将
+    // 被摸到的牌序
     const s = engine.getState();
     res.json({
       success: true,
@@ -206,6 +233,46 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
         discardPileTop: s.discardPile.slice(-8).map((c) => ({ id: c.id, name: c.name })),
       },
     });
+  }
+
+  app.post('/api/offline/debug/:playerId', (req, res) => {
+    const game = offlineGames.get(req.params.playerId);
+    if (!game) {
+      res.status(404).json({ error: 'Offline game not found' });
+      return;
+    }
+    dispatchDebugCommand(game.getGame(), req.body, res);
+  });
+
+  // F017 批2(spec §批2):在线局调试——server 级显式开关,默认关。校验序:
+  // 403(off,先于房间枚举不泄存在性)→ 404(房/局)→ 403(caller 不在房,
+  // 纵深防御:忘关开关时非本房成员也动不了这间房)→ 400(白名单,共享分发)。
+  // 变更后 debugSyncState 全房广播(F022 教训:变更须对真实使用立即可见)。
+  app.get('/api/debug/enabled', (_req, res) => {
+    res.json({ enabled: debugEnabled });
+  });
+
+  app.post('/api/rooms/:roomId/debug/:playerId', (req, res) => {
+    if (!debugEnabled) {
+      res.status(403).json({ error: '调试模式未开启:服务端需 SANGUOSHA_DEBUG=1 显式开启(F017 批2,默认关)' });
+      return;
+    }
+    const room = rooms.get(req.params.roomId);
+    if (!room) {
+      res.status(404).json({ error: 'Room not found' });
+      return;
+    }
+    const engine = room.getGame();
+    if (!engine) {
+      res.status(404).json({ error: 'No running game in room' });
+      return;
+    }
+    const callerId = req.params.playerId;
+    if (!room.getPlayers().some((p) => p.playerId === callerId)) {
+      res.status(403).json({ error: `调用者 ${callerId} 不在本房间(调试纵深防御边界)` });
+      return;
+    }
+    dispatchDebugCommand(engine, req.body, res, () => room.debugSyncState());
   });
 
   const httpServer = createServer(app);

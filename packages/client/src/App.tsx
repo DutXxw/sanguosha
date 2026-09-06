@@ -37,6 +37,7 @@ import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
+import { debugEndpointUrl, debugPanelVisible } from './debugUrl';
 import type { LogEntry } from './logPresentation';
 import {
   CARD_ANIM_CONFIG,
@@ -69,6 +70,11 @@ type GameMode = 'menu' | 'online' | 'offline' | 'editor' | 'replays';
 
 function App() {
   const [appMode, setAppMode] = useState<GameMode>('menu');
+  // F017 批2:在线调试面板门禁——probe /api/debug/enabled 的镜像态(服务端
+  // SANGUOSHA_DEBUG 显式开才 true;失败回落 false 安全默认,生产零面板零噪音);
+  // connectedRoom=实际已连房间(match 房间号与输入框 roomId 可能不同,URL 必须用真值)
+  const [onlineDebugEnabled, setOnlineDebugEnabled] = useState(false);
+  const [connectedRoom, setConnectedRoom] = useState('');
   const [socketClient, setSocketClient] = useState<SocketClient | null>(null);
   const [playerId, setPlayerId] = useState<string>('');
   const [name, setName] = useState<string>(`玩家${Math.floor(Math.random() * 1000)}`);
@@ -606,6 +612,7 @@ function App() {
     });
     setSocketClient(client);
     setConnected(true);
+    setConnectedRoom(targetRoom); // 批2:调试 URL 用实际房间号(match 房≠输入框值)
     setAppMode('online');
     addLogEntry(`🔗 已连接到房间 ${targetRoom}`);
   }, [roomId, name, setMyPlayerId, addLogEntry]);
@@ -615,6 +622,25 @@ function App() {
   useEffect(() => {
     handleConnectRef.current = handleConnect;
   }, [handleConnect]);
+
+  // F017 批2:进在线局 probe 调试开关(服务端 SANGUOSHA_DEBUG 显式开的镜像)。
+  // effect 内 fetch(renderToString 不跑 effect,零测试环境风险);非 2xx/异常一律
+  // 回落 false 安全默认(默认关=生产在线局零面板,与服务端默认关同哲学)。
+  useEffect(() => {
+    if (appMode !== 'online') return;
+    let cancelled = false;
+    fetch(`${API_BASE}/api/debug/enabled`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ enabled?: boolean }>) : { enabled: false }))
+      .then((j) => {
+        if (!cancelled) setOnlineDebugEnabled(!!j.enabled);
+      })
+      .catch(() => {
+        if (!cancelled) setOnlineDebugEnabled(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appMode]);
 
   // 体验优化⑧:离线开局两段式——handleStartOffline 在 KOF 模式下先弹编队窗
   // (MenuScreen 单选下拉已隐藏,编队首位=主将),确认后 startOfflineGame 携带
@@ -1017,6 +1043,8 @@ function App() {
     setSocketClient(null);
     setConnected(false);
     setAppMode('menu');
+    setOnlineDebugEnabled(false); // F017 批2:调试面板态随局复位(回菜单零渲染)
+    setConnectedRoom('');
     resetGame();
     setGameLog([]);
     // 复位上一局的选将会话态:不清理的话,再进房会闪现旧武将选择(直到 server 下发 room:heroChoices 覆盖)
@@ -1248,8 +1276,15 @@ function App() {
         </div>
       </div>
       <div className="sg-sidebar">
-        {/* F017 批1:离线局调试面板(在线/菜单零渲染零代码路径,AC-5) */}
-        <DebugPanel visible={appMode === 'offline'} myPlayerId={myPlayerId ?? ''} onFeedback={addLogEntry} apiBase={API_BASE} />
+        {/* F017 批1:离线局调试面板;批2:在线局 probe 开后才复用同面板(URL 指向
+            在线端点,debugPanelVisible 门禁——菜单/probe false 零渲染) */}
+        <DebugPanel
+          visible={debugPanelVisible(appMode, onlineDebugEnabled)}
+          myPlayerId={myPlayerId ?? ''}
+          endpointUrl={appMode === 'online' ? debugEndpointUrl('online', myPlayerId ?? '', connectedRoom) : undefined}
+          onFeedback={addLogEntry}
+          apiBase={API_BASE}
+        />
         <GameLog entries={gameLog} />
       </div>
     </div>

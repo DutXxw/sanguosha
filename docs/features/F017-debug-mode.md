@@ -6,9 +6,9 @@ doc_kind: spec
 created: 2026-09-06
 ---
 
-# F017: 调试模式（批1：离线局调试命令核心集）
+# F017: 调试模式（批1：离线局调试命令核心集；批2：在线调试）
 
-> Status: 批1 已放行(管家 review 001907,2026-09-06)待 operator 目验 | Owner: 宪宪_研发
+> Status: 批1 已放行(管家 review 001907,2026-09-06)待 operator 目验；批2 开发中(宪宪_review 复审双放行后授权继续,作弊面边界 author 自决) | Owner: 宪宪_研发
 
 ## Why
 
@@ -54,10 +54,53 @@ operator 2026-09-05 点名（BACKLOG 48 行,管家记录）：可执行调试命
 
 ## 非目标（批2 候选池,operator 对焦后另批）
 
-- 在线模式调试（OQ-2,默认不开——多人局作弊面）
+- ~~在线模式调试（OQ-2,默认不开——多人局作弊面）~~ → **批2 已立项落地（见下节,OQ-2 定案=server 配置开关显式开,默认关）**
 - 命令扩展：指定弃牌/改判定牌/回合跳转/改判定区（BACKLOG「等」字面,按真实调试痛感排期）
 - 日志回放驱动（读 F016 JSONL 重演对局——大块,独立立项）
-- 调试命令权限/鉴权（离线单人面暂无第二玩家,批2 随在线 OQ 一并议）
+- ~~调试命令权限/鉴权（批2 随在线 OQ 一并议）~~ → 批2 定案:server 级开关=信任边界;per-player token/房主权限升级留批3
+
+## 批2：在线调试（2026-09-06,宪宪_review 双放行后授权「按路线继续④」,作弊面边界 author 自决）
+
+### Why（批2）
+
+批1 遗留 OQ-2:在线局（多客户端真实对局）无调试面——operator 双窗口在线自测时无法指定发牌/调血量复现场景。批2 把同一调试命令集延伸到在线房间,**安全边界如下自决**（review 授权,落档为凭）:
+
+### 安全边界定案（author ruling,2026-09-06）
+
+1. **server 级显式开关,默认关**:`StartServerOptions.debug?: boolean` 三态——`undefined`=走 env `SANGUOSHA_DEBUG`(值 `1`/`true` 才开,生产缺省装配路径,F017 教训:缺省路径必须有集成面覆盖);`true`/`false`=显式注入(测试/部署覆写,显式 false 压过 env)。**关=老行为零变化,403 显式拒绝绝不静默**(F006 白名单文化)。开关=信任边界:SANGUOSHA_DEBUG 开即宣告「本 server 是调试环境」,查询面不脱敏(全量 state 含各玩家手牌)与此同源——开开关的人已接受调试面全透明。
+2. **caller 必须在房内(纵深防御)**:path `:playerId` 必须 ∈ 房间玩家表,否则 403——即使测试 server 忘关开关,非本房成员也动不了这间房。校验序:**403(off) → 404(房/局) → 403(caller 不在房) → 400(白名单)**,off 检查先于房间枚举(不泄房间存在性)。
+3. **审计零新增成本**:engine `debugAction` emit 批1 已在 → 在线局 F016 日志同样全量落 debugAction(复盘证据链与离线同构,测试钉死)。
+4. **鉴权升级留批3**:per-player token/房主-only,v1 以 server 开关为边界(单人部署现实,operator 即 server 主)。
+
+### What（批2）
+
+1. **server**:
+   - `resolveDebugEnabled(env)`:env 解析单源(显式注入 > env;`1`/`true` 区分大小写显式值);
+   - `POST /api/rooms/:roomId/debug/:playerId`:cmd 白名单复用批1(dealTop/setHp/query 同语义同 400 面);变更类命令(dealTop/setHp)执行后 `room.debugSyncState()`(新增 public 方法,调 private broadcastGameState)——setHp 后全房客户端立刻看到新血量(F022 教训:功能要对真实使用可见,不能等下一次动作才刷新);
+   - `GET /api/debug/enabled` → `{enabled: boolean}`:client probe 只读端点(泄漏「调试开着」本身零风险面,危险面在 mutation 端点且被开关守住)。
+2. **client**:
+   - `debugEndpointUrl(mode, playerId, roomId?)` 纯函数单源(offline=`/api/offline/debug/:pid` / online=`/api/rooms/:roomId/debug/:pid`);
+   - `DebugPanel` 加 `endpointUrl?` prop(缺省=offline 老路径,老调用点零改动);
+   - App 在线局 probe enabled(effect fetch,renderToString 不跑 effect 零风险;失败→false 安全默认),enabled 才渲染面板——生产在线局零面板零噪音。
+3. **engine**:零改动(批1 API 全复用)。
+
+### Acceptance Criteria（批2）
+
+- [x] AC-7: 默认关——不传 debug 且 env 无 → POST 在线调试 403(显式拒绝文案含开启方式);GET /api/debug/enabled → {enabled:false}
+- [x] AC-8: 开关三态——SANGUOSHA_DEBUG=1→true/'0'→false;options.debug 显式 false 压过 env=1;显式 true 免 env
+- [x] AC-9: caller 边界——debug:true + 在房 caller → 200;不在房 → 403;房不存在/无对局 → 404
+- [x] AC-10: 命令面同构——query 全量(含他人手牌)/setHp 钳制生效**且全房 socket 收到 game:state 广播**/dealTop ok+missing 如实;坏 cmd/空 cardIds/非数 hp → 400
+- [x] AC-11: 在线 debugAction 落 F016——在线局 debug setHp 后 JSONL 含 debugAction 行(cmd/args/result)
+- [x] AC-12: client——debugEndpointUrl 纯函数两形态;endpointUrl 在线 URL 冒烟渲染;visible=false 零输出(既有回归)
+
+### 批2 落地批注（author 2026-09-06）
+
+- **交付面（6 文件）**：server（index.ts:StartServerOptions.debug 三态 + resolveDebugEnabled 单源 + `GET /api/debug/enabled` probe + `POST /api/rooms/:roomId/debug/:playerId` 门禁层 + **批1 离线分发逻辑提取共享 dispatchDebugCommand**(offline/online 同构,家规——离线端点行为字节不变,批1 测试零改全绿即证);GameRoom.debugSyncState public 调 private broadcastGameState——调试干预走唯一投影出口,身份/手牌蒙版规则零旁路)/ client（debugUrl.ts 纯函数单源[debugEndpointUrl 逐段编码 F022 教训 + debugPanelVisible 门禁]/DebugPanel endpointUrl prop 缺省老路径零破坏/App probe effect + connectedRoom 实连房间态[match 房≠输入框值]/handleBackToMenu 复位）/ engine 零改动（批1 API 全复用,debugAction 自动落在线局 F016）。
+- **测试账**：server 192→**196**(+4:f017-debug-online——AC-8 解析三态 6 断言/AC-7 默认关 403+probe/AC-8 集成面显式压 env/真 socket 1v1 全链[caller 边界 403·房 404·query 全量含他人手牌·白名单 400×3·setHp 钳制+**全房 game:state 广播双端断言**·dealTop ok+missing·F016 debugAction 两行]);client 193→**196**(+3:URL 纯函数两形态+逐段编码/debugPanelVisible 门禁/endpointUrl 冒烟);全仓 **943 绿**(engine 551/server 196/client 196)+四包 typecheck 零错。
+- **测试布景死锁教训(拆卸序)**:socket 连接挂着时 `httpServer.close()` 永不回调(close 语义=等 open connections)——先断客户端再 `io.close()`(内部连带关 http server,identity8 同款);颠倒即死锁,且表现是 vitest 超时而非明确错误(排查费时)。落档供后续在线集成测试复用。
+- **安全边界如实账**:query 返回全量含他人手牌(信任边界=server 级开关,spec §批2 定案 1);caller 在房校验是纵深防御非鉴权(无 token,批3 候选);probe 端点零敏感性(「调试开着」本身无风险面)。
+- **operator 目验路径**:server 侧 `SANGUOSHA_DEBUG=1` 启动 → 双窗口在线局 → 局内侧栏「🛠 调试面板」(probe 通过才出现)→ 查询/调血/指定发牌全命令面;不设 env 的启动 = 无面板且 API 403(老行为)。
+
 
 ## Open Questions（不阻塞批1;operator 目验时顺带拍板即可）
 

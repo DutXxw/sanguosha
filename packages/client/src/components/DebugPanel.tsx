@@ -1,10 +1,13 @@
 import React from 'react';
+import { debugEndpointUrl } from '../debugUrl';
 
 /**
- * F017 调试模式批1(spec §What-3):离线局调试面板。
+ * F017 调试模式批1(spec §What-3)+批2(§批2 What-2):调试面板。
  *
- * - 仅离线局渲染(App 传 visible=appMode==='offline';在线/菜单零代码路径,AC-5);
- * - 命令走独立 REST(POST /api/offline/debug/:playerId),不进 GameAction 协议面;
+ * - 批1:仅离线局渲染(App 传 visible=appMode==='offline';在线/菜单零代码路径,AC-5);
+ *   批2:在线局由 App probe /api/debug/enabled 为 true 时同面板复用
+ *   (endpointUrl 指向在线端点;probe false/失败→不渲染,生产在线局零噪音);
+ * - 命令走独立 REST(不进 GameAction 协议面),URL 单源 debugUrl.ts;
  * - 所有执行反馈经 onFeedback 落 gameLog(🛠 前缀,与对局日志同窗可读);
  * - 指定发牌选择源=query 返回的牌堆顶/弃牌堆顶(公开区域,牌源语义与
  *   engine CardPile.moveCardsToTop 一致);
@@ -35,10 +38,16 @@ export const DebugPanel: React.FC<{
   visible: boolean;
   myPlayerId: string;
   onFeedback: (text: string) => void;
+  /**
+   * F017 批2:调试命令端点 URL(不含 apiBase 前缀)。缺省=批1 offline 老路径
+   * (零破坏);在线局由 App 传 debugEndpointUrl('online', pid, roomId)。
+   * URL 构造单源在 debugUrl.ts 纯函数(逐段编码)。
+   */
+  endpointUrl?: string;
   /** API 基址由 App 注入(API_BASE)——本组件不 import apiBase(模块级 window
    *  访问会炸 renderToString 测试环境,仓内测试文化) */
   apiBase?: string;
-}> = ({ visible, myPlayerId, onFeedback, apiBase = '' }) => {
+}> = ({ visible, myPlayerId, onFeedback, endpointUrl, apiBase = '' }) => {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState<DebugQueryResult | null>(null);
   const [picked, setPicked] = React.useState<string[]>([]);
@@ -46,10 +55,12 @@ export const DebugPanel: React.FC<{
 
   if (!visible) return null;
 
+  const url = endpointUrl ?? debugEndpointUrl('offline', myPlayerId);
+
   const call = async (body: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
     setBusy(true);
     try {
-      const res = await fetch(`${apiBase}/api/offline/debug/${encodeURIComponent(myPlayerId)}`, {
+      const res = await fetch(`${apiBase}${url}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

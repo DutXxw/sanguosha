@@ -438,6 +438,15 @@ export class GameRoom {
     return this.game;
   }
 
+  /**
+   * F017 批2(spec §批2 What-1):调试变更后的全房状态重投影。broadcastGameState
+   * 是唯一投影出口(身份/lineup/手牌蒙版规则全在内)——调试干预走同一出口,
+   * 不旁路开新广播面;setHp 后全房立即可见,不等下一次玩家动作。
+   */
+  debugSyncState(): void {
+    this.broadcastGameState();
+  }
+
   getSocketId(playerId: string): string | undefined {
     return this.players.find((p) => p.playerId === playerId)?.socketId;
   }
