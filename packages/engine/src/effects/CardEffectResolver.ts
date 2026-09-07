@@ -119,6 +119,24 @@ export class CardEffectResolver {
     this.game.endPlayPhase();
   }
 
+  /**
+   * F028:铁索连环重铸(0 目标分诊到此;spec docs/features/F028-tiesuo-recast.md)。
+   * 官方序:「置入弃牌堆，然后摸一张牌」(BWIKI wikitext 一手,「然后」钉序,claim#4)
+   * ——discardToPile 直入堆:零 discardBefore/After 族=「置入」非「弃置」(claim#3;
+   * 与庞统技能版 discardCards 通道差异=留观③,spec v1 裁定③)→ cardRecast 事件
+   * (事件序=置堆→事件→摸牌,日志序直觉:重铸行先于摸牌行)→ 摸 1。
+   */
+  private resolveIronChainRecast(card: Card, source: Player): UseCardResult {
+    this.game.discardToPile(card);
+    this.game.getEventBus().emit('cardRecast', {
+      source: source.id,
+      cardId: card.id,
+      cardName: card.name,
+    });
+    this.game.drawCards(source.id, 1);
+    return { resolved: true, damageDealt: [], cardsDrawn: 1, cancelled: false };
+  }
+
   async resolve(rawCtx: UseCardContext, opts?: UseAsOptions): Promise<UseCardResult> {
     let ctx = rawCtx;
     if (opts?.asName) {
@@ -134,6 +152,13 @@ export class CardEffectResolver {
       ctx = { ...rawCtx, card: virtual };
     }
     const { card, source, targets } = ctx;
+
+    // F028 重铸分诊(claim#2「重铸≠使用」落点位):铁索连环 0 目标=重铸,必须
+    // 前置 cardUsed emit——不发 cardUsed=无无懈窗/不触发使用监听技/不计使用。
+    // 官方 FAQ 反例(重铸视为使用)出现时迁移位=本行(spec 风险表#1)。
+    if (card.name === '铁索连环' && targets.length === 0) {
+      return this.resolveIronChainRecast(card, source);
+    }
 
     this.game.getEventBus().emit('cardUsed', {
       source: source.id,
@@ -350,9 +375,11 @@ export class CardEffectResolver {
       }
       case '铁索连环': {
         // F010 M3(批3):1-2 名角色,**可含自己**(官方口径——铁索不在
-        // SELF_TARGET_FORBIDDEN 名单,横置/重置含自挂均合法);已横置目标=重置,
+        // SELF_TARGET_FORBIDDEN 名单,横置/重置含自挂均合法);
+        // F028:0 目标=重铸轴(官方「重铸：出牌阶段，你可以将此牌置入弃牌堆并
+        // 摸一张牌」,分诊在 resolve() 顶部前置 cardUsed emit);已横置目标=重置,
         // 同样合法(官方"已横置的武将牌会被重置"),故无状态前置校验。
-        return targets.length >= 1 && targets.length <= 2;
+        return targets.length <= 2;
       }
       case '南蛮入侵':
       case '万箭齐发':

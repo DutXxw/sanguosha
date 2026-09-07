@@ -113,11 +113,10 @@ describe('F010 批3 铁索·合法性轴(canUseCard)', () => {
     expect(game.getPlayer('p1')!.hand.some((c) => c.id === 'ic1')).toBe(true);
   });
 
-  it('零目标被拒', async () => {
+  it('零目标=重铸(F028 兑现 F010 OQ4 留档:官方重铸轴合法化;闭环检测器在 f028-recast.test.ts AC-1①②③)', async () => {
     setupHands(game, { p1: [ironChain('ic1')] });
     const r = await game.useCard('p1', 'ic1', []);
-    expect(r.success).toBe(false);
-    expect(game.getPlayer('p1')!.hand.some((c) => c.id === 'ic1')).toBe(true);
+    expect(r.success).toBe(true);
   });
 
   it('重置:对已横置角色再挂=解除切换(官方"已横置的武将牌会被重置")', async () => {

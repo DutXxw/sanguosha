@@ -435,6 +435,9 @@ export class AIDecisionEngine {
       if (!enemiesInRange) return null;
     }
     const targets = this.findBestTargets(player, card);
+    // F028 v1 裁定②:重铸轴放开 0 目标后,AI 空目标(敌全横置)会意外重铸——
+    // 显式守卫延续 F010 批3 保守策略(AI 不重铸;闪电空目标门禁同构先例)。
+    if (card.name === '铁索连环' && targets.length === 0) return null;
     if (!this.cardEffectResolver.canUseCard(player, card, targets)) {
       return null;
     }

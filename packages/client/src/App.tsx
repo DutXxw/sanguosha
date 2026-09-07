@@ -59,6 +59,7 @@ import { DamageAnimPayload, DamageAnimState, emptyDamageAnimState, enqueueDamage
 import {
   formatPhaseLog,
   formatCardUsedLog,
+  formatCardRecastLog,
   formatDamageLog,
   formatHealLog,
   formatDrawLog,
@@ -300,6 +301,11 @@ function App() {
               addLogEntry(formatCardUsedLog(playersRef.current, d));
               // F009 批1:动画入队(wire 实含 targetIds——spec 通道事实修正案,批1 不消费)
               setCardAnim((s) => enqueueCardUsed(s, d));
+            } else if (ev.event === 'game:cardRecast') {
+              // F028:重铸日志(官方「重铸≠使用」独立事件面,formatter 与在线同源)
+              addLogEntry(
+                formatCardRecastLog(playersRef.current, ev.data as { source?: string; cardName?: string }),
+              );
             } else if (ev.event === 'game:damage') {
               // F028 前哨:element 上 wire(engine damage emit 既有),日志显示火焰/雷电伤害
               addLogEntry(formatDamageLog(playersRef.current, ev.data as { source?: string; target?: string; amount?: number; element?: string }));
@@ -466,6 +472,11 @@ function App() {
       setCardAnim((s) => enqueueCardUsed(s, data));
     };
 
+    // F028:重铸日志(在线通道;官方「重铸≠使用」独立事件面,formatter 与离线同源)
+    const handleCardRecast = (data: { source?: string; cardName?: string }) => {
+      addLogEntry(formatCardRecastLog(playersRef.current, data));
+    };
+
     const handleDamage = (data: { source: string; target: string; amount: number }) => {
       addLogEntry(formatDamageLog(playersRef.current, data));
       // F020:掉血动画入队(在线 socket 接线点,与离线 poll 调同一纯函数)
@@ -523,6 +534,7 @@ function App() {
     socket.on('game:promptClosed', handlePromptClosed);
     socket.on('game:error', handleError);
     socket.on('game:cardUsed', handleCardUsed);
+    socket.on('game:cardRecast', handleCardRecast);
     socket.on('game:damage', handleDamage);
     socket.on('game:heal', handleHeal);
     socket.on('game:draw', handleDraw);

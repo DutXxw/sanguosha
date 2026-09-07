@@ -12,6 +12,7 @@ export type TimingEvent =
   | 'cardTargeted'
   | 'cardEffect'
   | 'cardResolved'
+  | 'cardRecast' // F028:重铸独立事件面(官方「重铸≠使用」故不发 cardUsed,spec claim#2)
   | 'damageBefore'
   | 'damageTaken'
   | 'damageAfter'

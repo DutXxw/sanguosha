@@ -448,6 +448,11 @@ export class OfflineGameMode {
       this.emitToHuman('game:cardUsed', event.data);
     });
 
+    // F028:重铸事件上 wire(官方「重铸≠使用」无 cardUsed,独立事件面原样透传)
+    bus.on('cardRecast', (event) => {
+      this.emitToHuman('game:cardRecast', event.data);
+    });
+
     bus.on('damageTaken', (event) => {
       this.emitToHuman('game:damage', event.data);
     });

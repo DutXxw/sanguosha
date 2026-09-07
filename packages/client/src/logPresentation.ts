@@ -42,7 +42,7 @@ export type LogTone =
   | 'action'
   | 'neutral';
 
-const ACTION_EMOJIS = ['🃏', '✨', '🌟', '🎯', '🗑️', '📋', '🎲'];
+const ACTION_EMOJIS = ['🃏', '✨', '🌟', '🎯', '🗑️', '📋', '🎲', '♻️']; // ♻️=F028 重铸
 const WARN_EMOJIS = ['⚠️', '❌', '⌛', '🚫'];
 
 export function classifyLogTone(entry: string): LogTone {
@@ -166,6 +166,14 @@ export function formatCardUsedLog(
     : d.cardName === '杀' && d.subType === 'thunder' ? '雷杀'
     : d.cardName ?? '';
   return `🃏 ${resolvePlayerLabel(players, d.source)} 使用 ${name}${targets}`;
+}
+
+/** ♻️ 重铸(F028:官方「重铸≠使用」独立事件面,在线/离线双通道 formatter 单源) */
+export function formatCardRecastLog(
+  players: PlayerLabelSource,
+  d: { source?: string; cardName?: string },
+): string {
+  return `♻️ ${resolvePlayerLabel(players, d.source)} 重铸【${d.cardName ?? ''}】`;
 }
 
 /** ⚔️ 伤害(source 缺省=无来源伤害,主语空串沿用既有语义)

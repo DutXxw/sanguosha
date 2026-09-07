@@ -662,6 +662,11 @@ export class GameRoom {
       this.emitToRoom('game:cardUsed', event.data);
     });
 
+    // F028:重铸事件上 wire(官方「重铸≠使用」无 cardUsed,独立事件面原样透传)
+    this.game.getEventBus().on('cardRecast', (event) => {
+      this.emitToRoom('game:cardRecast', event.data);
+    });
+
     this.game.getEventBus().on('damageTaken', (event) => {
       this.emitToRoom('game:damage', event.data);
     });
