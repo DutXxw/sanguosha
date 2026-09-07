@@ -53,6 +53,17 @@ describe('getSkillTargetSpec 技能目标规格', () => {
     expect(spec!.costZones).toEqual(['hand']);
   });
 
+  it('连环(F026):0-2 目标区间轴(0=重铸/1-2=转化),allowSelf 自挂,恰 1 张梅花 cost', () => {
+    const spec = getSkillTargetSpec('lianhuan');
+    expect(spec).toBeDefined();
+    expect(spec!.count).toBe(2); // 上限 2(官方铁索 1-2 目标)
+    expect(spec!.minCount).toBe(0); // 下限 0:解锁"不点目标=重铸"路径
+    expect(spec!.ordered).toBe(false);
+    expect(spec!.allowSelf).toBe(true); // 铁索不在 SELF_TARGET_FORBIDDEN(可自挂)
+    expect(spec!.needCostCards).toBe(1);
+    expect(spec!.costZones).toEqual(['hand']); // 官方「梅花**手牌**」限手牌
+  });
+
   it('无目标规格技能(制衡/苦肉)与未选技能:undefined', () => {
     expect(getSkillTargetSpec('zhiheng')).toBeUndefined();
     expect(getSkillTargetSpec('kuru')).toBeUndefined(); // F021 苦肉:无目标轴,走通用弃牌面

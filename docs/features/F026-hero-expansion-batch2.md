@@ -73,4 +73,5 @@ created: 2026-09-07
 ## 批次进度
 
 - **批1 枭姬（2026-09-08 落地待审）**：equipLost 事件面 4 emit 点（discardCards 咽喉/顺牵/借刀/鬼道卸槽）+ 死亡清场绕行契约 + canTrigger equipLost 分族 holder 过滤 + 孙尚香双技。红先绿后 7 用例（4 触发路径分立红 + 注册面 + 阵亡不触发 + 归属轴），F021「枭姬缺失即红」护栏按自注转正。全仓 996 绿（engine 558/server 226/client 212）+ 四包 typecheck 零错
-- 批2 庞统（连环双模+涅槃限定技+濒死窗 prompt 面+client+AI+art）：待批1 审后开工
+- **批2 庞统（2026-09-08 落地待审）**：连环双模（lianhuan.ts 自定义 handler：0 目标=重铸弃1梅花摸1 / 1-2 目标=转化当铁索过 CardEffectResolver.resolve 真结算链——无懈窗/横置/主卡入堆全继承，蛇矛 asName 同款落账单点无双计入堆）+ 涅槃执行面（Game.askForPeach 濒死本人窗 skillOptions 下发→skillId 应答权威校验→弃三区+hp回3+摸3+markOncePerGame）+ oncePerGame 通用轴（SkillResolver resolve 入口门，整局不复位）+ 濒死窗 AI 三 provider 阶梯（桃>酒>涅槃，损失最小化；Offline/AIResponse wine 轴补齐+酒自救 type 'peach' 映射对齐 Auto 先例）+ SocketResponseProvider useSkill pending 拦截分支（窗外伪造=无效应答）+ client（RespondPanel 发动钮/socketClient 镜像/skillTargeting lianhuan spec minCount 区间轴 0-2/App handleUseSkill 区间门）+ 纹章连环铁锁 + AI 编队价值 6。红先绿后 17 用例（15 红：AC-2 四态分立含负面断言/AC-3 三态/AC-4 四态+伪造拒绝/AC-5 AI 阶梯；2 先绿=负面零副作用契约实现后保持绿）。全仓 **1015 绿**（engine 575/server 226/client 214）+ 四包 typecheck 零错；21→22 护栏两处按 F021 自注转正；引擎消费 shared dist，shared 先于 engine 重建（构建序坑记）
+- **OQ① 时序定案（实现落档）**：不拆窗——涅槃并入濒死者本人窗（askForPeachInDying selfRescue 轴 skillOptions 下发），自救桃/酒/涅槃并存同窗=官方濒死者本人表态位；spec 预案「拆两窗钉顺序」未触发。OQ③ AI v1 定案：濒死阶梯 桃>酒>涅槃（有桃先出桃保留涅槃标记，AC-4③ 钉死），非"无条件发动"——损失最小化即生存优先

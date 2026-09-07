@@ -26,6 +26,12 @@ export interface CardResponse {
    * 合法性(在候选集内)由引擎权威校验,非法/缺省回落确定性兜底。
    */
   chosenCardId?: string;
+  /**
+   * F026 批2:窗内技能应答(涅槃濒死窗)——prompt.skillOptions 携带的技能经 useSkill
+   * action 应答,skillId 透传;合法性(本人窗/持有/限定技未消耗)引擎权威校验,
+   * 伪造/越权 skillId 一律按无效应答处理(V2-A provider 不可信原则)。
+   */
+  skillId?: string;
 }
 
 export interface ResponseProvider {
@@ -74,6 +80,11 @@ export class AutoResponseProvider implements ResponseProvider {
               return { playerId: player.id, type: 'peach', card: player.hand[wineIdx] };
             }
           }
+        }
+        // F026 批2:濒死阶梯末位——无桃无酒才发动窗内技能(涅槃,生存优先留痕;
+        // skillOptions 仅濒死者本人窗携带,他人窗天然不触)
+        if (prompt.skillOptions?.length) {
+          return { playerId: player.id, type: 'none', skillId: prompt.skillOptions[0].skillId };
         }
         return { playerId: player.id, type: 'none' };
       }
@@ -199,7 +210,12 @@ export class ResponseManager {
   // F010 M1 语义②:窗轴差异化——仅濒死者本人的窗追加 wine 轴(官方"对自己
   // 使用",他人不能用酒救人),client 据此不灰酒牌;桃/酒取舍由应答者自定,
   // 合法性(本人轴+真在手)引擎 askForPeach 权威校验。
-  async askForPeachInDying(player: Player, dying: Player, game: Game): Promise<CardResponse> {
+  async askForPeachInDying(
+    player: Player,
+    dying: Player,
+    game: Game,
+    opts?: { skillOptions?: GamePrompt['skillOptions'] },
+  ): Promise<CardResponse> {
     const selfRescue = player.id === dying.id;
     const prompt: GamePrompt = {
       type: 'respondCard',
@@ -207,6 +223,9 @@ export class ResponseManager {
         ? `${dying.name} 濒死，是否使用桃（可用【酒】代替）？`
         : `${dying.name} 濒死，是否使用桃？`,
       cardFilter: { types: selfRescue ? ['peach', 'wine'] : ['peach'] },
+      // F026 批2(OQ① 合并窗):仅濒死者本人窗携带涅槃选项(Game.askForPeach
+      // 权威过滤后下发,资格单源 nirvanaAvailable);client 渲染发动按钮。
+      ...(opts?.skillOptions ? { skillOptions: opts.skillOptions } : {}),
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);

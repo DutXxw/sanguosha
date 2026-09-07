@@ -96,6 +96,20 @@ export class SocketResponseProvider implements ResponseProvider {
       return true;
     }
 
+    // F026 批2:窗内技能应答(涅槃濒死窗)——client 发动按钮发 useSkill action,
+    // pending 拦截转为 skillId 应答透传;合法性(本人窗/持有/限定技未消耗)引擎
+    // 权威校验(Game.askForPeach nirvanaAvailable 复检),此处只编组。分支必须在
+    // 通用手牌应答路径之前(useSkill 无 cardId,通用路径会误解析为 none)。
+    if (action.type === 'useSkill' && action.skillId) {
+      const listed = pending.prompt.skillOptions?.some((s) => s.skillId === action.skillId);
+      pending.resolve({
+        playerId,
+        type: 'none',
+        skillId: listed ? action.skillId : undefined, // 窗外技能伪造=无效应答
+      });
+      return true;
+    }
+
     if (action.type === 'pass' || (!action.cardId && !action.cardIds?.length)) {
       pending.resolve({ playerId, type: 'none' });
       return true;

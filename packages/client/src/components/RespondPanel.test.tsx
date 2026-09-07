@@ -43,6 +43,24 @@ describe('体验优化⑦:响应询问窗 RespondPanel', () => {
     expect(html).toContain('请响应');
     expect(html).not.toContain('需要');
   });
+
+  it('F026 涅槃窗:skillOptions 渲染发动按钮(无选项零渲染=他人窗零变化)', () => {
+    const nirvanaPrompt = prompt({
+      message: '庞统 濒死，是否使用桃（可用【酒】代替）？',
+      cardFilter: { types: ['peach', 'wine'] },
+      skillOptions: [{ skillId: 'nirvana', skillName: '涅槃' }],
+    });
+    const html = renderToString(
+      <RespondPanel prompt={nirvanaPrompt} onGiveUp={() => {}} onUseSkill={() => {}} />,
+    ).replace(/<!-- -->/g, '');
+    expect(html).toContain('发动【涅槃】');
+
+    // 无 onUseSkill 或无 skillOptions:不渲染技能按钮(他人窗/旧协议零变化)
+    const plain = renderToString(
+      <RespondPanel prompt={prompt()} onGiveUp={() => {}} onUseSkill={() => {}} />,
+    ).replace(/<!-- -->/g, '');
+    expect(plain).not.toContain('发动【');
+  });
 });
 
 describe('体验优化⑦:GameToolbar 跳过/放弃分钮', () => {

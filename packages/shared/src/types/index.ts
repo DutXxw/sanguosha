@@ -57,6 +57,12 @@ export interface SkillDefinition {
    * 苦肉/结姻(F021)为声明式首个消费者。
    */
   limitOncePerTurn?: boolean;
+  /**
+   * F026 批2:通用「每局限一次」轴(限定技声明面)——resolve 入口检查通用
+   * oncePerGameSkills 态,占用后整局不复位(nextTurn 不清,与 limitOncePerTurn
+   * 唯一差异)。涅槃(F026)为首个消费者;Game.askForPeach 濒死窗选项下发同键过滤。
+   */
+  limitOncePerGame?: boolean;
 }
 
 /**

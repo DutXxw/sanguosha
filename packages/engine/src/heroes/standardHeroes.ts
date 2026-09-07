@@ -554,6 +554,42 @@ const sunshangxiang: HeroDefinition = {
   ],
 };
 
+// F026 批2:庞统(凤雏)——官方口径 sanguosha.cn hero-detail-36 一手亲读
+// (reviewer 独立复核全中,spec claim ledger 在案)。3 血/蜀/男(reviewer note#1:
+// 官网页未明示血量,标准口径 3 勾玉,AC 钉死)。
+const pangtong: HeroDefinition = {
+  id: 'pangtong',
+  name: '庞统',
+  faction: 'shu',
+  maxHp: 3,
+  gender: 'male',
+  skills: [
+    {
+      id: 'lianhuan',
+      name: '连环',
+      description: '你可以将一张梅花手牌当【铁索连环】使用，或重铸一张梅花手牌',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      // cost 声明面(权威校验在 lianhuan.ts handler 同轴:恰一张梅花**手牌**);
+      // 双模 client 按是否选目标分诊(skillTargeting lianhuan spec 同义):
+      // 无目标=重铸(弃1梅花摸1),1-2 目标=转化当铁索连环
+      cost: [{ type: 'discard', filter: { suit: 'club' }, min: 1, max: 1 }],
+    },
+    {
+      id: 'nirvana',
+      name: '涅槃',
+      description:
+        '限定技，当你处于濒死状态时，你可以弃置你的区域里的所有牌，然后复原你的武将牌，摸三张牌，将体力回复至3点',
+      type: 'passive',
+      // trigger 'enterDying' 无对应 TimingEvent(不进 EventBus 自动结算链)——
+      // 真实执行收口 Game.askForPeach 濒死本人窗(OQ① 合并窗:自救桃/酒/涅槃并存);
+      // 「复原武将牌」子句 v1 无翻面态条件空转(spec 显式声明非缩水,债2 落地后激活)
+      trigger: 'enterDying',
+      limitOncePerGame: true,
+    },
+  ],
+};
+
 const lvmeng: HeroDefinition = {
   id: 'lvmeng',
   name: '吕蒙',
@@ -595,6 +631,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   diaochan,
   huanggai,
   sunshangxiang,
+  pangtong,
   lvmeng,
 ];
 

@@ -26,8 +26,17 @@ export class AIResponseProvider implements ResponseProvider {
       const cardName = this.typeToCardName(requestedType);
       const card = hand.find((c) => c.name === cardName);
       if (card) {
-        return { playerId: player.id, type: requestedType as any, card };
+        // F026 批2:酒自救映射 type 'peach'(引擎 askForPeach 契约=type peach+酒牌,
+        // AutoResponseProvider 同款;裸 'wine' 应答会被引擎权威拒)
+        const responseType = card.name === '酒' ? 'peach' : requestedType;
+        return { playerId: player.id, type: responseType as any, card };
       }
+    }
+
+    // F026 批2:濒死阶梯末位——无桃无酒才发动窗内技能(涅槃;与 AutoResponseProvider
+    // 自救权重同策,损失最小化)
+    if (prompt.skillOptions?.length) {
+      return { playerId: player.id, type: 'none', skillId: prompt.skillOptions[0].skillId };
     }
 
     return { playerId: player.id, type: 'none' };
@@ -38,6 +47,7 @@ export class AIResponseProvider implements ResponseProvider {
       case 'dodge': return '闪';
       case 'peach': return '桃';
       case 'slash': return '杀';
+      case 'wine': return '酒'; // F026 批2:自救窗 wine 轴补齐(与 AutoResponseProvider 对齐)
       default: return type;
     }
   }

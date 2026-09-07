@@ -47,6 +47,12 @@ export interface GamePrompt {
   cards?: PromptCardView[];
   /** operator 6连:chooseFromZone 专用——目标有不可见手牌时提供"随机手牌"选项(HAND_RANDOM_PICK) */
   allowHandPick?: boolean;
+  /**
+   * F026 批2:窗内技能选项(涅槃濒死窗 OQ① 合并窗定案)——respondCard 窗可携带
+   * 可发动技能(引擎已权威过滤:持有+限定技未消耗才下发)。client 渲染发动按钮,
+   * 应答走 useSkill action(skillId),CardResponse.skillId 透传,合法性引擎权威校验。
+   */
+  skillOptions?: Array<{ skillId: string; skillName: string }>;
 }
 
 /** F001 #9 观星:prompt 携带的最小牌面视图(shared 不依赖 engine 的 Card 全量形状) */

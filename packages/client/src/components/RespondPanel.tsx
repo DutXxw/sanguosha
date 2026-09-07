@@ -17,6 +17,8 @@ import type { GamePrompt } from '../socketClient';
 interface RespondPanelProps {
   prompt: GamePrompt;
   onGiveUp: () => void;
+  /** F026 批2:窗内技能发动(涅槃濒死窗)——引擎 skillOptions 权威下发,按序渲染按钮 */
+  onUseSkill?: (skillId: string) => void;
 }
 
 /** cardFilter.types → 中文牌名(引擎 ResponseManager 询问面全集) */
@@ -47,7 +49,7 @@ export function formatNeededCards(cardFilter?: GamePrompt['cardFilter']): string
   return types.map((t) => RESPONSE_CARD_LABELS[t] ?? t).join('/');
 }
 
-export const RespondPanel: React.FC<RespondPanelProps> = ({ prompt, onGiveUp }) => {
+export const RespondPanel: React.FC<RespondPanelProps> = ({ prompt, onGiveUp, onUseSkill }) => {
   const needed = formatNeededCards(prompt.cardFilter);
   return (
     <div className="sg-panel sg-panel--respond">
@@ -58,6 +60,18 @@ export const RespondPanel: React.FC<RespondPanelProps> = ({ prompt, onGiveUp }) 
           需要：【{needed}】— 点击手牌中的对应牌，再点上方「出牌」确认响应
         </div>
       )}
+      {/* F026 批2:窗内技能发动按钮(涅槃濒死窗,自救桃/酒/涅槃并存同窗 OQ① 定案) */}
+      {onUseSkill &&
+        prompt.skillOptions?.map((opt) => (
+          <button
+            key={opt.skillId}
+            className="sg-panel-btn"
+            onClick={() => onUseSkill(opt.skillId)}
+            title={`发动【${opt.skillName}】`}
+          >
+            🔥 发动【{opt.skillName}】
+          </button>
+        ))}
       <button className="sg-panel-btn" onClick={onGiveUp} title="放弃本次响应机会（不作答，流程继续）">
         🚫 放弃响应
       </button>

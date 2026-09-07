@@ -915,6 +915,23 @@ function App() {
     addLogEntry('🚫 放弃响应');
   }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
 
+  // F026 批2:窗内技能发动(涅槃濒死窗 OQ① 合并窗)——useSkill action 被 server
+  // SocketResponseProvider.handleResponse pending 拦截转 skillId 应答(窗外技能
+  // 伪造=无效应答),合法性(本人窗/限定技未消耗)引擎权威校验。
+  const handleRespondSkill = useCallback(
+    (skillId: string) => {
+      const action = { type: 'useSkill' as const, skillId };
+      if (appMode === 'online' && socketClient) {
+        socketClient.emit(action);
+      } else if (appMode === 'offline') {
+        handleOfflineAction(action);
+      }
+      dequeuePrompt();
+      addLogEntry(`🔥 发动窗内技能(${skillId})`);
+    },
+    [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry],
+  );
+
   // operator 6连:选牌窗应答(五谷 chooseFromRevealed / 过拆顺牵 chooseFromZone)。
   // 通道同观星:provider 按 pending prompt 类型分支,cardId(或 HAND_RANDOM_PICK 哨兵)
   // 由引擎权威校验。面板渲染在对局屏 JSX 条件挂载处。
@@ -998,7 +1015,10 @@ function App() {
     // 甲·离间/乙·缔盟:带目标规格技能的前置完整性引导(引擎仍权威校验,此处省一次必败往返)
     const spec = getSkillTargetSpec(selectedSkill);
     if (spec) {
-      if (selectedPlayerIds.length !== spec.count) {
+      // F026 批2:minCount 区间轴(连环 0-2 目标:0=重铸/1-2=转化)——缺省=恰 count
+      // (离间/青囊等既有规格零迁移)
+      const minTargets = spec.minCount ?? spec.count;
+      if (selectedPlayerIds.length < minTargets || selectedPlayerIds.length > spec.count) {
         addLogEntry(`⚠️ ${spec.hint}`);
         return;
       }
@@ -1328,6 +1348,7 @@ function App() {
             <RespondPanel
               prompt={promptQueue[0]}
               onGiveUp={handleGiveUpResponse}
+              onUseSkill={handleRespondSkill}
             />
           )}
           {/* F014:askTarget 选目标窗(雷击)——minTargets>0 才挂载,雌雄 min0/max0 窗

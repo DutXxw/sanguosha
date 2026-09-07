@@ -150,6 +150,14 @@ const ScrollGlyph: React.FC = () => (
   </>
 );
 
+/** F026:庞统——连环铁锁(双环相扣,凤雏连环控场) */
+const ChainLinkGlyph: React.FC = () => (
+  <>
+    <rect x="6" y="18" width="22" height="12" rx="6" fill="none" stroke="currentColor" strokeWidth="3" />
+    <rect x="20" y="18" width="22" height="12" rx="6" fill="none" stroke="currentColor" strokeWidth="3" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -172,6 +180,7 @@ export const HERO_ART: Record<string, React.FC> = {
   ganning: BellGlyph, // 锦帆铃
   huanggai: IronWhipGlyph, // 铁鞭(F021)
   sunshangxiang: XiangjiBow, // 弓腰姬之弓(F021)
+  pangtong: ChainLinkGlyph, // 连环铁锁(F026)
   lvmeng: ScrollGlyph, // 书卷(F021)
   // === 群 ===
   zhangjiao: StaffGlyph, // 黄天九节杖

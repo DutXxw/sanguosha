@@ -8,6 +8,9 @@ export interface SkillTargetSpec {
   name: string;
   /** 需要点选的目标数 */
   count: number;
+  /** F026 批2:目标数下限(缺省=count 即"恰 count"零迁移)——连环 0-2 目标:
+   *  0 目标=重铸,1-2=转化当铁索;handleUseSkill 区间门与引擎双模分诊同义 */
+  minCount?: number;
   /** 是否有序:true=点击序即协议序(如离间 [出杀者,被杀者]) */
   ordered: boolean;
   /** 目标性别过滤(引擎同样权威校验,此处仅前置引导) */
@@ -78,6 +81,19 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     needCostCards: 2,
     costZones: ['hand'],
     hint: '点选一名已受伤的男性角色,再点两张手牌弃置——你与其各回复1点体力(每回合限一次)',
+  },
+  // F026 批2 连环(庞统):双模分诊=目标数(引擎 handler 同轴权威校验)——
+  // 0 目标=重铸(弃1梅花手牌摸1),1-2 目标=转化当铁索连环(可含自己);
+  // minCount=0 解锁"不点目标直接发动"的重铸路径(恰 count 门会堵死它)
+  lianhuan: {
+    name: '连环',
+    count: 2,
+    minCount: 0,
+    ordered: false,
+    allowSelf: true,
+    needCostCards: 1,
+    costZones: ['hand'],
+    hint: '点1张梅花手牌;不点目标=重铸(弃掉摸1张),点1-2名角色(可含自己)=当【铁索连环】横置/重置其武将牌',
   },
 };
 

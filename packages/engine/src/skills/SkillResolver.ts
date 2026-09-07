@@ -27,6 +27,26 @@ export function markOncePerTurn(game: Game, playerId: string, skillId: string): 
   game.setExtraState(ONCE_PER_TURN_KEY, set);
 }
 
+/**
+ * F026 批2:通用「每局限一次」态(限定技轴,债8)——键同 oncePerTurn 家族
+ * `${playerId}:${skillId}`,唯一差异=整局不复位(nextTurn 不清)。
+ * 涅槃为首个消费者;Game.askForPeach 濒死窗选项下发同键过滤(合并窗单源)。
+ */
+export const ONCE_PER_GAME_KEY = 'oncePerGameSkills';
+
+export function markOncePerGame(game: Game, playerId: string, skillId: string): void {
+  const set = new Set<string>(
+    ((game.getExtraState(ONCE_PER_GAME_KEY) as Set<string>) ?? []) as Iterable<string>,
+  );
+  set.add(`${playerId}:${skillId}`);
+  game.setExtraState(ONCE_PER_GAME_KEY, set);
+}
+
+export function isOncePerGameUsed(game: Game, playerId: string, skillId: string): boolean {
+  const set = (game.getExtraState(ONCE_PER_GAME_KEY) as Set<string>) ?? new Set<string>();
+  return set.has(`${playerId}:${skillId}`);
+}
+
 /** 轴0 持有权守卫:发动者武将必须真的拥有此技能。server useSkill 路由不校验
  *  持有者(V2-A provider 不可信)——权威校验收口在引擎 handler,离间/缔盟共用。 */
 export function heroHasSkill(game: Game, player: Player, skillId: string): boolean {
@@ -109,8 +129,11 @@ export class SkillResolver {
     const onceKey = `${player.id}:${skillId}`;
     const onceSet = (game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
     const limitOnce = def.limitOncePerTurn === true;
+    // F026 批2:限定技轴(债8)——整局不复位,与 limitOncePerTurn 同门不同态
+    const limitGame = def.limitOncePerGame === true;
 
     if (limitOnce && onceSet.has(onceKey)) return { executed: false };
+    if (limitGame && isOncePerGameUsed(game, player.id, skillId)) return { executed: false };
 
     const dispatch = async (): Promise<SkillResult> => {
       const customHandler = this.customHandlers.get(skillId);
@@ -122,6 +145,9 @@ export class SkillResolver {
     const result = await dispatch();
     if (limitOnce && result.executed) {
       markOncePerTurn(game, player.id, skillId);
+    }
+    if (limitGame && result.executed) {
+      markOncePerGame(game, player.id, skillId);
     }
     return result;
   }

@@ -8,7 +8,8 @@ import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManage
 import type { ResponseProvider } from '../effects/ResponseManager.js';
 import { registerLijianHandler } from '../skills/lijian.js';
 import { registerDimengHandler } from '../skills/dimeng.js';
-import { ONCE_PER_TURN_KEY } from '../skills/SkillResolver.js';
+import { registerLianhuanHandler, nirvanaAvailable, NIRVANA_SKILL_ID } from '../skills/lianhuan.js';
+import { ONCE_PER_TURN_KEY, markOncePerGame } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
 import type { Card, Player, GameState, DamageInfo, HealInfo, PerformJudgeResult, PlayerConfig } from '../core/types.js';
@@ -114,6 +115,10 @@ export class Game {
 
     // 乙·缔盟:动态成本 X=两名目标手牌数之差,声明式 cost DSL 无此表达——同上注册
     registerDimengHandler(this.skillResolver);
+
+    // F026 批2:连环双模(重铸/转化)——转化须过 CardEffectResolver 真结算链
+    // (无懈窗/横置/入堆继承),声明式 playAs 通道为通知面不落效果,自定义注册
+    registerLianhuanHandler(this.skillResolver);
 
     this.eventBus.on('damageAfter', (event) => {
       this.triggerSkills(event);
@@ -1170,7 +1175,17 @@ export class Game {
     const dying = this.getPlayer(dyingId);
     if (!responder || responder.isDead || !dying) return false;
 
-    const response = await this.responseManager.askForPeachInDying(responder, dying, this);
+    // F026 批2(OQ① 合并窗定案):仅濒死者本人窗扩"发动涅槃"选项——自救桃/酒/涅槃
+    // 并存同窗(官方=濒死者本人表态位),他人窗零变化。资格单源 nirvanaAvailable
+    // (持有+限定技未消耗),下发与执行双路同源,已耗不询(AC-4②)。
+    const nirvanaOption =
+      responderId === dyingId && nirvanaAvailable(this, dying)
+        ? [{ skillId: NIRVANA_SKILL_ID, skillName: '涅槃' }]
+        : undefined;
+
+    const response = await this.responseManager.askForPeachInDying(responder, dying, this, {
+      skillOptions: nirvanaOption,
+    });
     // F001 V2-A 收口(#4 升级后仍单点权威):救命的桃必须真实在"应答者"手中。
     // 原实现对不在手的卡(idx===-1)跳过扣牌但仍 heal+return true,
     // 配合 server provider 跨区找卡可构成濒死无限白嫖链。
@@ -1193,6 +1208,36 @@ export class Game {
       this.cardPile.discardOne(response.card);
       this.heal({ source: responderId, target: dyingId, amount: 1 });
       return true;
+    }
+
+    // F026 批2:涅槃执行面——skillId 应答权威校验(本人窗/恰涅槃技能/资格复检,
+    // 伪造 skillId 一律无效应答走原死亡流,AC-4⑤)。官方流序:弃置区域里所有牌
+    //(手牌+装备区+判定区,discardCards 三区单点)→ 复原武将牌(v1 无翻面态条件
+    // 空转,spec 显式声明非缩水)→ 摸三张 → 体力回复至3点(3-hp 差值,heal 封顶
+    // maxHp 天然保守)。
+    if (
+      response.skillId === NIRVANA_SKILL_ID &&
+      responderId === dyingId &&
+      nirvanaAvailable(this, dying)
+    ) {
+      const zoneIds = [
+        ...dying.hand.map((c) => c.id),
+        ...Object.values(dying.equipment)
+          .filter((c): c is Card => !!c)
+          .map((c) => c.id),
+        ...dying.judgeCards.map((c) => c.id),
+      ];
+      this.discardCards(dyingId, zoneIds);
+      this.heal({ source: dyingId, target: dyingId, amount: 3 - dying.hp });
+      this.drawCards(dyingId, 3);
+      markOncePerGame(this, dyingId, NIRVANA_SKILL_ID);
+      this.eventBus.emit('skillTriggered', {
+        skillId: NIRVANA_SKILL_ID,
+        skillName: '涅槃',
+        player: dyingId,
+        cardsDiscarded: zoneIds.length,
+      });
+      return true; // 濒死脱离:hp=3>0,enterDyingState while 环自然退出
     }
 
     return false;

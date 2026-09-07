@@ -50,6 +50,8 @@ export interface GamePrompt {
   cards?: PromptCardView[];
   /** operator 6连:chooseFromZone 专用——目标有不可见手牌时提供"随机手牌"选项 */
   allowHandPick?: boolean;
+  /** F026 批2:窗内技能选项(涅槃濒死窗)——引擎权威过滤后下发,发动走 useSkill 应答 */
+  skillOptions?: Array<{ skillId: string; skillName: string }>;
 }
 
 export interface GameState {
