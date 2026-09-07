@@ -163,6 +163,22 @@ describe('体验优化⑥批3:对局事件 formatter(两通道共用文案单源
     expect(formatDamageLog(SEATS, { source: 'p2', target: 'p1', amount: 2 })).toBe('⚔️ 张飞 → 刘备 造成 2 点伤害');
     expect(formatDamageLog(SEATS, { target: 'p1', amount: 3 })).toBe('⚔️  → 刘备 造成 3 点伤害');
   });
+  // F028 前哨(002292 属性杀可观测性): 日志面属性可见——使用行 subType 前缀、
+  // 伤害行 element 中文军语(火焰/雷电)。缺省字段回退既有文案(零迁移)。
+  it('使用牌:subType fire/thunder → 火杀/雷杀(属性在日志可辨)', () => {
+    expect(formatCardUsedLog(SEATS, { source: 'p2', cardName: '杀', subType: 'fire', targetIds: ['p1'] })).toBe(
+      '🃏 张飞 使用 火杀 → 刘备',
+    );
+    expect(formatCardUsedLog(SEATS, { source: 'p1', cardName: '杀', subType: 'thunder' })).toBe('🃏 刘备 使用 雷杀');
+  });
+  it('伤害行:element fire/thunder → 火焰/雷电伤害(缺省回退既有文案)', () => {
+    expect(formatDamageLog(SEATS, { source: 'p2', target: 'p1', amount: 2, element: 'fire' })).toBe(
+      '⚔️ 张飞 → 刘备 造成 2 点火焰伤害',
+    );
+    expect(formatDamageLog(SEATS, { target: 'p1', amount: 3, element: 'thunder' })).toBe('⚔️  → 刘备 造成 3 点雷电伤害');
+    // 普通杀/无 element 载荷 → 既有文案不变
+    expect(formatDamageLog(SEATS, { source: 'p2', target: 'p1', amount: 1 })).toBe('⚔️ 张飞 → 刘备 造成 1 点伤害');
+  });
   it('治疗/摸牌/阵亡行主语武将名化', () => {
     expect(formatHealLog(SEATS, { target: 'p1', amount: 1 })).toBe('💚 刘备 回复 1 点体力');
     expect(formatDrawLog(SEATS, { player: 'p2', count: 2 })).toBe('🃏 张飞 摸了 2 张牌');

@@ -7,6 +7,9 @@ export interface Card {
   number: number;
   name: string;
   type: 'basic' | 'trick' | 'equip';
+  /** F028 前哨(002292 属性杀可观测性):军争属性轴(火杀=fire/雷杀=thunder),
+   *  协议面既有(shared Card.subType),client 面补齐——显示层映射火杀/雷杀。 */
+  subType?: string;
 }
 
 export interface RoomPlayer {

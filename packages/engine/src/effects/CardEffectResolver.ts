@@ -140,6 +140,9 @@ export class CardEffectResolver {
       cardId: card.id,
       cardName: card.name,
       cardType: card.type,
+      // F028 前哨(002292 属性杀可观测性):subType 上事件面(GameRoom 原样透传 wire,
+      // client 日志消费火杀/雷杀)。普通杀/锦囊 immediate/delay 等缺省字段=undefined。
+      subType: card.subType,
       targetIds: targets.map((t) => t.id),
     });
 

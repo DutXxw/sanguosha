@@ -63,10 +63,22 @@ export const isCardAllowed = (
 /**
  * 批④(体验优化④):牌面悬停 tooltip 文案。
  * 单源=engine cardText 表;未知名/背面卡回退 undefined → 不渲染 data-tip 静默降级。
+ * F028 前哨(002292 属性杀可观测性):subType fire/thunder → 分派「火杀/雷杀」条目,
+ * 属性伤害语义可见;其余牌按 name 查表不变。
  */
 export const cardTipOf = (card: CardType): string | undefined => {
   if (card.name === 'card_back') return undefined;
+  if (card.subType === 'fire' && card.name === '杀') return getCardDescription('火杀');
+  if (card.subType === 'thunder' && card.name === '杀') return getCardDescription('雷杀');
   return getCardDescription(card.name);
+};
+
+/** 属性杀牌面名(官方牌名即火【杀】/雷【杀】)。引擎规则面 name='杀' 不动(杀限计数
+ * 按名轴不受扰),仅显示层映射;非杀牌 subType(trick 的 immediate/delay)零扰。 */
+export const cardDisplayNameOf = (card: CardType): string => {
+  if (card.name === '杀' && card.subType === 'fire') return '火杀';
+  if (card.name === '杀' && card.subType === 'thunder') return '雷杀';
+  return card.name;
 };
 
 export const Card: React.FC<CardProps> = ({
@@ -118,7 +130,7 @@ export const Card: React.FC<CardProps> = ({
       {/* F019 批1:程序化牌面图(注册表未命中返回 null,布局不破降级纯文字) */}
       <CardArt name={card.name} />
       <div className="sg-card__name">
-        {card.name}
+        {cardDisplayNameOf(card)}
       </div>
       <div className="sg-card__type">
         {card.type}

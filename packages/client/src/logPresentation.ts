@@ -154,20 +154,29 @@ export function formatPhaseLog(
  *  透传零裁剪),早期「离线无此字段」系夹具窄对象假设,非 wire 实证) */
 export function formatCardUsedLog(
   players: PlayerLabelSource,
-  d: { source?: string; cardName?: string; targetIds?: string[] },
+  d: { source?: string; cardName?: string; subType?: string; targetIds?: string[] },
 ): string {
   const targets = d.targetIds?.length
     ? ` → ${d.targetIds.map((id) => resolvePlayerLabel(players, id)).join(', ')}`
     : '';
-  return `🃏 ${resolvePlayerLabel(players, d.source)} 使用 ${d.cardName ?? ''}${targets}`;
+  // F028 前哨(002292 属性杀可观测性):subType fire/thunder → 火杀/雷杀;
+  // 其余(trick immediate/delay、缺省)零迁移
+  const name =
+    d.cardName === '杀' && d.subType === 'fire' ? '火杀'
+    : d.cardName === '杀' && d.subType === 'thunder' ? '雷杀'
+    : d.cardName ?? '';
+  return `🃏 ${resolvePlayerLabel(players, d.source)} 使用 ${name}${targets}`;
 }
 
-/** ⚔️ 伤害(source 缺省=无来源伤害,主语空串沿用既有语义) */
+/** ⚔️ 伤害(source 缺省=无来源伤害,主语空串沿用既有语义)
+ *  F028 前哨:element fire/thunder → 火焰/雷电伤害军语;缺省回退「点伤害」不变。 */
 export function formatDamageLog(
   players: PlayerLabelSource,
-  d: { source?: string; target?: string; amount?: number },
+  d: { source?: string; target?: string; amount?: number; element?: string },
 ): string {
-  return `⚔️ ${resolvePlayerLabel(players, d.source)} → ${resolvePlayerLabel(players, d.target)} 造成 ${d.amount ?? 0} 点伤害`;
+  const elementWord =
+    d.element === 'fire' ? '火焰' : d.element === 'thunder' ? '雷电' : '';
+  return `⚔️ ${resolvePlayerLabel(players, d.source)} → ${resolvePlayerLabel(players, d.target)} 造成 ${d.amount ?? 0} 点${elementWord}伤害`;
 }
 
 // ── 判定可见性批(operator 2026-09-05 07:04 上报「没有判定阶段?判定牌没生效」) ──

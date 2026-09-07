@@ -167,6 +167,41 @@ describe('F010 批4 属性杀·结算语义(真实牌堆卡全链)', () => {
     expect(prompts.filter((x) => x.types?.includes('dodge')).length).toBe(1); // 不免疫
   });
 
+  // F028 前哨(operator 002292 属性杀可观测性):cardUsed 载荷契约——subType 上
+  // 事件面(GameRoom 原样透传 wire,client 日志/动画消费)。普通杀与转化杀
+  // (subType 缺省)同契约钉:缺省=undefined 字段不上报误导。
+  it('cardUsed 事件载荷携带 subType(火杀=fire),普通杀不带误导字段', async () => {
+    // 杀限一回合一张(slashUsedThisTurn)——两张腿各用独立 game,共用收集器形状
+    const collect = (g: Game) => {
+      const seen: Array<Record<string, unknown>> = [];
+      g.getEventBus().on('cardUsed', (e) => seen.push(e.data as Record<string, unknown>));
+      return seen;
+    };
+    const { provider } = makeNoneProvider();
+
+    // 火杀腿
+    const g1 = makeStartedGame();
+    const seen1 = collect(g1);
+    const fs = deckSlash('heart', 4, 'fire');
+    setupHands(g1, { p1: [fs] });
+    g1.setResponseProvider(provider);
+    await g1.useCard('p1', fs.id, ['p2']);
+    expect(seen1.length).toBe(1);
+    expect(seen1[0].subType).toBe('fire');
+    expect(seen1[0].cardName).toBe('杀');
+
+    // 普通杀腿(subType 显式 undefined=name='杀' 的普通形态)
+    const g2 = makeStartedGame();
+    const seen2 = collect(g2);
+    const normal = deckSlash('club', 6, 'thunder');
+    (normal as { subType?: string }).subType = undefined;
+    setupHands(g2, { p1: [normal] });
+    g2.setResponseProvider(provider);
+    await g2.useCard('p1', normal.id, ['p2']);
+    expect(seen2.length).toBe(1);
+    expect(seen2[0].subType).toBeUndefined();
+  });
+
   it('雷杀×铁索:thunder 传导(传导发生即元素轴行为证明)+全体解除', async () => {
     const p3 = game.getPlayer('p3')!;
     p2.isChained = true;

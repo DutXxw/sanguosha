@@ -301,7 +301,8 @@ function App() {
               // F009 批1:动画入队(wire 实含 targetIds——spec 通道事实修正案,批1 不消费)
               setCardAnim((s) => enqueueCardUsed(s, d));
             } else if (ev.event === 'game:damage') {
-              addLogEntry(formatDamageLog(playersRef.current, ev.data as { source?: string; target?: string; amount?: number }));
+              // F028 前哨:element 上 wire(engine damage emit 既有),日志显示火焰/雷电伤害
+              addLogEntry(formatDamageLog(playersRef.current, ev.data as { source?: string; target?: string; amount?: number; element?: string }));
               // F020:掉血动画入队(离线 poll 接线点——与在线 handler 各自接线
               // 调同一纯函数,F009/F011/F013 双点先例;缺字段恒等返回安全)
               setDamageAnim((s) => enqueueDamage(s, ev.data as DamageAnimPayload));

@@ -10,10 +10,12 @@
  */
 
 /** game:cardUsed wire 载荷(双通道一致含 targetIds——F009 spec 通道事实修正案;
- *  批1 只消费 source/cardName,targetIds 留给批2 箭头) */
+ *  批1 只消费 source/cardName,targetIds 留给批2 箭头)
+ *  F028 前哨:subType 上 wire(engine emit 原样透传),日志面消费火杀/雷杀。 */
 export interface CardUsedPayload {
   source?: string;
   cardName?: string;
+  subType?: string;
   targetIds?: string[];
 }
 

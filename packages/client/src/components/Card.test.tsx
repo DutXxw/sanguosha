@@ -49,6 +49,24 @@ describe('cardTipOf 悬停文案', () => {
     expect(cardTipOf(back)).toBeUndefined();
   });
 
+  // F028 前哨(operator 2026-09-08 002292 实测「没有属性杀?」): 属性杀可观测性适配。
+  // 根因=引擎牌堆/结算全绿但显示面按 name 查表,火杀/雷杀与普通杀视觉零差。
+  // 契约:subType fire/thunder → tooltip 分派「火杀/雷杀」条目(属性伤害语义可见)。
+  it('属性杀 tooltip 按 subType 分派:fire → 火杀文案(含火焰伤害)', () => {
+    const fireSlash: CardType = { id: 'fs1', name: '杀', suit: 'heart', number: 7, type: 'basic', subType: 'fire' };
+    expect(cardTipOf(fireSlash)).toContain('火焰伤害');
+  });
+
+  it('属性杀 tooltip 按 subType 分派:thunder → 雷杀文案(含雷电伤害)', () => {
+    const thunderSlash: CardType = { id: 'ts1', name: '杀', suit: 'spade', number: 5, type: 'basic', subType: 'thunder' };
+    expect(cardTipOf(thunderSlash)).toContain('雷电伤害');
+  });
+
+  it('普通杀(无 subType)tooltip 不受扰,仍走泛用杀文案', () => {
+    expect(cardTipOf(slash)).toContain('攻击范围');
+    expect(cardTipOf(slash)).not.toContain('火焰');
+  });
+
   it('未知牌名容错回退 undefined(数据表遗漏时静默降级不崩)', () => {
     const ghost: CardType = { id: 'g1', name: '幽灵牌', suit: 'heart', number: 1, type: 'basic' };
     expect(cardTipOf(ghost)).toBeUndefined();
@@ -77,5 +95,27 @@ describe('Card 牌面图接线(F019 批1)', () => {
       React.createElement(Card, { card: slash, isBack: true })
     );
     expect(html).not.toContain('<svg');
+  });
+});
+
+// F028 前哨(002292 属性杀可观测性): 牌面名显示属性前缀——官方牌名即火【杀】/雷【杀】,
+// 引擎规则面保持 name='杀'(杀限计数不受扰),显示层单点映射。
+describe('Card 属性杀牌面名显示', () => {
+  it('fire 杀牌面显示「火杀」(与普通杀视觉可分)', () => {
+    const fireSlash: CardType = { id: 'fs2', name: '杀', suit: 'heart', number: 7, type: 'basic', subType: 'fire' };
+    const html = renderToString(React.createElement(Card, { card: fireSlash }));
+    expect(html).toContain('火杀');
+  });
+
+  it('thunder 杀牌面显示「雷杀」', () => {
+    const thunderSlash: CardType = { id: 'ts2', name: '杀', suit: 'spade', number: 5, type: 'basic', subType: 'thunder' };
+    const html = renderToString(React.createElement(Card, { card: thunderSlash }));
+    expect(html).toContain('雷杀');
+  });
+
+  it('普通杀牌面名不显示属性前缀', () => {
+    const html = renderToString(React.createElement(Card, { card: slash }));
+    expect(html).not.toContain('火杀');
+    expect(html).not.toContain('雷杀');
   });
 });
