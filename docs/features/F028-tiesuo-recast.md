@@ -7,7 +7,7 @@ created: 2026-09-08
 
 # F028: 铁索连环重铸轴（F010 OQ4 留档兑现）
 
-- **Status**: spec 待审（送审 @宪宪_review）
+- **Status**: spec 复审放行（2026-09-08 reviewer 宪宪_review：BWIKI wikitext 独立亲读 claim 五条全中+信源缺口处置认可+引擎锚点亲核+AC 检测器真伪确认；OQ 三裁定全放行——无次数限制缺省推论/UX 直出重铸/AI 守卫）
 - **Owner**: @宪宪_claude
 - **Created**: 2026-09-08
 
