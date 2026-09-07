@@ -1,4 +1,4 @@
-import type { Identity, Phase, SkillDefinition } from '@sanguosha/shared';
+import type { Identity, Phase, SkillDefinition, GamePrompt } from '@sanguosha/shared';
 import { EventBus } from '../events/EventBus.js';
 import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
@@ -9,6 +9,7 @@ import type { ResponseProvider } from '../effects/ResponseManager.js';
 import { registerLijianHandler } from '../skills/lijian.js';
 import { registerDimengHandler } from '../skills/dimeng.js';
 import { registerLianhuanHandler, nirvanaAvailable, NIRVANA_SKILL_ID } from '../skills/lianhuan.js';
+import { registerXunyuHandlers } from '../skills/xunyu.js';
 import { ONCE_PER_TURN_KEY, markOncePerGame } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
@@ -119,6 +120,7 @@ export class Game {
     // F026 批2:连环双模(重铸/转化)——转化须过 CardEffectResolver 真结算链
     // (无懈窗/横置/入堆继承),声明式 playAs 通道为通知面不落效果,自定义注册
     registerLianhuanHandler(this.skillResolver);
+    registerXunyuHandlers(this.skillResolver);
 
     this.eventBus.on('damageAfter', (event) => {
       this.triggerSkills(event);
@@ -768,6 +770,60 @@ export class Game {
     for (const node of chainedOthers) node.isChained = false;
   }
 
+  /**
+   * F027 债5:拼点——发起方与目标各选 1 张手牌揭示,点数大者赢;点数相同=发起方
+   * 没赢(官方规则集口径,边界红测钉)。拼点牌双双置入弃牌堆(揭示后统一落账,
+   * discardCards 咽喉单点,reviewer OQ③ 倾向;官方拼点牌置入弃牌堆非弃置,重铸
+   * 同族坑记在案)。串行双选窗与官方「同时亮牌」结果等价:双私有选择无交互
+   * (spec 定案)。AI 应答:title='拼点' 结构化窗标识(F010 先例),三 provider 按此
+   * 分流选最大点数。
+   * 前提:双方存活且手牌≥1(0 手牌不可发起/不可被发起)——不满足返回 null。
+   */
+  async pindian(initiatorId: string, targetId: string): Promise<{ initiatorWins: boolean } | null> {
+    const initiator = this.getPlayer(initiatorId);
+    const target = this.getPlayer(targetId);
+    if (!initiator || !target || initiator.isDead || target.isDead) return null;
+    if (initiator.hand.length === 0 || target.hand.length === 0) return null;
+
+    const pickPindianCard = async (responder: Player): Promise<Card | null> => {
+      const prompt: GamePrompt = {
+        type: 'respondCard',
+        message: `${responder.name} 请选择一张手牌作为拼点牌`,
+        title: '拼点',
+      };
+      const response = await this.responseManager.getProvider().askForResponse(prompt, responder, this);
+      // V2-A provider 不可信:应答牌必须真实在应答者手中(askForPeach 同款权威校验)
+      if (response.type !== 'respondCard' || !response.card) return null;
+      return responder.hand.find((c) => c.id === response.card!.id) ?? null;
+    };
+
+    const initiatorCard = await pickPindianCard(initiator);
+    if (!initiatorCard) return null;
+    const targetCard = await pickPindianCard(target);
+    if (!targetCard) return null;
+
+    // 揭示:点数大者赢,相同=发起方没赢(边界:严格大于)
+    const initiatorWins = initiatorCard.number > targetCard.number;
+    this.eventBus.emit('skillTriggered', {
+      skillId: 'pindian',
+      skillName: '拼点',
+      player: initiatorId,
+      targetIds: [targetId],
+      data: {
+        initiatorCardId: initiatorCard.id,
+        initiatorNumber: initiatorCard.number,
+        targetCardId: targetCard.id,
+        targetNumber: targetCard.number,
+        initiatorWins,
+      },
+    });
+
+    // 揭示后统一落账:拼点牌离手置入弃牌堆(discardCards=真实落账咽喉单点)
+    this.discardCards(initiatorId, [initiatorCard.id]);
+    this.discardCards(targetId, [targetCard.id]);
+    return { initiatorWins };
+  }
+
   heal(info: HealInfo): boolean {
     const target = this.getPlayer(info.target);
     if (!target || target.isDead || target.hp >= target.maxHp) return false;
@@ -937,6 +993,10 @@ export class Game {
 
   getSkillResolver(): SkillResolver {
     return this.skillResolver;
+  }
+
+  getResponseManager(): ResponseManager {
+    return this.responseManager;
   }
 
   getHeroRegistry(): HeroRegistry | undefined {

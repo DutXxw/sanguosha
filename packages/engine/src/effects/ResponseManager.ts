@@ -3,7 +3,9 @@ import type { Player, Card } from '../core/types.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt } from '@sanguosha/shared';
 
-export type ResponseType = 'dodge' | 'peach' | 'slash' | 'nullify' | 'none';
+// F027:'respondCard'=拼点选牌窗应答(title='拼点' 结构化窗标识,Game.pindian 权威校验
+// 同值;通用选牌窗不误触——各窗按 title/cardFilter 分流映射)
+export type ResponseType = 'dodge' | 'peach' | 'slash' | 'nullify' | 'none' | 'respondCard';
 
 export interface CardResponse {
   playerId: string;
@@ -42,6 +44,12 @@ export class AutoResponseProvider implements ResponseProvider {
   async askForResponse(prompt: GamePrompt, player: Player, _game: Game): Promise<CardResponse> {
     switch (prompt.type) {
       case 'respondCard': {
+      // F027:拼点窗(title 结构化标识)——选最大点数手牌(官方关键卡「点数大的牌」,
+      // 三 provider 一致性,AC-5)
+      if (prompt.title === '拼点') {
+        const best = player.hand.reduce<Card | null>((acc, c) => (!acc || c.number > acc.number ? c : acc), null);
+        if (best) return { playerId: player.id, type: 'respondCard', card: best };
+      }
         // F010 批2:火攻弃牌窗(types:['all']+suits 同花色轴)——AI 使用者有同花色
         // 手牌即弃(1点火焰伤害换1牌,进攻面对敌方纯赚;现存窗中唯火攻带 suits 轴,
         // 贯石斧/鬼才的 ['all'] 窗不带,天然不误触)。

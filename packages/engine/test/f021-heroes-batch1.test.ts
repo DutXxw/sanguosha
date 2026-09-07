@@ -58,9 +58,9 @@ async function castSkill(
 
 describe('F021 AC-1:三将注册面', () => {
   it('标准池 18→21,新将 id 全局唯一(F026 批2 庞统入池后 22,护栏按自注转正)', () => {
-    expect(STANDARD_HEROES.length).toBe(22);
+    expect(STANDARD_HEROES.length).toBe(23);
     const ids = STANDARD_HEROES.map((h) => h.id);
-    expect(new Set(ids).size).toBe(22);
+    expect(new Set(ids).size).toBe(23);
   });
 
   it('黄盖:吴 4血 男,苦肉技能', () => {

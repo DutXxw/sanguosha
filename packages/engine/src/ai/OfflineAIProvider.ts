@@ -12,6 +12,12 @@ export class OfflineAIProvider implements ResponseProvider {
   }
 
   async askForResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
+      // F027:拼点窗(title 结构化标识)——选最大点数手牌(官方关键卡「点数大的牌」,
+      // 三 provider 一致性,AC-5)
+      if (prompt.title === '拼点') {
+        const best = player.hand.reduce<Card | null>((acc, c) => (!acc || c.number > acc.number ? c : acc), null);
+        if (best) return { playerId: player.id, type: 'respondCard', card: best };
+      }
     const { cardFilter } = prompt;
     if (!cardFilter?.types?.length) {
       return { playerId: player.id, type: 'none' };

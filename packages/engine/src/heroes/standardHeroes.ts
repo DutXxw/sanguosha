@@ -610,6 +610,41 @@ const lvmeng: HeroDefinition = {
   ],
 };
 
+// F027:荀彧(魏/3血/男)——驱虎(限一次拼点)+节命(受伤令一名角色摸至X张)。
+// 双官方源一手亲读(sanguosha.cn hero-detail-35 + x.sanguosha.com hero/36,
+// reviewer 独立复核全中);执行面在 skills/xunyu.ts(Game.pindian 债5 机制单点)。
+const xunyu: HeroDefinition = {
+  id: 'xunyu',
+  name: '荀彧',
+  faction: 'wei',
+  maxHp: 3,
+  gender: 'male',
+  skills: [
+    {
+      id: 'quihu',
+      name: '驱虎',
+      description: '出牌阶段限一次，你可以与一名体力值大于你的角色拼点。若你赢，该角色对其攻击范围内你选择的一名角色造成1点伤害；若你没赢，该角色对你造成1点伤害',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      // F021 限一次声明式轴(resolve 入口门+成功收口,handler 零手动标记);
+      // 无 cost——拼点牌在效果面 Game.pindian 串行双选窗权威选出
+      limitOncePerTurn: true,
+      effect: [],
+    },
+    {
+      id: 'jieming',
+      name: '节命',
+      description: '当你受到1点伤害后，你可以令一名角色将手牌摸至X张（X为其体力上限且最多为5）',
+      type: 'passive',
+      trigger: 'damageAfter',
+      // 「每当」逐点(v1 裁定 1):N 点伤害=N 次窗;自动必发+目标=手牌最少存活角色
+      // (官网玩法提示②「节命牌少的队友扩大收益」);执行面=自定义 handler
+      // (动态 drawTo 补齐+目标策略,声明式 drawCards 恒值轴不可表达)
+      effect: [],
+    },
+  ],
+};
+
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
@@ -633,6 +668,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   sunshangxiang,
   pangtong,
   lvmeng,
+  xunyu,
 ];
 
 export function getHeroById(id: string): HeroDefinition | undefined {

@@ -158,6 +158,16 @@ const ChainLinkGlyph: React.FC = () => (
   </>
 );
 
+// F027 荀彧驱虎:羽扇挥虎意——斜置羽扇骨+三道虎纹(王佐谋士的驱策象)
+const TigerFanGlyph: React.FC = () => (
+  <>
+    <path d="M14 34 L34 12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    <path d="M10 22 Q22 20 30 8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M16 27 Q26 24 34 13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M12 16 Q20 15 26 5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -181,6 +191,7 @@ export const HERO_ART: Record<string, React.FC> = {
   huanggai: IronWhipGlyph, // 铁鞭(F021)
   sunshangxiang: XiangjiBow, // 弓腰姬之弓(F021)
   pangtong: ChainLinkGlyph, // 连环铁锁(F026)
+  xunyu: TigerFanGlyph, // 驱虎羽扇(F027)
   lvmeng: ScrollGlyph, // 书卷(F021)
   // === 群 ===
   zhangjiao: StaffGlyph, // 黄天九节杖

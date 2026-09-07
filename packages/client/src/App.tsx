@@ -815,6 +815,12 @@ function App() {
         addLogEntry(`⚠️ ${skillSpec.name}:目标须为已受伤角色`);
         return;
       }
+      // F027 驱虎:hpHigherThanSelf 前置镜像——体力≤自己的目标不可选(引擎同轴权威校验兜底)
+      const selfPlayer = players.find((p) => p.id === myPlayerId);
+      if (skillSpec.hpHigherThanSelf && selfPlayer && target.hp <= selfPlayer.hp) {
+        addLogEntry(`⚠️ ${skillSpec.name}:目标体力值须大于你`);
+        return;
+      }
       setSelectedPlayers(applySkillTargetPick(selectedPlayerIds, targetId, skillSpec.count));
       return;
     }

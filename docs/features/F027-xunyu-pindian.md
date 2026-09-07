@@ -75,6 +75,11 @@ created: 2026-09-08
 - 翻面回合流（债2）曹仁据守/曹丕放逐；cannotBeTarget（债4）/循环判定（债6）/伤害转移（债7）
 - 拼点技能联动（督战/谗言等衍生技不在池）
 
+## 批次进度
+
+- **批1 全量落地（2026-09-08，待审）**：`Game.pindian` 机制单点（串行双选窗 respondCard+title='拼点' 结构化标识/揭示后统一落账 discardCards 咽喉/相同=发起方没赢边界/0 手牌前提门 null）+ `skills/xunyu.ts` 双 handler（驱虎五轴：持有/回合存活/恰1目标 hp>自己+有手牌/自己有手牌+limitOncePerTurn 声明式轴自动门；赢面二次选目标 chooseTarget 窗候选=isInRange 权威、越权 fail-closed 无伤害落定；**伤害 source=拼点对手非荀彧**；节命：damageAfter holder 族零改 canTrigger+每当逐点循环+目标=手牌最少存活角色座位序平手+X=min(maxHp,5) 补齐语义+零效果点留痕）+ 荀彧注册（wei/3血/男）+ 三 provider 拼点分支（Auto/Offline/AIResponse 选最大点数，**ResponseType 扩 'respondCard' 显式应答类型**+SocketResponseProvider title 映射）+ AIDecisionEngine 驱虎分支（无 cost 技显式分支：有手牌+存在 hp>自己有手牌角色，v1 取座位序第一）+ server lineup xunyu:5 + client（HeroArt TigerFanGlyph 双向护栏自动扩容/skillTargeting quihu spec **hpHigherThanSelf 新轴**前置镜像/App 点击门）。红先绿后 21 用例（engine 20+client 1）：红轮 **19/20 红**（1 先绿=前提门负面契约），绿轮全绿。护栏转正 3 处（22→23，F021 自注先例）。全仓 **1036 绿**（engine 595/server 226/client 215）+ 四包 typecheck 零错。
+- **构建序坑记二现**：shared→engine→client 构建序（client 消费 engine dist——xunyu 未入 dist 时 HeroArt 反向护栏误红）；shared dist 协议面（GamePrompt.skillOptions）未扩——拼点窗零 shared 改动，title 复用既有字段。
+
 ## 坑记 / 风险
 
 - 拼点双选窗协议面：串行选牌（先发起方后目标）与官方「同时亮牌」结果等价（双私有选择无交互），但 client 文案须如实呈现「选拼点牌」非「响应出牌」——respondCard 复用时 prompt 文案轴要区分，防 UI 语义误导

@@ -1,5 +1,5 @@
 import type { ResponseProvider, CardResponse } from '../effects/ResponseManager.js';
-import type { Player } from '../core/types.js';
+import type { Player, Card } from '../core/types.js';
 import type { GamePrompt } from '@sanguosha/shared';
 import type { Game } from '../core/Game.js';
 
@@ -14,6 +14,12 @@ export class AIResponseProvider implements ResponseProvider {
   }
 
   private async chooseResponse(prompt: GamePrompt, player: Player): Promise<CardResponse> {
+      // F027:拼点窗(title 结构化标识)——选最大点数手牌(官方关键卡「点数大的牌」,
+      // 三 provider 一致性,AC-5)
+      if (prompt.title === '拼点') {
+        const best = player.hand.reduce<Card | null>((acc, c) => (!acc || c.number > acc.number ? c : acc), null);
+        if (best) return { playerId: player.id, type: 'respondCard', card: best };
+      }
     const { cardFilter } = prompt;
 
     if (!cardFilter?.types?.length) {

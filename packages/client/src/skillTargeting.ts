@@ -17,6 +17,8 @@ export interface SkillTargetSpec {
   gender?: 'male' | 'female';
   /** 华佗②:目标须已受伤(青囊;引擎 injured 轴同源权威校验,此处仅前置引导) */
   injured?: boolean;
+  /** F027 驱虎:目标体力值须>自己(引擎 handler 轴2 同源权威校验,此处仅前置引导) */
+  hpHigherThanSelf?: boolean;
   /** 华佗②附:允许选自己(青囊自救;缺省排除自己=离间/缔盟「其他角色」语义) */
   allowSelf?: boolean;
   /** 需要先点选的 cost 手牌数(0=无 cost 选牌;与 dynamicCost 互斥,静态值) */
@@ -94,6 +96,16 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     needCostCards: 1,
     costZones: ['hand'],
     hint: '点1张梅花手牌;不点目标=重铸(弃掉摸1张),点1-2名角色(可含自己)=当【铁索连环】横置/重置其武将牌',
+  },
+  // F027 驱虎(荀彧):恰 1 目标,体力值>自己(引擎 handler 轴2 同源权威校验兜底);
+  // 拼点牌在效果面 Game.pindian 串行窗权威选出,本 spec 零 cost 选牌轴
+  quihu: {
+    name: '驱虎',
+    count: 1,
+    ordered: false,
+    hpHigherThanSelf: true,
+    needCostCards: 0,
+    hint: '选择一名体力值大于你的角色拼点:你赢,其攻击范围内你选的一名角色受1点伤害;你没赢,其对你造成1点伤害(每回合限一次)',
   },
 };
 

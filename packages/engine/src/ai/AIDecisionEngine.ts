@@ -78,6 +78,17 @@ export class AIDecisionEngine {
 
     for (const skill of hero.skills) {
       if (skill.type !== 'active' && skill.type !== 'limited') continue;
+      // F027:驱虎——无 cost 技(拼点牌在效果面 Game.pindian 串行窗权威选出),
+      // 下方 cost 门会跳过——显式分支:有手牌(拼点前提)+存在体力>自己且有手牌
+      // 的存活角色才发动(AC-5「无手牌不发动」+目标门遵守;目标 v1 取座位序第一)
+      if (skill.id === 'quihu') {
+        if (player.hand.length === 0) continue;
+        const quihuTargets = this.game
+          .getAlivePlayers()
+          .filter((p) => p.id !== player.id && p.hp > player.hp && p.hand.length > 0);
+        if (quihuTargets.length === 0) continue;
+        return { type: 'useSkill', skillId: 'quihu', targetIds: [quihuTargets[0].id] };
+      }
       if (!skill.cost || skill.cost.length === 0) continue;
 
       if (skill.id === 'zhiheng' && zhihengUsed) continue;

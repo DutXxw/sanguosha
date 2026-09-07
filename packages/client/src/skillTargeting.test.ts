@@ -98,6 +98,16 @@ describe('resolveSkillCostCount cost 牌数求值(乙·缔盟动态轴)', () => 
     expect(resolveSkillCostCount(rende, [])).toBe(0);
     expect(resolveSkillCostCount(rende, [2, 5])).toBe(0);
   });
+
+  it('驱虎(F027):恰 1 目标+hpHigherThanSelf 轴+零 cost 选牌(拼点牌在引擎串行窗选出)', () => {
+    const quihu = getSkillTargetSpec('quihu')!;
+    expect(quihu.count).toBe(1);
+    expect(quihu.hpHigherThanSelf).toBe(true);
+    expect(quihu.needCostCards).toBe(0);
+    expect(resolveSkillCostCount(quihu, [])).toBe(0);
+    // 拼点窗协议:F027 拼点选牌不复用本 spec——respondCard 窗 title='拼点' 独立呈现
+    expect(quihu.ordered).toBe(false);
+  });
 });
 
 describe('applySkillTargetPick 有序选区推演', () => {

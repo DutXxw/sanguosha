@@ -134,7 +134,11 @@ export class SocketResponseProvider implements ResponseProvider {
     const prompt = pending.prompt;
     let responseType: CardResponse['type'] = 'none';
 
-    if (prompt.cardFilter?.types?.includes('dodge')) {
+    // F027 拼点窗:无 cardFilter,按 title 结构化标识映射显式应答类型(Game.pindian
+    // 权威校验 type==='respondCard'+牌在应答者手中)
+    if (prompt.title === '拼点') {
+      responseType = 'respondCard';
+    } else if (prompt.cardFilter?.types?.includes('dodge')) {
       responseType = 'dodge';
     } else if (prompt.cardFilter?.types?.includes('slash')) {
       responseType = 'slash';
