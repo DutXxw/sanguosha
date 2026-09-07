@@ -538,7 +538,19 @@ const sunshangxiang: HeroDefinition = {
         { type: 'heal', value: 1, targetFrom: 'self' },
       ],
     },
-    // 枭姬(失去装备区牌时摸2)待装备失去事件面(F021 spec 机制债 #3,二期)
+    // F026 债3:枭姬落地(装备失去事件面 equipLost)。官方口径(sanguosha.cn
+    // hero-detail-25 亲读):「当你失去装备区里的一张牌时，你可以摸两张牌」。
+    // v1「可以」自动必发(闭月家族先例留痕);官网玩法提示「主动替换装备…枭姬
+    // 摸牌爆发」=替换触发实锤。持有者过滤在 canTrigger equipLost 分族
+    // (damageAfter/judgeAfter 同构),触发面=f026-xiaoji.test.ts 分立路径钉。
+    {
+      id: 'xiaoji',
+      name: '枭姬',
+      description: '当你失去装备区里的一张牌时，你可以摸两张牌',
+      type: 'passive',
+      trigger: 'equipLost',
+      effect: [{ type: 'drawCards', count: 2 }],
+    },
   ],
 };
 

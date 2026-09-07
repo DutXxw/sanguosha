@@ -26,6 +26,7 @@ export type TimingEvent =
   | 'discardAfter'
   | 'equipBefore'
   | 'equipAfter'
+  | 'equipLost' // F026 债3:装备失去事件面(枭姬「当你失去装备区里的一张牌时」)
   | 'judgeBefore'
   | 'judgeAfter'
   | 'skillTriggered'

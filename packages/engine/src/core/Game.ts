@@ -145,6 +145,13 @@ export class Game {
       this.triggerSkills(event);
     });
 
+    // F026 债3:equipLost 挂载——枭姬可达的前提(闭月 phase 挂载同族教训:事件面
+    // 不挂载则触发型技能静默不触发)。持有者过滤收 canTrigger 分族模式
+    // (damageAfter「被打者本人」/judgeAfter「判定者本人」同构)。
+    this.eventBus.on('equipLost', (event) => {
+      this.triggerSkills(event);
+    });
+
     // V2-D:延时锦囊结算的驱动从 phaseStart:'judge' 事件监听改为回合装配显式调用
     // (beginPlayerTurn → handleDelayedTricks)。原监听在真实对局流中永不触发——
     // beginPlayerTurn 直接 jumpTo('play') 跳过 judge 相位,延时锦囊实际只在
@@ -555,6 +562,15 @@ export class Game {
         if (equip && equip.id === cardId) {
           discarded.push(equip);
           (player.equipment as Record<string, Card | undefined>)[slot] = undefined;
+          // F026 债3:装备失去唯一咽喉点——替换旧装(resolveEquip)/过拆/主动弃置/
+          // 主公罚弃全经 discardCards。死亡清场直走 cardPile.discardOne 绕行
+          // (killPlayer)=官方「死亡时点不再发动技能」零 emit(f026-xiaoji ⑤钉)。
+          this.eventBus.emit('equipLost', {
+            player: playerId,
+            cardId: equip.id,
+            cardName: equip.name,
+            slot,
+          });
           break;
         }
       }
@@ -1066,6 +1082,14 @@ export class Game {
             for (const [slot, equip] of Object.entries(candidate.equipment)) {
               if (equip && equip.id === offeredCard.id) {
                 (candidate.equipment as Record<string, Card | undefined>)[slot] = undefined;
+                // F026 债3:鬼道以装备区黑牌改判=「失去装备区里的牌」(此路径不可走
+                // discardCards——会把被替换判定牌提前入堆,既有注释约定),独立 emit
+                this.eventBus.emit('equipLost', {
+                  player: candidate.id,
+                  cardId: equip.id,
+                  cardName: equip.name,
+                  slot,
+                });
                 break;
               }
             }

@@ -86,7 +86,10 @@ describe('F022 GET /api/replays(AC-1 列表,日期子目录布局)', () => {
     expect(rec).not.toBeNull();
     rec!.record('damageTaken', { source: 'h1', target: 'ai_1', amount: 1 });
     rec!.close('h1');
-    expect(rec!.getFilePath()).toContain(DAY); // writer 真实落盘在日期子目录(布局锚)
+    // 布局锚=<logDir>/YYYY-MM-DD/<文件>.jsonl;日期取 recorder 自身时钟——
+    // 原硬编码 '2026-09-06' 跨日历日即红(墙钟敏感断言,BACKLOG 观测#6 同族教训),
+    // F026 批1 全仓回归期间(2026-09-08)抓到,非当批回归,按布局契约改动态断言
+    expect(rec!.getFilePath()).toMatch(/[/\\]\d{4}-\d{2}-\d{2}[/\\][^/\\]+\.jsonl$/);
 
     const { httpServer } = startServer({ replayLogDir: dir });
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));

@@ -85,6 +85,12 @@ export class SkillResolver {
       return false;
     }
 
+    // F026 债3:equipLost 仅失去者本人技能可触发(枭姬「当你失去装备区里的一张牌
+    // 时」)——damageAfter/judgeAfter 同族 holder 过滤模式。
+    if (event.type === 'equipLost' && holderId !== undefined && event.data.player !== holderId) {
+      return false;
+    }
+
     if (def.filter) {
       return this.matchFilter(def.filter, event, holderId);
     }

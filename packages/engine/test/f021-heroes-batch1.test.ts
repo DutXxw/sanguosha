@@ -83,8 +83,10 @@ describe('F021 AC-1:三将注册面', () => {
     expect(h!.maxHp).toBe(3);
     expect(h!.gender).toBe('female');
     expect(h!.skills.some((s) => s.id === 'jieyin')).toBe(true);
-    // 显式 scope:枭姬不在批1(缺失即红,二期加回时本断言同步更新)
-    expect(h!.skills.some((s) => s.id === 'xiaoji')).toBe(false);
+    // F026 批1:枭姬已随装备失去事件面(equipLost)落地——原「缺失即红」护栏
+    // 按本断言自注「二期加回时同步更新」转正为存在性护栏(f026-xiaoji.test.ts
+    // 钉官方口径 description+分立路径触发面)
+    expect(h!.skills.some((s) => s.id === 'xiaoji')).toBe(true);
   });
 
   it('吕蒙:吴 4血 男,克己锁定技', () => {

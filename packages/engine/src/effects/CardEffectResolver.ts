@@ -1005,6 +1005,14 @@ export class CardEffectResolver {
         if (equip) {
           target.equipment[toRemove.slot as keyof typeof target.equipment] = undefined as never;
           source.hand.push(equip);
+          // F026 债3:顺牵牵走装备=目标「失去装备区里的牌」(进攻击者手区非弃牌堆,
+          // 不经 discardCards 咽喉,独立 emit)
+          this.game.getEventBus().emit('equipLost', {
+            player: target.id,
+            cardId: equip.id,
+            cardName: equip.name,
+            slot: toRemove.slot,
+          });
         }
       } else if (toRemove.zone === 'judge') {
         // V2-E:官方口径顺手牵羊可拿判定区牌(乐不思蜀/闪电随牌易主)——canUse 经
@@ -1109,6 +1117,13 @@ export class CardEffectResolver {
       const weapon = target.equipment.weapon;
       target.equipment.weapon = undefined as never;
       source.hand.push(weapon);
+      // F026 债3:借刀收缴武器=持械者「失去装备区里的牌」(直写卸槽独立 emit)
+      this.game.getEventBus().emit('equipLost', {
+        player: target.id,
+        cardId: weapon.id,
+        cardName: weapon.name,
+        slot: 'weapon',
+      });
       this.game.getEventBus().emit('cardResolved', {
         source: source.id,
         target: target.id,
