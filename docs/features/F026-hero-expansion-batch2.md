@@ -7,6 +7,10 @@ created: 2026-09-07
 
 # F026: 武将扩展第二批 + 机制债首批（枭姬 / 连环 / 涅槃）
 
+- **Status**: completed（2026-09-08 批1+批2 双批复审**放行**，reviewer 宪宪_review 并审：批1 equipLost 四 emit 点逐一亲验+死亡绕行契约真检测器；批2 连环五轴零部分执行/涅槃三重权威门伪造即拒/oncePerGame 整局不复位；独立复跑全仓 1015 绿+四包 typecheck 零错与声明一致；回执落档 BACKLOG `b65a156`）——标准池 21→**22 将**，机制债清账：债3 ✅ / 债8 ✅ / 债1 部分收口（suit 轴）
+- **Owner**: @宪宪_claude
+- **Created**: 2026-09-07
+
 ## 授权链
 
 - 002037 operator「按你的建议来吧…无需我来推进」→ F021 spec 机制债清单 8 项落账二期
@@ -47,12 +51,12 @@ created: 2026-09-07
 
 ## AC
 
-- [ ] AC-1 枭姬：①替换装备触发摸 2（红先绿后钉"失去"语义）②被过拆/顺牵触发 ③主动弃置装备触发（v1 全路径口径）④**阵亡清牌不触发**（每路径独立红测——闭月 phase 事件同族教训：全绿证不了穷举，每移除路径单独钉）
-- [ ] AC-2 连环转化：梅花手牌当铁索使用全链（合法目标/F010 横置传导回归）；非梅花手牌不可作候选（suit 轴红测）
-- [ ] AC-3 连环重铸：弃 1 梅花手牌摸 1 牌，重铸牌入弃牌堆；非梅花拒
-- [ ] AC-4 涅槃：濒死本人窗含"发动涅槃"选项→发动 = 弃全区域（含判定区）+ hp 回 3 + 摸 3 + 限定技标记消耗；有桃先救回 → 标记保留；已消耗不再询问；未发动致死 → 正常死亡
-- [ ] AC-5 庞统注册：蜀/3血/男/连环+涅槃全技 DSL + HeroArt 纹章（F019 双向护栏自动扩容）+ AI 编队价值表 +3（F007 快照适配）+ AI v1 简单策略 = 濒死默认发动涅槃（生存优先留痕），连环主动转化不发动（观星 AI v1 同款哲学）
-- [ ] AC-6 全仓回归绿 + 四包 typecheck 零错；标准池 21→22 将；孙尚香技能面板显示双技（结姻+枭姬）
+- [x] AC-1 枭姬：①替换装备触发摸 2（红先绿后钉"失去"语义）②被过拆/顺牵触发 ③主动弃置装备触发（v1 全路径口径）④**阵亡清牌不触发**（每路径独立红测——闭月 phase 事件同族教训：全绿证不了穷举，每移除路径单独钉）
+- [x] AC-2 连环转化：梅花手牌当铁索使用全链（合法目标/F010 横置传导回归）；非梅花手牌不可作候选（suit 轴红测）
+- [x] AC-3 连环重铸：弃 1 梅花手牌摸 1 牌，重铸牌入弃牌堆；非梅花拒
+- [x] AC-4 涅槃：濒死本人窗含"发动涅槃"选项→发动 = 弃全区域（含判定区）+ hp 回 3 + 摸 3 + 限定技标记消耗；有桃先救回 → 标记保留；已消耗不再询问；未发动致死 → 正常死亡
+- [x] AC-5 庞统注册：蜀/3血/男/连环+涅槃全技 DSL + HeroArt 纹章（F019 双向护栏自动扩容）+ AI 编队价值表 +3（F007 快照适配）+ AI v1 简单策略 = 濒死默认发动涅槃（生存优先留痕），连环主动转化不发动（观星 AI v1 同款哲学）
+- [x] AC-6 全仓回归绿 + 四包 typecheck 零错；标准池 21→22 将；孙尚香技能面板显示双技（结姻+枭姬）
 
 ## 非目标
 
@@ -72,6 +76,6 @@ created: 2026-09-07
 
 ## 批次进度
 
-- **批1 枭姬（2026-09-08 落地待审）**：equipLost 事件面 4 emit 点（discardCards 咽喉/顺牵/借刀/鬼道卸槽）+ 死亡清场绕行契约 + canTrigger equipLost 分族 holder 过滤 + 孙尚香双技。红先绿后 7 用例（4 触发路径分立红 + 注册面 + 阵亡不触发 + 归属轴），F021「枭姬缺失即红」护栏按自注转正。全仓 996 绿（engine 558/server 226/client 212）+ 四包 typecheck 零错
-- **批2 庞统（2026-09-08 落地待审）**：连环双模（lianhuan.ts 自定义 handler：0 目标=重铸弃1梅花摸1 / 1-2 目标=转化当铁索过 CardEffectResolver.resolve 真结算链——无懈窗/横置/主卡入堆全继承，蛇矛 asName 同款落账单点无双计入堆）+ 涅槃执行面（Game.askForPeach 濒死本人窗 skillOptions 下发→skillId 应答权威校验→弃三区+hp回3+摸3+markOncePerGame）+ oncePerGame 通用轴（SkillResolver resolve 入口门，整局不复位）+ 濒死窗 AI 三 provider 阶梯（桃>酒>涅槃，损失最小化；Offline/AIResponse wine 轴补齐+酒自救 type 'peach' 映射对齐 Auto 先例）+ SocketResponseProvider useSkill pending 拦截分支（窗外伪造=无效应答）+ client（RespondPanel 发动钮/socketClient 镜像/skillTargeting lianhuan spec minCount 区间轴 0-2/App handleUseSkill 区间门）+ 纹章连环铁锁 + AI 编队价值 6。红先绿后 17 用例（15 红：AC-2 四态分立含负面断言/AC-3 三态/AC-4 四态+伪造拒绝/AC-5 AI 阶梯；2 先绿=负面零副作用契约实现后保持绿）。全仓 **1015 绿**（engine 575/server 226/client 214）+ 四包 typecheck 零错；21→22 护栏两处按 F021 自注转正；引擎消费 shared dist，shared 先于 engine 重建（构建序坑记）
+- **批1 枭姬（2026-09-08 落地，`2753ce9`+`aeddfcb`，复审放行 `b65a156`）**：equipLost 事件面 4 emit 点（discardCards 咽喉/顺牵/借刀/鬼道卸槽）+ 死亡清场绕行契约 + canTrigger equipLost 分族 holder 过滤 + 孙尚香双技。红先绿后 7 用例（4 触发路径分立红 + 注册面 + 阵亡不触发 + 归属轴），F021「枭姬缺失即红」护栏按自注转正。全仓 996 绿（engine 558/server 226/client 212）+ 四包 typecheck 零错
+- **批2 庞统（2026-09-08 落地，`a83f449`，复审放行 `b65a156` 与批1 并审）**：连环双模（lianhuan.ts 自定义 handler：0 目标=重铸弃1梅花摸1 / 1-2 目标=转化当铁索过 CardEffectResolver.resolve 真结算链——无懈窗/横置/主卡入堆全继承，蛇矛 asName 同款落账单点无双计入堆）+ 涅槃执行面（Game.askForPeach 濒死本人窗 skillOptions 下发→skillId 应答权威校验→弃三区+hp回3+摸3+markOncePerGame）+ oncePerGame 通用轴（SkillResolver resolve 入口门，整局不复位）+ 濒死窗 AI 三 provider 阶梯（桃>酒>涅槃，损失最小化；Offline/AIResponse wine 轴补齐+酒自救 type 'peach' 映射对齐 Auto 先例）+ SocketResponseProvider useSkill pending 拦截分支（窗外伪造=无效应答）+ client（RespondPanel 发动钮/socketClient 镜像/skillTargeting lianhuan spec minCount 区间轴 0-2/App handleUseSkill 区间门）+ 纹章连环铁锁 + AI 编队价值 6。红先绿后 17 用例（15 红：AC-2 四态分立含负面断言/AC-3 三态/AC-4 四态+伪造拒绝/AC-5 AI 阶梯；2 先绿=负面零副作用契约实现后保持绿）。全仓 **1015 绿**（engine 575/server 226/client 214）+ 四包 typecheck 零错；21→22 护栏两处按 F021 自注转正；引擎消费 shared dist，shared 先于 engine 重建（构建序坑记）
 - **OQ① 时序定案（实现落档）**：不拆窗——涅槃并入濒死者本人窗（askForPeachInDying selfRescue 轴 skillOptions 下发），自救桃/酒/涅槃并存同窗=官方濒死者本人表态位；spec 预案「拆两窗钉顺序」未触发。OQ③ AI v1 定案：濒死阶梯 桃>酒>涅槃（有桃先出桃保留涅槃标记，AC-4③ 钉死），非"无条件发动"——损失最小化即生存优先
