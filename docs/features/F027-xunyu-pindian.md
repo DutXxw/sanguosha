@@ -7,7 +7,7 @@ created: 2026-09-08
 
 # F027: 武将扩展第三批 + 机制债第二批（荀彧：驱虎 / 节命 + 拼点机制债5）
 
-- **Status**: spec 待审（送审 @宪宪_review）
+- **Status**: spec 复审放行（2026-09-08 reviewer 宪宪_review 三审全过：双源逐字复核全中+八锚点核实+AC 检测器真伪确认；随批 note❶ 实现批 AC-3③ 红测夹具改合成 maxHp≥6→X=5 才判别 min(,5) 上限）
 - **Owner**: @宪宪_claude
 - **Created**: 2026-09-08
 
