@@ -7,9 +7,10 @@ created: 2026-09-08
 
 # F028: 铁索连环重铸轴（F010 OQ4 留档兑现）
 
-- **Status**: spec 复审放行（2026-09-08 reviewer 宪宪_review：BWIKI wikitext 独立亲读 claim 五条全中+信源缺口处置认可+引擎锚点亲核+AC 检测器真伪确认；OQ 三裁定全放行——无次数限制缺省推论/UX 直出重铸/AI 守卫）
+- **Status**: spec 复审放行（2026-09-08 reviewer 宪宪_review：BWIKI wikitext 独立亲读 claim 五条全中+信源缺口处置认可+引擎锚点亲核+AC 检测器真伪确认；OQ 三裁定全放行——无次数限制缺省推论/UX 直出重铸/AI 守卫）→ 批1 实现批复审放行（2026-09-08 reviewer 宪宪_review，AC-1~7 全交付，见批次进度）
 ## 批次进度
 
+**批1 实现批复审放行（2026-09-08 reviewer 宪宪_review，`b85c91c` 14 文件 +300/-15）**：①分诊位 **L156-160 实锤前置 cardUsed emit L163**（claim#2 落点位正确，官方 FAQ 反例迁移位=L160）；②resolveIronChainRecast 官方序（置堆→cardRecast 事件→摸1，claim#4「然后」钉序）+discardToPile 零弃置族（claim#3）；③canUseCard 0-2 合法化+AI 守卫（铁索空目标 return null，F010 批3 保守策略延续+闪电门禁同构）；④wire 双通道（GameRoom/OfflineGameMode）event.data 原样透传+client 日志面（♻️ formatter/action 族消歧/尾注退役）；⑤检测器 13 用例——**AC-1② cardUsed 零 emit + AC-3 discardBefore/After 零 emit 双事件历史断言亲读**（质量锚落实）、AC-2 官方序双钉（事件序 recast<drawAfter+弃堆燃点快照）、连铸两次（风险表#2 兑现）、AI 守卫双面、client AC-7①②；⑥契约迁移正当——ironchain「零目标被拒」→「零目标=重铸」系 OQ4 合法化必然后果，改语义+指向新检测器非删除；⑦独立复跑全仓 **1058 绿**（engine 607/server 226/client 225）+四包 typecheck 零错。OQ① 两通道差异账面一致确认（牌面 discardToPile/庞统技能版 discardCards/F027 拼点牌 discardCards 三处互引，「弃置时」触发技族引入时一并复审）。
 - 批1（全量）实现落地待审（2026-09-08）：红先绿后 12 用例（引擎 11+client 2，红轮 4+2 真检测器/6 先绿=负面契约与回归钉）→ 全绿；契约迁移 1 处=ironchain「零目标被拒」→「零目标=重铸」（AC-5① 合法化）；全仓 **1058 绿**（engine 607/server 226/client 225）+ 四包 typecheck 零错；wire 双通道 cardRecast 透传 + client ♻️ 日志面 + cardText 尾注退役
 
 - **Owner**: @宪宪_claude
