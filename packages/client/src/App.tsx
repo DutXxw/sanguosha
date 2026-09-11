@@ -1317,38 +1317,43 @@ function App() {
           onExit={handleBackToMenu}
         />
         <div className="sg-game__stage">
-          {promptQueue[0]?.type === 'viewTopRearrange' && (
-            <GuanxingPanel
-              prompt={promptQueue[0]}
-              onSubmit={handleGuanxingSubmit}
-              onSkip={handleGuanxingSkip}
-            />
-          )}
-          {(promptQueue[0]?.type === 'chooseFromRevealed' || promptQueue[0]?.type === 'chooseFromZone') && (
-            <ChooseCardPanel
-              prompt={promptQueue[0]}
-              onChoose={handleChooseCard}
-            />
-          )}
-          {/* 体验优化⑦:响应询问窗(respondCard)——话术/需求牌名可见+放弃专钮,
-              工具栏「跳过」同时禁用(语义分离,不再兼作取消) */}
-          {promptQueue[0]?.type === 'respondCard' && (
-            <RespondPanel
-              prompt={promptQueue[0]}
-              onGiveUp={handleGiveUpResponse}
-              onUseSkill={handleRespondSkill}
-            />
-          )}
-          {/* F014:askTarget 选目标窗(雷击)——minTargets>0 才挂载,雌雄 min0/max0 窗
-              零回归(管家 001811 观察②);座位点选轴复用 GameBoard needsTarget 链 */}
-          {promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0 && (
-            <SkillTargetPanel
-              prompt={promptQueue[0]}
-              selectedCount={selectedPlayerIds.length}
-              onConfirm={handleSkillTargetConfirm}
-              onGiveUp={handleSkillTargetGiveUp}
-            />
-          )}
+          {/* F029 批②:四询问窗(互斥单槽,promptQueue[0] 按 type 分派)收编
+              fixed 居中浮层壳(.sg-stage-prompts)——旧内联渲染贴屏幕最上方,
+              operator 002400 点名居中化(参考三国杀online) */}
+          <div className="sg-stage-prompts">
+            {promptQueue[0]?.type === 'viewTopRearrange' && (
+              <GuanxingPanel
+                prompt={promptQueue[0]}
+                onSubmit={handleGuanxingSubmit}
+                onSkip={handleGuanxingSkip}
+              />
+            )}
+            {(promptQueue[0]?.type === 'chooseFromRevealed' || promptQueue[0]?.type === 'chooseFromZone') && (
+              <ChooseCardPanel
+                prompt={promptQueue[0]}
+                onChoose={handleChooseCard}
+              />
+            )}
+            {/* 体验优化⑦:响应询问窗(respondCard)——话术/需求牌名可见+放弃专钮,
+                工具栏「跳过」同时禁用(语义分离,不再兼作取消) */}
+            {promptQueue[0]?.type === 'respondCard' && (
+              <RespondPanel
+                prompt={promptQueue[0]}
+                onGiveUp={handleGiveUpResponse}
+                onUseSkill={handleRespondSkill}
+              />
+            )}
+            {/* F014:askTarget 选目标窗(雷击)——minTargets>0 才挂载,雌雄 min0/max0 窗
+                零回归(管家 001811 观察②);座位点选轴复用 GameBoard needsTarget 链 */}
+            {promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0 && (
+              <SkillTargetPanel
+                prompt={promptQueue[0]}
+                selectedCount={selectedPlayerIds.length}
+                onConfirm={handleSkillTargetConfirm}
+                onGiveUp={handleSkillTargetGiveUp}
+              />
+            )}
+          </div>
           {/* F009 批1:出牌动画层(fixed 定位,零布局壳依赖;pointer-events none 不扰交互) */}
           <CardAnimationLayer anim={cardAnim} players={players} origin={cardAnimOrigin} arrowTargets={cardAnimTargets} />
           {/* F011 批1:判定动画层(与出牌动画层同族独立;pointer-events none 不扰交互) */}

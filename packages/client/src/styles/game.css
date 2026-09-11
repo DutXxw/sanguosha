@@ -7,10 +7,18 @@
  */
 
 /* ── 牌桌布局(GameBoard) ─────────────────────────────── */
+/* F029 批①(operator 002400:任何分辨率免滚轮):旧 min-height:100vh 嵌在
+   .sg-game(height:100vh flex 壳)内双计视口高——stage 已被 toolbar 占去一截,
+   内容恒比 stage 高一截 = 任何分辨率必出滚动条。改 height:100% 填满 stage
+   (flex-column,ring flex:1 吃剩余空间垂直居中),内容真超高时 stage
+   overflow:auto 兜底滚动仍在(极小窗口边界,声明在案)。 */
 .sg-board {
-  min-height: 100vh;
+  height: 100%;
+  box-sizing: border-box;
   padding: var(--sg-space-4);
   background: radial-gradient(ellipse at top, #f8f7f4 0%, #eceae4 100%);
+  display: flex;
+  flex-direction: column;
 }
 
 .sg-board__header {
@@ -58,10 +66,15 @@
     'topleft    topcenter topright'
     'midleft    .         midright'
     'bottomleft self      bottomright';
-  grid-template-columns: minmax(240px, 1fr) minmax(300px, 460px) minmax(240px, 1fr);
+  /* F029 批①:列下限 240/300→190/280(窄窗口 1024 级横向不再溢出出滚动条),
+     中列 1fr→2fr 保 self 操作面优先弹性;360+190*2=740 < 1024-侧栏300-边距 */
+  grid-template-columns: minmax(190px, 1fr) minmax(280px, 2fr) minmax(190px, 1fr);
   gap: var(--sg-space-3);
   align-items: start;
   align-content: center;
+  /* F029 批①:ring 在 flex-column 牌桌内吃剩余高度,行组整体垂直居中 */
+  flex: 1;
+  min-height: 0;
 }
 
 .sg-board__ring .sg-seat {
@@ -281,7 +294,8 @@
   padding: var(--sg-space-1);
   background: var(--sg-surface-dim);
   border-radius: var(--sg-radius-sm);
-  min-height: 100px;
+  /* F029 批①:固定 100px→vh 弹性(矮视口压缩,360p 级至少 64px 保牌背可点面) */
+  min-height: clamp(64px, 11vh, 100px);
   align-items: center;
 }
 
@@ -304,7 +318,9 @@
 /* ── 卡牌(Card) ───────────────────────────────────────── */
 .sg-card {
   width: var(--sg-card-w);
-  height: var(--sg-card-h);
+  /* F029 批①:固定 90px→vh 弹性上限(矮视口压缩;牌面 art flex:1+max-height
+     先缩图不挤文字,F019 批2 已有防御),高视口回落 90px 标准牌面 */
+  height: min(var(--sg-card-h), 13vh);
   border: 1px solid var(--sg-gray-2);
   border-radius: 6px;
   background: var(--sg-white);

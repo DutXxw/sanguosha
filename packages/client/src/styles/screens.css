@@ -25,6 +25,27 @@
   overflow: auto;
 }
 
+/* ── F029 批②(operator 002400):对局询问窗浮层化 ─────────────
+   旧态:响应/观星/选牌/选目标四窗内联渲染在 stage 顶部文档流 = 贴屏幕
+   最上方。改 fixed 视口居中(参考三国杀online):壳 pointer-events:none
+   不挡牌桌点击,面板自身恢复(auto);z-序 60 = 动画层(50/55)之上、
+   选将遮罩(100)/胜利面板(200)之下。150 = 侧栏半宽常量(与动画层/
+   .sg-overlay right:300px 同源);promptQueue 单槽互斥,同瞬至多一窗。 */
+.sg-stage-prompts {
+  position: fixed;
+  left: calc(50% - 150px);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  max-width: min(640px, calc(100vw - 340px));
+  pointer-events: none;
+}
+
+.sg-stage-prompts > * {
+  pointer-events: auto;
+  margin-bottom: 0; /* sg-panel 文档流间距在浮层内无意义,清零 */
+}
+
 .sg-sidebar {
   width: 300px;
   flex-shrink: 0;
