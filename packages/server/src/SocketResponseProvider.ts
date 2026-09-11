@@ -163,6 +163,10 @@ export class SocketResponseProvider implements ResponseProvider {
       playerId,
       type: responseType,
       card,
+      // F032 批2:响应窗显式转化应答透传(与 cardId 同组,一步式素材选择)。
+      // 只编组不校验——合法性(技能授权+cost 逐轴+素材在手)引擎单点权威
+      // (takeResponseCard/askForPeach),伪造/越权 asName 无效应答按放弃处理(V2-A)。
+      ...(action.asName ? { asName: action.asName } : {}),
     });
 
     return true;

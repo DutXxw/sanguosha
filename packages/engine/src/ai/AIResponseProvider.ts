@@ -45,6 +45,28 @@ export class AIResponseProvider implements ResponseProvider {
       return { playerId: player.id, type: 'none', skillId: prompt.skillOptions[0].skillId };
     }
 
+    // F032 批2:保守转化(OQ2 已裁,与 AutoResponseProvider 同策三 provider 一致)——
+    // 无真牌才用素材,素材须满足选项颜色轴;真牌优先不耗转化(AC-7)。
+    if (prompt.transformOptions?.length) {
+      const responseType = cardFilter.types.includes('dodge')
+        ? ('dodge' as const)
+        : cardFilter.types.includes('slash')
+          ? ('slash' as const)
+          : ('peach' as const);
+      for (const opt of prompt.transformOptions) {
+        const material = hand.find((c) =>
+          opt.color === 'red'
+            ? c.suit === 'heart' || c.suit === 'diamond'
+            : opt.color === 'black'
+              ? c.suit === 'spade' || c.suit === 'club'
+              : true,
+        );
+        if (material) {
+          return { playerId: player.id, type: responseType, card: material, asName: opt.asName };
+        }
+      }
+    }
+
     return { playerId: player.id, type: 'none' };
   }
 

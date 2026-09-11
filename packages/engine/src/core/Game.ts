@@ -1,4 +1,4 @@
-import type { Identity, Phase, SkillDefinition, GamePrompt } from '@sanguosha/shared';
+import type { Identity, Phase, SkillDefinition, GamePrompt, TransformOption } from '@sanguosha/shared';
 import { EventBus } from '../events/EventBus.js';
 import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
@@ -654,27 +654,125 @@ export class Game {
    * (b) 名匹配询问 cardFilter——两轴都过才离手入弃牌堆并返回被消耗的牌;
    * 任一不过返回 undefined(零副作用,真牌不误耗),消费方按"未出牌"分支处理。
    * 伪造 id / 错名牌应答在此一刀切失效——provider 层不可信,引擎层单点权威(V2-A 原则)。
+   *
+   * F032 批2:轴2 未过时增 asName 转化通道(显式可选参,真名路径零扰动)——
+   * 素材牌经 authorizeTransform 逐轴授权后构造虚拟牌按 asName 结算。授权不成立
+   * (无技能/轴不符/cost 不满足/伪造)一律 undefined fail-closed,与错名牌同语义。
+   * 克己记账保持在函数内单点:转化打出杀与真名打出杀同单点计数(F021 官方
+   * 「打出一张杀」含转化牌),禁调用方分散补记账(R1)。
    */
-  takeResponseCard(playerId: string, cardId: string, filter: { types?: string[]; suits?: string[] } | undefined): Card | undefined {
+  takeResponseCard(playerId: string, cardId: string, filter: { types?: string[]; suits?: string[] } | undefined, asName?: string): Card | undefined {
     if (!cardId) return undefined;
     const player = this.getPlayer(playerId);
     if (!player) return undefined;
     const inHand = player.hand.find((c) => c.id === cardId);
     if (!inHand) return undefined; // 轴1:伪造 id / 不在手
-    if (!cardMatchesResponseFilter(inHand, filter)) return undefined; // 轴2:错名牌
-    const removed = this.discardCards(playerId, [cardId]);
+    let consumed: Card | undefined;
+    if (cardMatchesResponseFilter(inHand, filter)) {
+      // 轴2 真名通过 → 原路零扰动(asName 存在也被忽略,真名优先)
+      const removed = this.discardCards(playerId, [cardId]);
+      consumed = removed.length > 0 ? removed[0] : undefined;
+    } else {
+      // 轴2 未过 → F032 批2 转化通道:无 asName 或授权不成立=无效按放弃
+      if (!asName) return undefined;
+      consumed = this.authorizeTransform(player, inHand, asName);
+      if (!consumed) return undefined;
+      this.discardCards(playerId, [cardId]); // 素材离手入堆(消耗真名素材)
+    }
     // F021 克己轴:决斗/南蛮「打出一张杀」权威单点(takeResponseCard types:['slash']
     // 三处调用全走此通道,V2-F 校验通过=真打出),与 slashUsedThisTurn(使用轴,
     // resolveSlash 单点)同构,nextTurn 同位清零
     // F021 review 退回 P1-2:按响应者记账(per-player 前缀)——决斗/南蛮是他人
     // 在吕蒙回合内打出杀的场景,全局单值会把打出记到吕蒙头上误阻断克己
-    if (removed.length > 0 && filter?.types?.includes('slash')) {
+    // F032 批2:asName 转化路径同经此单点(转化打出杀=官方打出一张杀,不双记不漏记)
+    if (consumed && filter?.types?.includes('slash')) {
       this.setExtraState(
         `slashPlayedThisTurn_${playerId}`,
         ((this.getExtraState(`slashPlayedThisTurn_${playerId}`) as number) || 0) + 1,
       );
     }
-    return removed.length > 0 ? removed[0] : undefined;
+    return consumed;
+  }
+
+  /**
+   * F032 批2:响应窗转化授权单点(C3 转化源技能特定,禁全局白名单泛化)。
+   * 授权轴:①玩家技能 S 的 playAs 轴全集(effect.asNames,缺省回退 cardName——
+   * 单向技显式声明单轴为同族统一形态)含 asName;②素材满足 S 的 cost 逐轴
+   * (颜色 filter.color=V2-C 真源;zones 含 hand——本通道素材限手牌,急救红装
+   * 当桃 equip 素材留批3);③outOfTurn 轴(skill.filter,急救「你的回合外」)
+   * 拦截自家回合。不读 trigger——响应窗转化不属相位流,phaseStart:play 声明
+   * 不得构成授权门(spec 复审补正 a)。授权成立返回虚拟牌(C5:subType 显式
+   * 置空=元素不随素材转移,suit/number 继承素材);不成立返回 undefined。
+   */
+  private authorizeTransform(player: Player, material: Card, asName: string): Card | undefined {
+    const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
+    if (!hero) return undefined;
+    for (const skill of hero.skills) {
+      for (const effect of skill.effect ?? []) {
+        const record = effect as Record<string, unknown>;
+        if (record.type !== 'playAs') continue;
+        const axes = (record.asNames as string[] | undefined) ?? (record.cardName ? [record.cardName as string] : []);
+        if (!axes.includes(asName)) continue;
+        const cost = skill.cost?.find((c) => (c as Record<string, unknown>).type === 'playCard') as
+          | Record<string, unknown>
+          | undefined;
+        const costFilter = cost?.filter as Record<string, unknown> | undefined;
+        if (costFilter?.color === 'red' && !(material.suit === 'heart' || material.suit === 'diamond')) continue;
+        if (costFilter?.color === 'black' && !(material.suit === 'spade' || material.suit === 'club')) continue;
+        const zones = (cost?.zones as string[] | undefined) ?? ['hand'];
+        if (!zones.includes('hand')) continue;
+        // outOfTurn 轴:与 deriveTransformOptions 双路同源(下发面与授权面同判)
+        if (skill.filter?.outOfTurn === true && this.getCurrentPlayer()?.id === player.id) continue;
+        return { ...material, name: asName, type: 'basic', subType: undefined };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * F032 批2:响应窗转化素材选项推导(AC-5 窗型分诊,prompt 下行单源)。
+   * filter 驱动而非窗型白名单(R2 未来「当无懈」技能自动获得通道):仅具名请求窗
+   * (types 非空且非 'all')有转化语义——拼点窗(无 filter,C4 真牌语义红线)与
+   * ['all'] 通配窗(鬼才替换/火攻弃牌)天然不分诊;无懈窗无标准转化技天然空集。
+   * 轴匹配=虚拟牌(asName, C5 形态)过 cardMatchesResponseFilter 同轴判定;颜色轴
+   * 随选项下发(cost.filter 真源),client 高亮素材面与授权单点同源消费。
+   */
+  deriveTransformOptions(playerId: string, filter: { types?: string[]; suits?: string[] } | undefined): TransformOption[] {
+    const types = filter?.types ?? [];
+    if (types.length === 0 || types.includes('all')) return [];
+    const player = this.getPlayer(playerId);
+    if (!player) return [];
+    const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
+    if (!hero) return [];
+    const isOwnTurn = this.getCurrentPlayer()?.id === player.id;
+    const options: TransformOption[] = [];
+    const seen = new Set<string>();
+    for (const skill of hero.skills) {
+      for (const effect of skill.effect ?? []) {
+        const record = effect as Record<string, unknown>;
+        if (record.type !== 'playAs') continue;
+        // outOfTurn 轴:与 authorizeTransform 同源(授权不成立的面不下发)
+        if (skill.filter?.outOfTurn === true && isOwnTurn) continue;
+        const axes = (record.asNames as string[] | undefined) ?? (record.cardName ? [record.cardName as string] : []);
+        const cost = skill.cost?.find((c) => (c as Record<string, unknown>).type === 'playCard') as
+          | Record<string, unknown>
+          | undefined;
+        const color = (cost?.filter as Record<string, unknown> | undefined)?.color as string | undefined;
+        for (const asName of axes) {
+          // 虚拟牌按窗 filter 同轴匹配(C5 形态;name 轴映射回牌名比对)
+          const virtualMatches = cardMatchesResponseFilter(
+            { id: `__transform_${asName}`, name: asName, suit: 'spade', number: 0, type: 'basic' },
+            filter,
+          );
+          if (!virtualMatches) continue;
+          const key = `${skill.id}:${asName}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          options.push({ skillId: skill.id, skillName: skill.name, asName, ...(color ? { color } : {}) });
+        }
+      }
+    }
+    return options;
   }
 
   async damage(info: DamageInfo): Promise<boolean> {
@@ -1253,10 +1351,15 @@ export class Game {
     //(他人窗无 wine 轴+引擎权威双保险,桩/恶意 provider 在他人窗回酒同样被拒);
     // 不受 wineUsedThisTurn 限一次门约束(管家 review O-b 定案:自救独立轴)。
     // card 判空前置:应答 none/无牌响应的 card=undefined,须先挡(peach 同款短路序)。
+    // F032 批2(OQ4 并批):急救转化轴——asName:桃 经 authorizeTransform 逐轴授权
+    // (技能持有+cost color=red+素材在手+outOfTurn「你的回合外」),授权不成立按
+    // 无效应答走原死亡流(V2-A fail-closed,与非急救玩家伪造 asName 同语义)。
     const peachLike =
       response.card !== undefined &&
       (response.card.name === '桃' ||
-        (response.card.name === '酒' && responderId === dyingId));
+        (response.card.name === '酒' && responderId === dyingId) ||
+        (response.asName === '桃' &&
+          this.authorizeTransform(responder, response.card, '桃') !== undefined));
     if (
       response.type === 'peach' &&
       response.card &&

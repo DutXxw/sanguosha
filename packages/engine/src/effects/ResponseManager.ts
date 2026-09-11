@@ -34,6 +34,13 @@ export interface CardResponse {
    * 伪造/越权 skillId 一律按无效应答处理(V2-A provider 不可信原则)。
    */
   skillId?: string;
+  /**
+   * F032 批2:响应窗显式转化应答——card 为素材牌,asName=转化目标牌名(如闪窗中
+   * 杀当闪)。与 shared GameAction.asName 同名同族;合法性(技能授权+cost 逐轴+
+   * 素材在手)引擎 takeResponseCard/askForPeach 单点权威校验,伪造/越权 asName
+   * 无效应答按放弃处理(V2-A)。
+   */
+  asName?: string;
 }
 
 export interface ResponseProvider {
@@ -93,6 +100,28 @@ export class AutoResponseProvider implements ResponseProvider {
         // skillOptions 仅濒死者本人窗携带,他人窗天然不触)
         if (prompt.skillOptions?.length) {
           return { playerId: player.id, type: 'none', skillId: prompt.skillOptions[0].skillId };
+        }
+        // F032 批2:保守转化(OQ2 已裁)——无真牌才用素材(transformOptions 引擎
+        // 权威推导,拼点/'all' 窗天然不在);素材须满足选项颜色轴,真牌优先不耗转化。
+        // 阶梯位:真桃/酒之后、涅槃之前(转化耗一张红牌比重置涅槃便宜)。
+        if (prompt.transformOptions?.length) {
+          const responseType = prompt.cardFilter?.types?.includes('dodge')
+            ? ('dodge' as const)
+            : prompt.cardFilter?.types?.includes('slash')
+              ? ('slash' as const)
+              : ('peach' as const);
+          for (const opt of prompt.transformOptions) {
+            const material = player.hand.find((c) =>
+              opt.color === 'red'
+                ? c.suit === 'heart' || c.suit === 'diamond'
+                : opt.color === 'black'
+                  ? c.suit === 'spade' || c.suit === 'club'
+                  : true,
+            );
+            if (material) {
+              return { playerId: player.id, type: responseType, card: material, asName: opt.asName };
+            }
+          }
         }
         return { playerId: player.id, type: 'none' };
       }
@@ -173,6 +202,16 @@ export class ResponseManager {
     return this.provider;
   }
 
+  /**
+   * F032 批2:转化素材选项单点注入(有集才挂字段,无集零污染——旧协议 prompt
+   * 形状零变化)。推导引擎权威(Game.deriveTransformOptions,filter 驱动分诊),
+   * 本方法只编组透传(通道不含规则分层)。in-scope=杀/闪/桃具名请求窗。
+   */
+  private withTransformOptions(prompt: GamePrompt, player: Player, game: Game): GamePrompt {
+    const options = game.deriveTransformOptions(player.id, prompt.cardFilter);
+    return options.length > 0 ? { ...prompt, transformOptions: options } : prompt;
+  }
+
   async askForDodge(target: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
@@ -180,7 +219,7 @@ export class ResponseManager {
       cardFilter: { types: ['dodge'] },
       timeout: 30,
     };
-    return this.provider.askForResponse(prompt, target, game);
+    return this.provider.askForResponse(this.withTransformOptions(prompt, target, game), target, game);
   }
 
   async askForSlashInDuel(attacker: Player, game: Game): Promise<CardResponse> {
@@ -190,7 +229,7 @@ export class ResponseManager {
       cardFilter: { types: ['slash'] },
       timeout: 30,
     };
-    return this.provider.askForResponse(prompt, attacker, game);
+    return this.provider.askForResponse(this.withTransformOptions(prompt, attacker, game), attacker, game);
   }
 
   async askForSlashForBarbarian(player: Player, game: Game): Promise<CardResponse> {
@@ -200,7 +239,7 @@ export class ResponseManager {
       cardFilter: { types: ['slash'] },
       timeout: 30,
     };
-    return this.provider.askForResponse(prompt, player, game);
+    return this.provider.askForResponse(this.withTransformOptions(prompt, player, game), player, game);
   }
 
   async askForDodgeForArrowRain(player: Player, game: Game): Promise<CardResponse> {
@@ -210,7 +249,7 @@ export class ResponseManager {
       cardFilter: { types: ['dodge'] },
       timeout: 30,
     };
-    return this.provider.askForResponse(prompt, player, game);
+    return this.provider.askForResponse(this.withTransformOptions(prompt, player, game), player, game);
   }
 
   // F001 #4-R2:player=应答者,dying=濒死者——话术必须指向濒死者本人,
@@ -236,7 +275,9 @@ export class ResponseManager {
       ...(opts?.skillOptions ? { skillOptions: opts.skillOptions } : {}),
       timeout: 30,
     };
-    return this.provider.askForResponse(prompt, player, game);
+    // F032 批2(OQ4 并批):急救转化素材选项与涅槃 skillOptions 同窗并列(OQ3
+    // v1 并列渲染接受);推导含 outOfTurn 轴(自家回合内不下发)。
+    return this.provider.askForResponse(this.withTransformOptions(prompt, player, game), player, game);
   }
 
   async askForNullify(
@@ -295,7 +336,7 @@ export class ResponseManager {
       cardFilter: { types: ['slash'] },
       timeout: 30,
     };
-    return this.provider.askForResponse(prompt, player, game);
+    return this.provider.askForResponse(this.withTransformOptions(prompt, player, game), player, game);
   }
 
   // V2-G:判定牌替换询问(鬼才/鬼道,统一入口替换窗)。形状复用 respondCard;

@@ -180,7 +180,9 @@ const huatuo: HeroDefinition = {
       trigger: 'cardUsed',
       filter: { cardName: '桃', needPlay: true, outOfTurn: true },
       cost: [{ type: 'playCard', filter: { color: 'red' }, zones: ['hand', 'equip'] }],
-      effect: [{ type: 'playAs', cardName: '桃' }],
+      // F032 批2:急救仅「使用」轴(C2——濒死求桃窗,无打出轴),asNames 单轴
+      // 同族统一;outOfTurn 轴(「你的回合外」)在响应窗授权推导中消费(skill.filter)。
+      effect: [{ type: 'playAs', cardName: '桃', asNames: ['桃'] }],
     },
   ],
 };
@@ -199,7 +201,10 @@ const guanyu: HeroDefinition = {
       type: 'active',
       trigger: 'phaseStart:play',
       cost: [{ type: 'playCard', filter: { color: 'red' } }],
-      effect: [{ type: 'playAs', cardName: '杀' }],
+      // F032 批2:asNames=响应窗转化授权轴全集(官方「使用或打出」双语境)。
+      // 单向技也显式声明单轴——同族 DSL 形态统一(spec 复审补正 a),响应窗授权
+      // 推导(deriveTransformOptions)读 asNames,声明式自动结算通道仍读 cardName。
+      effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀'] }],
     },
   ],
 };
@@ -236,7 +241,12 @@ const zhaoyun: HeroDefinition = {
       type: 'active',
       trigger: 'phaseStart:play',
       cost: [{ type: 'playCard' }],
-      effect: [{ type: 'playAs', cardName: '杀' }],
+      // F032 批2(spec 复审补正 a):asNames 双向声明——官方文本「将杀当闪,或闪
+      // 当杀使用或打出」双轴,旧 DSL 单向(cardName:'杀')在响应窗授权推导下
+      // 「杀当闪」方向(asName:'闪')将查无授权。trigger 保持 phaseStart:play:
+      // 它只是声明式结算通道的时机装饰(triggerSkills 门禁下 active 技相位事件
+      // 不自动结算),响应窗转化授权推导不读 trigger,故此声明不构成授权门。
+      effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀', '闪'] }],
     },
   ],
 };

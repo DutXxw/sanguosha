@@ -13,6 +13,13 @@ export interface GameAction {
   cardIds?: string[];
   /** F001 丈八蛇矛重设计: 显式转化出牌——将 cardId + materialCardIds 两张手牌当作 asCardName 使用(当前白名单仅 '杀') */
   asCardName?: string;
+  /**
+   * F032 批2: 响应窗显式转化应答——cardId 素材牌当作 asName 使用/打出(如闪窗中
+   * 杀当闪)。与出牌阶段 asCardName 同族命名(asCardName=出牌阶段主卡+素材组,
+   * asName=响应窗单素材一步式)。合法性(技能授权+cost 逐轴+素材在手)引擎单点
+   * 权威校验(V2-A),伪造/越权 asName 无效应答按放弃处理。
+   */
+  asName?: string;
   /** 转化出牌的第二张素材卡 ID(cardId 为第一张,两者都必须真实在手) */
   materialCardIds?: string[];
   /** F001 #9 观星响应:放回顶部的牌 ID 有序(队首=最顶,先被判定吃);合法性权威校验在引擎 */
@@ -53,6 +60,24 @@ export interface GamePrompt {
    * 应答走 useSkill action(skillId),CardResponse.skillId 透传,合法性引擎权威校验。
    */
   skillOptions?: Array<{ skillId: string; skillName: string }>;
+  /**
+   * F032 批2(OQ1 已裁=新字段,不复用 skillOptions——素材 affordance ≠ 技能按钮,
+   * 数据形状不同):响应窗转化素材选项。引擎按「该玩家技能 × 当前窗 filter」推导
+   * 注入(filter 驱动非窗型白名单,未来「当无懈」技能自动获得通道);拼点窗(真牌
+   * 语义)/['all'] 通配窗不注入。client 据此给素材牌挂「当X」affordance,点击发
+   * {cardId, asName};合法性引擎权威校验,伪造 asName 无效应答。
+   */
+  transformOptions?: TransformOption[];
+}
+
+/** F032 批2:响应窗转化素材选项(引擎推导下行,client/AI 消费同源) */
+export interface TransformOption {
+  skillId: string;
+  skillName: string;
+  /** 转化目标牌名(如'闪'/'杀'/'桃') */
+  asName: string;
+  /** 素材颜色约束(cost.filter 颜色轴真源,V2-C 同源;如武圣/急救 red)——client 高亮素材面用 */
+  color?: string;
 }
 
 /** F001 #9 观星:prompt 携带的最小牌面视图(shared 不依赖 engine 的 Card 全量形状) */

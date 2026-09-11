@@ -38,6 +38,7 @@ import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
 import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec } from './skillTargeting';
+import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
 import { debugEndpointUrl, debugPanelVisible } from './debugUrl';
@@ -844,16 +845,26 @@ function App() {
       ? { asCardName: '杀', materialCardIds }
       : undefined;
 
+    // F032 批2:响应窗转化应答(D1 一步式素材选择)——选中牌不过窗 filter(真名轴
+    // 未过)但满足 transformOptions 素材轴(颜色) → 携带 asName 出转化应答;真名牌
+    // 走原路无 asName(asName 仅素材路径携带)。合法性引擎权威校验,伪造无效应答。
+    const respondPrompt = promptQueue[0]?.type === 'respondCard' ? promptQueue[0] : undefined;
+    const me = players.find((p) => p.id === myPlayerId);
+    const selectedCard = me?.hand.find((c) => c.id === selectedCardId);
+    const transformOpt =
+      selectedCard && respondPrompt ? transformOptionOf(selectedCard, respondPrompt) : undefined;
+    const asNameField = transformOpt ? { asName: transformOpt.asName } : {};
+
     if (appMode === 'online' && socketClient) {
-      socketClient.emit({ type: 'playCard', cardId: selectedCardId, targetIds, ...opts });
+      socketClient.emit({ type: 'playCard', cardId: selectedCardId, targetIds, ...asNameField, ...opts });
     } else if (appMode === 'offline') {
-      handleOfflineAction({ type: 'playCard', cardId: selectedCardId, targetIds, ...opts });
+      handleOfflineAction({ type: 'playCard', cardId: selectedCardId, targetIds, ...asNameField, ...opts });
     }
 
     playCard(selectedCardId, targetIds, opts);
-    const asLabel = opts ? '(当杀)' : '';
+    const asLabel = opts ? '(当杀)' : transformOpt ? `(当${transformOpt.asName})` : '';
     addLogEntry(`🃏 出牌: ${selectedCardId}${asLabel}${targetIds.length ? ` → ${targetIds.join(', ')}` : ''}`);
-  }, [socketClient, selectedCardId, selectedPlayerIds, asCardMode, materialCardIds, playCard, appMode, handleOfflineAction, addLogEntry]);
+  }, [socketClient, selectedCardId, selectedPlayerIds, asCardMode, materialCardIds, playCard, appMode, handleOfflineAction, addLogEntry, promptQueue, players, myPlayerId]);
 
   const handlePass = useCallback(() => {
     if (appMode === 'online' && socketClient) {

@@ -15,6 +15,8 @@ interface CardProps {
   isBack?: boolean;
   filterCard?: { types?: string[]; suits?: string[] };
   currentPromptType?: string;
+  /** F032 批2:转化素材 affordance 批注(如「当闪」)——挂批注的素材牌不再灰显禁点 */
+  transformHint?: string;
 }
 
 const SUIT_SYMBOLS = {
@@ -70,6 +72,39 @@ export const isCardHighlightOf = (
   filterCard?: { types?: string[]; suits?: string[] }
 ): boolean => !!filterCard && isCardAllowed(card, filterCard);
 
+/** F032 批2:转化素材选项视图形状(引擎 deriveTransformOptions 下行,shared 同源) */
+export interface TransformOptionView {
+  skillId: string;
+  skillName: string;
+  asName: string;
+  color?: string;
+}
+
+/** F032 批2:转化窗语境(prompt 形状子集)——Card/HandArea/App 共用 */
+export interface TransformPromptView {
+  cardFilter?: { types?: string[]; suits?: string[] };
+  transformOptions?: TransformOptionView[];
+}
+
+/**
+ * F032 批2:转化素材判定单源(D1 一步式素材选择)——牌不过窗 filter(真名轴未过)
+ * 且满足某转化选项的素材轴(颜色 color)时返回该选项;真名牌走原路返回 undefined
+ * (asName 仅素材路径携带)。零 transformOptions 恒 undefined(零污染)。
+ * Card 渲染 affordance/HandArea 挂 hint/App handlePlayCard 携带 asName 三处同源消费。
+ */
+export const transformOptionOf = (
+  card: CardType,
+  prompt?: TransformPromptView
+): TransformOptionView | undefined => {
+  if (!prompt?.transformOptions?.length) return undefined;
+  if (isCardAllowed(card, prompt.cardFilter)) return undefined; // 真名走原路
+  return prompt.transformOptions.find((opt) => {
+    if (opt.color === 'red') return card.suit === 'heart' || card.suit === 'diamond';
+    if (opt.color === 'black') return card.suit === 'spade' || card.suit === 'club';
+    return true;
+  });
+};
+
 /**
  * 批④(体验优化④):牌面悬停 tooltip 文案。
  * 单源=engine cardText 表;未知名/背面卡回退 undefined → 不渲染 data-tip 静默降级。
@@ -100,9 +135,11 @@ export const Card: React.FC<CardProps> = ({
   disabled,
   isBack,
   filterCard,
+  transformHint,
 }) => {
   const allowed = isCardAllowed(card, filterCard);
-  const greyed = filterCard && !allowed;
+  // F032 批2:转化素材牌(transformHint 在挂)豁免灰显禁点——可点击出转化应答
+  const greyed = filterCard && !allowed && !transformHint;
   const highlighted = isCardHighlightOf(card, filterCard); // F032 批1:正向绿光与灰显互斥双态
 
   if (isBack || card.name === 'card_back') {
@@ -128,6 +165,7 @@ export const Card: React.FC<CardProps> = ({
     skillCost ? ' sg-card--cost' : '',
     disabled || greyed ? ' sg-card--disabled' : '',
     highlighted ? ' sg-card--eligible' : '',
+    transformHint ? ' sg-card--transform' : '',
   ].join('');
 
   return (
@@ -147,6 +185,8 @@ export const Card: React.FC<CardProps> = ({
       <div className="sg-card__type">
         {card.type}
       </div>
+      {/* F032 批2:转化素材 affordance 批注(「当闪」)——点必中引导,素材可当需求牌 */}
+      {transformHint && <div className="sg-card__transform">{transformHint}</div>}
     </div>
   );
 };

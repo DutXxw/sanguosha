@@ -55,6 +55,12 @@ export interface GamePrompt {
   allowHandPick?: boolean;
   /** F026 批2:窗内技能选项(涅槃濒死窗)——引擎权威过滤后下发,发动走 useSkill 应答 */
   skillOptions?: Array<{ skillId: string; skillName: string }>;
+  /**
+   * F032 批2:响应窗转化素材选项(OQ1 已裁=新字段)——引擎按「玩家技能×窗 filter」
+   * 推导注入;client 据此给素材牌挂「当X」affordance,点击发 {cardId, asName}。
+   * 拼点窗(真牌语义)/['all'] 通配窗不注入。
+   */
+  transformOptions?: Array<{ skillId: string; skillName: string; asName: string; color?: string }>;
 }
 
 export interface GameState {
@@ -73,6 +79,12 @@ export interface GameAction {
   /** F001 #6: 丈八蛇矛显式转化出牌——cardId + materialCardIds 两张手牌当作 asCardName 使用 */
   asCardName?: string;
   materialCardIds?: string[];
+  /**
+   * F032 批2: 响应窗显式转化应答——cardId 素材牌当作 asName 使用/打出(如闪窗中
+   * 杀当闪),与出牌阶段 asCardName 同族。合法性(技能授权+cost 逐轴+素材在手)
+   * 引擎单点权威校验,伪造/越权 asName 无效应答按放弃处理。
+   */
+  asName?: string;
   /** F001 #9 观星响应:放回顶部/底部的牌 ID(有序,合法性权威校验在引擎) */
   topIds?: string[];
   bottomIds?: string[];

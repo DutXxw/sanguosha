@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card } from './Card';
+import { Card, transformOptionOf } from './Card';
 import { Card as CardType, GamePrompt } from '../socketClient';
 
 interface HandAreaProps {
@@ -30,19 +30,25 @@ export const HandArea: React.FC<HandAreaProps> = ({
 
   return (
     <div className="sg-hand">
-      {cards.map((card) => (
-        <Card
-          key={card.id}
-          card={card}
-          selected={selectedCardId === card.id || (discardCardIds?.includes(card.id) ?? false)}
-          material={materialCardIds?.includes(card.id) ?? false}
-          skillCost={skillCostCardIds?.includes(card.id) ?? false}
-          disabled={disabled}
-          onClick={() => onCardClick?.(card.id)}
-          filterCard={filterCard}
-          currentPromptType={currentPrompt?.type}
-        />
-      ))}
+      {cards.map((card) => {
+        // F032 批2:转化素材 affordance(「当X」批注)——transformOptionOf 单源判定,
+        // 真名牌/无选项窗返回 undefined 零污染
+        const opt = transformOptionOf(card, currentPrompt ?? undefined);
+        return (
+          <Card
+            key={card.id}
+            card={card}
+            selected={selectedCardId === card.id || (discardCardIds?.includes(card.id) ?? false)}
+            material={materialCardIds?.includes(card.id) ?? false}
+            skillCost={skillCostCardIds?.includes(card.id) ?? false}
+            disabled={disabled}
+            onClick={() => onCardClick?.(card.id)}
+            filterCard={filterCard}
+            currentPromptType={currentPrompt?.type}
+            transformHint={opt ? `当${opt.asName}` : undefined}
+          />
+        );
+      })}
     </div>
   );
 };

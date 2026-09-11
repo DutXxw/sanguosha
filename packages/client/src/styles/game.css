@@ -344,6 +344,8 @@
 
 /* ── 卡牌(Card) ───────────────────────────────────────── */
 .sg-card {
+  /* F032 批2:转化素材 badge(.sg-card__transform)锚定面 */
+  position: relative;
   width: var(--sg-card-w);
   /* F029 批①:固定 90px→vh 弹性上限(矮视口压缩;牌面 art flex:1+max-height
      先缩图不挤文字,F019 批2 已有防御),高视口回落 90px 标准牌面 */
@@ -391,6 +393,26 @@
 .sg-card--eligible {
   border-color: var(--sg-color-targeted);
   box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.3), var(--sg-shadow-md);
+}
+
+/* F032 批2:转化素材 affordance(批2 spec D1 一步式素材选择)——素材牌挂「当X」
+   批注,虚线紫边与蛇矛素材态(--sg-color-material)同族;豁免灰显禁点可出转化应答 */
+.sg-card--transform {
+  border: 2px dashed var(--sg-color-material);
+}
+
+.sg-card__transform {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--sg-color-material, #8e44ad);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: none;
 }
 
 .sg-card--disabled:hover {
@@ -671,6 +693,11 @@
 .sg-panel--respond .sg-panel__note {
   color: var(--sg-color-primary);
   font-weight: 600;
+}
+
+/* F032 批2:转化素材提示行——与需求行同族,紫色系呼应素材 affordance */
+.sg-panel__note--transform {
+  color: var(--sg-color-material, #8e44ad);
 }
 
 /* ── 体验优化⑥:日志分类着色(emoji 前缀→tone,分类单源 logPresentation.ts) ── */

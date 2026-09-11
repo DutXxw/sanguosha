@@ -577,6 +577,8 @@ export class GameRoom {
             provider.handleResponse(playerId, {
               type: response.type === 'none' && !response.chosenCardId ? 'pass' : 'playCard',
               cardId: response.card?.id ?? response.chosenCardId,
+              // F032 批2:AI 转化应答透传(保守转化决策在 autoProvider,编组经此映射)
+              ...(response.asName ? { asName: response.asName } : {}),
             });
           }, 500);
         }
