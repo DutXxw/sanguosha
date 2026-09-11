@@ -171,7 +171,11 @@ export class CardEffectResolver {
       targetIds: targets.map((t) => t.id),
     });
 
-    if (card.type === 'trick' && card.name !== '无懈可击') {
+    // F030-b(002420):延时锦囊唯一无懈窗在判定阶段(handleDelayedTricks 复用
+    // checkNullify,官方口径1「出牌时不可/判定牌翻开前可/翻开后不可」)——使用置入
+    // 路径不开窗,旧实现统一开窗=双窗偏差。immediate 锦囊窗不受扰。
+    // 检测器:f030b-delay-nullify.test.ts(红1/红2+无中生有回归钉)。
+    if (card.type === 'trick' && card.name !== '无懈可击' && card.subType !== 'delay') {
       const nullified = await this.checkNullify(source, targets);
       if (nullified) {
         this.game.getEventBus().emit('cardResolved', {

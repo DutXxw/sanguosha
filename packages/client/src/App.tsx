@@ -31,6 +31,7 @@ import { JudgeAnimationLayer } from './components/JudgeAnimationLayer';
 import { DrawAnimationLayer } from './components/DrawAnimationLayer';
 import { useGameStore, PlayerState } from './gameStore';
 import { SocketClient, GameState, GamePrompt, Card as CardType } from './socketClient';
+import { toPlayerStates } from './playerStateView';
 import { saveSession, loadSession, clearSession, setSessionStorage } from './sessionStore';
 import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
@@ -264,26 +265,10 @@ function App() {
 
         if (data.state) {
           const state = data.state as any;
-          const players: PlayerState[] = state.players.map((p: any) => ({
-            id: p.id,
-            name: p.name,
-            heroId: p.heroId,
-            faction: p.faction,
-            hp: p.hp,
-            maxHp: p.maxHp,
-            hand: p.hand as CardType[],
-            handCount: p.hand.length,
-            // operator bug①:server 已补发 client 形状的 equip 数组(离线 REST 轮询通道)
-            equip: (p.equip ?? []) as CardType[],
-            judgeCards: p.judgeCards as CardType[],
-            isCurrentPlayer: p.id === state.currentPlayerId,
-            isChained: (p as { isChained?: boolean }).isChained ?? false,
-            // F015:阵亡亮身份——离线 getHumanState 全量展开(数据面开局即真实),
-            // 白名单透传两字段(离线零 server 改动的 client 侧落点)
-            isDead: (p as { isDead?: boolean }).isDead ?? false,
-            identity: (p as { identity?: string }).identity,
-          }));
-          setPlayers(players);
+          // F030:双通道 PlayerState 投影单源化(playerStateView)——两处内联白名单
+          // 曾漂移漏 gender 轴(离间选男性误报,002419);新 wire 轴在单源处补,
+          // 双通道自动继承(operator bug① equip / F015 阵亡亮身份等白名单史一并收编)
+          setPlayers(toPlayerStates(state.players, state.currentPlayerId as string | undefined));
           if (state.currentPhase) setPhase(state.currentPhase);
           if (state.currentPlayerId) setCurrentPlayerId(state.currentPlayerId);
         }
@@ -419,25 +404,9 @@ function App() {
     if (!socket) return;
 
     const handleGameState = (state: GameState) => {
-      const players: PlayerState[] = state.players.map((p) => ({
-        id: p.id || p.playerId,
-        name: p.name,
-        heroId: p.heroId,
-        faction: p.faction,
-        hp: p.hp,
-        maxHp: p.maxHp,
-        hand: p.hand as CardType[],
-        handCount: p.hand.length,
-        equip: p.equip as CardType[] | undefined,
-        judgeCards: p.judgeCards as CardType[],
-        isCurrentPlayer: (p.id || p.playerId) === state.currentPlayerId,
-        isChained: (p as { isChained?: boolean }).isChained ?? false,
-        // F015:阵亡亮身份——在线投影三面真实(死亡者/自己/主公),余 unknown;
-        // 徽标渲染 isDead && identity 双条件(PlayerSeat),此处白名单透传
-        isDead: (p as { isDead?: boolean }).isDead ?? false,
-        identity: (p as { identity?: string }).identity,
-      }));
-      setPlayers(players);
+      // F030:在线通道同走 playerStateView 单源投影(F015 三面真实注释迁彼处:
+      // identity 仅死亡者/自己/主公为真值,徽标渲染 isDead && identity 双条件)
+      setPlayers(toPlayerStates(state.players, state.currentPlayerId));
       if (state.phase) setPhase(state.phase);
       if (state.currentPlayerId) setCurrentPlayerId(state.currentPlayerId);
     };

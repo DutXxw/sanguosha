@@ -1,7 +1,7 @@
 // 丁·兵粮寸断(军争第三延时锦囊)——红先绿后
 // 官方口径(双源核实:百度百科/4399 WIKI/游卡2012珍藏版点数速查表):
 //   出牌阶段对距离1以内的一名其他角色使用;判定非♣ → 跳过其摸牌阶段(♣无效);
-//   判定后入弃牌堆不轮转(对照闪电);置入时可被无懈;判定区不能有同名牌。
+//   判定后入弃牌堆不轮转(对照闪电);置入时不开无懈窗(F030-b 迁移,唯一窗在判定阶段);判定区不能有同名牌。
 // 构成:♠10 + ♣4 + ♣5 共 3 张(♣6 属乐不思蜀,本项目牌堆 L65 同证)。
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, createStandardDeck } from '../src/index.js';
@@ -150,7 +150,7 @@ describe('丁·兵粮寸断(军争第三延时锦囊)', () => {
     expect(pileHas('lb_d')).toBe(true);
   });
 
-  it('置入时可被无懈可击抵消(通用 trick 无懈链继承)', async () => {
+  it('置入时不开无懈窗(F030-b 契约迁移:官方口径1「出牌时不可」,唯一窗在判定阶段——检测器 f030b-delay-nullify.test.ts,判定窗见 judge-nullify 红2)', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p1.hand = [makeCard('bl_w', '兵粮寸断', 'trick', 'delay')];
@@ -170,10 +170,10 @@ describe('丁·兵粮寸断(军争第三延时锦囊)', () => {
     const result = await game.useCard('p1', 'bl_w', ['p2']);
 
     expect(result.success).toBe(true);
-    expect((result.result as { cancelled?: boolean } | undefined)?.cancelled).toBe(true);
-    expect(p2.judgeCards.length).toBe(0); // 置入未发生
-    expect(pileHas('bl_w')).toBe(true); // 被无懈的主卡直接入弃牌堆
-    expect(p2.hand.some((c) => c.id === 'wx1')).toBe(false); // 无懈被消耗
+    expect((result.result as { cancelled?: boolean } | undefined)?.cancelled).toBeFalsy();
+    expect(p2.judgeCards.some((c) => c.id === 'bl_w')).toBe(true); // 置入发生(无懈不问不耗)
+    expect(p2.hand.some((c) => c.id === 'wx1')).toBe(true); // 无懈不被消耗
+    expect(pileHas('bl_w')).toBe(false); // keeper 置判定区,不入弃牌堆
   });
 
   it('AI:出兵粮给距离1内的敌人(身份 poke 可控)', () => {
