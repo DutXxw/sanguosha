@@ -16,6 +16,9 @@ interface PlayerSeatProps {
   selectedCardId?: string | null;
   /** F001 #6: 该座位被选为出牌目标(绿色高亮) */
   targeted?: boolean;
+  /** F032 批1: 该座位在当前技能目标轴 eligible 集内(琥珀呼吸光,点必中引导;
+   *  推导=isPlayerEligibleForTargetSpec 纯函数,镜像点击四轴+isDead 门) */
+  eligible?: boolean;
   /** F001 #6: 蛇矛当杀模式素材卡 ID(透传 HandArea 高亮) */
   materialCardIds?: string[];
   /** operator bug④: 技能 cost 弃牌多选已选卡 ID(透传 HandArea 高亮) */
@@ -54,6 +57,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   onCardClick,
   selectedCardId,
   targeted,
+  eligible,
   materialCardIds,
   skillCostCardIds,
   discardCardIds,
@@ -74,6 +78,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   const seatClasses = [
     'sg-seat',
     targeted ? 'sg-seat--targeted' : player.isCurrentPlayer ? 'sg-seat--current' : '',
+    eligible ? 'sg-seat--eligible' : '',
     onClick ? 'sg-seat--clickable' : '',
     disconnected ? 'sg-seat--disconnected' : '',
     isSelf ? 'sg-seat--self' : '',

@@ -114,6 +114,35 @@ export function getSkillTargetSpec(skillId: string | undefined): SkillTargetSpec
   return SKILL_TARGET_SPECS[skillId];
 }
 
+/** F032 批1:eligible 推导的最小目标面(结构化,不依赖 gameStore 完整 PlayerState) */
+export interface TargetEligibilityInput {
+  id: string;
+  gender?: string;
+  hp: number;
+  maxHp: number;
+  isDead?: boolean;
+}
+
+/**
+ * F032 批1(002428「发动时高亮男性角色座位」泛化):目标 eligible 集推导。
+ * 纯函数镜像 handlePlayerSelect 点击前置四轴(自指门/gender/injured/hpHigherThanSelf,
+ * 逐轴同判)——高亮集=点击可过的集合,点必中、零「点了才报错」;另加 isDead 门
+ * (死亡座位高亮可选属误导,严格于点击镜像;引擎权威校验同判兜底)。
+ * 合法性权威仍在引擎 handler,此处仅前置引导(skillspec 模块同一契约)。
+ */
+export function isPlayerEligibleForTargetSpec(
+  spec: SkillTargetSpec,
+  target: TargetEligibilityInput,
+  self: TargetEligibilityInput | undefined,
+): boolean {
+  if (target.isDead) return false;
+  if (target.id === self?.id && !spec.allowSelf) return false;
+  if (spec.gender && target.gender !== spec.gender) return false;
+  if (spec.injured && target.hp >= target.maxHp) return false;
+  if (spec.hpHigherThanSelf && self && target.hp <= self.hp) return false;
+  return true;
+}
+
 /**
  * 求值当前应弃置的 cost 牌数(乙·缔盟):动态规格按已点目标手牌数算差,
  * 未点满目标时返回 0(目标数门控先行拦截,不会以 0 成本误发);静态规格回落 needCostCards。

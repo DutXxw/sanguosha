@@ -2,7 +2,7 @@
 // 根因:filter types:['nullify'] 在 isCardAllowed 匹配链(card.type/card.name/英中别名)全不命中。
 // 同族:'all' 通配(贯石斧强制命中/鬼才替换窗)无特判,任意手牌全灰。
 import { describe, it, expect } from 'vitest';
-import { isCardAllowed, cardTipOf } from './Card';
+import { isCardAllowed, isCardHighlightOf, cardTipOf } from './Card';
 import type { Card as CardType } from '../socketClient';
 
 const wuxie: CardType = { id: 'wx1', name: '无懈可击', suit: 'spade', number: 11, type: 'trick' };
@@ -77,6 +77,42 @@ describe('cardTipOf 悬停文案', () => {
 import { renderToString } from 'react-dom/server';
 import React from 'react';
 import { Card } from './Card';
+
+// F032 批1(002428「把当前可选项高亮」):响应窗正向高亮——既有 isCardAllowed
+// 灰显(负向过滤)之上补合格牌绿光(正向引导),双态并存。
+describe('isCardHighlightOf 响应窗正向高亮', () => {
+  it('filter 命中牌:高亮(需求闪时手牌闪亮绿光)', () => {
+    const dodge: CardType = { id: 'd1', name: '闪', suit: 'heart', number: 2, type: 'basic' };
+    expect(isCardHighlightOf(dodge, { types: ['dodge'] })).toBe(true);
+  });
+
+  it('filter 不命中牌:不高亮(仍走灰显)', () => {
+    expect(isCardHighlightOf(slash, { types: ['dodge'] })).toBe(false);
+  });
+
+  it('无 filter(出牌阶段):不高亮——正向高亮仅响应窗语境,不泛化污染', () => {
+    expect(isCardHighlightOf(slash, undefined)).toBe(false);
+  });
+});
+
+describe('Card 响应窗 eligible 绿光类渲染', () => {
+  it('filter 命中:sg-card--eligible 类在渲染面;灰显类不在', () => {
+    const dodge: CardType = { id: 'd2', name: '闪', suit: 'heart', number: 2, type: 'basic' };
+    const html = renderToString(
+      React.createElement(Card, { card: dodge, filterCard: { types: ['dodge'] } }),
+    );
+    expect(html).toContain('sg-card--eligible');
+    expect(html).not.toContain('sg-card--disabled');
+  });
+
+  it('filter 不命中:灰显类在,绿光类不在', () => {
+    const html = renderToString(
+      React.createElement(Card, { card: slash, filterCard: { types: ['dodge'] } }),
+    );
+    expect(html).toContain('sg-card--disabled');
+    expect(html).not.toContain('sg-card--eligible');
+  });
+});
 
 describe('Card 牌面图接线(F019 批1)', () => {
   it('注册牌名(杀)渲染牌面 svg 图', () => {

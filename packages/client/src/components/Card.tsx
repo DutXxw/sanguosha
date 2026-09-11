@@ -61,6 +61,16 @@ export const isCardAllowed = (
 };
 
 /**
+ * F032 批1(002428「把当前可选项高亮」):响应窗正向高亮判定。
+ * 既有 isCardAllowed 灰显=负向过滤(不可用变灰);本判定补正向态(合格牌绿光)。
+ * 仅 filter 语境(响应窗)激活——出牌阶段(无 filter)不高亮,不泛化污染。
+ */
+export const isCardHighlightOf = (
+  card: CardType,
+  filterCard?: { types?: string[]; suits?: string[] }
+): boolean => !!filterCard && isCardAllowed(card, filterCard);
+
+/**
  * 批④(体验优化④):牌面悬停 tooltip 文案。
  * 单源=engine cardText 表;未知名/背面卡回退 undefined → 不渲染 data-tip 静默降级。
  * F028 前哨(002292 属性杀可观测性):subType fire/thunder → 分派「火杀/雷杀」条目,
@@ -93,6 +103,7 @@ export const Card: React.FC<CardProps> = ({
 }) => {
   const allowed = isCardAllowed(card, filterCard);
   const greyed = filterCard && !allowed;
+  const highlighted = isCardHighlightOf(card, filterCard); // F032 批1:正向绿光与灰显互斥双态
 
   if (isBack || card.name === 'card_back') {
     return (
@@ -116,6 +127,7 @@ export const Card: React.FC<CardProps> = ({
     material ? ' sg-card--material' : '',
     skillCost ? ' sg-card--cost' : '',
     disabled || greyed ? ' sg-card--disabled' : '',
+    highlighted ? ' sg-card--eligible' : '',
   ].join('');
 
   return (

@@ -14,6 +14,8 @@ interface GameBoardProps {
   showIdentityLabels?: boolean;
   /** F020:掉血受击层指令(单槽,App 双通道入队后按座位比对透传) */
   damageHit?: DamageAnimInstruction | null;
+  /** F032 批1: 当前目标轴 eligible 玩家 ID 集(App 推导,空=零高亮常态) */
+  eligiblePlayerIds?: string[];
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
@@ -22,6 +24,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   onEquipClick,
   showIdentityLabels,
   damageHit,
+  eligiblePlayerIds,
 }) => {
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
@@ -104,6 +107,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             onCardClick={onCardClick}
             selectedCardId={selectedCardId}
             targeted={selectedPlayerIds.includes(player.id)}
+            eligible={eligiblePlayerIds?.includes(player.id) ?? false}
             materialCardIds={materialCardIds}
             skillCostCardIds={skillCostCardIds}
             discardCardIds={discardSelection}

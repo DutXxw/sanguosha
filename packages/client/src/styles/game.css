@@ -148,6 +148,33 @@
   box-shadow: var(--sg-glow-targeted);
 }
 
+/* F032 批1:目标轴 eligible 引导(002428)——琥珀呼吸光=「可点」(区别于
+   targeted 绿=「已点」;:not 保证已点座位选中态不被 eligible 吞);
+   eligible 集推导=isPlayerEligibleForTargetSpec(点击四轴镜像+isDead 门) */
+.sg-seat--eligible:not(.sg-seat--targeted) {
+  border: 2px dashed var(--sg-color-selected);
+  cursor: pointer;
+  animation: sg-eligible-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes sg-eligible-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(243, 156, 18, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(243, 156, 18, 0.3);
+  }
+}
+
+/* reduced-motion 降级:呼吸→静态琥珀光晕(引导信息保留,不闪) */
+@media (prefers-reduced-motion: reduce) {
+  .sg-seat--eligible:not(.sg-seat--targeted) {
+    animation: none;
+    box-shadow: var(--sg-glow-current);
+  }
+}
+
 .sg-seat--current {
   border: 2px solid var(--sg-color-selected);
   box-shadow: var(--sg-glow-current);
@@ -357,6 +384,13 @@
 .sg-card--disabled {
   cursor: not-allowed;
   opacity: 0.4;
+}
+
+/* F032 批1:响应窗合格牌正向绿光(002428)——与灰显互斥双态(isCardHighlightOf),
+   仅 filter 语境激活,出牌阶段不泛化 */
+.sg-card--eligible {
+  border-color: var(--sg-color-targeted);
+  box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.3), var(--sg-shadow-md);
 }
 
 .sg-card--disabled:hover {

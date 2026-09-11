@@ -1,7 +1,13 @@
 // 甲·离间/乙·缔盟:client 技能目标轴——有序多选的纯函数规格与选区推演。
 // 技能目标规格是 UX 提示层,合法性权威校验在引擎(lijian/dimeng handler 五轴)。
 import { describe, it, expect } from 'vitest';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
+import {
+  getSkillTargetSpec,
+  applySkillTargetPick,
+  resolveSkillCostCount,
+  isPlayerEligibleForTargetSpec,
+  type SkillTargetSpec,
+} from './skillTargeting';
 
 describe('getSkillTargetSpec 技能目标规格', () => {
   it('离间:双目标有序,限男性,需 1 张 cost', () => {
@@ -107,6 +113,45 @@ describe('resolveSkillCostCount cost 牌数求值(乙·缔盟动态轴)', () => 
     expect(resolveSkillCostCount(quihu, [])).toBe(0);
     // 拼点窗协议:F027 拼点选牌不复用本 spec——respondCard 窗 title='拼点' 独立呈现
     expect(quihu.ordered).toBe(false);
+  });
+});
+
+describe('isPlayerEligibleForTargetSpec 目标 eligible 集推导(F032 批1)', () => {
+  // 纯函数镜像 handlePlayerSelect 点击四轴(self 门/gender/injured/hpHigherThanSelf)
+  // + isDead 门(死亡座位高亮可选属误导;引擎权威校验兜底,此处仅前置引导)。
+  const bare: SkillTargetSpec = { name: 'X', count: 1, ordered: false, hint: '' };
+  const self = { id: 'p1', hp: 3, maxHp: 4 };
+
+  it('离间 gender 轴:male spec 排除女性目标(主检测器——002428 离间高亮男性)', () => {
+    const spec: SkillTargetSpec = { ...bare, gender: 'male' };
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', gender: 'male', hp: 3, maxHp: 4 }, self)).toBe(true);
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', gender: 'female', hp: 3, maxHp: 4 }, self)).toBe(false);
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', hp: 3, maxHp: 4 }, self)).toBe(false); // 缺性别=不合格(与点击镜像 undefined!=='male' 同判)
+  });
+
+  it('青囊 injured 轴:满血排除,受伤放行;allowSelf 时自己可入选', () => {
+    const spec: SkillTargetSpec = { ...bare, injured: true, allowSelf: true };
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', hp: 3, maxHp: 4 }, self)).toBe(true);
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', hp: 4, maxHp: 4 }, self)).toBe(false);
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p1', hp: 2, maxHp: 4 }, self)).toBe(true); // 自救
+  });
+
+  it('驱虎 hpHigherThanSelf 轴:体力≤自己排除;self 缺失时轴不激活(点击镜像同构)', () => {
+    const spec: SkillTargetSpec = { ...bare, hpHigherThanSelf: true };
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', hp: 4, maxHp: 4 }, self)).toBe(true);
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', hp: 3, maxHp: 4 }, self)).toBe(false);
+    expect(isPlayerEligibleForTargetSpec(spec, { id: 'p2', hp: 1, maxHp: 4 }, undefined)).toBe(true);
+  });
+
+  it('无轴规格:存活他人恒合格;自指门缺省排除自己(离间/缔盟语义)', () => {
+    expect(isPlayerEligibleForTargetSpec(bare, { id: 'p2', hp: 3, maxHp: 4 }, self)).toBe(true);
+    expect(isPlayerEligibleForTargetSpec(bare, { id: 'p1', hp: 3, maxHp: 4 }, self)).toBe(false);
+    const allowSelf: SkillTargetSpec = { ...bare, allowSelf: true };
+    expect(isPlayerEligibleForTargetSpec(allowSelf, { id: 'p1', hp: 3, maxHp: 4 }, self)).toBe(true);
+  });
+
+  it('isDead 门:死亡座位恒不合格(高亮误导防御,严格于点击镜像——引擎权威同判)', () => {
+    expect(isPlayerEligibleForTargetSpec(bare, { id: 'p2', hp: 0, maxHp: 4, isDead: true }, self)).toBe(false);
   });
 });
 

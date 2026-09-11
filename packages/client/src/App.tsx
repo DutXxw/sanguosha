@@ -37,7 +37,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec } from './skillTargeting';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
 import { debugEndpointUrl, debugPanelVisible } from './debugUrl';
@@ -1260,6 +1260,23 @@ function App() {
     );
   }
 
+  // F032 批1(002428):目标轴 eligible 集推导——技能目标轴激活(选中带 spec 技能
+  // 且轮到自己出牌阶段,镜像 handlePlayerSelect 同门)时按 spec 四轴+isDead 推导
+  // 可点座位集;chooseTarget 询问窗(雷击 askTarget 族)泛化为「存活非自己」。
+  // 空集=零高亮常态。合法性权威在引擎,高亮仅引导(点必中,零「点了才报错」)。
+  const activeSkillSpec = getSkillTargetSpec(selectedSkill);
+  const skillTargetAxisActive = !!activeSkillSpec && phase === 'play' && currentPlayerId === myPlayerId;
+  const chooseTargetPromptActive =
+    promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0;
+  const selfPlayer = players.find((p) => p.id === myPlayerId);
+  const eligiblePlayerIds = skillTargetAxisActive && activeSkillSpec
+    ? players
+        .filter((p) => isPlayerEligibleForTargetSpec(activeSkillSpec, p, selfPlayer))
+        .map((p) => p.id)
+    : chooseTargetPromptActive
+      ? players.filter((p) => p.id !== myPlayerId && !p.isDead).map((p) => p.id)
+      : [];
+
   return (
     <div className="sg-game">
       <div className="sg-game__main">
@@ -1366,6 +1383,7 @@ function App() {
             onEquipClick={handleEquipClick}
             showIdentityLabels={identityGate}
             damageHit={damageAnim.current}
+            eligiblePlayerIds={eligiblePlayerIds}
           />
         </div>
       </div>
