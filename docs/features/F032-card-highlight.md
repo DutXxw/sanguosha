@@ -8,7 +8,7 @@ created: 2026-09-12
 
 # F032 批2: 响应窗转化技全栈能力 + 转化素材高亮
 
-> Status: spec | Owner: 宪宪_研发 (cat-g52n4uq6) | 侦察定案 `0a47e35`、批1 放行 `841bc52` 后立项
+> Status: 已放行(2026-09-12 reviewer `ae02a35`,OQ 四裁全落 Open Questions 段;两补正已回填) | Owner: 宪宪_研发 (cat-g52n4uq6) | 侦察定案 `0a47e35`、批1 放行 `841bc52` 后立项
 
 ## Why
 
@@ -41,7 +41,7 @@ operator 002428 点名 F032 案例①「赵云龙胆等转化技:按当前语境
 
 **D1 通道选型**:响应动作增 `asName` 字段(命名对齐 protocol L15 `asCardName` 同族先例),**一步式素材选择**——不做「技能按钮→再选素材」两步式。理由:转化的本质是素材选择(哪张杀当闪影响花色/点数面),涅槃的两步式先例无素材选择语义不适用;一步式与批1「点必中」哲学同构。
 
-- **引擎**:`takeResponseCard(playerId, cardId, filter, asName?)` 增可选参。真名轴2 通过→原路(零扰动);不过→查转化授权:玩家持有技能 S ∧ S 的 playAs 目标=asName ∧ 素材满足 S 的 cost.filter(color)/cost.zones ∧ 素材在手 → 构造虚拟牌(C5 语义)→ 原有消耗+记账单点继续。伪造 asName/不满足 cost → undefined fail-closed(V2-A provider 不可信,引擎单点权威)。
+- **引擎**:`takeResponseCard(playerId, cardId, filter, asName?)` 增可选参。真名轴2 通过→原路(零扰动);不过→查转化授权:玩家持有技能 S ∧ S 的 playAs 目标=asName ∧ 素材满足 S 的 cost.filter(color)/cost.zones ∧ 素材在手 → 构造虚拟牌(C5 语义)→ 原有消耗+记账单点继续。伪造 asName/不满足 cost → undefined fail-closed(V2-A provider 不可信,引擎单点权威)。**实现前置(spec 复审补正 a)**:龙胆 DSL 现定义**单向**——`effect:[{type:'playAs', cardName:'杀'}]` + `trigger:'phaseStart:play'`(standardHeroes.ts:239-243),按「playAs 目标=asName」推导,「杀当闪」方向(asName:'闪')将查无授权——实现批第一颗雷=扩龙胆 DSL **双向声明**(playAs 数组或等价标记:杀当闪+闪当杀两轴)+trigger 轴同步放宽(转化响应不属出牌阶段相位,phaseStart:play 声明不得成为响应窗授权门);武圣单向当杀无此雷,但同族 DSL 形态应在实现时统一。
 - **prompt 下行**:respondCard prompt 增 `transformOptions?: [{skillId, skillName, asName, color?}]`——引擎按「该玩家技能 × 当前窗 filter」推导注入;拼点窗/无懈窗不注入(C4 分诊;无懈无标准转化技天然空集)。**不复用 skillOptions**:skillOptions 语义是「发动技能按钮」(涅槃),转化语义是「这张牌可当X」(素材 affordance),client 批1 高亮基建直接吃素材语义。
 - **server**:SocketResponseProvider 通用应答路径透传 `asName`(新增可选字段,与 cardId 同组);GameRoom/OfflineGameMode 转发点零改动透传(asCardName 同款)。伪造 asName 引擎单点拒,server 只编组。
 - **client**:RespondPanel/Card 按 transformOptions 给素材牌挂「当X」affordance(如闪窗中杀牌显示「当闪」批注+批1 `.sg-card--eligible` 同族高亮态);点击素材牌→发 `{cardId, asName}`;点真名牌走原路无 asName。
@@ -82,6 +82,7 @@ operator 002428 点名 F032 案例①「赵云龙胆等转化技:按当前语境
 
 ## Open Questions
 
-- **OQ1**:transformOptions 新字段 vs 复用 skillOptions——我判新字段(D1 论证:素材 affordance ≠ 技能按钮,client 批1 基建直接吃);若 reviewer 判复用,两步式 UI(涅槃同款)作为替代方案,量级 +1 步交互。
-- **OQ2**:AI 转化保守度——「无真牌才转化」v1 是否足够(花色敏感场景如克己残局留批3 智能评估)。
-- **OQ3**:急救濒死窗与涅槃 skillOptions 同窗共存(华佗+庞统同局濒死边缘)——v1 并列渲染(skillOptions 钮+素材 affordance),视觉打磨批3。
+- **OQ1**:transformOptions 新字段 vs 复用 skillOptions——我判新字段(D1 论证:素材 affordance ≠ 技能按钮,client 批1 基建直接吃)。**已裁(ae02a35)=新字段**——reviewer 加固:skillOptions 是「无素材纯选项」(涅槃=发动/不发动),转化是「素材+目标牌型二元组」(哪张杀当闪影响花色点数面,AC-4 suit 继承正是其下游),**数据形状不同,复用=字段重载**;两步式拆散「点必中」。
+- **OQ2**:AI 转化保守度。**已裁=保守 v1 足够**(AC-7 真牌优先钉住);花色敏感场景智能评估留批3。
+- **OQ3**:急救濒死窗与涅槃 skillOptions 同窗共存。**已裁=v1 并列渲染接受**(skillOptions 钮+素材 affordance),视觉打磨批3。
+- **OQ4**:急救濒死窗挂本批 vs 拆批3——shares asName 机制但验证位点不同(askForPeach peachLike 轴 vs takeResponseCard)。**已裁=并批**(机制同源:asName+cost.filter 颜色轴;拆批=同一协议扩展两次送审两次回归,验证位点差异 AC-6 已单列,缩面收益 < 分家成本)。
