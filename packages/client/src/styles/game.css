@@ -430,6 +430,19 @@
   border: 2px dashed var(--sg-color-material);
 }
 
+/* F032 批6:出牌阶段不可直出置灰(引擎可出性权威面单源)——advisory affordance
+   可点击(与 --disabled 禁点互斥语义),与 --transform 批注正交并存(闪置灰+当杀批注);
+   低饱和+降透明与「当X」紫边双轴正交,选中态覆盖置灰视觉 */
+.sg-card--unplayable {
+  opacity: 0.45;
+  filter: grayscale(0.7);
+}
+
+.sg-card--unplayable.sg-card--selected {
+  opacity: 1;
+  filter: none;
+}
+
 .sg-card__transform {
   position: absolute;
   top: 4px;

@@ -66,3 +66,15 @@ describe('playerStateView:离线/在线双通道单源投影', () => {
     expect(list[1].isCurrentPlayer).toBe(true);
   });
 });
+
+describe('F032 批6:playableCardIds wire 轴透传(白名单唯一真相源)', () => {
+  it('红:viewer 自身可出性集合透传——旧白名单缺该轴(置灰 affordance 无数据源)', () => {
+    expect(
+      toPlayerState({ id: 'p1', playableCardIds: ['c1', 'c2'] }, 'p1').playableCardIds,
+    ).toEqual(['c1', 'c2']);
+  });
+
+  it('钉(向后兼容):旧载荷无该字段 → undefined(client 缺字段=零置灰)', () => {
+    expect(toPlayerState({ id: 'p2' }, 'p1').playableCardIds).toBeUndefined();
+  });
+});

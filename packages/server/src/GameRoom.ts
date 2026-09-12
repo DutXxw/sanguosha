@@ -770,6 +770,18 @@ export class GameRoom {
         continue;
       }
 
+      // F032 批6:出牌阶段可出性权威投影(引擎单源 derivePlayableCardIds,本层只做
+      // 时机门)——viewer 是当前行动者且处于出牌阶段时,给 viewer 自己的 player 对象
+      // 挂 playableCardIds;其余时机字段缺席=client 零置灰。仅 viewer 私有面,不对
+      // 他人暴露(可出性集合依赖手牌构成,跨席位下发=手牌构成信息泄漏)。
+      const myPlayWindow =
+        this.game!.getStatus() === 'running' &&
+        state.currentPhase === 'play' &&
+        this.game!.getCurrentPlayer().id === player.playerId;
+      const playableIds = myPlayWindow
+        ? this.game!.derivePlayableCardIds(player.playerId)
+        : undefined;
+
       const playerState = {
         ...publicState,
         cardPile: cardPileCount,
@@ -787,6 +799,8 @@ export class GameRoom {
               p.id === player.playerId || p.identity === 'lord' || p.isDead
                 ? p.identity
                 : ('unknown' as const),
+            // F032 批6:viewer 私有可出性集合(仅当前行动者时机挂,见上方 myPlayWindow)
+            ...(p.id === player.playerId && playableIds ? { playableCardIds: playableIds } : {}),
             // F007 lineup 保密投影(官方二-4):编队余量与顺序仅本人可见——对手视图
             // 剥离(当前将 heroId 已亮面公开,lineupIndex 可由公开死亡数推导但一并不发)
             lineup: p.id === player.playerId ? p.lineup : undefined,

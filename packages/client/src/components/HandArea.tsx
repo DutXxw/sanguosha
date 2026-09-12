@@ -15,6 +15,9 @@ interface HandAreaProps {
   /** F029 批2a: 出牌阶段转化语境批注(cardId→asName,App 层 playPhaseTransformHints
    *  聚合下行)——与响应窗 transformOptions 通道门控互斥,双源并存时响应窗优先 */
   transformableHints?: Record<string, string>;
+  /** F032 批6: 出牌阶段不可直出置灰(cardId[],App 层从 myState.playableCardIds
+   *  补集派生,引擎权威面单源)——advisory affordance 可点击,与 transform 批注正交并存 */
+  unplayableCardIds?: string[];
   disabled?: boolean;
   currentPrompt?: GamePrompt | null;
 }
@@ -27,6 +30,7 @@ export const HandArea: React.FC<HandAreaProps> = ({
   skillCostCardIds,
   discardCardIds,
   transformableHints,
+  unplayableCardIds,
   disabled,
   currentPrompt,
 }) => {
@@ -50,6 +54,7 @@ export const HandArea: React.FC<HandAreaProps> = ({
             filterCard={filterCard}
             currentPromptType={currentPrompt?.type}
             transformHint={opt ? `当${opt.asName}` : transformableHints?.[card.id] ? `当${transformableHints[card.id]}` : undefined}
+            unplayable={unplayableCardIds?.includes(card.id) ?? false}
           />
         );
       })}

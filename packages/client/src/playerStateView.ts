@@ -22,6 +22,8 @@ export interface WirePlayer {
   identity?: string;
   /** 官方性别轴(离间/刚烈族 skillSpec.gender 前置镜像消费;engine Player 全量 spread 已下发) */
   gender?: string;
+  /** F032 批6:viewer 私有可出性集合(引擎权威面,server 时机门;仅当前行动者出牌阶段挂) */
+  playableCardIds?: string[];
 }
 
 /** 单个 wire player → client PlayerState(白名单唯一真相源) */
@@ -43,6 +45,7 @@ export function toPlayerState(p: WirePlayer, currentPlayerId: string | undefined
     isDead: p.isDead ?? false,
     identity: p.identity,
     gender: p.gender,
+    playableCardIds: p.playableCardIds,
   };
 }
 

@@ -1126,6 +1126,16 @@ function App() {
     isMyPlayPhase && !promptQueue[0] && toolbarHero && myState
       ? playPhaseTransformHints(myState.hand, toolbarHero.skills, true)
       : {};
+  // F032 批6:出牌阶段可出性置灰(引擎 derivePlayableCardIds 权威面,server 随
+  // viewer 状态下行)——门与批5 批注同杠位(我的出牌阶段+无活动 prompt,双源互斥);
+  // 置灰=advisory affordance 可点击(引擎授权兜底),与「当X」批注正交并存(闪不可
+  // 直出但可当杀);旧 server 载荷字段缺席零置灰(向后兼容)。
+  const unplayableCardIds =
+    isMyPlayPhase && !promptQueue[0] && myState?.playableCardIds
+      ? myState.hand
+          .filter((c) => !myState.playableCardIds!.includes(c.id))
+          .map((c) => c.id)
+      : [];
 
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
@@ -1457,6 +1467,7 @@ function App() {
             damageHit={damageAnim.current}
             eligiblePlayerIds={eligiblePlayerIds}
             transformableHints={playPhaseHints}
+            unplayableCardIds={unplayableCardIds}
           />
         </div>
       </div>

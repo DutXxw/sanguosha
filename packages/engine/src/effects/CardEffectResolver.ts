@@ -459,6 +459,37 @@ export class CardEffectResolver {
   }
 
   /**
+   * F032 批6:出牌阶段可出性权威面(存在量词投影)——canUseCard 需显式 targets
+   * (杀/决斗/火攻等目标依赖分支),「这张牌当前能不能出」= ∃ 合法目标赋值:
+   * ①无目标轴([]);②单目标轴(其余存活角色逐一);③借刀双目标轴(持械者×被杀者对)。
+   * 零新增规则:授权唯一权威仍是 canUseCard 本体,杀限/酒门/射程/空城/判定区同名
+   * 等既有轴全部自动继承;判定区持久/extraState 零写(纯投影,幂等)。
+   * 结果只依赖 (name,type)——同名同型备忘,手牌重复牌零重复判定。
+   * 消费方:server 投影层(时机门=viewer 是当前行动者且出牌阶段,引擎面不设限)。
+   */
+  derivePlayableCardIds(player: Player): string[] {
+    const memo = new Map<string, boolean>();
+    const others = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+    const isPlayable = (card: Card): boolean => {
+      const key = `${card.name}|${card.type}`;
+      const cached = memo.get(key);
+      if (cached !== undefined) return cached;
+      let verdict =
+        this.canUseCard(player, card, []) || others.some((t) => this.canUseCard(player, card, [t]));
+      if (!verdict) {
+        // 双目标轴(借刀杀人族):持械者有武器,被杀者非持械者且由 canUseCard 判射程
+        const armed = others.filter((t) => !!t.equipment.weapon);
+        verdict = armed.some((holder) =>
+          others.some((victim) => victim.id !== holder.id && this.canUseCard(player, card, [holder, victim])),
+        );
+      }
+      memo.set(key, verdict);
+      return verdict;
+    };
+    return player.hand.filter(isPlayable).map((c) => c.id);
+  }
+
+  /**
    * 甲·离间:强制视为使用原语的合法性查询——target 是否可被"视为使用"的决斗指定。
    * 空城族(cannotBeTarget 修改器)不可为决斗目标,官方离间 FAQ 同口径
    * (review P1 退回修正:离间主效果是【决斗】非【杀】,合法性轴查决斗)。

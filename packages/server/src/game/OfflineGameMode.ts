@@ -369,8 +369,22 @@ export class OfflineGameMode {
     return events;
   }
 
+  /**
+   * F032 批6:出牌阶段可出性权威投影的时机门(viewer 私有面)——仅当人类是当前
+   * 行动者且处于出牌阶段、对局进行中时,给出人类手牌的可出性集合(引擎单源
+   * derivePlayableCardIds,本层零判面)。其余时机返回 undefined=字段缺席,
+   * client 零置灰(向后兼容同构)。
+   */
+  private playableIdsForViewer(): string[] | undefined {
+    if (this.game.getStatus() !== 'running') return undefined;
+    if (this.game.getCurrentPlayer().id !== this.humanPlayerId) return undefined;
+    if (this.game.getState().currentPhase !== 'play') return undefined;
+    return this.game.derivePlayableCardIds(this.humanPlayerId);
+  }
+
   getHumanState(): unknown {
     const state = this.game.getState();
+    const playableIds = this.playableIdsForViewer();
     return {
       ...state,
       players: state.players.map((p) => ({
@@ -378,6 +392,8 @@ export class OfflineGameMode {
         // operator bug①:补发 client 形状的 equip 数组(engine 侧字段是 equipment 槽位对象)。
         // getHumanState(REST 轮询)与 broadcastGameState(事件流)两条下行通道都走此形状。
         equip: Object.values(p.equipment ?? {}).filter(Boolean),
+        // F032 批6:viewer 私有可出性集合(仅挂 viewer 本人,时机门见 playableIdsForViewer)
+        ...(p.id === this.humanPlayerId && playableIds ? { playableCardIds: playableIds } : {}),
         // F007 lineup 保密投影(官方二-4):AI 编队余量与顺序对人类不可见(同 GameRoom 在线面)
         lineup: p.id === this.humanPlayerId ? p.lineup : undefined,
         lineupIndex: p.id === this.humanPlayerId ? p.lineupIndex : undefined,
@@ -502,6 +518,7 @@ export class OfflineGameMode {
 
   private broadcastGameState(): void {
     const state = this.game.getState();
+    const playableIds = this.playableIdsForViewer();
     const playerState = {
       ...state,
       players: state.players.map((p) => ({
@@ -509,6 +526,8 @@ export class OfflineGameMode {
         // operator bug①:补发 client 形状的 equip 数组(engine 侧字段是 equipment 槽位对象)。
         // getHumanState(REST 轮询)与 broadcastGameState(事件流)两条下行通道都走此形状。
         equip: Object.values(p.equipment ?? {}).filter(Boolean),
+        // F032 批6:viewer 私有可出性集合(仅挂 viewer 本人,时机门见 playableIdsForViewer)
+        ...(p.id === this.humanPlayerId && playableIds ? { playableCardIds: playableIds } : {}),
         // F007 lineup 保密投影(官方二-4):AI 编队余量与顺序对人类不可见(同 GameRoom 在线面)
         lineup: p.id === this.humanPlayerId ? p.lineup : undefined,
         lineupIndex: p.id === this.humanPlayerId ? p.lineupIndex : undefined,

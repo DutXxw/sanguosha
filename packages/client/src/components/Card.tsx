@@ -17,6 +17,9 @@ interface CardProps {
   currentPromptType?: string;
   /** F032 批2:转化素材 affordance 批注(如「当闪」)——挂批注的素材牌不再灰显禁点 */
   transformHint?: string;
+  /** F032 批6:出牌阶段不可直出置灰(advisory affordance,可点击,引擎授权兜底)——
+   * 与 disabled 独立:不吞 onClick;与 transform 批注正交并存(闪置灰+当杀批注) */
+  unplayable?: boolean;
 }
 
 const SUIT_SYMBOLS = {
@@ -151,6 +154,7 @@ export const Card: React.FC<CardProps> = ({
   isBack,
   filterCard,
   transformHint,
+  unplayable,
 }) => {
   const allowed = isCardAllowed(card, filterCard);
   // F032 批2:转化素材牌(transformHint 在挂)豁免灰显禁点——可点击出转化应答
@@ -181,6 +185,7 @@ export const Card: React.FC<CardProps> = ({
     disabled || greyed ? ' sg-card--disabled' : '',
     highlighted ? ' sg-card--eligible' : '',
     transformHint ? ' sg-card--transform' : '',
+    unplayable ? ' sg-card--unplayable' : '',
   ].join('');
 
   return (

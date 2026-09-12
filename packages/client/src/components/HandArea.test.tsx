@@ -65,3 +65,45 @@ describe('HandArea 出牌阶段转化语境批注(F029 批2a)', () => {
     expect(html).not.toContain('当杀');
   });
 });
+
+describe('HandArea 出牌阶段可出性置灰(F032 批6)', () => {
+  it('红:unplayableCardIds 命中牌挂 sg-card--unplayable——旧码 prop 不存在', () => {
+    const html = renderToString(
+      React.createElement(HandArea, {
+        cards: [dodge],
+        unplayableCardIds: ['d1'],
+      }),
+    ).replace(/<!-- -->/g, '');
+    expect(html).toContain('sg-card--unplayable');
+  });
+
+  it('钉(零污染):无 unplayableCardIds——无置灰类(旧 server 载荷向后兼容)', () => {
+    const html = renderToString(
+      React.createElement(HandArea, { cards: [dodge] }),
+    ).replace(/<!-- -->/g, '');
+    expect(html).not.toContain('sg-card--unplayable');
+  });
+
+  it('钉(正交并存):置灰与「当X」批注同牌并存——闪不可直出但可当杀,两 advisory 面语义独立', () => {
+    const html = renderToString(
+      React.createElement(HandArea, {
+        cards: [dodge],
+        unplayableCardIds: ['d1'],
+        transformableHints: { d1: '杀' },
+      }),
+    ).replace(/<!-- -->/g, '');
+    expect(html).toContain('sg-card--unplayable');
+    expect(html).toContain('sg-card--transform');
+    expect(html).toContain('当杀');
+  });
+
+  it('钉(可点击性保留):置灰=advisory affordance 非 disabled——不挂 sg-card--disabled', () => {
+    const html = renderToString(
+      React.createElement(HandArea, {
+        cards: [dodge],
+        unplayableCardIds: ['d1'],
+      }),
+    ).replace(/<!-- -->/g, '');
+    expect(html).not.toContain('sg-card--disabled');
+  });
+});

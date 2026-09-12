@@ -837,6 +837,18 @@ export class Game {
     return options;
   }
 
+  /**
+   * F032 批6:出牌阶段可出性权威投影(存在量词语义,deriveTransformOptions 同族
+   * 命名先例)——实现在 CardEffectResolver.derivePlayableCardIds(canUseCard 单源
+   * 所在,存在量词包装零新增规则)。消费方:server 投影层随 viewer 状态下行,
+   * 时机门(当前行动者+出牌阶段)是 server 职责,本面 player-scoped 不设限。
+   */
+  derivePlayableCardIds(playerId: string): string[] {
+    const player = this.getPlayer(playerId);
+    if (!player) return [];
+    return this.getCardEffectResolver().derivePlayableCardIds(player);
+  }
+
   async damage(info: DamageInfo): Promise<boolean> {
     // V2-H 余留② R1(砚砚复审):终局后伤害结算单点切断——死亡路径 damageAfter 前移后,
     // 刚烈等 fire-and-forget 反噬链经 drainPendingChains 落在已 finished 棋盘上,可把

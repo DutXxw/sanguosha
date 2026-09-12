@@ -116,3 +116,16 @@ operator 002428 点名 F032 案例①「赵云龙胆等转化技:按当前语境
 **检测器**:skillTargeting.test.ts +4(聚合 2 真红+2 钉)/HandArea.test.tsx 新文件 +4(1 真红+3 钉:零污染/响应窗零扰动/双源优先级)——红轮 5 真红,绿后全仓 **1194 绿**(engine 676/server 235/client 283,基线 1186+8)+四包 typecheck 零错,engine/server 零触碰。
 
 **边界入档**:批注=「axes 同判」advisory 面,与「当X使用」按钮同一杠位(批3 复审已认可该杠位)——杀限等引擎权威校验仍兜底;旧 server(transformAxes 缺省)零批注静默降级。
+
+## 批6-出牌阶段可出性权威投影+置灰(2026-09-13 补段;批1 留档②兑现)
+
+**背景**:批5 scope 裁决②的兑现——「出牌阶段手牌可出性泛化高亮」需引擎权威面 additive 下行,三侦察点定案:①canUseCard 需显式 targets(目标依赖分支),无目标语义=**存在量词** ∃targets(裸 canUseCard(p,c,[]) 会把杀误判不可出);②逐 viewer 投影位=game:state 的 viewer 本人 player 对象(同 hand 的 viewer-private 语义,白名单单源 playerStateView 一次透传,三下行通道自动继承);③性能=结果只依赖 (name,type),同名同型备忘,每 broadcast 一次重算,量级忽略。
+
+**实现**:授权唯一权威仍是 canUseCard 本体,新增面零新增规则——纯存在量词包装:
+1. **engine**:CardEffectResolver.derivePlayableCardIds(player)——①无目标轴([])→②单目标轴(其余存活角色逐一)→③借刀双目标轴(持械者×被杀者对);杀限/酒门/射程/空城/判定区同名等既有轴自动继承;纯投影幂等(extraState 零写,钉在案)。Game.derivePlayableCardIds(playerId) 薄包装(deriveTransformOptions 同族命名先例)。
+2. **server**:三下行通道(GameRoom.broadcast/Offline.broadcast/Offline.getHumanState REST 轮询)同形状——时机门=viewer 是当前行动者且出牌阶段且对局进行中,playableCardIds 挂 viewer 本人 player 对象;其余时机字段缺席(零污染:旧 client 载荷形状零变化)。viewer 私有面不跨席位下发(可出性依赖手牌构成,泄漏面关闭)。
+3. **client**:playerStateView 白名单透传(F030 单源收敛点)+App 门(与批5 批注同杠位:我的出牌阶段+无活动 prompt,双源互斥)+补集派生 unplayableCardIds→GameBoard→PlayerSeat→HandArea→Card sg-card--unplayable 置灰。
+
+**边界入档**:置灰=advisory affordance 可点击(与 --disabled 禁点互斥语义,不吞 onClick),引擎授权校验兜底;与「当X」批注正交并存(闪不可直出但可当杀,两 advisory 面语义独立);旧 server 字段缺席零置灰(向后兼容钉);转化出牌(asName)不入本批面(批3/批4 通道独立)。
+
+**检测器**:f032-b6-playable-projection.test.ts(engine 8:分诊红+杀限/酒门/借刀/无目标轴继承+纯度钉)/f032-b6-playable-state.test.ts(server 3:offline 红+online 红+AI 回合零污染钉)/playerStateView.test.ts +2(透传红+兼容钉)/HandArea.test.tsx +4(置灰红+零污染/正交并存/可点击性钉)——红轮 13 红,绿后全仓 **1211 绿**(engine 684/server 238/client 289,基线 1194+17)+四包 typecheck 零错。运维坑实录(F031 首录)红轮期二次实证:server 消费 engine dist,改 src 不重建不生效——dist 重建后即绿。

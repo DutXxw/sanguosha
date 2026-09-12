@@ -15,6 +15,12 @@ export interface PlayerState {
   isCurrentPlayer: boolean;
   /** 甲·离间:技能目标轴前置引导用(game:state 随 engine Player 全量 spread 已下发,此处显式声明) */
   gender?: string;
+  /**
+   * F032 批6:出牌阶段可出性权威集合(引擎 derivePlayableCardIds 单源,server 投影层
+   * 时机门随 viewer 状态下行)——HandArea 据此置灰不可直出牌;缺省 undefined=旧 server
+   * 载荷零置灰(向后兼容)。置灰=advisory affordance,可点击,引擎授权校验兜底。
+   */
+  playableCardIds?: string[];
   /** F010 批3:连环状态(铁索横置)——PlayerSeat 🔗 标记消费;wire 随 engine Player 全量 spread */
   isChained?: boolean;
   /**
