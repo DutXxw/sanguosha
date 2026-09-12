@@ -2,13 +2,15 @@
 feature_ids: []
 topics: [team-topology, modularization, coordination]
 doc_kind: decision
-status: proposal-awaiting-operator
+status: recorded-dormant
 created: 2026-09-12
 ---
 
-# ADR-001: 多猫模块化拆分方案(提案,待 operator 拍板)
+# ADR-001: 多猫模块化拆分方案(已记录暂不生效)
 
 > 动机:operator 计划增加研发猫,按模块分工。本文档是架构侧设计提案,**批准后**改写 `docs/coordination.md` 为正式协作契约(单一真相源不漂移)。
+
+> **裁决(2026-09-12 17:46 UTC operator)**:提案**记录在案、暂不生效,后续再启用**;开发继续按当前模式(单实现猫全栈+砚砚全审)。启用时从本 ADR §7 五问拍板 + §5 阶段1(内容猫+OWNER.md)起步,无需重新设计。
 
 ## 1. 现状盘点(2026-09-12 实测)
 
