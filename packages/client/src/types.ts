@@ -8,7 +8,15 @@ export interface HeroInfo {
   name: string;
   faction: string;
   maxHp: number;
-  skills: { id: string; name: string; description: string; type: string }[];
+  skills: {
+    id: string;
+    name: string;
+    description: string;
+    type: string;
+    /** F032 批2a(operator 000092):效果集仅含 playAs 的转化技——出牌阶段技能面板隐藏
+     * (声明通道已 fail-close,交互式转化属批3;响应窗转化不经此面板) */
+    playAsOnly?: boolean;
+  }[];
 }
 
 export interface RoomSummary {

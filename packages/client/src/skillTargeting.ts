@@ -170,3 +170,14 @@ export function applySkillTargetPick(current: string[], clicked: string, max: nu
   }
   return next;
 }
+
+/**
+ * F032 批2a(operator 000092):出牌阶段技能面板可见性(纯函数)。
+ * playAs-only 转化技(龙胆/武圣/急救/奇袭)隐藏——引擎声明通道已 fail-close(点击
+ * 零副作用),面板保留=死按钮误导;响应窗转化不经此面板(批2 asName 通道)。
+ * 防御缺省:playAsOnly 未下发(undefined,旧 server)按可见,引擎权威兜底。
+ */
+export function isPanelSkillVisible(skill: { type: string; playAsOnly?: boolean }): boolean {
+  if (skill.playAsOnly === true) return false;
+  return skill.type === 'active' || skill.type === 'limited';
+}

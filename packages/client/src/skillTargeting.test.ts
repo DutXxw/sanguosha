@@ -6,6 +6,7 @@ import {
   applySkillTargetPick,
   resolveSkillCostCount,
   isPlayerEligibleForTargetSpec,
+  isPanelSkillVisible,
   type SkillTargetSpec,
 } from './skillTargeting';
 
@@ -172,5 +173,25 @@ describe('applySkillTargetPick 有序选区推演', () => {
 
   it('单目标规格:同型推演', () => {
     expect(applySkillTargetPick(['p2'], 'p3', 1)).toEqual(['p3']);
+  });
+});
+
+// F032 批2a(operator 000092):playAs-only 转化技面板隐藏——引擎声明通道 fail-close
+// 后面板按钮=死按钮;响应窗转化走 asName 通道不经面板。旧 server 未下发 playAsOnly
+// (undefined)防御性按可见,引擎权威兜底。
+describe('isPanelSkillVisible(F032 批2a 技能面板可见性)', () => {
+  it('红:playAsOnly=true 的转化技(龙胆/武圣/急救/奇袭)不可见——旧码 active 全可见', () => {
+    expect(isPanelSkillVisible({ type: 'active', playAsOnly: true })).toBe(false);
+  });
+
+  it('钉:普通主动技(离间/仁德)与限定技可见', () => {
+    expect(isPanelSkillVisible({ type: 'active' })).toBe(true);
+    expect(isPanelSkillVisible({ type: 'limited' })).toBe(true);
+  });
+
+  it('钉:passive/locked 不可见;playAsOnly 缺省(旧 server)按 type 判(防御缺省)', () => {
+    expect(isPanelSkillVisible({ type: 'passive' })).toBe(false);
+    expect(isPanelSkillVisible({ type: 'locked' })).toBe(false);
+    expect(isPanelSkillVisible({ type: 'active', playAsOnly: undefined })).toBe(true);
   });
 });

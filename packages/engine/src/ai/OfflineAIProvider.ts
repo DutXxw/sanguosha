@@ -58,12 +58,16 @@ export class OfflineAIProvider implements ResponseProvider {
           ? ('slash' as const)
           : ('peach' as const);
       for (const opt of prompt.transformOptions) {
-        const material = hand.find((c) =>
-          opt.color === 'red'
-            ? c.suit === 'heart' || c.suit === 'diamond'
-            : opt.color === 'black'
-              ? c.suit === 'spade' || c.suit === 'club'
-              : true,
+        // F032 批2a(operator 000092):素材名轴与授权单点同源——materialNames 非空时
+        // 素材名必须命中(龙胆闪窗不烧桃);缺省=颜色轴同族不变
+        const material = hand.find(
+          (c) =>
+            (opt.materialNames === undefined || opt.materialNames.includes(c.name)) &&
+            (opt.color === 'red'
+              ? c.suit === 'heart' || c.suit === 'diamond'
+              : opt.color === 'black'
+                ? c.suit === 'spade' || c.suit === 'club'
+                : true),
         );
         if (material) {
           return { playerId: player.id, type: responseType, card: material, asName: opt.asName };

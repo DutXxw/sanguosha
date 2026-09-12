@@ -103,7 +103,17 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
         name: h.name,
         faction: h.faction,
         maxHp: h.maxHp,
-        skills: h.skills.map((s) => ({ id: s.id, name: s.name, description: s.description, type: s.type })),
+        skills: h.skills.map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          type: s.type,
+          // F032 批2a(operator 000092):效果集仅含 playAs 的转化技标记——client 技能
+          // 面板隐藏(声明通道 fail-close 后点击为 no-op 死按钮;响应窗转化不经面板)
+          playAsOnly:
+            (s.effect?.length ?? 0) > 0 &&
+            (s.effect as Array<Record<string, unknown>>).every((e) => e.type === 'playAs'),
+        })),
       })));
     } catch (err) {
       res.status(500).json({ error: 'Failed to load heroes' });

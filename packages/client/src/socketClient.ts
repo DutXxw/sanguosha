@@ -60,7 +60,14 @@ export interface GamePrompt {
    * 推导注入;client 据此给素材牌挂「当X」affordance,点击发 {cardId, asName}。
    * 拼点窗(真牌语义)/['all'] 通配窗不注入。
    */
-  transformOptions?: Array<{ skillId: string; skillName: string; asName: string; color?: string }>;
+  transformOptions?: Array<{
+    skillId: string;
+    skillName: string;
+    asName: string;
+    /** F032 批2a:素材名轴(逆轴非空时素材牌名必须命中;缺省=颜色轴同族) */
+    materialNames?: string[];
+    color?: string;
+  }>;
 }
 
 export interface GameState {

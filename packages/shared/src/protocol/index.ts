@@ -76,6 +76,12 @@ export interface TransformOption {
   skillName: string;
   /** 转化目标牌名(如'闪'/'杀'/'桃') */
   asName: string;
+  /**
+   * 素材名轴(F032 批2a,operator 000092)——逆名轴(axes−asName)非空时素材牌名必须命中
+   * (龙胆当闪素材限真杀,桃/无懈不得充数);缺省(单轴技武圣/急救)=不限名,颜色轴 color
+   * 同族约束。与引擎 authorizeTransform 授权单点同判同源,client 徽章/AI 素材选择同源消费。
+   */
+  materialNames?: string[];
   /** 素材颜色约束(cost.filter 颜色轴真源,V2-C 同源;如武圣/急救 red)——client 高亮素材面用 */
   color?: string;
 }

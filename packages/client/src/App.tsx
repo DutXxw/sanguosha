@@ -37,7 +37,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -1326,7 +1326,7 @@ function App() {
           canDiscard={discardModeActive ? discardSelection.length === discardReq : (!!selectedCardId && isMyDiscardPhase)}
           discardProgress={discardModeActive ? discardProgressLabel(discardSelection, discardReq) : undefined}
           skills={heroes.find((h) => h.id === myHeroId)?.skills
-            .filter((s) => s.type === 'active' || s.type === 'limited') ?? []}
+            .filter(isPanelSkillVisible) ?? []}
           selectedSkill={selectedSkill}
           costCount={skillCostCardIds.length}
           targetCount={selectedPlayerIds.length}

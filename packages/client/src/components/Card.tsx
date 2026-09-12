@@ -77,6 +77,8 @@ export interface TransformOptionView {
   skillId: string;
   skillName: string;
   asName: string;
+  /** F032 批2a:素材名轴(逆轴非空时素材牌名必须命中;缺省=颜色轴同族) */
+  materialNames?: string[];
   color?: string;
 }
 
@@ -99,6 +101,9 @@ export const transformOptionOf = (
   if (!prompt?.transformOptions?.length) return undefined;
   if (isCardAllowed(card, prompt.cardFilter)) return undefined; // 真名走原路
   return prompt.transformOptions.find((opt) => {
+    // F032 批2a(operator 000092):素材名轴与引擎授权单点同源——materialNames 非空时
+    // 素材牌名必须命中(闪窗桃不再挂「当闪」);缺省=颜色轴同族不变
+    if (opt.materialNames !== undefined && !opt.materialNames.includes(card.name)) return false;
     if (opt.color === 'red') return card.suit === 'heart' || card.suit === 'diamond';
     if (opt.color === 'black') return card.suit === 'spade' || card.suit === 'club';
     return true;

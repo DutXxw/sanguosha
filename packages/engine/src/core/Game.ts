@@ -713,6 +713,11 @@ export class Game {
         if (record.type !== 'playAs') continue;
         const axes = (record.asNames as string[] | undefined) ?? (record.cardName ? [record.cardName as string] : []);
         if (!axes.includes(asName)) continue;
+        // F032 批2a(operator 000092):素材名轴——逆名轴(axes−asName)非空时素材名必须命中
+        // (龙胆当闪素材限真杀,桃/无懈不得充数);单轴技(武圣/急救)逆集空=颜色轴同族不变。
+        // 与 deriveTransformOptions 下行 materialNames / 声明通道素材过滤三处同源。
+        const inverseAxes = axes.filter((a) => a !== asName);
+        if (inverseAxes.length > 0 && !inverseAxes.includes(material.name)) continue;
         const cost = skill.cost?.find((c) => (c as Record<string, unknown>).type === 'playCard') as
           | Record<string, unknown>
           | undefined;
@@ -768,7 +773,16 @@ export class Game {
           const key = `${skill.id}:${asName}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          options.push({ skillId: skill.id, skillName: skill.name, asName, ...(color ? { color } : {}) });
+          // F032 批2a:素材名轴随选项下发(与 authorizeTransform 逆轴同判同源),
+          // client 徽章/AI 素材选择同源消费;单轴技逆集空=不挂字段(零污染)
+          const materialNames = axes.filter((a) => a !== asName);
+          options.push({
+            skillId: skill.id,
+            skillName: skill.name,
+            asName,
+            ...(materialNames.length > 0 ? { materialNames } : {}),
+            ...(color ? { color } : {}),
+          });
         }
       }
     }

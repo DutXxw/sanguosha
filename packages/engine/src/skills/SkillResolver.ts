@@ -202,6 +202,18 @@ export class SkillResolver {
       return { executed: false };
     }
 
+    // F032 批2a(operator 000092 目验退回):声明式 playAs 通道 fail-close——效果集
+    // 仅含 playAs 且目标名非「桃」时,手动/自动通道一律零烧牌拒绝。根因:声明通道
+    // 为 auto/简化场景而设(candidates[0] 贪心+无目标校验),对需目标转化技(龙胆/武圣/
+    // 奇袭)烧任意首张手牌改名即「使用」=伪使用(operator 实测「任意牌当杀+不选目标」)。
+    // 仅「桃」代救是自足语义(濒死目标内含,见 playAs case)可自动结算;交互式出牌阶段
+    // 转化属批3 spec。响应窗转化走 takeResponseCard/authorizeTransform 批2 通道不受此门。
+    const playAsOnlyAll =
+      def.effect.length > 0 && def.effect.every((e) => (e as Record<string, unknown>).type === 'playAs');
+    if (playAsOnlyAll && (def.effect[0] as Record<string, unknown>).cardName !== '桃') {
+      return { executed: false };
+    }
+
     // 华佗②:玩家显式目标权威预校验——带 chooseTarget effect 的技能(青囊),client
     // 提交的 targetIds 须逐个过活+filter 轴,非法零副作用拒绝(cost 未执行=弃牌不发生,
     // 官方「弃一张手牌+选目标」是整体动作)。自动触发链 event.data 无 targetIds 不受影响
@@ -545,6 +557,14 @@ export class SkillResolver {
           pool = pool.concat(Object.values(player.equipment).filter((c): c is Card => !!c));
         }
         let candidates = pool;
+        // F032 批2a(operator 000092):素材名轴——逆名轴(axes−cardName)非空时素材名必须
+        // 命中(龙胆当杀素材限闪);单轴技逆集空=颜色轴同族。与 authorizeTransform/derive
+        // 下行 materialNames 三处同源。
+        const axesAll = (effect.asNames as string[] | undefined) ?? (cardName ? [cardName] : []);
+        const inverseAxes = axesAll.filter((a) => a !== cardName);
+        if (inverseAxes.length > 0) {
+          candidates = candidates.filter((c) => inverseAxes.includes(c.name));
+        }
         if (costFilter?.color === 'red') {
           candidates = candidates.filter((c) => c.suit === 'heart' || c.suit === 'diamond');
         } else if (costFilter?.color === 'black') {
@@ -552,9 +572,12 @@ export class SkillResolver {
         }
 
         const sourceCard = candidates[0];
-        // 桃型代救只在确有濒死目标时才消耗素材(原实现无目标仍扣=白损)
+        // 桃型代救只在确有濒死目标时才消耗素材(原实现无目标仍扣=白损)。
+        // F032 批2a:仅「桃+濒死」自足语义可自动结算——非桃目标名(杀/闪/过河拆桥…)
+        // 无目标校验即烧素材=伪使用,一律零烧牌 no-op(fail-close,前置门已拦 playAs-only 技;
+        // 此条件为混合效果技的纵深防御)。
         const dyingPlayer = sourceCard ? game.getAlivePlayers().find((p) => p.hp <= 0) : undefined;
-        if (sourceCard && !(cardName === '桃' && !dyingPlayer)) {
+        if (cardName === '桃' && sourceCard && dyingPlayer) {
           const virtualCard: Card = {
             ...sourceCard,
             name: cardName,

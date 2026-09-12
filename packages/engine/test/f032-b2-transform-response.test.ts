@@ -271,17 +271,18 @@ describe('F032 批2:AC-5 窗型分诊(transformOptions 推导:filter 驱动非�
   it('红:闪窗对赵云注入 transformOptions=[{longdan,闪}]——旧码无推导方法', () => {
     const options = game.deriveTransformOptions('p1', { types: ['dodge'] });
     expect(options).toEqual([
-      { skillId: 'longdan', skillName: '龙胆', asName: '闪' },
+      { skillId: 'longdan', skillName: '龙胆', asName: '闪', materialNames: ['杀'] },
     ]);
   });
 
   it('红:决斗/南蛮打出窗对赵云注入 [{longdan,杀}]', () => {
     const options = game.deriveTransformOptions('p1', { types: ['slash'] });
-    expect(options).toEqual([{ skillId: 'longdan', skillName: '龙胆', asName: '杀' }]);
+    expect(options).toEqual([{ skillId: 'longdan', skillName: '龙胆', asName: '杀', materialNames: ['闪'] }]);
   });
 
   it('红:决斗窗对关羽注入 [{wusheng,杀,color:red}]', () => {
     const options = game.deriveTransformOptions('p3', { types: ['slash'] });
+    // 批2a:materialNames 下行不改单轴技形状(逆集空=不挂字段)
     expect(options).toEqual([{ skillId: 'wusheng', skillName: '武圣', asName: '杀', color: 'red' }]);
   });
 
@@ -320,8 +321,8 @@ describe('F032 批2:AC-5 窗型分诊(transformOptions 推导:filter 驱动非�
     const dodgeAsk = prompts.find((p) => p.playerId === 'p1' && p.types?.includes('dodge'));
     expect(dodgeAsk).toBeDefined();
     expect(dodgeAsk!.transformOptions).toEqual([
-      { skillId: 'longdan', skillName: '龙胆', asName: '闪' },
-    ]); // 旧码 undefined(红因:client 无从渲染 affordance)
+      { skillId: 'longdan', skillName: '龙胆', asName: '闪', materialNames: ['杀'] },
+    ]); // 旧码 undefined(红因:client 无从渲染 affordance);批2a:+素材名轴
   });
 
   it('钉(集成,C4):拼点窗 prompt 恒无 transformOptions——真牌语义红线', async () => {
