@@ -69,6 +69,13 @@
   /* F029 批①:列下限 240/300→190/280(窄窗口 1024 级横向不再溢出出滚动条),
      中列 1fr→2fr 保 self 操作面优先弹性;360+190*2=740 < 1024-侧栏300-边距 */
   grid-template-columns: minmax(190px, 1fr) minmax(280px, 2fr) minmax(190px, 1fr);
+  /* F029 批③(目验退回修复):stage 内部滚动的根因——行高原按内容撑开
+     (实测 315/315/322=952px vs 864 视口仅分到 724px),min-height:0 只收缩
+     盒子不收缩网格行。行约束下探:上/中排(信息座位)各吃 1fr 并允许收缩,
+     底排 auto=self 操作位(唯一可操作手牌)保自然高;配合座位/区/牌 vh
+     压缩链(下方 clamp 族)使 720p+ 档内容 ≤ 可用高,stage 兜底滚动只留给
+     更小窗口。 */
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: var(--sg-space-3);
   align-items: start;
   align-content: center;
@@ -85,6 +92,13 @@
 
 .sg-board__ring .sg-seat--self {
   max-width: 480px; /* self 座位含手牌操作区,给更宽操作面 */
+}
+
+/* F029 批③:座位纵向压缩链(padding;下方 header/avatar/zones/zone 同族)
+   ——行约束下探的配套,座位内容高随视口高度连续收缩,720p+ 档三行环
+   ≤ 可用高。全部 vh-clamp:高视口回落标准值,矮视口线性收缩,无断点跳变。 */
+.sg-board__ring .sg-seat {
+  padding: clamp(6px, 1.1vh, 12px);
 }
 
 /* ── 响应窗提示条(prompt banner) ─────────────────────── */
@@ -189,7 +203,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--sg-space-2);
+  margin-bottom: clamp(3px, 0.7vh, 8px); /* F029 批③:原 --sg-space-2 */
 }
 
 .sg-seat__identity {
@@ -199,15 +213,16 @@
 }
 
 .sg-seat__avatar {
-  width: 32px;
-  height: 32px;
+  /* F029 批③:32px 定尺→vh-clamp(矮视口收缩,高视口回落 32) */
+  width: clamp(22px, 3.2vh, 32px);
+  height: clamp(22px, 3.2vh, 32px);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--sg-white);
   font-weight: bold;
-  font-size: 12px;
+  font-size: clamp(10px, 1.3vh, 12px);
   box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.15);
   /* F020:受击层定位壳——absolute 覆盖不外溢(圆内红闪) */
   position: relative;
@@ -301,7 +316,7 @@
 .sg-seat__zones {
   display: flex;
   gap: var(--sg-space-2);
-  margin-bottom: var(--sg-space-2);
+  margin-bottom: clamp(3px, 0.7vh, 8px); /* F029 批③:原 --sg-space-2 */
 }
 
 .sg-seat__zone-col {
@@ -311,7 +326,7 @@
 .sg-seat__zone-label {
   font-size: 10px;
   color: var(--sg-muted);
-  margin-bottom: var(--sg-space-1);
+  margin-bottom: 2px; /* F029 批③:原 --sg-space-1(4px),标签与区体贴合 */
 }
 
 /* ── 区域(装备/判定/他人手牌背) ──────────────────────── */
@@ -321,9 +336,21 @@
   padding: var(--sg-space-1);
   background: var(--sg-surface-dim);
   border-radius: var(--sg-radius-sm);
-  /* F029 批①:固定 100px→vh 弹性(矮视口压缩,360p 级至少 64px 保牌背可点面) */
-  min-height: clamp(64px, 11vh, 100px);
+  /* F029 批③:空区塌缩——原 clamp(64px,11vh,100px) 的 64-95px 下限在空区
+     (「空」标签态)是纯空白高度,是行内容超高的大头之一;改 22px 起步 +
+     vh 弹性,有牌时由区内牌高度决定(区内牌已 vh 压缩,见 .sg-zone .sg-card)。
+     overflow:hidden=对手手牌背横向溢出裁剪(手牌数权威在「手牌(N)」标签)。 */
+  min-height: clamp(22px, 3.8vh, 100px);
   align-items: center;
+  overflow: hidden;
+}
+
+/* F029 批③:区内牌 vh 压缩——装备/判定实牌与对手手牌背(纯计数指示)。
+   区内牌不缩则 occupied 区恒 ~98px,行约束(minmax(0,1fr))下座位溢出。 */
+.sg-zone .sg-card {
+  width: clamp(30px, 4vw, 60px);
+  height: min(56px, 6vh);
+  font-size: clamp(12px, 1.8vh, 24px);
 }
 
 .sg-zone--empty-label {
@@ -348,8 +375,10 @@
   position: relative;
   width: var(--sg-card-w);
   /* F029 批①:固定 90px→vh 弹性上限(矮视口压缩;牌面 art flex:1+max-height
-     先缩图不挤文字,F019 批2 已有防御),高视口回落 90px 标准牌面 */
-  height: min(var(--sg-card-h), 13vh);
+     先缩图不挤文字,F019 批2 已有防御),高视口回落 90px 标准牌面。
+     F029 批③:13vh→10vh(行约束下探:self 可操作手牌也随视口收缩,
+     10vh@864≈86px 仍可读;操作面语义不变)。 */
+  height: min(var(--sg-card-h), 10vh);
   border: 1px solid var(--sg-gray-2);
   border-radius: 6px;
   background: var(--sg-white);
@@ -602,7 +631,11 @@
 
 /* ── 日志(GameLog) ────────────────────────────────────── */
 .sg-log {
-  height: 100%;
+  /* F029 批③(目验退回修复):height:100% 在含 .sg-debug 的侧栏内恒溢出
+     (100% + debug 高 > 侧栏高),是文档级滚动 40px 分量的元凶。改 flex:1
+     吃侧栏剩余高度(min-height:0 允许收缩),日志条目经 __body 内部滚动。 */
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }

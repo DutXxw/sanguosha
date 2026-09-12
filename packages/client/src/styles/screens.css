@@ -51,6 +51,14 @@
   flex-shrink: 0;
   border-left: 1px solid var(--sg-gray-2);
   background: var(--sg-surface-alt);
+  /* F029 批③(目验退回修复):文档级滚动 40px 分量的根因——侧栏原无高度
+     约束,子元素 .sg-debug(32px) 叠 .sg-log{height:100%}(=视口高)恒溢出
+     (实测底边 912 > 视口 864)。flex-column + overflow:hidden 把侧栏钉在
+     壳高度内,日志改内部滚动(见 game.css .sg-log)。 */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* ── 对局工具栏(GameToolbar) ─────────────────────────── */

@@ -4,6 +4,14 @@
  * 主题统一 = 组件类只引用变量,不写裸色值(动态势力色除外)。
  */
 
+/* F029 批③(目验退回修复):全局视口基线——body 默认 margin 8px 使 100vh
+   壳(.sg-game)从 y=8 起,文档恒比视口高 16px,是文档级滚动条来源之一
+   (管家 CDP 实测 docDelta 48 中的 8px 分量,另 40px 见 .sg-log 溢出)。
+   归零后 100vh 壳精确贴合视口。 */
+body {
+  margin: 0;
+}
+
 :root {
   /* 字体 */
   --sg-font-ui: system-ui, -apple-system, 'Segoe UI', 'PingFang SC',
