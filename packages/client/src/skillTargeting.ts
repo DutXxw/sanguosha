@@ -219,3 +219,27 @@ export function activeTransformOptionOf(
   }
   return undefined;
 }
+
+/**
+ * F029 批2a(operator 002428 ①「回合内对应语境高亮可当杀/闪打出的手牌」):
+ * 出牌阶段转化语境高亮聚合(纯函数单源)——逐张手牌跑 activeTransformOptionOf
+ * (批3 同一判定,零新协议:transformAxes 批3 已下发),命中牌 cardId→asName,
+ * 供 HandArea 挂「当X」批注。门=isOwnTurn(非自家回合恒空集——回合外转化语境
+ * 走响应窗 transformOptions 通道,F032 批2/批4);outOfTurn 技(急救)在自家
+ * 回合被 activeTransformOptionOf 过滤,天然不入聚合。批2a 教训延伸:聚合与
+ * 单判同源不另起 client 猜面;误导面与「当X使用」按钮同一杠(axes 同判,
+ * 引擎 杀限等权威校验兜底,批3 复审已认可该杠位)。
+ */
+export function playPhaseTransformHints(
+  cards: Array<{ id: string; name: string; suit: string }>,
+  skills: Array<{ transformAxes?: TransformAxisView[] }>,
+  isOwnTurn: boolean,
+): Record<string, string> {
+  if (!isOwnTurn) return {};
+  const hints: Record<string, string> = {};
+  for (const card of cards) {
+    const axis = activeTransformOptionOf(card, skills, true);
+    if (axis) hints[card.id] = axis.asName;
+  }
+  return hints;
+}

@@ -8,6 +8,7 @@ import {
   isPlayerEligibleForTargetSpec,
   isPanelSkillVisible,
   activeTransformOptionOf,
+  playPhaseTransformHints,
   type SkillTargetSpec,
 } from './skillTargeting';
 
@@ -254,5 +255,47 @@ describe('activeTransformOptionOf(F032 批3 出牌阶段转化 affordance)', () 
   it('钉(防御缺省):transformAxes 缺省(旧 server)恒 undefined——真名牌走原路', () => {
     expect(activeTransformOptionOf({ name: '闪', suit: 'diamond' }, [{}], true)).toBeUndefined();
     expect(activeTransformOptionOf({ name: '闪', suit: 'diamond' }, [], true)).toBeUndefined();
+  });
+});
+
+// F029 批2a(operator 002428 ①「回合内对应语境高亮可当杀/闪打出的手牌」):
+// 出牌阶段转化语境高亮聚合(纯函数单源)——逐张手牌跑 activeTransformOptionOf
+// (批3 同一判定,零新协议:transformAxes 批3 已下发),命中牌 cardId→asName。
+// 门=isMyPlayPhase(回合外一律空集);批2a 教训延伸:聚合与单判同源,不另起
+// client 猜面。响应窗语境不经此函数(server transformOptions 通道,批2/批4)。
+describe('playPhaseTransformHints(F029 批2a 出牌阶段转化语境高亮)', () => {
+  const longdanSkills = [
+    {
+      transformAxes: [
+        { asName: '杀', materialNames: ['闪'] },
+        { asName: '闪', materialNames: ['杀'] },
+      ],
+    },
+  ];
+  const hand = [
+    { id: 'd1', name: '闪', suit: 'diamond' },
+    { id: 's1', name: '杀', suit: 'spade' },
+    { id: 'p1', name: '桃', suit: 'heart' },
+  ];
+
+  it('红:我的出牌阶段——闪挂「当杀」hint,杀挂「当闪」hint,桃零批注(旧码函数不存在)', () => {
+    expect(playPhaseTransformHints(hand, longdanSkills, true)).toEqual({
+      d1: '杀',
+      s1: '闪',
+    });
+  });
+
+  it('钉:非我的出牌阶段(isOwnTurn=false)——恒空集(回合外零批注)', () => {
+    expect(playPhaseTransformHints(hand, longdanSkills, false)).toEqual({});
+  });
+
+  it('钉:outOfTurn 技(急救)在我的出牌阶段不入聚合——回合外响应窗通道独占', () => {
+    const jijiuSkills = [{ transformAxes: [{ asName: '桃', color: 'red', outOfTurn: true }] }];
+    expect(playPhaseTransformHints(hand, jijiuSkills, true)).toEqual({});
+  });
+
+  it('钉(防御缺省):无技能/transformAxes 缺省(旧 server)——空集零污染', () => {
+    expect(playPhaseTransformHints(hand, [], true)).toEqual({});
+    expect(playPhaseTransformHints(hand, [{}], true)).toEqual({});
   });
 });

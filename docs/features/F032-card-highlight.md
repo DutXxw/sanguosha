@@ -101,3 +101,18 @@ operator 002428 点名 F032 案例①「赵云龙胆等转化技:按当前语境
 5. **边界入档**:takeResponseCard(闪/杀打出窗)保持 hand-only——当前技能集唯一 zones 含 equip 的急救走 askForPeach 路径,无豁口;未来若出装备素材的打出型转化技,按同构扩轴1(显式留档,不投机泛化)。AI 应答(AutoResponseProvider 族)维持 hand 素材零改动(批3 声明延续)。
 
 **检测器**:f032-b4-transform-zones.test.ts(engine 3)/f032-b4-respond-equip-marshal.test.ts(server 3)/f032-b4-respond-equip-client.test.tsx(client 8)——红轮 1+1+4 红(防误导钉红轮期抓到 zones 缺省误跳过检查的实现 bug,当场修正),绿后全仓 **1186 绿**(engine 676/server 235/client 275)+四包 typecheck 零错。
+
+## 批5-出牌阶段转化语境批注(2026-09-12 补段;批1 留档①「回合内对应语境」兑现)
+
+**背景**:批1 留档①龙胆等转化技语境高亮(「疑转化响应面本身缺 GUI 通道,先侦察再立项」)——本程侦察定案:响应窗半边已被批2/批4 顺手建成(transformOptions 通道+素材批注+zones 轴);剩余真缺口=**出牌阶段**「回合内对应语境」(哪些手牌可当杀/闪),本批兑现。
+
+**scope 裁决**:①回合内转化语境=本批(client-only 零协议——transformAxes 批3 已下发,`playPhaseTransformHints` 聚合与 `activeTransformOptionOf` 单判同源,批2a 误导教训同一杠位);②出牌阶段手牌可出性泛化高亮=**留档另批**(需引擎可出性权威面 additive 下行——canUseCard 无目标语义/逐 viewer 投影位/性能三侦察点,不塞同批,不投机 client 镜像:单源纪律)。
+
+**三刀**:
+1. `skillTargeting.playPhaseTransformHints` 纯函数——门=isOwnTurn(非自家回合恒空集),逐张手牌跑批3 同一判定;急救 outOfTurn 技自家回合天然过滤。
+2. App 接线——门=我的出牌阶段且无活动 prompt(响应窗语境由 server transformOptions 通道独占,双源互斥);GameBoard→PlayerSeat→HandArea 三层透传。
+3. HandArea `transformableHints` prop——merge 响应窗优先(防御性钉),复用「当X」批注+`sg-card--transform` 同一视觉语言(语义同源=此牌可当X)。
+
+**检测器**:skillTargeting.test.ts +4(聚合 2 真红+2 钉)/HandArea.test.tsx 新文件 +4(1 真红+3 钉:零污染/响应窗零扰动/双源优先级)——红轮 5 真红,绿后全仓 **1194 绿**(engine 676/server 235/client 283,基线 1186+8)+四包 typecheck 零错,engine/server 零触碰。
+
+**边界入档**:批注=「axes 同判」advisory 面,与「当X使用」按钮同一杠位(批3 复审已认可该杠位)——杀限等引擎权威校验仍兜底;旧 server(transformAxes 缺省)零批注静默降级。

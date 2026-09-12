@@ -37,7 +37,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -1118,6 +1118,14 @@ function App() {
     isMyPlayPhase && selectedCardOfMine && toolbarHero
       ? activeTransformOptionOf(selectedCardOfMine, toolbarHero.skills, isMyPlayPhase)
       : undefined;
+  // F029 批2a:出牌阶段转化语境批注(零协议,playPhaseTransformHints 单源聚合,
+  // transformAxes 批3 已下发)——门=我的出牌阶段且无活动 prompt(响应窗语境由
+  // server transformOptions 通道独占,双源互斥;回合外恒空集)。命中牌 cardId→asName,
+  // GameBoard→PlayerSeat→HandArea 挂「当X」批注,与「当X使用」按钮同一 axes 杠位。
+  const playPhaseHints =
+    isMyPlayPhase && !promptQueue[0] && toolbarHero && myState
+      ? playPhaseTransformHints(myState.hand, toolbarHero.skills, true)
+      : {};
 
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
@@ -1448,6 +1456,7 @@ function App() {
             showIdentityLabels={identityGate}
             damageHit={damageAnim.current}
             eligiblePlayerIds={eligiblePlayerIds}
+            transformableHints={playPhaseHints}
           />
         </div>
       </div>

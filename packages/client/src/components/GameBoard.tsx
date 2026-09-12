@@ -16,6 +16,9 @@ interface GameBoardProps {
   damageHit?: DamageAnimInstruction | null;
   /** F032 批1: 当前目标轴 eligible 玩家 ID 集(App 推导,空=零高亮常态) */
   eligiblePlayerIds?: string[];
+  /** F029 批2a: 出牌阶段转化语境批注(cardId→asName,App 按 toolbarHero 聚合;
+   *  仅自己座位 HandArea 消费,响应窗语境门控互斥) */
+  transformableHints?: Record<string, string>;
 }
 
 export const GameBoard: React.FC<GameBoardProps> = ({
@@ -25,6 +28,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   showIdentityLabels,
   damageHit,
   eligiblePlayerIds,
+  transformableHints,
 }) => {
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
@@ -111,6 +115,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             materialCardIds={materialCardIds}
             skillCostCardIds={skillCostCardIds}
             discardCardIds={discardSelection}
+            transformableHints={transformableHints}
             onEquipClick={onEquipClick ? (cardId) => onEquipClick(player.id, cardId) : undefined}
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}

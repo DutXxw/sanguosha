@@ -25,6 +25,8 @@ interface PlayerSeatProps {
   skillCostCardIds?: string[];
   /** F012 批B: 弃牌阶段多选已选卡 ID(透传 HandArea 高亮) */
   discardCardIds?: string[];
+  /** F029 批2a: 出牌阶段转化语境批注(cardId→asName,仅自己座位 HandArea 消费) */
+  transformableHints?: Record<string, string>;
   /** operator 6连:装备牌点选(制衡官方含装备区,仅自己座位生效) */
   onEquipClick?: (cardId: string) => void;
   disabled?: boolean;
@@ -61,6 +63,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   materialCardIds,
   skillCostCardIds,
   discardCardIds,
+  transformableHints,
   onEquipClick,
   disabled,
   onClick,
@@ -163,6 +166,7 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             materialCardIds={materialCardIds}
             skillCostCardIds={skillCostCardIds}
             discardCardIds={discardCardIds}
+            transformableHints={transformableHints}
             disabled={disabled}
             currentPrompt={currentPrompt}
           />
