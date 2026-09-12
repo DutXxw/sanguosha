@@ -1,6 +1,6 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig, Player } from '@sanguosha/engine';
-import { AutoResponseProvider } from '@sanguosha/engine';
+import { AutoResponseProvider, playerOwnsSkill } from '@sanguosha/engine';
 import { HeroRegistry } from '@sanguosha/engine';
 import { decideGuanxingRearrange } from '@sanguosha/engine';
 import type { HeroDefinition } from '@sanguosha/shared';
@@ -274,6 +274,11 @@ export class OfflineGameMode {
         if (!def) return false;
         const playerObj = this.game.getPlayer(this.humanPlayerId);
         if (!playerObj) return false;
+        // F033(砚砚批2a 复审 OQ① 立案):归属门——action.skillId 直通客户端,
+        // 不验持有权则恶意客户端可 invoke 他人 active 技(服务端权威缺口)。
+        // V2-A 从逐 handler 自查演进为路由统一收口;playerOwnsSkill 单一真相源
+        // (hero.skills ∪ addedSkills 动态轴),与在线轴(GameRoom)同构家规。
+        if (!playerOwnsSkill(this.game, playerObj, action.skillId)) return false;
         const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
         const event = {
           type: triggerType as any,

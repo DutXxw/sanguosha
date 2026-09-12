@@ -54,6 +54,23 @@ export function heroHasSkill(game: Game, player: Player, skillId: string): boole
   return !!hero?.skills.some((s) => s.id === skillId);
 }
 
+/**
+ * F033(砚砚批2a 复审 OQ① 立案):玩家当前拥有的技能——服务端权威归属判定,
+ * 消费方=server useSkill 双通道路由(OfflineGameMode/GameRoom)对客户端提交的
+ * action.skillId 做持有权校验(V2-A「provider 不可信」从逐 handler 自查
+ * (离间轴0)演进为路由统一收口;handler 内自查保留为纵深防御,幂等无害)。
+ * 真相源=静态武将技能集(hero.skills,双源:标准武将+registry 自定义)
+ * ∪ 动态 addSkill extraState 轴(addedSkills_{playerId});两者皆非 → 拒绝。
+ * 已知边界:removedSkills 移除轴本判定未消费(与 triggerSkills 自动链遍历面
+ * 行为一致——自动链同样不过滤 removed);未来需要「移除静态技能后连手动
+ * 一并禁用」语义时,须与 triggerSkills 遍历面同批收口,避免双链分叉。
+ */
+export function playerOwnsSkill(game: Game, player: Player, skillId: string): boolean {
+  if (heroHasSkill(game, player, skillId)) return true;
+  const added = (game.getExtraState(`addedSkills_${player.id}`) as string[]) || [];
+  return added.includes(skillId);
+}
+
 interface RegisteredSkill {
   definition: SkillDefinition;
   handler?: SkillHandler;
