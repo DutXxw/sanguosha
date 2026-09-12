@@ -258,12 +258,12 @@ describe('activeTransformOptionOf(F032 批3 出牌阶段转化 affordance)', () 
   });
 });
 
-// F029 批2a(operator 002428 ①「回合内对应语境高亮可当杀/闪打出的手牌」):
+// F032 批5(operator 002428 ①「回合内对应语境高亮可当杀/闪打出的手牌」):
 // 出牌阶段转化语境高亮聚合(纯函数单源)——逐张手牌跑 activeTransformOptionOf
 // (批3 同一判定,零新协议:transformAxes 批3 已下发),命中牌 cardId→asName。
 // 门=isMyPlayPhase(回合外一律空集);批2a 教训延伸:聚合与单判同源,不另起
 // client 猜面。响应窗语境不经此函数(server transformOptions 通道,批2/批4)。
-describe('playPhaseTransformHints(F029 批2a 出牌阶段转化语境高亮)', () => {
+describe('playPhaseTransformHints(F032 批5 出牌阶段转化语境高亮)', () => {
   const longdanSkills = [
     {
       transformAxes: [

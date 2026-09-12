@@ -1012,6 +1012,11 @@ describe('Game - dying state and peach', () => {
      const game = new Game({ players, mode: 'identity-5' });
      game.start();
 
+     // 砚砚批5 复审附加发现①(2026-09-13 顺手兑现):起手牌未清——华佗 AI 随机
+     // 起手低概率持桃/红牌走急救转化,濒死询问把 p1 救活→isDead 断言假红
+     // (自批2 AI 急救转化起潜在)。清全桌手牌固定「无桃可救」布景
+     // (f032-b2 clearHandsExcept 同款先例),p1 单独置断言牌。
+     for (const p of game.getAlivePlayers()) p.hand = [];
      const p1 = game.getPlayer('p1')!;
      p1.hp = 1;
      const slash = makeCard('s0', '杀', 'basic');

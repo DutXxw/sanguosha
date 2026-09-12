@@ -25,7 +25,7 @@ interface PlayerSeatProps {
   skillCostCardIds?: string[];
   /** F012 批B: 弃牌阶段多选已选卡 ID(透传 HandArea 高亮) */
   discardCardIds?: string[];
-  /** F029 批2a: 出牌阶段转化语境批注(cardId→asName,仅自己座位 HandArea 消费) */
+  /** F032 批5: 出牌阶段转化语境批注(cardId→asName,仅自己座位 HandArea 消费) */
   transformableHints?: Record<string, string>;
   /** F032 批6:出牌阶段不可直出置灰(HandArea 透传) */
   unplayableCardIds?: string[];

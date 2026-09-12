@@ -16,7 +16,7 @@ interface GameBoardProps {
   damageHit?: DamageAnimInstruction | null;
   /** F032 批1: 当前目标轴 eligible 玩家 ID 集(App 推导,空=零高亮常态) */
   eligiblePlayerIds?: string[];
-  /** F029 批2a: 出牌阶段转化语境批注(cardId→asName,App 按 toolbarHero 聚合;
+  /** F032 批5: 出牌阶段转化语境批注(cardId→asName,App 按 toolbarHero 聚合;
    *  仅自己座位 HandArea 消费,响应窗语境门控互斥) */
   transformableHints?: Record<string, string>;
   /** F032 批6:出牌阶段不可直出置灰(App 层派生,引擎权威面单源) */

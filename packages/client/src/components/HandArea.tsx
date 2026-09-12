@@ -12,7 +12,7 @@ interface HandAreaProps {
   skillCostCardIds?: string[];
   /** F012 批B: 弃牌阶段多选已选卡 ID 列表(OQ2:复用 selected 同款高亮) */
   discardCardIds?: string[];
-  /** F029 批2a: 出牌阶段转化语境批注(cardId→asName,App 层 playPhaseTransformHints
+  /** F032 批5: 出牌阶段转化语境批注(cardId→asName,App 层 playPhaseTransformHints
    *  聚合下行)——与响应窗 transformOptions 通道门控互斥,双源并存时响应窗优先 */
   transformableHints?: Record<string, string>;
   /** F032 批6: 出牌阶段不可直出置灰(cardId[],App 层从 myState.playableCardIds

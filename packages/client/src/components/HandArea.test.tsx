@@ -1,4 +1,4 @@
-// F029 批2a(operator 002428 ①「回合内对应语境高亮可当杀/闪打出的手牌」):
+// F032 批5(operator 002428 ①「回合内对应语境高亮可当杀/闪打出的手牌」):
 // HandArea 出牌阶段转化语境批注——transformableHints(cardId→asName,App 层
 // playPhaseTransformHints 聚合下行)驱动「当X」批注,复用响应窗同一视觉语言
 // (sg-card--transform,语义同源=此牌可当X)。响应窗路径(transformOptions 通道
@@ -23,7 +23,7 @@ function respondDodgePrompt(): GamePrompt {
   } as GamePrompt;
 }
 
-describe('HandArea 出牌阶段转化语境批注(F029 批2a)', () => {
+describe('HandArea 出牌阶段转化语境批注(F032 批5)', () => {
   it('红:transformableHints 命中牌挂「当杀」批注+sg-card--transform 类——旧码 prop 不存在', () => {
     const html = renderToString(
       React.createElement(HandArea, {

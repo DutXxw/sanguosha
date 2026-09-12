@@ -1118,7 +1118,7 @@ function App() {
     isMyPlayPhase && selectedCardOfMine && toolbarHero
       ? activeTransformOptionOf(selectedCardOfMine, toolbarHero.skills, isMyPlayPhase)
       : undefined;
-  // F029 批2a:出牌阶段转化语境批注(零协议,playPhaseTransformHints 单源聚合,
+  // F032 批5:出牌阶段转化语境批注(零协议,playPhaseTransformHints 单源聚合,
   // transformAxes 批3 已下发)——门=我的出牌阶段且无活动 prompt(响应窗语境由
   // server transformOptions 通道独占,双源互斥;回合外恒空集)。命中牌 cardId→asName,
   // GameBoard→PlayerSeat→HandArea 挂「当X」批注,与「当X使用」按钮同一 axes 杠位。
