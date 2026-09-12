@@ -269,7 +269,14 @@ function App() {
           // F030:双通道 PlayerState 投影单源化(playerStateView)——两处内联白名单
           // 曾漂移漏 gender 轴(离间选男性误报,002419);新 wire 轴在单源处补,
           // 双通道自动继承(operator bug① equip / F015 阵亡亮身份等白名单史一并收编)
-          setPlayers(toPlayerStates(state.players, state.currentPlayerId as string | undefined));
+          {
+            const nextPlayers = toPlayerStates(state.players, state.currentPlayerId as string | undefined);
+            setPlayers(nextPlayers);
+            // F031:同批事件格式化用新玩家表——开局批(state 落地与事件同批到达)
+            // 旧码只 setPlayers,ref 待重渲染才同步 → 同 tick 事件用旧表格式化,
+            // resolvePlayerLabel 查无 heroId 回退裸 playerId(operator 000090 实锤)。
+            playersRef.current = nextPlayers;
+          }
           if (state.currentPhase) setPhase(state.currentPhase);
           if (state.currentPlayerId) setCurrentPlayerId(state.currentPlayerId);
         }
@@ -407,7 +414,9 @@ function App() {
     const handleGameState = (state: GameState) => {
       // F030:在线通道同走 playerStateView 单源投影(F015 三面真实注释迁彼处:
       // identity 仅死亡者/自己/主公为真值,徽标渲染 isDead && identity 双条件)
-      setPlayers(toPlayerStates(state.players, state.currentPlayerId));
+      const nextPlayers = toPlayerStates(state.players, state.currentPlayerId);
+      setPlayers(nextPlayers);
+      playersRef.current = nextPlayers; // F031:同批事件用新表(离线 poll 同款修)
       if (state.phase) setPhase(state.phase);
       if (state.currentPlayerId) setCurrentPlayerId(state.currentPlayerId);
     };

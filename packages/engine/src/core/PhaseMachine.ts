@@ -10,9 +10,16 @@ export class PhaseMachine {
   private state: PhaseState = 'idle';
   private phaseIndex = 0;
   private eventBus: EventBus;
+  /**
+   * F031:回合所有者解析器(可选)——phaseStart/phaseEnd 载荷补 player 主语。
+   * emit 时求值(非装配时快照):跨回合跟随当前玩家。additive 载荷扩展,
+   * roundStart {round, player} 同构先例;未注入时 player=undefined 向后兼容。
+   */
+  private getTurnPlayerId?: () => string | undefined;
 
-  constructor(eventBus: EventBus) {
+  constructor(eventBus: EventBus, getTurnPlayerId?: () => string | undefined) {
     this.eventBus = eventBus;
+    this.getTurnPlayerId = getTurnPlayerId;
   }
 
   start(): Phase {
@@ -84,13 +91,14 @@ export class PhaseMachine {
 
   private enterPhase(phase: Phase): void {
     this.currentPhase = phase;
-    const event = this.eventBus.emit('phaseStart', { phase });
+    // F031:载荷带 player 主语(客户端阶段行「📖 武将名 进入 X 阶段」的数据源)
+    const event = this.eventBus.emit('phaseStart', { phase, player: this.getTurnPlayerId?.() });
     if (event.cancelled) {
       this.nextPhase();
     }
   }
 
   private exitPhase(phase: Phase): void {
-    this.eventBus.emit('phaseEnd', { phase });
+    this.eventBus.emit('phaseEnd', { phase, player: this.getTurnPlayerId?.() });
   }
 }

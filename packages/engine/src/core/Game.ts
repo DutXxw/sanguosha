@@ -90,7 +90,9 @@ export class Game {
     this.heroRegistry = heroRegistry;
     this.mode = config.mode;
     this.eventBus = new EventBus();
-    this.phaseMachine = new PhaseMachine(this.eventBus);
+    // F031:相位事件主语注入——phaseStart/phaseEnd 载荷带当前回合玩家 id,
+    // 客户端阶段行武将名化(resolvePlayerLabel)的数据源;emit 时求值跨回合跟随。
+    this.phaseMachine = new PhaseMachine(this.eventBus, () => this.getCurrentPlayer()?.id);
     this.cardPile = new CardPile(createStandardDeck());
     this.responseManager = new ResponseManager(new AutoResponseProvider());
     this.cardEffectResolver = new CardEffectResolver(this, this.responseManager);
