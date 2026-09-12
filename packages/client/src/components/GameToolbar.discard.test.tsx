@@ -27,6 +27,7 @@ function renderToolbar(canDiscard: boolean, discardProgress?: string): string {
       onReady={() => {}}
       onPlayCard={() => {}}
       onToggleAsCard={() => {}}
+      onToggleTransform={() => {}}
       onDiscard={() => {}}
       onSkillChange={() => {}}
       onUseSkill={() => {}}

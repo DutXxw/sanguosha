@@ -79,6 +79,7 @@ describe('体验优化⑦:GameToolbar 跳过/放弃分钮', () => {
     onReady: () => {},
     onPlayCard: () => {},
     onToggleAsCard: () => {},
+    onToggleTransform: () => {},
     onDiscard: () => {},
     onSkillChange: () => {},
     onUseSkill: () => {},

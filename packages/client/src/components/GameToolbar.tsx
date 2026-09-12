@@ -14,6 +14,10 @@ interface GameToolbarProps {
   canPlay: boolean;
   asCardMode: boolean;
   showSpear: boolean;
+  /** F032 批3:出牌阶段技能转化按钮(选中牌 × HeroInfo transformAxes 推导;缺省=无可用轴不显示) */
+  transformLabel?: string;
+  transformActive?: boolean;
+  onToggleTransform: () => void;
   canDiscard: boolean;
   skills: { id: string; name: string }[];
   selectedSkill: string;
@@ -40,6 +44,9 @@ export function GameToolbar({
   canPlay,
   asCardMode,
   showSpear,
+  transformLabel,
+  transformActive = false,
+  onToggleTransform,
   canDiscard,
   skills,
   selectedSkill,
@@ -63,8 +70,17 @@ export function GameToolbar({
         准备
       </button>
       <button className="sg-toolbar__btn sg-toolbar__btn--primary" onClick={onPlayCard} disabled={!canPlay}>
-        出牌{asCardMode ? '(当杀)' : ''}
+        出牌{asCardMode ? '(当杀)' : transformActive && transformLabel ? `(${transformLabel})` : ''}
       </button>
+      {transformLabel && (
+        <button
+          className={`sg-toolbar__btn${transformActive ? ' is-active' : ''}`}
+          onClick={onToggleTransform}
+          title={`技能转化:将选中的这张牌当${transformLabel.slice(1)}使用(单素材,合法性引擎权威校验)`}
+        >
+          {transformActive ? '退出转化' : transformLabel}
+        </button>
+      )}
       {showSpear && (
         <button
           className={`sg-toolbar__btn${asCardMode ? ' is-active' : ''}`}

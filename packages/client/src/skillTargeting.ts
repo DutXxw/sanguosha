@@ -181,3 +181,41 @@ export function isPanelSkillVisible(skill: { type: string; playAsOnly?: boolean 
   if (skill.playAsOnly === true) return false;
   return skill.type === 'active' || skill.type === 'limited';
 }
+
+/** F032 批3:出牌阶段转化轴视图(HeroInfo.skills[].transformAxes 元素,server deriveHeroTransformAxes 下行同构) */
+export interface TransformAxisView {
+  /** 转化目标牌名(如'杀'/'闪'/'过河拆桥') */
+  asName: string;
+  /** 素材名轴(逆名轴,非空时素材牌名必须命中——批2a 同源哲学) */
+  materialNames?: string[];
+  /** 素材颜色约束(cost.filter 真源,如武圣 red/奇袭 black) */
+  color?: string;
+  /** 回合外限定技标记(急救「你的回合外」)——client 据回合语境过滤 */
+  outOfTurn?: boolean;
+}
+
+/**
+ * F032 批3:出牌阶段转化 affordance 判定(纯函数单源)。选中牌按
+ * HeroInfo.skills[].transformAxes 逐轴推导:outOfTurn 轴(自家回合不显示回合外技)/
+ * 逆名轴 materialNames(批2a 同源:选中桃不显示「当杀」)/颜色轴 color(武圣黑牌
+ * 不超发)。命中返回该轴(client 渲染「当X使用」按钮,提交 playCard{asCardName});
+ * 未命中 undefined(真名牌走原路)。transformAxes 缺省(旧 server)恒 undefined——
+ * 引擎授权唯一权威(prepareAsPlay 技能分支),客户端推导仅 affordance,伪造提交
+ * 引擎拒绝零副作用(V2-A 同批2 响应窗 asName 语义)。
+ */
+export function activeTransformOptionOf(
+  card: { name: string; suit: string },
+  skills: Array<{ transformAxes?: TransformAxisView[] }>,
+  isOwnTurn: boolean,
+): TransformAxisView | undefined {
+  for (const skill of skills) {
+    for (const axis of skill.transformAxes ?? []) {
+      if (axis.outOfTurn === true && isOwnTurn) continue;
+      if (axis.materialNames !== undefined && !axis.materialNames.includes(card.name)) continue;
+      if (axis.color === 'red' && !(card.suit === 'heart' || card.suit === 'diamond')) continue;
+      if (axis.color === 'black' && !(card.suit === 'spade' || card.suit === 'club')) continue;
+      return axis;
+    }
+  }
+  return undefined;
+}

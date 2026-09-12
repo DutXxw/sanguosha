@@ -37,7 +37,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -147,6 +147,9 @@ function App() {
   const selectedPlayerIds = useGameStore((state) => state.selectedPlayerIds);
   const asCardMode = useGameStore((state) => state.asCardMode);
   const materialCardIds = useGameStore((state) => state.materialCardIds);
+  // F032 批3:出牌阶段技能转化模式(「当X使用」affordance→一步式 asCardName 提交)
+  const transformMode = useGameStore((state) => state.transformMode);
+  const setTransformMode = useGameStore((state) => state.setTransformMode);
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
   const currentPlayerId = useGameStore((state) => state.currentPlayerId);
@@ -830,7 +833,7 @@ function App() {
     // 丙·UI镜像:自指出牌单源门控(引擎 SELF_TARGET_FORBIDDEN 镜像)——出牌轴
     // 误选自己直接拒绝并留日志,不再等引擎 useCard 静默吞。chooseTarget 选区窗
     // 不涉出牌自指轴(技能目标合法性引擎权威校验),不受此限。
-    const effectiveCardName = asCardMode ? '杀' : selectedCard?.name;
+    const effectiveCardName = asCardMode ? '杀' : transformMode ?? selectedCard?.name;
     if (!isChooseTarget && effectiveCardName && !canTargetSelf(effectiveCardName) && targetId === myPlayerId) {
       addLogEntry(`⚠️ ${effectiveCardName} 不能对自己使用`);
       return;
@@ -850,9 +853,13 @@ function App() {
     if (!selectedCardId) return;
     const targetIds = selectedPlayerIds;
     // F001 #6 丈八蛇矛: 当杀模式出牌携带显式转化字段(server GameRoom 已透传)
+    // F032 批3: 技能转化模式(单素材,cardId 即素材)——transformMode 非空时提交
+    // {asCardName},materialCardIds 空;授权合法性引擎权威校验(prepareAsPlay 技能分支)
     const opts = asCardMode && materialCardIds.length > 0
       ? { asCardName: '杀', materialCardIds }
-      : undefined;
+      : transformMode
+        ? { asCardName: transformMode }
+        : undefined;
 
     // F032 批2:响应窗转化应答(D1 一步式素材选择)——选中牌不过窗 filter(真名轴
     // 未过)但满足 transformOptions 素材轴(颜色) → 携带 asName 出转化应答;真名牌
@@ -871,9 +878,15 @@ function App() {
     }
 
     playCard(selectedCardId, targetIds, opts);
-    const asLabel = opts ? '(当杀)' : transformOpt ? `(当${transformOpt.asName})` : '';
+    const asLabel = opts
+      ? transformMode
+        ? `(当${transformMode})`
+        : '(当杀)'
+      : transformOpt
+        ? `(当${transformOpt.asName})`
+        : '';
     addLogEntry(`🃏 出牌: ${selectedCardId}${asLabel}${targetIds.length ? ` → ${targetIds.join(', ')}` : ''}`);
-  }, [socketClient, selectedCardId, selectedPlayerIds, asCardMode, materialCardIds, playCard, appMode, handleOfflineAction, addLogEntry, promptQueue, players, myPlayerId]);
+  }, [socketClient, selectedCardId, selectedPlayerIds, asCardMode, materialCardIds, transformMode, playCard, appMode, handleOfflineAction, addLogEntry, promptQueue, players, myPlayerId]);
 
   const handlePass = useCallback(() => {
     if (appMode === 'online' && socketClient) {
@@ -1078,6 +1091,14 @@ function App() {
   const canEnterAsCardMode = isMyPlayPhase && hasSpear && (myState?.hand?.length ?? 0) >= 2;
   // 当杀模式出牌需集齐主卡+恰一张素材;普通出牌只需主卡
   const canPlaySelected = !!selectedCardId && (!asCardMode || materialCardIds.length === 1);
+  // F032 批3:选中牌的可用转化轴(纯函数单源,transformAxes 缺省恒 undefined)——
+  // GameToolbar「当X使用」按钮按此渲染;授权合法性引擎权威校验(prepareAsPlay 技能分支)
+  const toolbarHero = heroes.find((h) => h.id === myHeroId);
+  const selectedCardOfMine = myState?.hand.find((c) => c.id === selectedCardId);
+  const selectedTransformAxis =
+    isMyPlayPhase && selectedCardOfMine && toolbarHero
+      ? activeTransformOptionOf(selectedCardOfMine, toolbarHero.skills, isMyPlayPhase)
+      : undefined;
 
   const handleReady = useCallback(() => {
     socketClient?.setReady(true);
@@ -1332,6 +1353,10 @@ function App() {
           canPlay={canPlaySelected}
           asCardMode={asCardMode}
           showSpear={canEnterAsCardMode}
+          // F032 批3:技能转化「当X使用」按钮(选中牌 × transformAxes 推导,引擎权威兜底)
+          transformLabel={selectedTransformAxis ? `当${selectedTransformAxis.asName}` : undefined}
+          transformActive={!!transformMode && transformMode === selectedTransformAxis?.asName}
+          onToggleTransform={() => setTransformMode(selectedTransformAxis?.asName ?? null)}
           canDiscard={discardModeActive ? discardSelection.length === discardReq : (!!selectedCardId && isMyDiscardPhase)}
           discardProgress={discardModeActive ? discardProgressLabel(discardSelection, discardReq) : undefined}
           skills={heroes.find((h) => h.id === myHeroId)?.skills

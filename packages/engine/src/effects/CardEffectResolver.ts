@@ -304,18 +304,30 @@ export class CardEffectResolver {
   }
 
   /**
-   * F001 #5 重设计: 显式转化出牌的公共选项——asName 当前白名单仅 '杀'(丈八蛇矛),
-   * extraMaterialIds 为第二张素材卡 ID(cardId 为第一张)。
+   * F001 #5 重设计: 显式转化出牌的公共选项。
+   * F032 批3: 双授权源并联(spec docs/features/F032-batch3-active-transform.md)——
+   * ① 装备授权(现状零迁移): extras 非空 → 丈八蛇矛两牌当杀(白名单'杀'+恰一张
+   *    素材+素材在手,官方「任意两张手牌」类型不限);
+   * ② 技能授权(新增): extras 为空 → game.authorizeTransform 五轴单点复用
+   *    (playAs 轴全集/逆名轴/颜色轴/zones/outOfTurn,与响应窗同源,不复制判式)——
+   *    单素材模型,cardId 即素材。批2a fail-close 关闭声明通道后,龙胆「闪当杀」/
+   *    武圣/奇袭的官方「使用」轴经此入口恢复。
+   * 两分支皆不成立 → null → useCard 拒绝零副作用(V2-A, 与现状同语义)。
    */
   private prepareAsPlay(source: Player, rawCard: Card, opts: UseAsOptions): Card | null {
-    if (opts.asName !== '杀') return null; // 白名单: 当前唯一转化目标
-    if (source.equipment.weapon?.name !== '丈八蛇矛') return null;
     const extras = opts.extraMaterialIds ?? [];
-    if (extras.length !== 1 || extras[0] === rawCard.id) return null; // 恰一张且不与主素材重复
-    if (!source.hand.some((c) => c.id === extras[0])) return null; // 素材必须真实在手
-    // 官方语义: 任意两张手牌当杀(类型不限, 手中装备类卡亦可作素材), 不再按 basic/trick 过滤;
-    // subType 显式置空——转化杀恒为普通杀, 元素/类别不随素材转移(未来火杀裁定预留)
-    return { ...rawCard, name: '杀', type: 'basic', subType: undefined };
+    if (extras.length > 0) {
+      // ① 装备授权分支(C4 蛇矛双素材模型,authorizeTransform 单素材模型不覆盖)
+      if (opts.asName !== '杀') return null;
+      if (source.equipment.weapon?.name !== '丈八蛇矛') return null;
+      if (extras.length !== 1 || extras[0] === rawCard.id) return null; // 恰一张且不与主素材重复
+      if (!source.hand.some((c) => c.id === extras[0])) return null; // 素材必须真实在手
+      // 官方语义: 任意两张手牌当杀(类型不限, 手中装备类卡亦可作素材), 不再按 basic/trick 过滤;
+      return { ...rawCard, name: '杀', type: 'basic', subType: undefined };
+    }
+    // ② 技能授权分支(F032 批3): authorizeTransform 授权不成立返回 undefined → null
+    if (!opts.asName) return null;
+    return this.game.authorizeTransform(source, rawCard, opts.asName) ?? null;
   }
 
   canUseCard(player: Player, card: Card, targets: Player[], opts?: UseAsOptions): boolean {

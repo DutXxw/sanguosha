@@ -1,4 +1,4 @@
-import type { HeroDefinition } from '@sanguosha/shared';
+import type { HeroDefinition, SkillDefinition } from '@sanguosha/shared';
 
 const liubei: HeroDefinition = {
   id: 'liubei',
@@ -446,7 +446,11 @@ const ganning: HeroDefinition = {
       type: 'active',
       trigger: 'phaseStart:play',
       cost: [{ type: 'playCard', filter: { color: 'black' } }],
-      effect: [{ type: 'playAs', cardName: '过河拆桥' }],
+      // F032 批3(spec scope cleanup):asNames 形态统一(武圣/急救同族先例)——
+      // 官方「当过河拆桥使用」纯使用轴,主动出牌授权(prepareAsPlay 技能分支)
+      // 与下发面(deriveHeroTransformAxes)读 asNames;cardName 保留=声明式通道
+      // 旧形态回退兼容(authorizeTransform 双读)。
+      effect: [{ type: 'playAs', cardName: '过河拆桥', asNames: ['过河拆桥'] }],
     },
   ],
 };
@@ -683,4 +687,60 @@ export const STANDARD_HEROES: HeroDefinition[] = [
 
 export function getHeroById(id: string): HeroDefinition | undefined {
   return STANDARD_HEROES.find((h) => h.id === id);
+}
+
+/** F032 批3:出牌阶段转化 affordance 静态轴(client HeroInfo 下发面;授权面仍引擎唯一权威) */
+export interface TransformAxis {
+  /** 转化目标牌名(如'杀'/'闪'/'过河拆桥') */
+  asName: string;
+  /** 素材名轴(逆名轴 axes−asName,非空时素材牌名必须命中——批2a 同源哲学) */
+  materialNames?: string[];
+  /** 素材颜色约束(cost.filter 真源,如武圣 red/奇袭 black) */
+  color?: string;
+  /** 回合外限定技标记(急救「你的回合外」)——client 据回合语境过滤 affordance */
+  outOfTurn?: boolean;
+}
+
+/**
+ * F032 批3:单技能转化轴静态推导(HeroInfo skills[].transformAxes 下行单源)。
+ * 与 Game.deriveTransformOptions(响应窗)/authorizeTransform(授权单点)同判同源:
+ * asNames 轴全集(缺省回退 cardName)× 逆名轴 materialNames × cost 颜色轴 ×
+ * outOfTurn 标记。纯函数无玩家/回合上下文——zones 装备素材轴(子块B)与 registry
+ * 自定义武将不在静态摘要内(送审边界申报)。
+ */
+export function deriveSkillTransformAxes(skill: SkillDefinition): TransformAxis[] {
+  const axes: TransformAxis[] = [];
+  const seen = new Set<string>();
+  for (const effect of skill.effect ?? []) {
+    const record = effect as Record<string, unknown>;
+    if (record.type !== 'playAs') continue;
+    const skillAxes =
+      (record.asNames as string[] | undefined) ?? (record.cardName ? [record.cardName as string] : []);
+    const cost = skill.cost?.find((c) => (c as Record<string, unknown>).type === 'playCard') as
+      | Record<string, unknown>
+      | undefined;
+    const color = (cost?.filter as Record<string, unknown> | undefined)?.color as string | undefined;
+    for (const asName of skillAxes) {
+      const key = `${skill.id}:${asName}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const materialNames = skillAxes.filter((a) => a !== asName);
+      axes.push({
+        asName,
+        ...(materialNames.length > 0 ? { materialNames } : {}),
+        ...(color ? { color } : {}),
+        ...(skill.filter?.outOfTurn === true ? { outOfTurn: true } : {}),
+      });
+    }
+  }
+  return axes;
+}
+
+/**
+ * F032 批3:武将转化轴静态推导(hero 级聚合,引擎测试/调试面)。
+ */
+export function deriveHeroTransformAxes(heroId: string): TransformAxis[] {
+  const hero = getHeroById(heroId);
+  if (!hero) return [];
+  return hero.skills.flatMap((s) => deriveSkillTransformAxes(s));
 }

@@ -53,6 +53,11 @@ export interface GameStore {
   /** F001 #6: 丈八蛇矛"当杀"转化模式——选中主卡后点其他手牌作素材 */
   asCardMode: boolean;
   materialCardIds: string[];
+  /** F032 批3:出牌阶段技能转化模式(单素材,cardId 即素材)——选中牌的可用转化轴
+   * 目标牌名(如'杀'/'过河拆桥'),提交 playCard{asCardName}。与蛇矛 asCardMode 互斥;
+   * 授权合法性引擎权威校验,客户端推导仅 affordance */
+  transformMode: string | null;
+  setTransformMode: (mode: string | null) => void;
   /** operator bug④:技能 cost 弃牌多选集合(制衡等 discardCards 类;权威校验在 server/engine) */
   skillCostCardIds: string[];
   /** F012 批B:弃牌阶段多选集合(与 selectedCardId 出牌单选/skillCostCardIds 技能 cost 三语义隔离) */
@@ -96,6 +101,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   selectedCardId: null,
   asCardMode: false,
   materialCardIds: [],
+  transformMode: null,
   skillCostCardIds: [],
   discardSelection: [],
   setMyPlayerId: (id) => set({ myPlayerId: id }),
@@ -150,6 +156,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set((state) => ({
       asCardMode: !state.asCardMode,
       materialCardIds: [],
+      transformMode: null, // F032 批3:蛇矛两牌流与技能转化单素材流互斥
+    })),
+
+  // F032 批3:「当X使用」按钮切换(transformMode 二态);再点同轴=退出
+  setTransformMode: (mode) =>
+    set((state) => ({
+      transformMode: state.transformMode === mode ? null : mode,
+      asCardMode: false, // 互斥:进入技能转化态即退出蛇矛当杀态
+      materialCardIds: [],
     })),
 
   selectMaterialCard: (cardId) =>
@@ -176,6 +191,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set((state) => ({
       selectedCardId: state.selectedCardId === cardId ? null : cardId,
       materialCardIds: [],
+      transformMode: null, // F032 批3:转化轴绑定选中牌,换牌即清
     })),
 
   playCard: (cardId, targetIds, _opts) => {
@@ -185,13 +201,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // 动作永远清理选区;dequeue 仅在有 prompt 时执行。
     const { promptQueue, dequeuePrompt } = get();
     if (promptQueue.length > 0) dequeuePrompt();
-    set({ selectedCardId: null, selectedPlayerIds: [], asCardMode: false, materialCardIds: [], skillCostCardIds: [] });
+    set({ selectedCardId: null, selectedPlayerIds: [], asCardMode: false, materialCardIds: [], transformMode: null, skillCostCardIds: [] });
   },
 
   discardCard: (cardIds) => {
     const { promptQueue, dequeuePrompt } = get();
     if (promptQueue.length > 0) dequeuePrompt();
-    set({ selectedCardId: null, selectedPlayerIds: [], materialCardIds: [], asCardMode: false, skillCostCardIds: [] });
+    set({ selectedCardId: null, selectedPlayerIds: [], materialCardIds: [], asCardMode: false, transformMode: null, skillCostCardIds: [] });
   },
 
   pass: () => {
@@ -202,6 +218,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedPlayerIds: [],
       asCardMode: false,
       materialCardIds: [],
+      transformMode: null,
       skillCostCardIds: [],
     });
   },
@@ -218,6 +235,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedCardId: null,
       asCardMode: false,
       materialCardIds: [],
+      transformMode: null,
       skillCostCardIds: [],
       discardSelection: [],
     }),

@@ -16,9 +16,10 @@ export type { UseCardContext, UseCardResult } from './effects/CardEffectResolver
 
 export { ResponseManager, AutoResponseProvider } from './effects/ResponseManager.js';
 export type { ResponseProvider, CardResponse } from './effects/ResponseManager.js';
-export { createStandardDeck, getDeckStats } from './cards/standardDeck.js';
+export { createStandardDeck, getDeckStats, getCardTemplateByName } from './cards/standardDeck.js';
 export { CARD_DESCRIPTIONS, getCardDescription } from './cards/cardText.js';
-export { STANDARD_HEROES, getHeroById } from './heroes/standardHeroes.js';
+export { STANDARD_HEROES, getHeroById, deriveHeroTransformAxes, deriveSkillTransformAxes } from './heroes/standardHeroes.js';
+export type { TransformAxis } from './heroes/standardHeroes.js';
 export { HeroRegistry, validateHeroDefinition, validateSkillDefinition } from './heroes/HeroRegistry.js';
 
 export * from './ai/index.js';

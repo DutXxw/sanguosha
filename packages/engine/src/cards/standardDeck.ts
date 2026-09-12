@@ -115,6 +115,16 @@ add('赤兔', 'heart', [5], 'equip', 'horseMinus');               // 1
 add('大宛', 'spade', [13], 'equip', 'horseMinus');              // 1
 add('紫骍', 'diamond', [13], 'equip', 'horseMinus');            // 1
 
+/**
+ * F032 批3:牌名→牌库模板查询(首个命中=无属性版本——'杀' 首条无 subType=普通杀,
+ * '过河拆桥' 首条 trick/immediate)。转化虚拟牌的 name/type/subType 按目标牌模板
+ * (C5:元素不随素材转移——素材火杀的 fire subType 不得带到虚拟闪/虚拟过拆上),
+ * suit/number/id 继承素材。authorizeTransform 单点消费。
+ */
+export function getCardTemplateByName(name: string): CardTemplate | undefined {
+  return STANDARD_DECK.find((t) => t.name === name);
+}
+
 export function createStandardDeck(): Card[] {
   return STANDARD_DECK.map((template, index) => ({
     id: `card_${index.toString().padStart(3, '0')}`,

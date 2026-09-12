@@ -7,6 +7,7 @@ import {
   resolveSkillCostCount,
   isPlayerEligibleForTargetSpec,
   isPanelSkillVisible,
+  activeTransformOptionOf,
   type SkillTargetSpec,
 } from './skillTargeting';
 
@@ -193,5 +194,65 @@ describe('isPanelSkillVisible(F032 批2a 技能面板可见性)', () => {
     expect(isPanelSkillVisible({ type: 'passive' })).toBe(false);
     expect(isPanelSkillVisible({ type: 'locked' })).toBe(false);
     expect(isPanelSkillVisible({ type: 'active', playAsOnly: undefined })).toBe(true);
+  });
+});
+
+// F032 批3(spec docs/features/F032-batch3-active-transform.md):出牌阶段转化
+// affordance 判定(纯函数单源)——选中牌按 HeroInfo.skills[].transformAxes 逐轴
+// 推导「当X使用」按钮。批2a 教训延伸:affordance 必须带逆名轴/颜色轴(否则选中桃
+// 也显示「当杀」=误导,引擎拒);outOfTurn 轴由 client 回合语境过滤。transformAxes
+// 缺省(旧 server)恒 undefined——引擎授权唯一权威,伪造提交零副作用。
+describe('activeTransformOptionOf(F032 批3 出牌阶段转化 affordance)', () => {
+  const longdanSkills = [
+    {
+      transformAxes: [
+        { asName: '杀', materialNames: ['闪'] },
+        { asName: '闪', materialNames: ['杀'] },
+      ],
+    },
+  ];
+
+  it('红:赵云选中闪 → 龙胆当杀轴命中(出「当杀使用」按钮)——旧码函数不存在', () => {
+    expect(activeTransformOptionOf({ name: '闪', suit: 'diamond' }, longdanSkills, true)).toEqual({
+      asName: '杀',
+      materialNames: ['闪'],
+    });
+  });
+
+  it('钉(负面):逆名轴——选中桃不显示「当杀」(批2a 同源:素材名轴缺不可超发)', () => {
+    expect(activeTransformOptionOf({ name: '桃', suit: 'heart' }, longdanSkills, true)).toBeUndefined();
+  });
+
+  it('钉(负面):颜色轴——武圣黑牌不显示「当杀」,红牌命中', () => {
+    const wushengSkills = [{ transformAxes: [{ asName: '杀', color: 'red' }] }];
+    expect(activeTransformOptionOf({ name: '闪', suit: 'club' }, wushengSkills, true)).toBeUndefined();
+    expect(activeTransformOptionOf({ name: '闪', suit: 'heart' }, wushengSkills, true)).toEqual({
+      asName: '杀',
+      color: 'red',
+    });
+  });
+
+  it('钉:奇袭黑牌 → 「当过河拆桥」轴(trick 目标 affordance 同构)', () => {
+    const qixiSkills = [{ transformAxes: [{ asName: '过河拆桥', color: 'black' }] }];
+    expect(activeTransformOptionOf({ name: '杀', suit: 'spade' }, qixiSkills, true)).toEqual({
+      asName: '过河拆桥',
+      color: 'black',
+    });
+  });
+
+  it('钉:outOfTurn 轴——自家回合急救不显示「当桃」,回合外显示', () => {
+    const jijiuSkills = [{ transformAxes: [{ asName: '桃', color: 'red', outOfTurn: true }] }];
+    const redCard = { name: '闪', suit: 'diamond' };
+    expect(activeTransformOptionOf(redCard, jijiuSkills, true)).toBeUndefined();
+    expect(activeTransformOptionOf(redCard, jijiuSkills, false)).toEqual({
+      asName: '桃',
+      color: 'red',
+      outOfTurn: true,
+    });
+  });
+
+  it('钉(防御缺省):transformAxes 缺省(旧 server)恒 undefined——真名牌走原路', () => {
+    expect(activeTransformOptionOf({ name: '闪', suit: 'diamond' }, [{}], true)).toBeUndefined();
+    expect(activeTransformOptionOf({ name: '闪', suit: 'diamond' }, [], true)).toBeUndefined();
   });
 });

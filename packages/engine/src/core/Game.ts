@@ -14,7 +14,7 @@ import { ONCE_PER_TURN_KEY, markOncePerGame } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
 import type { Card, Player, GameState, DamageInfo, HealInfo, PerformJudgeResult, PlayerConfig } from '../core/types.js';
-import { createStandardDeck } from '../cards/standardDeck.js';
+import { createStandardDeck, getCardTemplateByName } from '../cards/standardDeck.js';
 import type { HeroRegistry } from '../heroes/HeroRegistry.js';
 
 const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
@@ -697,16 +697,42 @@ export class Game {
   }
 
   /**
+   * F032 批3 子块B:装备素材卸槽单点(恰离区一次,槽位置空;入堆由调用方
+   * cardPile.discardOne 落账)。四槽位查找,查无返回 undefined(零副作用)。
+   */
+  private unequipCard(player: Player, cardId: string): Card | undefined {
+    const eq = player.equipment;
+    for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+      if (eq[slot]?.id === cardId) {
+        const card = eq[slot]!;
+        eq[slot] = undefined;
+        return card;
+      }
+    }
+    return undefined;
+  }
+
+  /**
    * F032 批2:响应窗转化授权单点(C3 转化源技能特定,禁全局白名单泛化)。
    * 授权轴:①玩家技能 S 的 playAs 轴全集(effect.asNames,缺省回退 cardName——
    * 单向技显式声明单轴为同族统一形态)含 asName;②素材满足 S 的 cost 逐轴
    * (颜色 filter.color=V2-C 真源;zones 含 hand——本通道素材限手牌,急救红装
    * 当桃 equip 素材留批3);③outOfTurn 轴(skill.filter,急救「你的回合外」)
    * 拦截自家回合。不读 trigger——响应窗转化不属相位流,phaseStart:play 声明
-   * 不得构成授权门(spec 复审补正 a)。授权成立返回虚拟牌(C5:subType 显式
-   * 置空=元素不随素材转移,suit/number 继承素材);不成立返回 undefined。
+   * 不得构成授权门(spec 复审补正 a)。授权成立返回虚拟牌(C5:name/type/subType
+   * 按目标牌库模板 getCardTemplateByName——元素不随素材转移,suit/number/id 继承
+   * 素材);不成立返回 undefined。
+   *
+   * F032 批3:private → public——prepareAsPlay 技能授权分支(CardEffectResolver)
+   * 与响应窗(takeResponseCard/askForPeach)共用同一授权单点,不复制判式;public 化
+   * 与 takeResponseCard/deriveTransformOptions 既有公共权威面同构。
    */
-  private authorizeTransform(player: Player, material: Card, asName: string): Card | undefined {
+  authorizeTransform(
+    player: Player,
+    material: Card,
+    asName: string,
+    materialZone: 'hand' | 'equip' = 'hand',
+  ): Card | undefined {
     const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
     if (!hero) return undefined;
     for (const skill of hero.skills) {
@@ -726,11 +752,26 @@ export class Game {
         const costFilter = cost?.filter as Record<string, unknown> | undefined;
         if (costFilter?.color === 'red' && !(material.suit === 'heart' || material.suit === 'diamond')) continue;
         if (costFilter?.color === 'black' && !(material.suit === 'spade' || material.suit === 'club')) continue;
+        // F032 批3 子块B:zones 精确轴——按调用方声明的素材所在区(materialZone
+        // 参数,缺省 hand)对 zones 判定,授权面不猜素材位置(prepareAsPlay 双调用
+        // 时点 canUseCard/resolve 之间素材会离手,按位置判会误拒第二次调用)。旧码
+        // 只看 zones 声明含 'hand'(装备素材全放行,消费面 hand 门兜底未暴露);子块B
+        // 打开装备消耗路径后此轴收紧:急救(zones=['hand','equip'])红装当桃成立,
+        // 默认 ['hand'] 技(龙胆/武圣/奇袭)装备素材拒
         const zones = (cost?.zones as string[] | undefined) ?? ['hand'];
-        if (!zones.includes('hand')) continue;
+        if (!zones.includes(materialZone)) continue;
         // outOfTurn 轴:与 deriveTransformOptions 双路同源(下发面与授权面同判)
         if (skill.filter?.outOfTurn === true && this.getCurrentPlayer()?.id === player.id) continue;
-        return { ...material, name: asName, type: 'basic', subType: undefined };
+        // F032 批3:虚拟牌 name/type/subType 按目标牌库模板(批2 硬编码 basic——
+        // 奇袭当过拆为 trick,若硬编码 basic 则 resolve 的无懈窗分支按 type 短路
+        // =转化过拆不无懈窗偏差);suit/number/id 继承素材(C5 同批2)
+        const template = getCardTemplateByName(asName);
+        return {
+          ...material,
+          name: asName,
+          type: template?.type ?? 'basic',
+          subType: template?.subType,
+        };
       }
     }
     return undefined;
@@ -1370,23 +1411,38 @@ export class Game {
     // F032 批2(OQ4 并批):急救转化轴——asName:桃 经 authorizeTransform 逐轴授权
     // (技能持有+cost color=red+素材在手+outOfTurn「你的回合外」),授权不成立按
     // 无效应答走原死亡流(V2-A fail-closed,与非急救玩家伪造 asName 同语义)。
+    const handIdx = response.card
+      ? responder.hand.findIndex((c) => c.id === response.card!.id)
+      : -1;
+    // F032 批3 子块B:素材区随位置声明(hand 命中=hand,否则 equip)——authorizeTransform
+    // 按调用方声明判 zones 轴,不猜位置(prepareAsPlay 双调用时点教训同源)
     const peachLike =
       response.card !== undefined &&
       (response.card.name === '桃' ||
         (response.card.name === '酒' && responderId === dyingId) ||
         (response.asName === '桃' &&
-          this.authorizeTransform(responder, response.card, '桃') !== undefined));
-    if (
-      response.type === 'peach' &&
-      response.card &&
-      peachLike &&
-      responder.hand.some((c) => c.id === response.card!.id)
-    ) {
-      const idx = responder.hand.findIndex((c) => c.id === response.card!.id);
-      responder.hand.splice(idx, 1);
-      this.cardPile.discardOne(response.card);
-      this.heal({ source: responderId, target: dyingId, amount: 1 });
-      return true;
+          this.authorizeTransform(
+            responder,
+            response.card,
+            '桃',
+            handIdx >= 0 ? 'hand' : 'equip',
+          ) !== undefined));
+    if (response.type === 'peach' && response.card && peachLike) {
+      if (handIdx >= 0) {
+        responder.hand.splice(handIdx, 1);
+        this.cardPile.discardOne(response.card);
+        this.heal({ source: responderId, target: dyingId, amount: 1 });
+        return true;
+      }
+      // F032 批3 子块B:装备素材消耗路径(急救红装当桃,zones 精确轴授权已过)——
+      // 卸槽入堆(槽位置空+cardPile 落账,恰离区一次不双耗 R1);hand 有牌必然命中
+      // 上分支,真名桃/酒路径零扰动
+      const unequipped = this.unequipCard(responder, response.card.id);
+      if (unequipped) {
+        this.cardPile.discardOne(unequipped);
+        this.heal({ source: responderId, target: dyingId, amount: 1 });
+        return true;
+      }
     }
 
     // F026 批2:涅槃执行面——skillId 应答权威校验(本人窗/恰涅槃技能/资格复检,

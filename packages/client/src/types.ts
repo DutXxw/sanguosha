@@ -16,6 +16,14 @@ export interface HeroInfo {
     /** F032 批2a(operator 000092):效果集仅含 playAs 的转化技——出牌阶段技能面板隐藏
      * (声明通道已 fail-close,交互式转化属批3;响应窗转化不经此面板) */
     playAsOnly?: boolean;
+    /** F032 批3:出牌阶段转化 affordance 轴(server deriveHeroTransformAxes 下行,静态
+     * 授权轴摘要)——client 数据驱动「当X使用」按钮,引擎授权唯一权威 */
+    transformAxes?: {
+      asName: string;
+      materialNames?: string[];
+      color?: string;
+      outOfTurn?: boolean;
+    }[];
   }[];
 }
 

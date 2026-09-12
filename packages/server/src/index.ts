@@ -97,7 +97,7 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
 
   app.get('/api/heroes', async (_req, res) => {
     try {
-      const { STANDARD_HEROES } = await import('@sanguosha/engine');
+      const { STANDARD_HEROES, deriveSkillTransformAxes } = await import('@sanguosha/engine');
       res.json(STANDARD_HEROES.map((h) => ({
         id: h.id,
         name: h.name,
@@ -113,6 +113,11 @@ export function startServer(options: StartServerOptions = {}): ServerHandle {
           playAsOnly:
             (s.effect?.length ?? 0) > 0 &&
             (s.effect as Array<Record<string, unknown>>).every((e) => e.type === 'playAs'),
+          // F032 批3:出牌阶段转化 affordance 静态轴(引擎单源推导,skill 级薄投影)——
+          // client「当X使用」按钮数据驱动;引擎授权唯一权威,伪造提交零副作用
+          ...(deriveSkillTransformAxes(s).length > 0
+            ? { transformAxes: deriveSkillTransformAxes(s) }
+            : {}),
         })),
       })));
     } catch (err) {
