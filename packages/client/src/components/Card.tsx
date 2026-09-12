@@ -80,6 +80,8 @@ export interface TransformOptionView {
   /** F032 批2a:素材名轴(逆轴非空时素材牌名必须命中;缺省=颜色轴同族) */
   materialNames?: string[];
   color?: string;
+  /** F032 批4:素材区轴(缺省=hand-only 同判;含 'equip' 时装备区牌可作素材) */
+  zones?: string[];
 }
 
 /** F032 批2:转化窗语境(prompt 形状子集)——Card/HandArea/App 共用 */
@@ -93,14 +95,22 @@ export interface TransformPromptView {
  * 且满足某转化选项的素材轴(颜色 color)时返回该选项;真名牌走原路返回 undefined
  * (asName 仅素材路径携带)。零 transformOptions 恒 undefined(零污染)。
  * Card 渲染 affordance/HandArea 挂 hint/App handlePlayCard 携带 asName 三处同源消费。
+ * F032 批4:zone 参数(缺省 'hand' 零迁移)——装备区选牌传 'equip',按选项 zones 轴
+ * 精确判(缺省 hand-only 技如武圣的装备牌零批注,防误导 affordance 批2a 同源);
+ * zones 轴与引擎 authorizeTransform materialZone 授权轴同判同源。
  */
 export const transformOptionOf = (
   card: CardType,
-  prompt?: TransformPromptView
+  prompt?: TransformPromptView,
+  zone: 'hand' | 'equip' = 'hand',
 ): TransformOptionView | undefined => {
   if (!prompt?.transformOptions?.length) return undefined;
   if (isCardAllowed(card, prompt.cardFilter)) return undefined; // 真名走原路
   return prompt.transformOptions.find((opt) => {
+    // F032 批4:zones 素材区轴——素材所在区必须命中选项声明;缺省=hand-only(与引擎
+    // authorizeTransform zones 缺省 ['hand'] 同构,武圣等单区技装备牌拒=防误导钉)
+    const zones = opt.zones ?? ['hand'];
+    if (!zones.includes(zone)) return false;
     // F032 批2a(operator 000092):素材名轴与引擎授权单点同源——materialNames 非空时
     // 素材牌名必须命中(闪窗桃不再挂「当闪」);缺省=颜色轴同族不变
     if (opt.materialNames !== undefined && !opt.materialNames.includes(card.name)) return false;

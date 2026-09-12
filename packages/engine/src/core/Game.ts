@@ -819,12 +819,17 @@ export class Game {
           // F032 批2a:素材名轴随选项下发(与 authorizeTransform 逆轴同判同源),
           // client 徽章/AI 素材选择同源消费;单轴技逆集空=不挂字段(零污染)
           const materialNames = axes.filter((a) => a !== asName);
+          // F032 批4:zones 素材区轴随选项下发(cost.zones 真源)——仅含 'equip'
+          // 时挂字段(零污染:缺省 hand 技形状零变化,f032-b2 AC-5 精确形状即护栏);
+          // 装备素材选牌的授权信息源,与 authorizeTransform materialZone 轴同判同源
+          const zones = (cost?.zones as string[] | undefined) ?? ['hand'];
           options.push({
             skillId: skill.id,
             skillName: skill.name,
             asName,
             ...(materialNames.length > 0 ? { materialNames } : {}),
             ...(color ? { color } : {}),
+            ...(zones.includes('equip') ? { zones } : {}),
           });
         }
       }

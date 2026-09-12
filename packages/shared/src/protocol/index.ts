@@ -84,6 +84,13 @@ export interface TransformOption {
   materialNames?: string[];
   /** 素材颜色约束(cost.filter 颜色轴真源,V2-C 同源;如武圣/急救 red)——client 高亮素材面用 */
   color?: string;
+  /**
+   * F032 批4:素材区轴(cost.zones 真源,批4-UI 装备提交链)——仅含 'equip' 时下发
+   * (零污染:缺省 hand 技不挂字段,client 缺字段=hand-only 同判,与引擎
+   * authorizeTransform materialZone 缺省同构)。装备素材选牌(急救红装当桃)的授权
+   * 信息源——无轴不挂批注(批2a 误导 affordance 教训同源),client/AI 消费同源。
+   */
+  zones?: string[];
 }
 
 /** F001 #9 观星:prompt 携带的最小牌面视图(shared 不依赖 engine 的 Card 全量形状) */

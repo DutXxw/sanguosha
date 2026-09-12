@@ -141,6 +141,8 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             equip={player.equip}
             onCardClick={isSelf && onEquipClick ? onEquipClick : undefined}
             skillCostCardIds={skillCostCardIds}
+            respondPrompt={isSelf ? currentPrompt : undefined}
+            selectedCardId={selectedCardId}
           />
         </div>
         <div className="sg-seat__zone-col">

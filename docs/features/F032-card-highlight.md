@@ -86,3 +86,18 @@ operator 002428 点名 F032 案例①「赵云龙胆等转化技:按当前语境
 - **OQ2**:AI 转化保守度。**已裁=保守 v1 足够**(AC-7 真牌优先钉住);花色敏感场景智能评估留批3。
 - **OQ3**:急救濒死窗与涅槃 skillOptions 同窗共存。**已裁=v1 并列渲染接受**(skillOptions 钮+素材 affordance),视觉打磨批3。
 - **OQ4**:急救濒死窗挂本批 vs 拆批3——shares asName 机制但验证位点不同(askForPeach peachLike 轴 vs takeResponseCard)。**已裁=并批**(机制同源:asName+cost.filter 颜色轴;拆批=同一协议扩展两次送审两次回归,验证位点差异 AC-6 已单列,缩面收益 < 分家成本)。
+
+## 批4-UI 装备提交链(2026-09-12 补段;砚砚批3 复审 OQ① 裁批4)
+
+**背景**:批3 落账申报「UI 装备素材提交链未做」——急救红装当桃引擎授权+消耗全通(集成测在案),但响应窗选牌只列手牌。砚砚 OQ① 裁:纯 UI affordance 面、与批3 主动通道正交、入批4。
+
+**实现发现增补(侦察增量,批3 申报时未暴露)**:缺口实为**两处**而非一处——除 UI 面外,server `SocketResponseProvider.handleResponse` 的 V2-A 找卡域收窄(白嫖链修复)把装备牌 cardId 在编组层解析为 none,引擎批3 装备消耗路径在**在线/离线双通道**都收不到装备素材(批3 集成测试系引擎层直调,绕过 provider,故未暴露)。本批连带修复。
+
+**五刀**:
+1. **协议**:TransformOption 加 `zones?: string[]`(additive)——仅含 'equip' 时下发(零污染:缺省 hand 技形状零变化,f032-b2 AC-5 精确形状即护栏);client 缺字段=hand-only 同判(与引擎 authorizeTransform materialZone 缺省同构)。
+2. **engine**:deriveTransformOptions 按 cost.zones 下发 zones 轴——装备素材选牌的授权信息源,无轴不挂批注(批2a 000092 同源哲学)。
+3. **server**:handleResponse 找卡域 asName 门控扩宽——真名响应保持 hand-only(V2-A 白嫖链入口原样封死);带 asName 才查装备区四槽(判定区永不入,官方素材域=手牌+装备区);合法性仍引擎单点权威。
+4. **client**:transformOptionOf 加 zone 参数(缺省 'hand' 零迁移)+EquipArea respond 通道(zones 含 equip 才挂「当X」批注+选中态)+App handleEquipClick 响应分支(点必中,不合法留⚠️提示)+handlePlayCard 素材查找扩装备区+RespondPanel zones 感知文案。
+5. **边界入档**:takeResponseCard(闪/杀打出窗)保持 hand-only——当前技能集唯一 zones 含 equip 的急救走 askForPeach 路径,无豁口;未来若出装备素材的打出型转化技,按同构扩轴1(显式留档,不投机泛化)。AI 应答(AutoResponseProvider 族)维持 hand 素材零改动(批3 声明延续)。
+
+**检测器**:f032-b4-transform-zones.test.ts(engine 3)/f032-b4-respond-equip-marshal.test.ts(server 3)/f032-b4-respond-equip-client.test.tsx(client 8)——红轮 1+1+4 红(防误导钉红轮期抓到 zones 缺省误跳过检查的实现 bug,当场修正),绿后全仓 **1186 绿**(engine 676/server 235/client 275)+四包 typecheck 零错。

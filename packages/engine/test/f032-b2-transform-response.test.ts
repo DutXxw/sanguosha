@@ -407,7 +407,11 @@ describe('F032 批2:AC-6 急救濒死窗(并批 OQ4:asName 机制同源,验证�
     clearHandsExcept(game, ['p5']);
     game.getPlayer('p5')!.hand = [makeCard('rc3', '闪', 'basic', undefined, 'heart', 5)];
     const options = game.deriveTransformOptions('p5', { types: ['peach'] });
-    expect(options).toEqual([{ skillId: 'jijiu', skillName: '急救', asName: '桃', color: 'red' }]);
+    // F032 批4 演进:zones 轴随选项下发(cost.zones=['hand','equip'] 含 equip 才挂,
+    // 装备素材选牌授权信息源)——批2 原形状无 zones
+    expect(options).toEqual([
+      { skillId: 'jijiu', skillName: '急救', asName: '桃', color: 'red', zones: ['hand', 'equip'] },
+    ]);
   });
 
   it('钉(outOfTurn 负面轴):华佗自己回合内桃窗推导为空(官方「你的回合外」;实现漏轴此条红)', () => {

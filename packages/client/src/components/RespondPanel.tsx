@@ -61,10 +61,11 @@ export const RespondPanel: React.FC<RespondPanelProps> = ({ prompt, onGiveUp, on
         </div>
       )}
       {/* F032 批2:转化素材提示(引擎 transformOptions 权威下发)——有选项才渲染,
-          无选项窗零渲染(零污染) */}
+          无选项窗零渲染(零污染)。F032 批4:zones 轴含 equip 时文案扩「手牌或装备区」 */}
       {prompt.transformOptions?.map((opt) => (
         <div key={opt.skillId} className="sg-panel__note sg-panel__note--transform">
-          【{opt.skillName}】可将手牌当【{opt.asName}】使用或打出 — 点击对应素材牌再点「出牌」
+          【{opt.skillName}】可将{opt.zones?.includes('equip') ? '手牌或装备区的牌' : '手牌'}当【
+          {opt.asName}】使用或打出 — 点击对应素材牌再点「出牌」
         </div>
       ))}
       {/* F026 批2:窗内技能发动按钮(涅槃濒死窗,自救桃/酒/涅槃并存同窗 OQ① 定案) */}

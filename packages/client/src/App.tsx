@@ -864,11 +864,17 @@ function App() {
     // F032 批2:响应窗转化应答(D1 一步式素材选择)——选中牌不过窗 filter(真名轴
     // 未过)但满足 transformOptions 素材轴(颜色) → 携带 asName 出转化应答;真名牌
     // 走原路无 asName(asName 仅素材路径携带)。合法性引擎权威校验,伪造无效应答。
+    // F032 批4:素材查找扩至装备区(急救红装当桃)——按实际所在区声明 zone 判
+    // zones 轴(server marshal asName 门控扩宽后装备素材可达引擎消费路径)。
     const respondPrompt = promptQueue[0]?.type === 'respondCard' ? promptQueue[0] : undefined;
     const me = players.find((p) => p.id === myPlayerId);
-    const selectedCard = me?.hand.find((c) => c.id === selectedCardId);
+    const handCard = me?.hand.find((c) => c.id === selectedCardId);
+    const equipCard = handCard ? undefined : me?.equip?.find((c) => c.id === selectedCardId);
+    const selectedCard = handCard ?? equipCard;
     const transformOpt =
-      selectedCard && respondPrompt ? transformOptionOf(selectedCard, respondPrompt) : undefined;
+      selectedCard && respondPrompt
+        ? transformOptionOf(selectedCard, respondPrompt, equipCard ? 'equip' : 'hand')
+        : undefined;
     const asNameField = transformOpt ? { asName: transformOpt.asName } : {};
 
     if (appMode === 'online' && socketClient) {
@@ -998,6 +1004,8 @@ function App() {
   // operator 6连:装备牌点选(技能 cost 选牌模式)——仅自己座位、且技能待发动时生效,
   // 与手牌 cost 多选同通道(toggleSkillCostCard),引擎侧按 cost.zones 权威校验。
   // F018:spec.costZones 前置镜像(仁德官方限手牌)——点装备即拒留提示,不等引擎吞。
+  // F032 批4:响应窗装备素材选牌——transformOptions zones 轴含 equip 才可选(急救
+  // 红装当桃),zones 轴与引擎授权同判(点必中引导;伪造提交引擎拒零副作用)。
   const handleEquipClick = useCallback((ownerId: string, cardId: string) => {
     if (ownerId !== myPlayerId) return;
     if (selectedSkill) {
@@ -1007,8 +1015,19 @@ function App() {
         return;
       }
       toggleSkillCostCard(cardId);
+      return;
     }
-  }, [myPlayerId, selectedSkill, toggleSkillCostCard, addLogEntry]);
+    const respondPrompt = promptQueue[0]?.type === 'respondCard' ? promptQueue[0] : undefined;
+    if (respondPrompt) {
+      const me = players.find((p) => p.id === myPlayerId);
+      const card = me?.equip?.find((c) => c.id === cardId);
+      if (card && transformOptionOf(card, respondPrompt, 'equip')) {
+        selectCard(cardId);
+      } else {
+        addLogEntry('⚠️ 该装备不能用于本次响应');
+      }
+    }
+  }, [myPlayerId, selectedSkill, toggleSkillCostCard, addLogEntry, promptQueue, players, selectCard]);
 
   const handleSelectHero = useCallback((heroId: string) => {
     setSelectedHero(heroId);

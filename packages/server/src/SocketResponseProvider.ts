@@ -152,7 +152,21 @@ export class SocketResponseProvider implements ResponseProvider {
     // F001 V2-A 纵深防御:找卡域收窄回手牌——原实现含 equipment/judgeCards 跨区,
     // 装备栏任意牌可被冒充为响应(濒死白嫖链入口)。跨区错牌/伪造 ID=无效响应,按放弃处理;
     // 卡名合法性由引擎侧统一校验(Game.askForPeach),不在此处做双重映射。
-    const card: Card | undefined = player?.hand.find((c) => c.id === action.cardId);
+    // F032 批4:转化应答(action.asName 存在)找卡域扩至装备区——批3 引擎装备消耗
+    // 路径(authorizeTransform zones 轴+unequipCard 真扣)的编组前置,离线/在线共用本
+    // provider 一处修复双通道。安全论证:①真名响应(无 asName)保持 hand-only,白嫖链
+    // 入口原样封死;②判定区永不入候选(官方素材域=手牌+装备区);③带 asName 命中装备
+    // 牌后合法性仍引擎单点权威(逐轴授权+真扣),伪造=无效应答走原死亡流。本层只编组。
+    let card: Card | undefined = player?.hand.find((c) => c.id === action.cardId);
+    if (!card && action.asName && player?.equipment) {
+      const eq = player.equipment;
+      for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+        if (eq[slot]?.id === action.cardId) {
+          card = eq[slot];
+          break;
+        }
+      }
+    }
 
     if (!card) {
       pending.resolve({ playerId, type: 'none' });

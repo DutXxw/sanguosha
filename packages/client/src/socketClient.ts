@@ -67,6 +67,8 @@ export interface GamePrompt {
     /** F032 批2a:素材名轴(逆轴非空时素材牌名必须命中;缺省=颜色轴同族) */
     materialNames?: string[];
     color?: string;
+    /** F032 批4:素材区轴(仅含 'equip' 时下发;缺省=hand-only 同判) */
+    zones?: string[];
   }>;
 }
 
