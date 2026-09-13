@@ -94,10 +94,13 @@ export function createQuihuHandler(): SkillHandler {
         maxTargets: 1,
       };
       const response = await game.getResponseManager().getProvider().askForResponse(prompt, player, game);
-      const chosenId = response.targetIds?.[0];
-      const chosen = candidates.find((p) => p.id === chosenId);
+      // 严格计数(雷击 triggerAskTargetSkills 同判,Game L438):多应答属越权应答形态
+      // (F034 顺手池,reviewer note)——同 fail-closed 无伤害落定,不静默取 [0]
+      const responseIds = response.targetIds ?? [];
+      const chosenId = responseIds.length === 1 ? responseIds[0] : undefined;
+      const chosen = chosenId === undefined ? undefined : candidates.find((p) => p.id === chosenId);
       if (!chosen) {
-        // 应答越权(不在候选集):恶意/故障 provider 一律 fail-closed,无伤害落定
+        // 应答越权(不在候选集/数量≠1):恶意/故障 provider 一律 fail-closed,无伤害落定
         return { executed: true, data: { mode: 'win', damageDealt: false } };
       }
       // 伤害 source=拼点对手(官方「该角色对…造成伤害」)非荀彧——节命触发轴的关键语义
@@ -136,9 +139,11 @@ export function createJiemingHandler(): SkillHandler {
         allowSelfTarget: true,
       };
       const resp = await game.getResponseManager().getProvider().askForResponse(prompt, player, game);
-      // 放弃/超时/缺省=不发动本点(官方「你可以」;雷击 triggerAskTargetSkills 同判)
-      const targetId = resp.targetIds?.[0];
-      if (!targetId) continue;
+      // 放弃/超时/缺省/多应答=不发动本点(官方「你可以」;雷击 triggerAskTargetSkills
+      // 严格 length===count 同判——F034 顺手池 reviewer note:宽松取[0]对齐严格计数)
+      const targetIds = resp.targetIds ?? [];
+      if (targetIds.length !== 1) continue;
+      const targetId = targetIds[0];
       // provider 不可信(V2-A):死人不复活、不存在 id 零副作用不发动
       const target = game.getPlayer(targetId);
       if (!target || target.isDead) continue;

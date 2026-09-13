@@ -478,6 +478,50 @@ describe('F034 AC-3 节命(受伤后可选发动+自由选目标窗)', () => {
   });
 });
 
+// ─────────────── F034 顺手池:chooseTarget 窗应答严格计数(雷击族 length===count 对齐) ───────────────
+// reviewer F034 复审 note(非阻断):节命窗取 targetIds?.[0](≥1 宽松)vs 雷击族
+// triggerAskTargetSkills 严格 length===count(Game L438)。provider 不可信(V2-A):
+// 多应答属越权应答形态,同族 fail-closed——节命=本点不发动,驱虎赢面=无伤害落定。
+
+describe('F034 顺手池:chooseTarget 窗应答严格计数', () => {
+  it('节命窗多应答 targetIds=[p2,p3] → 本点不发动,零摸零触发(宽松取[0]即红)', async () => {
+    const game = makeGame({ heroes: [undefined, undefined, { id: 'xunyu' }] });
+    setHand(game, 'p2', [makeCard('n1', '杀', 'spade', 1)]);
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p3', type: 'chooseTarget', targetIds: ['p2', 'p3'] }; // 越权多应答
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
+    await hurt(game, 'p3', 1);
+    expect(game.getPlayer('p2')!.hand.length).toBe(1); // 旧码取[0]摸 p2 至 4 即红
+    expect(eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming').length).toBe(0);
+  });
+
+  it('驱虎赢面窗多应答 targetIds=[p3,p9] → 无伤害落定(宽松取[0]即红)', async () => {
+    const game = makeGame({ heroes: [{ id: 'xunyu' }] });
+    setHand(game, 'p1', [makeCard('o1', '杀', 'spade', 13)]);
+    setHand(game, 'p2', [makeCard('o2', '闪', 'heart', 3)]);
+    const scripted = scriptedProvider((pid, prompt) => {
+      if (prompt.type === 'respondCard' && prompt.title === '拼点') {
+        const pick = pid === 'p1' ? 'o1' : 'o2';
+        return { playerId: pid, type: 'respondCard' as const, card: game.getPlayer(pid)!.hand.find((c) => c.id === pick) };
+      }
+      if (prompt.type === 'chooseTarget') {
+        return { playerId: pid, type: 'chooseTarget' as const, targetIds: ['p3', 'p9'] }; // 越权多应答
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
+    const hp3Before = game.getPlayer('p3')!.hp;
+    const r = await useSkill(game, 'p1', 'quihu', { targetIds: ['p2'] });
+    expect(r.executed).toBe(true); // 拼点赢面成立,仅选目标应答越权
+    expect(game.getPlayer('p3')!.hp).toBe(hp3Before); // 旧码取[0]落伤 p3 即红
+    expect(eventHistory(game, 'damageAfter').filter((d) => d.target === 'p3').length).toBe(0);
+  });
+});
+
 // ─────────────────────────── AC-5 AI 面 ───────────────────────────
 
 describe('F027 AC-5 AI 面', () => {
