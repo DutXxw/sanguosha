@@ -29,6 +29,15 @@ describe('playerStateView:离线/在线双通道单源投影', () => {
     expect(toPlayerState({ id: 'p2' }, 'p1').isCurrentPlayer).toBe(false);
   });
 
+  it('F036 批4a 契约钉:isTurnedOver 透传(背面朝上标记数据源)', () => {
+    expect(toPlayerState({ id: 'p1', isTurnedOver: true }, 'p1').isTurnedOver).toBe(true);
+    expect(toPlayerState({ id: 'p1', isTurnedOver: false }, 'p1').isTurnedOver).toBe(false);
+  });
+
+  it('F036 批4a 兼容钉:isTurnedOver 缺省 false(旧载荷/离线 REST 零污染)', () => {
+    expect(toPlayerState({ id: 'p2' }, 'p1').isTurnedOver).toBe(false);
+  });
+
   it('F030 回归钉:isChained/isDead/identity 白名单缺省面不漂移', () => {
     const p = toPlayerState({ id: 'p1', isChained: true, isDead: true, identity: 'rebel' }, 'p1');
     expect(p.isChained).toBe(true);

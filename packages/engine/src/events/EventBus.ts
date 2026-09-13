@@ -5,6 +5,7 @@ export type TimingEvent =
   | 'gameOver'
   | 'roundStart'
   | 'roundEnd'
+  | 'turnSkipped' // F036 批4a:翻面跳回合事件面(官方「回合开始前翻回正面,然后跳过该回合」;载荷 player/flippedBack)
   | 'phaseStart'
   | 'phaseEnd'
   | 'playPhaseEnd'

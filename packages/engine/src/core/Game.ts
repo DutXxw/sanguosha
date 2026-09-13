@@ -387,6 +387,20 @@ export class Game {
   private beginPlayerTurn(): void | Promise<void> {
     const currentPlayer = this.getCurrentPlayer();
     this.turnsBegun++; // F007 先手-1 门禁的回合计数(值 1 = 开局首个回合装配)
+    // F036 批4a 债2收口:官方「武将牌已经背面朝上的角色于其回合开始前翻回正面,
+    // 然后跳过该回合」(源3 BWIKI 翻面概念页,留观②已销案)。拦截位=回合装配头部
+    // (turnsBegun 自增之后、观星/相位分诊之前,reviewer 设计注①裁定):跳过回合
+    // 仍占回合位——turnsBegun 已自增=「回合发生但无阶段」,currentTurnIndex 与
+    // lord 环 round++ 已在外层 nextTurn 结算;判定/摸牌/出牌/弃牌零相位,延时
+    // 锦囊留存(judgeCards 不动,待其下个真实回合结算)。续下家经 nextTurn 递归
+    // 天然收敛:每名背面朝上角色到达回合即翻正,全桌翻面最多一圈全翻回,递归
+    // 深度上界=存活玩家数(理论不可达,spec 坑记)。
+    if (currentPlayer.isTurnedOver) {
+      currentPlayer.isTurnedOver = false;
+      this.eventBus.emit('turnSkipped', { player: currentPlayer.id, flippedBack: true });
+      this.startTraceHook?.('turn:turnedOverSkip');
+      return this.nextTurn();
+    }
     this.startTraceHook?.('turn:beginEntry');
     const guanxingSkill = this.findInteractionSkill(currentPlayer, 'viewTopRearrange');
     if (guanxingSkill) {

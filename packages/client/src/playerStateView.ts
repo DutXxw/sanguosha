@@ -18,6 +18,8 @@ export interface WirePlayer {
   equip?: Card[];
   judgeCards?: Card[];
   isChained?: boolean;
+  /** F036 批4a:翻面状态(背面朝上)——PlayerSeat 背面标记消费;engine Player 全量 spread 已下发 */
+  isTurnedOver?: boolean;
   isDead?: boolean;
   identity?: string;
   /** 官方性别轴(离间/刚烈族 skillSpec.gender 前置镜像消费;engine Player 全量 spread 已下发) */
@@ -42,6 +44,7 @@ export function toPlayerState(p: WirePlayer, currentPlayerId: string | undefined
     judgeCards: (p.judgeCards ?? []) as Card[],
     isCurrentPlayer: id === currentPlayerId,
     isChained: p.isChained ?? false,
+    isTurnedOver: p.isTurnedOver ?? false,
     isDead: p.isDead ?? false,
     identity: p.identity,
     gender: p.gender,

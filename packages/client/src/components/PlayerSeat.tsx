@@ -128,6 +128,12 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
           {player.isChained && (
             <div className="sg-seat__badge sg-seat__badge--chained" title="连环状态：受到属性伤害将传导至其他横置角色">🔗连环</div>
           )}
+          {/* F036 批4a:翻面状态 v1 最简徽标(背面朝上→其回合开始前翻回正面并跳过该回合)。
+              isDead 双条件=死亡防御钉(官方死亡=武将牌重置,翻面随死亡解除,engine killPlayer
+              已复位——前端镜像不变量,防异常载荷) */}
+          {!player.isDead && player.isTurnedOver && (
+            <div className="sg-seat__badge sg-seat__badge--turnedover" title="武将牌背面朝上：其回合开始前翻回正面并跳过该回合">背面朝上</div>
+          )}
           {showIdentityLabels && player.isDead && formatIdentityLabel(player.identity) && (
             // F015:阵亡亮身份(operator 12:46 诉求)——官方死亡即亮身份牌。
             // 双条件渲染:isDead(死亡事实) × identity 有词(在线防作弊投影下

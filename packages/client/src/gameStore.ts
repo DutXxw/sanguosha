@@ -23,6 +23,8 @@ export interface PlayerState {
   playableCardIds?: string[];
   /** F010 批3:连环状态(铁索横置)——PlayerSeat 🔗 标记消费;wire 随 engine Player 全量 spread */
   isChained?: boolean;
+  /** F036 批4a:翻面状态(背面朝上)——PlayerSeat 背面标记消费;缺省 false=旧载荷零污染 */
+  isTurnedOver?: boolean;
   /**
    * F015:阵亡亮身份——isDead=死亡标记(徽标渲染条件);identity=真实身份牌值。
    * 注意:identity 仅在「死亡者/自己/主公」三面为真实值(在线防作弊投影
