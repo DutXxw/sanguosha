@@ -18,7 +18,7 @@
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/core/Game.js';
 import { getHeroById } from '../src/heroes/standardHeroes.js';
-import type { PlayerConfig } from '../src/core/types.js';
+import type { Card, PlayerConfig } from '../src/core/types.js';
 
 function twoPlayerGame(heroA: string, heroB: string): Game {
   const players: PlayerConfig[] = [
@@ -140,5 +140,76 @@ describe('P1 相位归属:phase 触发窗只属于当前行动者', () => {
     game.getPhaseMachine().jumpTo('end'); // p0 自己的结束阶段开始
 
     expect(diaochan.hand.length).toBe(before + 1); // 正常触发
+  });
+});
+
+// ─────────────── 真实对局流可达性(2026-09-14 operator 实测「周瑜的英姿没生效」) ───────────────
+// 本文件上方全部用例靠 jumpTo('draw') 手动驱动——只钉了「事件发出后技能会触发」,
+// 没钉「真实对局流会发出事件」。真实装配流(beginPlayerTurn)摸牌是 drawCards() 直调
+// + jumpTo('play') 收口:draw 相位在真实流中从不进入 → phaseStart{draw} 零发射 →
+// 英姿(phaseStart:draw 锁定技)为死代码。与 V2-D 判定锦囊(judge 相位跳过=监听永不
+// 触发)同族可达性缺口;2026-09-05 闭月批修了监听面,事件源面漏网(检测器盲区)。
+// 对照:闭月 phaseStart:end 经 endDiscardPhase 的 nextPhase() 真实可达,无此缺口。
+describe('真实对局流可达性(operator 实测 2026-09-14:周瑜英姿没生效)', () => {
+  function makeCard(id: string, name: string, type: Card['type'], suit: Card['suit'] = 'spade'): Card {
+    return { id, name, suit, number: 7, type } as Card;
+  }
+
+  /** 真实流布景:new → 挂监听窗 → await start() 全链装配(AutoResponseProvider 归零应答),零手动 jumpTo */
+  async function realFlowGame(preStart?: (game: Game) => void, heroA = 'zhouyu', heroB = 'caocao'): Promise<Game> {
+    const { AutoResponseProvider } = await import('../src/index.js');
+    const game = new Game({
+      players: [
+        { id: 'p0', name: 'A', heroId: heroA, faction: 'shu' },
+        { id: 'p1', name: 'B', heroId: heroB, faction: 'wei' },
+      ],
+      mode: '1v1', // 1v1 起手 4(f036 同款播种布景已证可行);identity-5 两人类为非标布景
+    });
+    game.setResponseProvider(new AutoResponseProvider());
+    preStart?.(game);
+    await game.start();
+    return game;
+  }
+
+  function recordP0Phases(game: Game): string[] {
+    const phases: string[] = [];
+    game.getEventBus().on('phaseStart', (e) => {
+      if (e.data.player === 'p0') phases.push(e.data.phase as string);
+    });
+    return phases;
+  }
+
+  it('RED:真实流装配发射 phaseStart:draw(英姿触发的事件源前提)', async () => {
+    let game!: Game;
+    let phases: string[] = [];
+    game = await realFlowGame((g) => {
+      phases = recordP0Phases(g);
+    });
+    expect(phases).toContain('draw'); // RED:装配流从不进入 draw 相位
+  });
+
+  it('RED:真实流英姿生效——start() 后周瑜手牌=起手4+摸2+英姿1=7', async () => {
+    const game = await realFlowGame();
+    // 布景无 lineup → isRotationActive=false → 先手-1 不生效,首回合摸满 2
+    // (F007 门禁挂 rotation 条款);断言 7=4+2+1,若英姿死代码则 6——假绿防线:
+    // 断言值必须把英姿+1 算进去,撞车数字会让死代码伪装成活(初版断言 6 实测假绿教训)
+    expect(game.getPlayer('p0')!.hand.length).toBe(4 + 2 + 1); // RED:现状=6(英姿死代码)
+  });
+
+  it('兵粮命中(skipDraw)时真实流不发 phaseStart:draw——跳过摸牌阶段=英姿不触发(官方语义)', async () => {
+    let game!: Game;
+    let phases: string[] = [];
+    game = await realFlowGame((g) => {
+      phases = recordP0Phases(g);
+      const zhouyu = g.getPlayer('p0')!;
+      zhouyu.judgeCards.push(makeCard('fx-bl', '兵粮寸断', 'trick', 'spade')); // ♠=非♣命中
+      // 确定性播种:draw() 从数组尾 pop,发牌(lord+对家共 8 张)会先吃掉堆顶——
+      // push 12 张♠使发牌后堆顶仍为♠,兵粮判定必然吃到非♣(单张播种=发牌吃掉,
+      // 判定吃随机牌→75% flaky,f036 钉A 同款隐患本次一并排雷)
+      const pile = g.getState().cardPile as unknown as Card[];
+      for (let i = 0; i < 12; i++) pile.push(makeCard(`fx-s${i}`, '杀', 'basic', 'spade'));
+    });
+    expect(phases).not.toContain('draw'); // 跳过=时机不存在,英姿不触发
+    expect(game.getPlayer('p0')!.hand.length).toBe(4); // 起手4,零摸牌
   });
 });

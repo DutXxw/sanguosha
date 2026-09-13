@@ -225,9 +225,12 @@ describe('F036 批4b 修单(OQ①:分诊移摸牌决策点 + skipDraw 门)', () 
 
   it('钉A:兵粮寸断命中(跳摸牌)时双雄窗不弹——provider 想发动也无登记无获牌', async () => {
     const game = await makeGame('activate', (g) => {
-      // 判定区挂兵粮+堆顶播种非♣(♠)=兵粮命中 skipDraw(修单后判定先吃播种牌)
+      // 判定区挂兵粮+确定性播种非♣(♠):draw() 从数组尾 pop,起手发牌共 8 张会
+      // 先吃掉堆顶——push 12 张♠保证发牌后堆顶仍为♠,兵粮判定必然命中 skipDraw
+      // (单张播种=被发牌吃掉,判定吃随机牌→25% flaky,2026-09-14 英姿修单排雷)
       g.getPlayer('p0')!.judgeCards.push(makeCard('fx-bingliang', '兵粮寸断', 'trick', 'spade'));
-      (g.getState().cardPile as unknown as Card[]).push(makeCard('fx-judge', '杀', 'basic', 'spade'));
+      const pile = g.getState().cardPile as unknown as Card[];
+      for (let i = 0; i < 12; i++) pile.push(makeCard(`fx-j${i}`, '杀', 'basic', 'spade'));
     });
     const p0 = game.getPlayer('p0')!;
     // provider 脚本=无脑发动(activate)却无登记 → 窗未到达(若窗误弹,activate

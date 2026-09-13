@@ -423,7 +423,7 @@ export class Game {
     // 快径唯一豁免条件=判定区空且无双雄技——有则走异步装配让摸牌决策点门禁裁决。
     if (currentPlayer.judgeCards.length === 0 && !this.findInteractionSkill(currentPlayer, 'optionalConfirm')) {
       this.startTraceHook?.('turn:syncFastPath');
-      this.drawCards(currentPlayer.id, this.drawPhaseCount());
+      this.enterDrawPhaseAndDraw(currentPlayer);
       this.phaseMachine.jumpTo('play');
       return;
     }
@@ -514,7 +514,7 @@ export class Game {
     }
     if (this.status !== 'running') return;
     if (player.judgeCards.length === 0) {
-      this.drawCards(player.id, this.drawPhaseCount());
+      this.enterDrawPhaseAndDraw(player);
       this.phaseMachine.jumpTo('play');
       return;
     }
@@ -582,9 +582,28 @@ export class Game {
       }
     }
     if (!skipDraw && !shuangxiongActivated) {
-      this.drawCards(currentPlayer.id, this.drawPhaseCount()); // 兵粮命中/双雄发动=摸牌阶段被跳过,不摸牌
+      this.enterDrawPhaseAndDraw(currentPlayer);
     }
     this.phaseMachine.jumpTo(skipPlay ? 'discard' : 'play');
+  }
+
+  /**
+   * 2026-09-14 operator 实测「周瑜的英姿没生效」根因修:真实对局流进入摸牌相位。
+   * 英姿=phaseStart:draw 事件触发技,事件唯一来源=PhaseMachine 进入 draw 相位——
+   * 而装配流此前摸牌是 drawCards() 直调+jumpTo('play') 收口,draw 相位从不进入,
+   * 事件零发射=英姿死代码(与 V2-D 判定锦囊同族可达性缺口;2026-09-05 闭月批修了
+   * 监听挂载面,事件源面漏网,既有测试全靠手动 jumpTo('draw') 驱动=检测器盲区)。
+   * 本单点=三条装配路径(快径/观星/finishTurnSetup)统一收口:jumpTo('draw') 发
+   * phaseStart:draw(phase 触发技在真实流可达)→ drawPhaseCount() 摸牌。
+   * 调用纪律:仅「摸牌阶段真实发生」时进入——skipDraw(兵粮命中)/双雄发动(改为
+   * 判定)不调本方法,官方「跳过摸牌阶段」=时机整体不存在,英姿不触发(红钉在案)。
+   * 事件面影响:exitPhase('prepare')/'draw' 的 phaseEnd 多发——phaseEnd 触发技全
+   * 池为零(2026-09-14 亲查),无技能副作用;client「进入摸牌阶段」日志行新增=免费
+   * 可观测性(与判定可见性批同方向)。
+   */
+  private enterDrawPhaseAndDraw(player: Player): void {
+    this.phaseMachine.jumpTo('draw');
+    this.drawCards(player.id, this.drawPhaseCount());
   }
 
   drawCards(playerId: string, count: number): Card[] {
