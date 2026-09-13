@@ -37,7 +37,8 @@ export interface PromptCardView {
 }
 
 export interface GamePrompt {
-  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone';
+  /** F036 批4b:'optionalConfirm'=技能确认窗(双雄「你可以」二选一表态;发动=useSkill skillId,放弃=pass) */
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone' | 'optionalConfirm';
   message: string;
   /** F010 批2:结构化选牌窗标题(火攻展示窗区分五谷缺省;缺省=面板内置默认) */
   title?: string;

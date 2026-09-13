@@ -352,6 +352,12 @@ export class Game {
     for (const p of this.players) {
       this.setExtraState(`givenCards_${p.id}`, 0);
     }
+    // F036 批4b:双雄异色当决斗登记随回合边界清零(slashUsedThisTurn/givenCards
+    // per-player 族同位)。「持续授权」指本回合内出牌后不清零(留观③裁定翻转),
+    // 回合边界必清防跨回合泄漏(givenCards 同款坑记)
+    for (const p of this.players) {
+      this.setExtraState(`shuangxiongJudgeColor_${p.id}`, 0);
+    }
 
     const nextIndex = this.findNextAlivePlayer(this.currentTurnIndex);
     if (nextIndex === this.currentTurnIndex) {
@@ -408,6 +414,15 @@ export class Game {
       this.startTraceHook?.('turn:guanxing');
       return this.doGuanxingThenSetup(currentPlayer, guanxingSkill);
     }
+    // F036 批4b:双雄确认窗(摸牌阶段「你可以改为进行一次判定」)——观星同位分诊
+    // (装配头部 interaction 标记单点显式,观星后位;spec AC-2「双 interaction 技不
+    // 并存」护栏钉=测试面)。发动=跳过正常摸牌→判定获牌→登记异色授权;放弃/超时/
+    // 非法应答=零副作用继续正常装配(V2-A provider 不可信,F034「你可以」可选纪律)
+    const shuangxiongSkill = this.findInteractionSkill(currentPlayer, 'optionalConfirm');
+    if (shuangxiongSkill) {
+      this.startTraceHook?.('turn:shuangxiongConfirm');
+      return this.doShuangxiongThenSetup(currentPlayer, shuangxiongSkill);
+    }
     if (currentPlayer.judgeCards.length === 0) {
       this.startTraceHook?.('turn:syncFastPath');
       this.drawCards(currentPlayer.id, this.drawPhaseCount());
@@ -419,8 +434,8 @@ export class Game {
     return this.finishTurnSetup(currentPlayer);
   }
 
-  /** F001 #9:按结构化 interaction 标记查找技能(非 skill id 硬编码,两例再抽象惯例;F014 扩 askTarget 轴) */
-  private findInteractionSkill(player: Player, type: 'viewTopRearrange' | 'askTarget'): SkillDefinition | undefined {
+  /** F001 #9:按结构化 interaction 标记查找技能(非 skill id 硬编码,两例再抽象惯例;F014 扩 askTarget 轴;F036 批4b 扩 optionalConfirm 轴) */
+  private findInteractionSkill(player: Player, type: 'viewTopRearrange' | 'askTarget' | 'optionalConfirm'): SkillDefinition | undefined {
     const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
     return hero?.skills.find((s) => s.interaction?.type === type);
   }
@@ -508,8 +523,55 @@ export class Game {
     await this.finishTurnSetup(player);
   }
 
-  private async finishTurnSetup(currentPlayer: Player): Promise<void> {
+  /**
+   * F036 批4b:双雄确认窗执行面(装配头部,观星 doGuanxingThenSetup 同位同构)。
+   * askForSkillConfirm 二选一表态窗 → 发动:跳过正常摸牌(官方「改为进行一次判定」)
+   * → performJudge 判定+获牌(gainTo 改道单点,AC-3)→ extraState 登记判定颜色
+   * (shuangxiongJudgeColor_${playerId},本回合持续授权——出牌后不清零=留观③裁定
+   * 翻转,nextTurn 边界清零;authorizeTransform 动态分支消费,spec 设计注②)→ 判定
+   * 区非空时结算延时锦囊(跳摸牌变体装配)。放弃/超时/伪造 skillId/判定取消(牌堆
+   * 全空)=零副作用正常摸牌继续装配(V2-A provider 不可信 fail-closed,skillId 恰为
+   * 该技由本层权威复检,SocketResponseProvider listed 过滤仅编组层纵深)。
+   * skillTriggered 事件带 judgeColor 下行面(消费方=批注高亮动态下行面,留观另立)。
+   */
+  private async doShuangxiongThenSetup(player: Player, skill: SkillDefinition): Promise<void> {
+    const resp = await this.responseManager.askForSkillConfirm(player, this, {
+      skillId: skill.id,
+      skillName: skill.name,
+    });
+    let activated = false;
+    if (this.status === 'running' && resp.skillId === skill.id) {
+      const judge = await this.performJudge({ ownerId: player.id, source: skill.id, gainTo: player.id });
+      if (judge.judgeCard) {
+        activated = true;
+        const color =
+          judge.judgeCard.suit === 'heart' || judge.judgeCard.suit === 'diamond' ? 'red' : 'black';
+        this.setExtraState(`shuangxiongJudgeColor_${player.id}`, color);
+        this.eventBus.emit('skillTriggered', {
+          skillId: skill.id,
+          skillName: skill.name,
+          player: player.id,
+          judgeCardId: judge.judgeCard.id,
+          judgeColor: color,
+        });
+      }
+    }
+    if (this.status !== 'running') return;
+    if (player.judgeCards.length === 0) {
+      if (!activated) {
+        this.drawCards(player.id, this.drawPhaseCount()); // 不发动/判定取消=正常摸牌零副作用
+      }
+      this.phaseMachine.jumpTo('play');
+      return;
+    }
+    // 判定区非空:双雄发动时延时锦囊结算照走(跳过的是正常摸牌,非整个装配)
+    await this.finishTurnSetup(player, activated);
+  }
+
+  private async finishTurnSetup(currentPlayer: Player, skipDrawPhase = false): Promise<void> {
     // 判定阶段:乐不思蜀命中跳过出牌(skipPlay);兵粮寸断命中跳过摸牌(skipDraw,军争口径)
+    // F036 批4b:skipDrawPhase=双雄「改为判定」跳正常摸牌(引擎装配变体,与兵粮
+    // 命中同不摸牌语义,来源独立不混淆)
     const { skipPlay, skipDraw } = await this.handleDelayedTricks();
     if (this.status !== 'running') return; // 闪电致死可能已终局
     if (currentPlayer.isDead || this.pendingTurnTermination) {
@@ -521,7 +583,7 @@ export class Game {
       if (next) await next;
       return;
     }
-    if (!skipDraw) {
+    if (!skipDraw && !skipDrawPhase) {
       this.drawCards(currentPlayer.id, this.drawPhaseCount()); // 兵粮命中=摸牌阶段被跳过,不摸牌
     }
     this.phaseMachine.jumpTo(skipPlay ? 'discard' : 'play');
@@ -786,6 +848,32 @@ export class Game {
           type: template?.type ?? 'basic',
           subType: template?.subType,
         };
+      }
+    }
+    // F036 批4b:动态当决斗授权(双雄,主设计点)——静态 playAs DSL 不可表达
+    // 「与判定结果颜色不同」动态条件,授权并入本单点(spec 设计注②,批3 public 化
+    // 单点先例:响应窗/出牌阶段/未来消费零分叉)。登记读 extraState per-player 键
+    // (装配头确认窗发动成功写入):无登记=不可;同色=不可;异色=虚拟决斗授权。
+    // 「一张」=持续授权(留观③裁定翻转:登记本回合不清零,出牌后不清零,自然上限
+    // =异色手牌数;nextTurn 边界清)。武圣「一张红色牌」引擎持续授权先例同判(句式
+    // 同构应同判,spec 三证据①)。interaction 标记查技(非 skill id 硬编码,观星/
+    // 雷击再抽象惯例);asName+键名共同绑定双雄语义(当前池唯一 optionalConfirm 技)。
+    // 素材域=手牌(useCard 通道 card 恒从 hand 取,materialZone 缺省 hand 即对)。
+    const confirmSkill = hero.skills.find((s) => s.interaction?.type === 'optionalConfirm');
+    if (confirmSkill && asName === '决斗') {
+      const judgeColor = this.getExtraState(`shuangxiongJudgeColor_${player.id}`);
+      if (typeof judgeColor === 'string') {
+        const materialColor =
+          material.suit === 'heart' || material.suit === 'diamond' ? 'red' : 'black';
+        if (materialColor !== judgeColor) {
+          const template = getCardTemplateByName(asName);
+          return {
+            ...material,
+            name: asName,
+            type: template?.type ?? 'basic',
+            subType: template?.subType,
+          };
+        }
       }
     }
     return undefined;
@@ -1264,6 +1352,9 @@ export class Game {
     ownerId: string;
     source: string;
     settleSuccess?: (card: Card) => boolean;
+    /** F036 批4b:双雄获牌改道——判定牌生效后入手(官方「你获得生效后的判定牌」);
+     * 与天妒 gained 标记互斥(gained 优先,防双获),单点收尾防双入弃堆 */
+    gainTo?: string;
   }): Promise<PerformJudgeResult> {
     const owner = this.getPlayer(opts.ownerId);
     if (!owner) return { judgeCard: null };
@@ -1367,9 +1458,16 @@ export class Game {
       judgeCard,
       success,
     });
-    // 天妒(gainJudgeCard,同步 resolve)获得判定牌则免入堆;否则判定牌入弃牌堆
+    // 天妒(gainJudgeCard,同步 resolve)获得判定牌则免入堆;F036 批4b:双雄获牌
+    // 改道(gainTo)=生效后入手(单点收尾,天妒 gained 优先互斥防双获/防双入弃堆);
+    // 其余判定牌入弃牌堆
     if (!afterEvent.data.gained) {
-      this.cardPile.discardOne(judgeCard);
+      const gainer = opts.gainTo ? this.getPlayer(opts.gainTo) : undefined;
+      if (gainer && !gainer.isDead) {
+        gainer.hand.push(judgeCard);
+      } else {
+        this.cardPile.discardOne(judgeCard);
+      }
     }
     return { judgeCard, success };
   }
@@ -1594,6 +1692,10 @@ export class Game {
         // (CardEffectResolver.noteDodgePlayed → triggerAskTargetSkills)。
         // 与询问 hook 配对落地(同批),中间态=双结算或零结算(管家 001811 观察①)。
         if (skill.interaction?.type === 'askTarget') continue;
+        // F036 批4b:optionalConfirm 交互标记技(双雄)不在自动链——「你可以」确认
+        // 窗由装配头部显式询问(F014 askTarget 同款门禁同构;active 技已被 phase
+        // 双门禁跳过,本行为语义显式防御,未来 type 演进不漂移)
+        if (skill.interaction?.type === 'optionalConfirm') continue;
         // V2-H:传入持有者 id——canTrigger 据此对 damageAfter 族做"被打者本人"过滤
         if (this.skillResolver.canTrigger(skill.id, event, player.id)) {
           // 甲·离间起 resolve 可返回 Promise(async handler)——本分发上下文是同步

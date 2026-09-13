@@ -35,7 +35,15 @@ export interface GameAction {
 export const HAND_RANDOM_PICK = '__HAND_RANDOM__';
 
 export interface GamePrompt {
-  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone';
+  /**
+   * F036 批4b:'optionalConfirm'=技能确认窗(双雄摸牌阶段「你可以改为」,二选一
+   * 表态)。独立窗型而非复用 respondCard+skillOptions(涅槃形态):三内置 AI provider
+   * 对未知窗型走 default/无 cardFilter 早退=一律不发动(F034「你可以」保守纪律,
+   * AC-5 一致性钉)——respondCard 窗 skillOptions 会触发濒死阶梯发动语义,不可复用。
+   * 发动应答=useSkill action skillId 透传(SocketResponseProvider 通用分支现成),
+   * 放弃=pass,超时=server 自动弃权;skillId 合法性引擎权威复检(V2-A)。
+   */
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone' | 'optionalConfirm';
   message: string;
   /** F010 批2:结构化选牌窗标题(火攻展示窗区分五谷缺省;缺省=面板内置默认,向后兼容) */
   title?: string;

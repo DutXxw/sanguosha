@@ -1452,6 +1452,16 @@ function App() {
                 onUseSkill={handleRespondSkill}
               />
             )}
+            {/* F036 批4b:技能确认窗(optionalConfirm,双雄摸牌阶段「你可以改为」)——
+                RespondPanel 通用壳复用(skillOptions 发动按钮+放弃专钮):发动=useSkill
+                skillId(Socket 通用分支透传,引擎复检),放弃=pass,超时=server 自动弃权 */}
+            {promptQueue[0]?.type === 'optionalConfirm' && (
+              <RespondPanel
+                prompt={promptQueue[0]}
+                onGiveUp={handleGiveUpResponse}
+                onUseSkill={handleRespondSkill}
+              />
+            )}
             {/* F014:askTarget 选目标窗(雷击)——minTargets>0 才挂载,雌雄 min0/max0 窗
                 零回归(管家 001811 观察②);座位点选轴复用 GameBoard needsTarget 链 */}
             {promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0 && (

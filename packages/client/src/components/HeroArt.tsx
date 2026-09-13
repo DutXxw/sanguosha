@@ -168,6 +168,14 @@ const TigerFanGlyph: React.FC = () => (
   </>
 );
 
+/** F036 批4b:颜良文丑——双狼獠(虎狼兄弟,对称弯牙并立) */
+const TwinFangGlyph: React.FC = () => (
+  <>
+    <path d="M16 7 C9.5 15 8 27 12.5 41 C15.5 33 17.5 21 18.5 11 Z" />
+    <path d="M32 7 C38.5 15 40 27 35.5 41 C32.5 33 30.5 21 29.5 11 Z" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -198,6 +206,7 @@ export const HERO_ART: Record<string, React.FC> = {
   huatuo: GourdGlyph, // 药葫芦
   lvbu: HalberdGlyph, // 方天画戟
   diaochan: MoonGlyph, // 闭月
+  yanliangwenchou: TwinFangGlyph, // 双狼獠(F036 批4b)
 };
 
 /**

@@ -659,6 +659,41 @@ const xunyu: HeroDefinition = {
   ],
 };
 
+// F036 批4b:颜良文丑(群/4血/男)——双雄。官方口径 sanguosha.cn hero-detail-40 +
+// BWIKI 双雄技能页双源亲读(spec claim ledger,reviewer 复核全中);现行经典版=判定+
+// 异色当决斗,零拼点零翻面组件(呈报认知纠正在案)。执行面三件:①装配头部确认窗
+// (Game.beginPlayerTurn 观星位之后 optionalConfirm 分诊,观星同位单点显式);
+// ②performJudge 判定获牌(gainTo 改道单点,官方「你获得生效后的判定牌」);
+// ③authorizeTransform 动态当决斗授权(extraState 登记读点——静态 playAs DSL 不可
+// 表达「与判定结果颜色不同」动态条件,spec 设计注②授权单点纪律)。
+// 「你可以」玩家可选窗(F034 纪律):AI 三 provider 对 optionalConfirm 窗一律不发动
+// (AC-5 一致性钉)。「一张」=持续授权(留观③裁定翻转:登记本回合不清零,出牌后
+// 不清零,自然上限=异色手牌数;nextTurn 边界清零)。
+const yanliangwenchou: HeroDefinition = {
+  id: 'yanliangwenchou',
+  name: '颜良文丑',
+  faction: 'qun',
+  maxHp: 4,
+  gender: 'male',
+  skills: [
+    {
+      id: 'shuangxiong',
+      name: '双雄',
+      description: '摸牌阶段，你可以改为进行一次判定，你获得生效后的判定牌，然后本回合你可以将与判定结果颜色不同的一张手牌当【决斗】使用',
+      type: 'active',
+      // trigger 仅声明装饰(active 技不进 triggerSkills 自动链,phaseStart 双门禁
+      // 跳过;观星 active+interaction 同构先例)——真实执行收口装配头部确认窗
+      trigger: 'phaseStart:draw',
+      // F036 批4b:optionalConfirm 交互标记——摸牌阶段「你可以改为」的玩家可选
+      // 决策点声明面(观星 viewTopRearrange 同位再抽象)。effect 无 playAs 声明=
+      // 静态转化轴不下发(deriveHeroTransformAxes 空,spec 批4b#6:动态轴走
+      // extraState 登记授权,批注高亮动态下行面留观另立)
+      interaction: { type: 'optionalConfirm' },
+      effect: [],
+    },
+  ],
+};
+
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
@@ -683,6 +718,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   pangtong,
   lvmeng,
   xunyu,
+  yanliangwenchou,
 ];
 
 export function getHeroById(id: string): HeroDefinition | undefined {

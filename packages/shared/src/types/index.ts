@@ -48,8 +48,11 @@ export interface SkillDefinition {
    * +选目标」——官方「你可以令一名其他角色」双决策点的 DSL 声明面;带此标记的
    * 被动技不进 triggerSkills 自动结算链(Game.ts 分发点门禁),由结算点
    * (CardEffectResolver.noteDodgePlayed → Game.triggerAskTargetSkills)驱动。
+   * F036 批4b optionalConfirm=双雄族:回合装配头部(摸牌前)「你可以」二选一确认窗
+   * (观星同位分诊),发动/放弃由玩家表态;不进 triggerSkills 自动结算链(askTarget
+   * 同款门禁),真实执行收口 Game 装配头显式询问。
    */
-  interaction?: { type: 'viewTopRearrange' } | { type: 'askTarget' };
+  interaction?: { type: 'viewTopRearrange' } | { type: 'askTarget' } | { type: 'optionalConfirm' };
   /**
    * F021:通用「出牌阶段限一次」轴(active 技声明面)——resolve 入口检查通用
    * oncePerTurnSkills 态,占用/重置单点收口(SkillResolver)。离间/缔盟走自定义

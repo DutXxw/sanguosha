@@ -107,7 +107,7 @@ function eventHistory(game: Game, type: string): Array<Record<string, unknown>> 
 
 describe('F027 AC-4 荀彧注册', () => {
   it('标准池 22→23 将,xunyu 双技 DSL 全量', () => {
-    expect(STANDARD_HEROES.length).toBe(23);
+    expect(STANDARD_HEROES.length).toBe(24);
     const xunyu = getHeroById('xunyu');
     expect(xunyu).toBeDefined();
     expect(xunyu!.faction).toBe('wei');

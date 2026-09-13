@@ -61,6 +61,22 @@ describe('体验优化⑦:响应询问窗 RespondPanel', () => {
     ).replace(/<!-- -->/g, '');
     expect(plain).not.toContain('发动【');
   });
+
+  it('F036 批4b 双雄确认窗(optionalConfirm):通用壳渲染发动按钮+放弃专钮', () => {
+    const confirmPrompt = prompt({
+      type: 'optionalConfirm',
+      message: '颜良文丑 是否发动【双雄】？（放弃则正常摸牌）',
+      cardFilter: undefined,
+      skillOptions: [{ skillId: 'shuangxiong', skillName: '双雄' }],
+    });
+    const html = renderToString(
+      <RespondPanel prompt={confirmPrompt} onGiveUp={() => {}} onUseSkill={() => {}} />,
+    ).replace(/<!-- -->/g, '');
+    expect(html).toContain('是否发动【双雄】'); // 话术可见
+    expect(html).toContain('发动【双雄】'); // skillOptions 发动按钮(useSkill 通道)
+    expect(html).toContain('放弃响应'); // 放弃专钮(pass 通道)
+    expect(html).not.toContain('需要'); // 无 cardFilter 零需求行(确认窗非选牌窗)
+  });
 });
 
 describe('体验优化⑦:GameToolbar 跳过/放弃分钮', () => {

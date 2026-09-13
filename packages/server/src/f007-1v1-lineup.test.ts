@@ -183,10 +183,11 @@ describe('F007 批2:OfflineGameMode kof 编队接线(F008 批2:轮换行为面�
 describe('F007 批3:AI 编队价值表策略(spec §二批内定——占位升级为价值 top-3)', () => {
   it('剩余池价值 top-3:价值降序出场,同分按池序稳定排序(确定性可测)', () => {
     // 人类取走价值最高三将(吕布8/张飞7/夏侯惇7)→ AI 拿次档:
-    // 7 分组(孙权/吕蒙,同分按池序 sunquan 先)> 6 分组池序首 caocao → 前 3
-    // (F021:吕蒙 7 分入组,挤掉 6 分组的 guanyu)
+    // 7 分组(孙权/吕蒙/颜良文丑,同分按池序 sunquan→lvmeng→yanliangwenchou)→ 前 3
+    // (F021:吕蒙 7 分入组,挤掉 6 分组的 guanyu;F036 批4b:颜良文丑 7 分入组,
+    // 挤掉 6 分组池序首 caocao——同一转正先例)
     const lineup = pickAILineup(POOL, ['lvbu', 'zhangfei', 'xiahoudun']);
-    expect(lineup).toEqual(['sunquan', 'lvmeng', 'caocao']);
+    expect(lineup).toEqual(['sunquan', 'lvmeng', 'yanliangwenchou']);
   });
 
   it('排除面:人类编队将不入选;池不足 3 时按余量取(防御式)', () => {
@@ -222,7 +223,7 @@ describe('F007 批3:AI 编队价值表策略(spec §二批内定——占位升�
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     const ai = mode.getGame().getPlayer('ai_1')!;
-    expect(ai.lineup).toEqual(['sunquan', 'lvmeng', 'caocao']); // F021:吕蒙 7 分挤掉 6 分组 guanyu
+    expect(ai.lineup).toEqual(['sunquan', 'lvmeng', 'yanliangwenchou']); // F021 吕蒙 7 分挤掉 6 分组 guanyu;F036 批4b 颜良文丑 7 分挤掉 6 分组池序首 caocao
     expect(ai.lineup!.some((id) => humanLineup.includes(id))).toBe(false);
   });
 });

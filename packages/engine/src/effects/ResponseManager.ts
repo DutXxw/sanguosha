@@ -373,6 +373,29 @@ export class ResponseManager {
     return this.provider.askForResponse(prompt, player, game);
   }
 
+  // F036 批4b:技能确认窗(双雄摸牌阶段「你可以改为」,二选一表态窗)。
+  // askForSkillTarget(chooseTarget 同族)/观星(viewTopRearrange)同构——通道不含
+  // 规则只编组透传。独立窗型 'optionalConfirm' 而非复用 respondCard+skillOptions
+  // (涅槃形态):三内置 AI provider 对该窗型走 default/无 cardFilter 早退=一律不
+  // 发动(F034「你可以」保守纪律,AC-5 一致性钉;respondCard 窗 skillOptions 会触发
+  // 濒死阶梯发动语义,不可复用)。skillOptions 随窗下发=client RespondPanel 发动
+  // 按钮渲染通道(涅槃同款),发动应答=useSkill action skillId(Socket 通用分支
+  // 现成,窗外技能伪造已过滤),放弃=pass,超时=server 自动弃权;skillId 恰为该技
+  // 由引擎调用方权威复检(V2-A 纵深)。
+  async askForSkillConfirm(
+    player: Player,
+    game: Game,
+    opts: { skillId: string; skillName: string },
+  ): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'optionalConfirm',
+      message: `${player.name} 是否发动【${opts.skillName}】？（放弃则正常摸牌）`,
+      skillOptions: [{ skillId: opts.skillId, skillName: opts.skillName }],
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
   // F001 #9 观星:单点显式询问窗(viewTopRearrange)。prompt 携带 count 与被查看牌面
   //(cards,最顶在前)供 UI 渲染;响应划分(topIds/bottomIds)的合法性由引擎权威校验,
   // 此处只做编组透传(askForJudgeReplace 同款"通道不含规则"分层)。
