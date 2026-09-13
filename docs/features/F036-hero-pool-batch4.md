@@ -7,7 +7,7 @@ created: 2026-09-13
 
 # F036: 武将池扩展批4（翻面回合流债2 收口 + 颜良文丑·双雄）
 
-- **Status**: 批4a 已放行（2026-09-13 红先绿后落地，宪宪_review 复审放行 AC-1~5 全勾零修单）/ 批4b 实施完成待审（2026-09-14 红先绿后 15 红测→engine 709/server 241/client 302 全绿+四包 typecheck 零错；留观③持续授权+设计注②授权单点按复审裁定落地）
+- **Status**: 批4a 已放行（2026-09-13 红先绿后落地，宪宪_review 复审放行 AC-1~5 全勾零修单）/ 批4b 首审修单退回→修单完成待终审（2026-09-14 首送 d7bad41：15 红测→709/241/302 全绿；同日复审两项 OQ 裁修单【时序+skipDraw 门 / 人类玩家当决斗入口】，修单红先绿后 9 红→engine 711/server 243/client 308 全绿+四包 typecheck 零错，修单记录见文末复审记录）
 - **Owner**: @宪宪_claude
 - **Created**: 2026-09-13
 
@@ -70,11 +70,11 @@ packet 000027 呈报时称双雄=「拼点第二消费者，F027 拼点机制基
 ### 批4b：颜良文丑（双雄）
 
 1. **注册**：`yanliangwenchou`（qun/4血/男/双雄）+ 护栏 23→24 转正（**4 文件 5 处 toBe(23)，含 newheroes.test.ts L8——nit① 复审校正，漏改必红**）+ HeroArt 纹章（F019 双向护栏自动扩容）+ AI 编队价值表 + server lineup 值
-2. **确认窗**：`findInteractionSkill` 扩 `'optionalConfirm'` interaction 标记轴（观星同位分诊，装配头部单点显式）→ askForSkillConfirm（涅槃族 skillOptions 形态复用）——发动：跳过正常摸牌→判定→获牌；放弃/超时/非法应答：零副作用继续正常装配（摸牌）。provider 不可信（V2-A）：非法应答=不发动
+2. **确认窗**：`findInteractionSkill` 扩 `'optionalConfirm'` interaction 标记轴 → askForSkillConfirm（涅槃族 skillOptions 形态复用）——**挂载位修单（2026-09-14 复审 OQ①）**：~~观星同位分诊，装配头部~~ → **摸牌决策点**（finishTurnSetup 内 handleDelayedTricks 之后+`!skipDraw` 门内）——官方序 judge 先于 draw（PHASE_ORDER 亲读），双雄是「摸牌阶段开始时」替换技，判定区非空时延时锦囊结算先于双雄窗；兵粮寸断命中=摸牌阶段被跳过，「摸牌阶段开始时」时机不存在窗不弹（惩罚不被绕过）。观星留装配头部不动（准备阶段技勿连坐）——发动：跳过正常摸牌→判定→获牌；放弃/超时/非法应答：零副作用继续正常装配（摸牌）。provider 不可信（V2-A）：非法应答=不发动
 3. **判定+获牌**：performJudge 现成管线→判定牌生效后**入手**（默认弃堆流向改道，仅本技能窗内）；改判技（鬼才/鬼道）不在池，判定链自然继承无需适配（非目标声明）
 4. **动态当决斗授权**（主设计点）：发动成功→extraState 记 `shuangxiongJudgeColor_${playerId}`（判定牌颜色 red/black）；**落点（设计注②，reviewer 复审）**：授权检查并入 `authorizeTransform` 动态分支（读 extraState 键）而非 useCard 散点——批3 已 public 化单点先例，授权单点纪律，响应窗/出牌阶段未来零分叉。**「一张」语义=持续授权（留观③裁定翻转，reviewer 复审 2026-09-13，登记本回合不清零）**——三证据：①官网武将特点「能够转化**大量**的【决斗】」在限一次读法下语义不成立（每回合至多一张）；②武圣「你可以将**一张**红色牌当【杀】使用或打出」引擎现实现=持续授权，句式同构应同判；③源2「**任意**一张」直接支持。自然上限=异色手牌数，与真决斗对称不失控；同色/无登记=不可；回合边界 nextTurn 清零（slashUsedThisTurn 族同位）
 5. **AI/三 provider**：确认窗保守不发动（F034 裁定同族：AI 不发动「你可以」窗）；AutoResponseProvider/Offline/AIResponse 一致性钉
-6. **client**：确认窗 UI（skillOptions 通道现成）；异色「当决斗」批注——**动态轴不入 deriveTransformOptions**（纯函数无玩家/回合上下文，静态摘要边界在案），v1 裁量=玩家点异色手牌出「当决斗」走既有出牌通道，批注高亮留观（若 reviewer 认为必须可视化，作为下一批顺手项——静态轴外需新的动态下行面，量级另计）
+6. **client**：确认窗 UI（skillOptions 通道现成）；异色「当决斗」**发动入口**——**v1 裁量文字修单（2026-09-14 复审 OQ②）**：~~玩家点异色手牌出「当决斗」走既有出牌通道~~ 假设证伪（既有「当X使用」链由 `transformAxes` 静态投影驱动，双雄 `effect:[]` 无 playAs → 轴恒空 → 无按钮 → 提交分支不可达，人类玩家完全无法发动核心收益；「非目标」豁免的是批注高亮可视化，不覆盖发动入口可达性）→ 修单落地：skillTriggered 带 judgeColor 下行（server 双通道 `game:skillTriggered` wire）→ client store 记授权态（prepare 相位/终局清零与引擎 nextTurn 边界同轨）→ `shuangxiongTransformOption` 纯函数（skillTargeting 单源）给异色手牌推导「当决斗」轴 → GameToolbar 通用壳+transformMode 提交分支零新 UI 复用，授权合法性引擎 `authorizeTransform` 单点权威兜底；批注高亮仍留观（动态下行面可视化另立项）
 
 ## AC（批4a）
 
@@ -87,11 +87,12 @@ packet 000027 呈报时称双雄=「拼点第二消费者，F027 拼点机制基
 ## AC（批4b）
 
 - [ ] AC-1 注册：qun/4血/男 + 护栏 23→24 四文件 5 处转正（含 newheroes.test.ts L8）+ HeroArt/编队表/lineup 值（F027 AC-4 同构）
-- [ ] AC-2 确认窗：摸牌阶段弹「是否发动双雄」——发动=跳过正常摸牌+判定；放弃/超时/非法应答=正常摸牌零副作用（负面钉）；窗在观星位之后分诊（双 interaction 技不并存，护栏钉）
+- [ ] AC-2 确认窗：摸牌阶段弹「是否发动双雄」（**修单后挂载位=判定阶段后+skipDraw 门内**：判定区非空时 judgeAfter 先于 skillTriggered 时序钉；兵粮命中不弹窗钉）——发动=跳过正常摸牌+判定；放弃/超时/非法应答=正常摸牌零副作用（负面钉）；双 interaction 技不并存（护栏钉）
 - [ ] AC-3 判定获牌：判定牌生效后进手牌（非弃堆）；判定事件链完整 emit
 - [ ] AC-4 动态当决斗：登记后本回合异色手牌 canPlayAs('决斗')=true、同色=false、无登记=false（负面三钉）；出牌结算=真决斗链（决斗引擎语义零新增）；**第二张异色仍可当（持续授权钉——留观③翻转裁定，替代原「出牌后登记清零」钉）**；回合边界清零
 - [ ] AC-5 AI 面：三 provider 确认窗一律不发动（一致性钉）+ 编队价值表落位
 - [ ] AC-6 全仓回归绿 + 四包 typecheck 零错；标准池 23→24
+- [ ] AC-7 人类玩家当决斗入口（**修单新增，2026-09-14 复审 OQ②**）：skillTriggered judgeColor 双通道上 wire（offline drainEvents+GameRoom emitToRoom 钉）；client 授权态生命周期（skillTriggered 记录/prepare 清零/终局清零）；shuangxiongTransformOption 纯函数五钉（异色轴/同色/非我回合/授权他人/无授权）+ GameToolbar「当决斗」通用壳渲染钉——AI 面不受影响（AC-5 钉在案）
 
 ## 非目标
 
@@ -120,3 +121,10 @@ packet 000027 呈报时称双雄=「拼点第二消费者，F027 拼点机制基
 - **④设计注两件**：批4a 拦截位修正（beginPlayerTurn 头部，turnsBegun 序矛盾）；动态授权落点（authorizeTransform 动态分支）
 - **⑤nit×3**：护栏 4 文件 5 处（含 newheroes.test.ts L8，漏改必红）/ 属性 provenance 补源 / AC-3 契约测试系全新检测器
 - **裁定**：放行，批4a 先行（红先绿后 AC-1 起），spec 修正随实现批首 commit 落
+
+## 修单记录（2026-09-14 宪宪_review 首审退回回执 → 修单落地）
+
+- **独立复核**：复跑 709/241/302 逐位一致 + 突变验证（禁用 authorizeTransform 动态分支 → f036 3/3 红）确证真检测器；注册/确认窗/gainTo/持续授权/三 provider 面全过
+- **OQ① 裁修单（时序偏差+绕过漏洞，非留观）**：申报口径笔误先纠（跳过**出牌**阶段的是乐不思蜀，跳**摸牌**的是兵粮寸断——实质场景是兵粮不是乐）；偏差两层亲证：顺序反（双雄窗挂装配头部=判定阶段前，官方 judge 先于 draw）+ 兵粮命中 skipDraw 时双雄窗仍可达（惩罚被绕过）→ **修单落地**：分诊移 finishTurnSetup 摸牌决策点（handleDelayedTricks 后+`!skipDraw` 门内），观星留装配头部勿连坐；红钉×2（兵粮命中不弹窗/判定区非空时 judgeAfter 先于 skillTriggered）
+- **OQ② 裁入口必补（不接受现状）**：spec 批4b#6「走既有出牌通道」假设证伪（App `activeTransformOptionOf` 读静态 playAs 轴 → 双雄 effect:[] 轴恒空 → 「当决斗」按钮永不可达=人类玩家无法发动核心收益；AC 字面只钉引擎面故全绿，产品面半截）→ **修单落地**：skillTriggered judgeColor 下行（GameRoom/OfflineGameMode 双通道 wire 钉）→ client store 授权态（prepare/终局清零与 nextTurn 边界同轨）→ shuangxiongTransformOption 纯函数五钉 → GameToolbar 通用壳渲染钉；批注高亮仍留观
+- **修单验证**：9 红先行（engine 2/client 5/server 2，红相全部集中于未实现面）→ engine **711** / server **243** / client **308** 全绿 + 四包 typecheck 零错

@@ -263,6 +263,28 @@ export function chooseTargetPromptEligibleIds(
 }
 
 /**
+ * F036 批4b 修单 OQ②(复审裁定「入口必须补」):双雄动态轴 affordance(纯函数
+ * 单源)——静态 transformAxes 链对双雄恒空(effect:[] 无 playAs,动态轴不入静态
+ * 投影=spec v1 裁量),人类玩家原本完全无法发动「当决斗」。修法=引擎 skillTriggered
+ * 带 judgeColor 下行 → store 记授权态 → 本函数给异色手牌推导「当决斗」轴(与静态
+ * 轴同构 TransformAxisView,GameToolbar 通用壳+transformMode 提交分支零新 UI 复用)。
+ * 门=isMyPlayPhase(回合外恒空,与静态轴同构)+授权者=我;同色手牌不亮(官方「颜色
+ * 不同」轴)。授权合法性引擎权威单点(authorizeTransform 动态分支),伪造提交引擎
+ * 拒绝零副作用(V2-A,与批3 静态轴 affordance 同杠位)。
+ */
+export function shuangxiongTransformOption(
+  card: { suit: string },
+  auth: { playerId: string; color: string } | null | undefined,
+  myPlayerId: string | undefined,
+  isMyPlayPhase: boolean,
+): TransformAxisView | undefined {
+  if (!auth || !isMyPlayPhase || auth.playerId !== myPlayerId) return undefined;
+  const cardColor = card.suit === 'heart' || card.suit === 'diamond' ? 'red' : 'black';
+  if (cardColor === auth.color) return undefined; // 官方「颜色不同」轴
+  return { asName: '决斗' };
+}
+
+/**
  * F035(operator 实测「驱虎一直报『两名目标手牌数相同,无需弃牌,可直接发动』」):
  * 技能是否有 cost 选牌轴——handleCardClick cost 多选通道门与 handleUseSkill
  * 缔盟式数量校验门同源单判。needCostCards===0 = spec 作者显式声明零选牌轴

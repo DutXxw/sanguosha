@@ -505,6 +505,13 @@ export class OfflineGameMode {
       this.emitToHuman('game:judgeAfter', event.data);
     });
 
+    // F036 批4b 修单(OQ②):skillTriggered 上 wire——client 记双雄授权态的唯一
+    // 数据源(judgeColor 下行 →「当决斗」动态入口 affordance)。载荷公开面
+    // (判定过程本就全场可见),与 GameRoom 在线通道同构(家规)
+    bus.on('skillTriggered', (event) => {
+      this.emitToHuman('game:skillTriggered', event.data);
+    });
+
     // F007:换将事件(载荷全公开面,同 GameRoom——保密面在下行投影,不在事件)
     bus.on('heroReplaced', (event) => {
       this.emitToHuman('game:heroReplaced', event.data);

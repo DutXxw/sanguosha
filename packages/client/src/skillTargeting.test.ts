@@ -11,6 +11,7 @@ import {
   playPhaseTransformHints,
   chooseTargetPromptEligibleIds,
   hasCostCardAxis,
+  shuangxiongTransformOption,
   type SkillTargetSpec,
 } from './skillTargeting';
 
@@ -357,5 +358,40 @@ describe('hasCostCardAxis 技能 cost 选牌轴(F035 驱虎误报根因钉)', ()
 
   it('无 spec(制衡族):true——既有 cost 多选通道保持(引擎权威校验兜底)', () => {
     expect(hasCostCardAxis(undefined)).toBe(true);
+  });
+});
+
+// ─────────────── F036 批4b 修单 OQ②:双雄动态轴入口(纯函数单源) ───────────────
+// 复审裁定(d7bad41 回执 OQ②):「走既有出牌通道」假设证伪——既有「当X使用」
+// 链由 transformAxes 静态投影驱动,双雄 effect:[] 无 playAs → 轴恒空 → 人类玩家
+// 完全无法发动双雄核心收益。修单=补动态入口:引擎 skillTriggered 带 judgeColor
+// 下行 → client 记授权态 → 本纯函数给异色手牌推导「当决斗」轴(与静态轴同构
+// TransformAxisView,GameToolbar 通用壳零新 UI)。授权合法性引擎权威单点
+// (authorizeTransform 动态分支,批4b 已落),客户端推导仅 affordance。
+
+describe('shuangxiongTransformOption 双雄动态轴(F036 批4b 修单 OQ② 入口可达钉)', () => {
+  const auth = { playerId: 'p1', color: 'red' as string };
+
+  it('授权+异色手牌(黑)+我出牌阶段 → 决斗轴(核心入口可达)', () => {
+    const axis = shuangxiongTransformOption({ suit: 'spade' }, auth, 'p1', true);
+    expect(axis).toBeDefined();
+    expect(axis!.asName).toBe('决斗');
+  });
+
+  it('授权+同色手牌(红) → undefined(官方「颜色不同」轴)', () => {
+    expect(shuangxiongTransformOption({ suit: 'heart' }, auth, 'p1', true)).toBeUndefined();
+  });
+
+  it('非我出牌阶段 → undefined(回合外恒空,与静态轴 isOwnTurn 门同构)', () => {
+    expect(shuangxiongTransformOption({ suit: 'spade' }, auth, 'p1', false)).toBeUndefined();
+  });
+
+  it('授权他人 → undefined(affordance 只给我的授权)', () => {
+    expect(shuangxiongTransformOption({ suit: 'spade' }, auth, 'p2', true)).toBeUndefined();
+  });
+
+  it('无授权(null/undefined) → undefined(放弃/超时/边界清零后零 affordance)', () => {
+    expect(shuangxiongTransformOption({ suit: 'spade' }, null, 'p1', true)).toBeUndefined();
+    expect(shuangxiongTransformOption({ suit: 'spade' }, undefined, 'p1', true)).toBeUndefined();
   });
 });

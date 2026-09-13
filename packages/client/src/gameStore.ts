@@ -66,6 +66,14 @@ export interface GameStore {
    * 授权合法性引擎权威校验,客户端推导仅 affordance */
   transformMode: string | null;
   setTransformMode: (mode: string | null) => void;
+  /**
+   * F036 批4b 修单 OQ②:双雄授权态(引擎 skillTriggered judgeColor 下行的 client
+   * 镜像)——shuangxiongTransformOption 动态入口 affordance 数据源。生命周期=授权者
+   * 回合内:下一回合 prepare 相位/终局时清零(App 接线,与引擎 nextTurn 边界清零
+   * 同轨);out-of-band 不校验,授权合法性引擎权威单点兜底。
+   */
+  shuangxiongJudgeColor: { playerId: string; color: string } | null;
+  setShuangxiongJudgeColor: (auth: { playerId: string; color: string } | null) => void;
   /** operator bug④:技能 cost 弃牌多选集合(制衡等 discardCards 类;权威校验在 server/engine) */
   skillCostCardIds: string[];
   /** F012 批B:弃牌阶段多选集合(与 selectedCardId 出牌单选/skillCostCardIds 技能 cost 三语义隔离) */
@@ -112,7 +120,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   transformMode: null,
   skillCostCardIds: [],
   discardSelection: [],
+  shuangxiongJudgeColor: null,
   setMyPlayerId: (id) => set({ myPlayerId: id }),
+
+  // F036 批4b 修单:双雄授权态记录/清零(生命周期接线在 App——prepare 相位/终局清)
+  setShuangxiongJudgeColor: (auth) => set({ shuangxiongJudgeColor: auth }),
 
   setPlayers: (players) => set({ players }),
 
@@ -246,6 +258,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       transformMode: null,
       skillCostCardIds: [],
       discardSelection: [],
+      shuangxiongJudgeColor: null,
     }),
 }));
 

@@ -703,6 +703,14 @@ export class GameRoom {
       this.emitToRoom('game:judgeAfter', event.data);
     });
 
+    // F036 批4b 修单(OQ② 复审裁定):skillTriggered 上 wire——client 记双雄授权态
+    // 的唯一数据源(judgeColor 下行 → 人类玩家「当决斗」动态入口 affordance,发动
+    // 日志可见性同载荷)。载荷公开面:判定过程本就全场可见(judgeAfter 同判),
+    // judgeCardId/color 无保密轴。
+    this.game.getEventBus().on('skillTriggered', (event) => {
+      this.emitToRoom('game:skillTriggered', event.data);
+    });
+
     // F007:换将事件载荷(playerId/prevHeroId/newHeroId/remaining)全公开面——
     // 阵亡与亮将本就全场可见,remaining 可由公开死亡数推导,不泄保密面
     this.game.getEventBus().on('heroReplaced', (event) => {

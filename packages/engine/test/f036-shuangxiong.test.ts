@@ -216,6 +216,44 @@ describe('F036 批4b AC-4:动态当决斗授权(主设计点)', async () => {
   });
 });
 
+describe('F036 批4b 修单(OQ①:分诊移摸牌决策点 + skipDraw 门)', () => {
+  // 复审裁定(d7bad41 回执):双雄窗挂装配头部有两层偏差——(a)顺序反:官方
+  // PHASE_ORDER=judge 先于 draw,双雄是「摸牌阶段开始时」替换技,判定区非空时
+  // 延时锦囊结算应先于双雄窗;(b)实质漏洞:兵粮寸断命中=摸牌阶段被跳过,
+  // 「摸牌阶段开始时」时机不存在,窗不该弹。修法=分诊移 finishTurnSetup 摸牌
+  // 决策点(handleDelayedTricks 后、!skipDraw 门内),观星留装配头部不动。
+
+  it('钉A:兵粮寸断命中(跳摸牌)时双雄窗不弹——provider 想发动也无登记无获牌', async () => {
+    const game = await makeGame('activate', (g) => {
+      // 判定区挂兵粮+堆顶播种非♣(♠)=兵粮命中 skipDraw(修单后判定先吃播种牌)
+      g.getPlayer('p0')!.judgeCards.push(makeCard('fx-bingliang', '兵粮寸断', 'trick', 'spade'));
+      (g.getState().cardPile as unknown as Card[]).push(makeCard('fx-judge', '杀', 'basic', 'spade'));
+    });
+    const p0 = game.getPlayer('p0')!;
+    // provider 脚本=无脑发动(activate)却无登记 → 窗未到达(若窗误弹,activate
+    // 必判定获牌+登记)——间接证据链闭合:登记存在 ⟺ 窗发过
+    expect(game.getExtraState('shuangxiongJudgeColor_p0')).toBeUndefined();
+    // 起手 4,skipDraw 不摸;若窗误弹则判定获牌 1 张=5
+    expect(p0.hand.length).toBe(4);
+  });
+
+  it('钉B:判定区非空时延时锦囊结算先于双雄窗(judgeAfter 乐 → skillTriggered 双雄)', async () => {
+    const order: string[] = [];
+    const game = await makeGame('activate', (g) => {
+      g.getEventBus().on('judgeAfter', (e) => order.push(`judgeAfter:${e.data.source}`));
+      g.getEventBus().on('skillTriggered', (e) => order.push(`skillTriggered:${e.data.skillId}`));
+      // 乐不思蜀命中(♠)=跳过出牌阶段,不挡摸牌窗——双雄照弹,时序可断
+      g.getPlayer('p0')!.judgeCards.push(makeCard('fx-le', '乐不思蜀', 'trick', 'spade'));
+    });
+    expect(game.getExtraState('shuangxiongJudgeColor_p0')).toBeDefined(); // 双雄窗仍可达
+    const leIdx = order.indexOf('judgeAfter:乐不思蜀');
+    const sxIdx = order.indexOf('skillTriggered:shuangxiong');
+    expect(leIdx).toBeGreaterThanOrEqual(0);
+    expect(sxIdx).toBeGreaterThanOrEqual(0);
+    expect(leIdx).toBeLessThan(sxIdx); // 官方序:判定阶段结算先于摸牌替换窗
+  });
+});
+
 describe('F036 批4b AC-5:三 provider 确认窗保守不发动(F034 裁定同族)', async () => {
   const prompt: GamePrompt = {
     type: 'optionalConfirm',

@@ -51,3 +51,37 @@ describe('GameToolbar 弃牌按钮(F012 批B)', () => {
     expect(html).toContain('disabled="" title="operator bug③'); // 禁用(title 为弃牌钮独有锚)
   });
 });
+
+describe('GameToolbar 转化按钮通用壳(F036 批4b 修单 OQ② 护栏)', () => {
+  // 复审裁定:人类玩家「当决斗」入口必须可达。修法=App 动态轴合并后复用既有
+  // transformLabel 通用壳——本钉确认壳对任意轴文案(含「当决斗」)零改可承载,
+  // affordance 判定本身在 skillTargeting 纯函数钉(shuangxiongTransformOption)。
+  it('transformLabel="当决斗" 渲染出转化按钮(通用壳承载动态轴)', () => {
+    const html = renderToString(
+      <GameToolbar
+        modeLabel="test"
+        playerId="p1"
+        canReady={false}
+        canPlay={false}
+        asCardMode={false}
+        showSpear={false}
+        canDiscard={false}
+        skills={[]}
+        selectedSkill=""
+        costCount={0}
+        targetCount={0}
+        transformLabel="当决斗"
+        onReady={() => {}}
+        onPlayCard={() => {}}
+        onToggleAsCard={() => {}}
+        onToggleTransform={() => {}}
+        onDiscard={() => {}}
+        onSkillChange={() => {}}
+        onUseSkill={() => {}}
+        onPass={() => {}}
+        onExit={() => {}}
+      />,
+    );
+    expect(html).toContain('当决斗');
+  });
+});

@@ -414,16 +414,14 @@ export class Game {
       this.startTraceHook?.('turn:guanxing');
       return this.doGuanxingThenSetup(currentPlayer, guanxingSkill);
     }
-    // F036 批4b:双雄确认窗(摸牌阶段「你可以改为进行一次判定」)——观星同位分诊
-    // (装配头部 interaction 标记单点显式,观星后位;spec AC-2「双 interaction 技不
-    // 并存」护栏钉=测试面)。发动=跳过正常摸牌→判定获牌→登记异色授权;放弃/超时/
-    // 非法应答=零副作用继续正常装配(V2-A provider 不可信,F034「你可以」可选纪律)
-    const shuangxiongSkill = this.findInteractionSkill(currentPlayer, 'optionalConfirm');
-    if (shuangxiongSkill) {
-      this.startTraceHook?.('turn:shuangxiongConfirm');
-      return this.doShuangxiongThenSetup(currentPlayer, shuangxiongSkill);
-    }
-    if (currentPlayer.judgeCards.length === 0) {
+    // F036 批4b 修单(OQ① 复审裁定):双雄分诊自装配头部移入 finishTurnSetup
+    // 摸牌决策点(handleDelayedTricks 之后+!skipDraw 门内)——(a)官方序修正:
+    // PHASE_ORDER=judge 先于 draw,双雄是「摸牌阶段开始时」替换技,判定区非空时
+    // 延时锦囊结算先于双雄窗;(b)skipDraw 门:兵粮寸断命中=摸牌阶段被跳过,
+    // 「摸牌阶段开始时」时机不存在,窗不弹(惩罚不被绕过)。观星留装配头部不动
+    // (观星=准备阶段技,装配头部是其正确位,reviewer 明示勿连坐)。
+    // 快径唯一豁免条件=判定区空且无双雄技——有则走异步装配让摸牌决策点门禁裁决。
+    if (currentPlayer.judgeCards.length === 0 && !this.findInteractionSkill(currentPlayer, 'optionalConfirm')) {
       this.startTraceHook?.('turn:syncFastPath');
       this.drawCards(currentPlayer.id, this.drawPhaseCount());
       this.phaseMachine.jumpTo('play');
@@ -524,54 +522,41 @@ export class Game {
   }
 
   /**
-   * F036 批4b:双雄确认窗执行面(装配头部,观星 doGuanxingThenSetup 同位同构)。
-   * askForSkillConfirm 二选一表态窗 → 发动:跳过正常摸牌(官方「改为进行一次判定」)
-   * → performJudge 判定+获牌(gainTo 改道单点,AC-3)→ extraState 登记判定颜色
-   * (shuangxiongJudgeColor_${playerId},本回合持续授权——出牌后不清零=留观③裁定
-   * 翻转,nextTurn 边界清零;authorizeTransform 动态分支消费,spec 设计注②)→ 判定
-   * 区非空时结算延时锦囊(跳摸牌变体装配)。放弃/超时/伪造 skillId/判定取消(牌堆
-   * 全空)=零副作用正常摸牌继续装配(V2-A provider 不可信 fail-closed,skillId 恰为
-   * 该技由本层权威复检,SocketResponseProvider listed 过滤仅编组层纵深)。
-   * skillTriggered 事件带 judgeColor 下行面(消费方=批注高亮动态下行面,留观另立)。
+   * F036 批4b 修单重构(原 doShuangxiongThenSetup 收缩):双雄「确认+判定+获牌+
+   * 登记授权」纯决策面,返回是否发动;摸牌/相位跳转移交 finishTurnSetup 决策点
+   * (分诊移位=OQ① 裁定:时序+skipDraw 门一次修正)。askForSkillConfirm 二选一
+   * 表态窗 → 发动:performJudge 判定+获牌(gainTo 改道单点,AC-3)→ extraState
+   * 登记判定颜色(shuangxiongJudgeColor_${playerId},本回合持续授权——出牌后不清零
+   * =留观③裁定翻转,nextTurn 边界清零;authorizeTransform 动态分支消费,spec 设计
+   * 注②)。放弃/超时/伪造 skillId/判定取消(牌堆全空)=返回 false,调用方正常摸牌
+   * 零副作用(V2-A provider 不可信 fail-closed,skillId 恰为该技由本层权威复检,
+   * SocketResponseProvider listed 过滤仅编组层纵深)。
+   * skillTriggered 事件带 judgeColor 下行面(消费方=server game:skillTriggered
+   * 转发→client 授权态→「当决斗」动态入口 affordance,OQ② 修单面)。
    */
-  private async doShuangxiongThenSetup(player: Player, skill: SkillDefinition): Promise<void> {
+  private async doShuangxiongConfirm(player: Player, skill: SkillDefinition): Promise<boolean> {
     const resp = await this.responseManager.askForSkillConfirm(player, this, {
       skillId: skill.id,
       skillName: skill.name,
     });
-    let activated = false;
-    if (this.status === 'running' && resp.skillId === skill.id) {
-      const judge = await this.performJudge({ ownerId: player.id, source: skill.id, gainTo: player.id });
-      if (judge.judgeCard) {
-        activated = true;
-        const color =
-          judge.judgeCard.suit === 'heart' || judge.judgeCard.suit === 'diamond' ? 'red' : 'black';
-        this.setExtraState(`shuangxiongJudgeColor_${player.id}`, color);
-        this.eventBus.emit('skillTriggered', {
-          skillId: skill.id,
-          skillName: skill.name,
-          player: player.id,
-          judgeCardId: judge.judgeCard.id,
-          judgeColor: color,
-        });
-      }
-    }
-    if (this.status !== 'running') return;
-    if (player.judgeCards.length === 0) {
-      if (!activated) {
-        this.drawCards(player.id, this.drawPhaseCount()); // 不发动/判定取消=正常摸牌零副作用
-      }
-      this.phaseMachine.jumpTo('play');
-      return;
-    }
-    // 判定区非空:双雄发动时延时锦囊结算照走(跳过的是正常摸牌,非整个装配)
-    await this.finishTurnSetup(player, activated);
+    if (this.status !== 'running' || resp.skillId !== skill.id) return false;
+    const judge = await this.performJudge({ ownerId: player.id, source: skill.id, gainTo: player.id });
+    if (!judge.judgeCard) return false; // 判定取消(牌堆全空)=不发动,零副作用
+    const color =
+      judge.judgeCard.suit === 'heart' || judge.judgeCard.suit === 'diamond' ? 'red' : 'black';
+    this.setExtraState(`shuangxiongJudgeColor_${player.id}`, color);
+    this.eventBus.emit('skillTriggered', {
+      skillId: skill.id,
+      skillName: skill.name,
+      player: player.id,
+      judgeCardId: judge.judgeCard.id,
+      judgeColor: color,
+    });
+    return true;
   }
 
-  private async finishTurnSetup(currentPlayer: Player, skipDrawPhase = false): Promise<void> {
+  private async finishTurnSetup(currentPlayer: Player): Promise<void> {
     // 判定阶段:乐不思蜀命中跳过出牌(skipPlay);兵粮寸断命中跳过摸牌(skipDraw,军争口径)
-    // F036 批4b:skipDrawPhase=双雄「改为判定」跳正常摸牌(引擎装配变体,与兵粮
-    // 命中同不摸牌语义,来源独立不混淆)
     const { skipPlay, skipDraw } = await this.handleDelayedTricks();
     if (this.status !== 'running') return; // 闪电致死可能已终局
     if (currentPlayer.isDead || this.pendingTurnTermination) {
@@ -583,8 +568,21 @@ export class Game {
       if (next) await next;
       return;
     }
-    if (!skipDraw && !skipDrawPhase) {
-      this.drawCards(currentPlayer.id, this.drawPhaseCount()); // 兵粮命中=摸牌阶段被跳过,不摸牌
+    // F036 批4b 修单(OQ①):双雄分诊=摸牌决策点(handleDelayedTricks 后、摸牌前)。
+    // !skipDraw 门=兵粮命中时「摸牌阶段开始时」时机不存在,窗不弹。发动=跳正常摸牌
+    // (官方「改为进行一次判定」,判定获牌即补偿);放弃/超时/非法=零副作用正常摸牌
+    // (V2-A provider 不可信,F034「你可以」可选纪律)。
+    let shuangxiongActivated = false;
+    if (!skipDraw) {
+      const shuangxiongSkill = this.findInteractionSkill(currentPlayer, 'optionalConfirm');
+      if (shuangxiongSkill) {
+        this.startTraceHook?.('turn:shuangxiongConfirm');
+        shuangxiongActivated = await this.doShuangxiongConfirm(currentPlayer, shuangxiongSkill);
+        if (this.status !== 'running') return; // 判定链终局防御(与头部检查同族)
+      }
+    }
+    if (!skipDraw && !shuangxiongActivated) {
+      this.drawCards(currentPlayer.id, this.drawPhaseCount()); // 兵粮命中/双雄发动=摸牌阶段被跳过,不摸牌
     }
     this.phaseMachine.jumpTo(skipPlay ? 'discard' : 'play');
   }

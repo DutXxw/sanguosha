@@ -221,6 +221,24 @@ export function formatJudgeLog(players: PlayerLabelSource, d: JudgeLogPayload): 
   return `🔍 ${resolvePlayerLabel(players, d.owner)} 判定[${d.source ?? ''}]: ${face} → ${d.success ? '命中' : '未命中'}`;
 }
 
+/**
+ * F036 批4b 修单 OQ②:技能发动日志(双雄判定色下行可见性)——skillTriggered
+ * 双通道(在线 socket/offline poll)formatter 单源。judgeColor 缺省(非双雄族
+ * 技能)回退通用发动文案,后续新技能上 wire 零改动可见。
+ */
+export function formatSkillTriggeredLog(
+  players: PlayerLabelSource,
+  d: { skillId?: string; skillName?: string; player?: string; judgeColor?: string },
+): string {
+  const who = resolvePlayerLabel(players, d.player);
+  const skill = d.skillName ? `【${d.skillName}】` : `[${d.skillId ?? '技能'}]`;
+  if (d.judgeColor) {
+    const colorLabel = d.judgeColor === 'red' ? '红' : '黑';
+    return `⚔️ ${who} 发动${skill}(判定${colorLabel})——本回合异色手牌可当【决斗】使用`;
+  }
+  return `⚔️ ${who} 发动${skill}`;
+}
+
 /** 💚 回复体力 */
 export function formatHealLog(
   players: PlayerLabelSource,

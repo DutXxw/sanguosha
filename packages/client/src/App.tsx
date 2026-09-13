@@ -37,7 +37,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -67,6 +67,7 @@ import {
   formatDrawLog,
   formatDeathLog,
   formatJudgeLog,
+  formatSkillTriggeredLog,
   type JudgeLogPayload,
 } from './logPresentation';
 import type { HeroInfo, MatchStatus, OfflineMode, RoomSummary } from './types';
@@ -150,6 +151,10 @@ function App() {
   // F032 批3:出牌阶段技能转化模式(「当X使用」affordance→一步式 asCardName 提交)
   const transformMode = useGameStore((state) => state.transformMode);
   const setTransformMode = useGameStore((state) => state.setTransformMode);
+  // F036 批4b 修单 OQ②:双雄授权态(skillTriggered judgeColor 下行)——「当决斗」
+  // 动态入口 affordance 数据源;生命周期接线在事件 handler(prepare 相位/终局清零)
+  const shuangxiongAuth = useGameStore((state) => state.shuangxiongJudgeColor);
+  const setShuangxiongJudgeColor = useGameStore((state) => state.setShuangxiongJudgeColor);
   const players = useGameStore((state) => state.players);
   const phase = useGameStore((state) => state.phase);
   const currentPlayerId = useGameStore((state) => state.currentPlayerId);
@@ -290,8 +295,17 @@ function App() {
               enqueuePrompt(ev.data as GamePrompt);
             } else if (ev.event === 'game:phaseStart') {
               const d = ev.data as { phase?: string; player?: string };
+              // F036 批4b 修单:双雄授权态生命周期(prepare 清零),在线通道同构
+              if (d.phase === 'prepare') setShuangxiongJudgeColor(null);
               // 体验优化②(BACKLOG): 阶段名中文化;批3:主语武将名化(formatter 单源)
               if (d.phase) addLogEntry(formatPhaseLog(playersRef.current, d));
+            } else if (ev.event === 'game:skillTriggered') {
+              // F036 批4b 修单 OQ②:双雄授权态记录+发动日志(与在线 socket 通道同构,家规)
+              const d = ev.data as { skillId?: string; skillName?: string; player?: string; judgeColor?: string };
+              if (d.skillId === 'shuangxiong' && d.judgeColor && d.player) {
+                setShuangxiongJudgeColor({ playerId: d.player, color: d.judgeColor });
+              }
+              addLogEntry(formatSkillTriggeredLog(playersRef.current, d));
             } else if (ev.event === 'game:cardUsed') {
               const d = ev.data as CardUsedPayload;
               addLogEntry(formatCardUsedLog(playersRef.current, d));
@@ -346,6 +360,7 @@ function App() {
             } else if (ev.event === 'game:over') {
               const d = ev.data as { winner?: string };
               clearPrompts();
+              setShuangxiongJudgeColor(null); // F036 批4b 修单:终局清授权态(在线通道同构)
               addLogEntry(`🏆 游戏结束！胜方: ${d.winner || '?'}`);
               // 批②终局交互:落终局态(胜利面板+输入禁用),与在线 socket 通道同构
               if (d.winner) setGameOver({ winner: d.winner });
@@ -361,7 +376,7 @@ function App() {
     }, 1000);
 
     return () => clearInterval(poll);
-  }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, setGameOver, addLogEntry]);
+  }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, setGameOver, addLogEntry, setShuangxiongJudgeColor]);
 
   // F009 批1:动画指令推进——当前指令驻留到期后出队拉下一张(AC-3 串行;OQ2 积压紧缩)。
   // 依赖 curAnim.seq:仅当前指令更替时重设计时器,pending 追加不重置(防连发饿死推进)。
@@ -426,8 +441,20 @@ function App() {
 
     const handlePhaseStart = (data: { phase: string; player?: string }) => {
       if (data.phase) setPhase(data.phase);
+      // F036 批4b 修单:双雄授权态生命周期——下一回合装配开始(prepare)清零,
+      // 与引擎 nextTurn 边界清零同轨(授权只在本回合内有效)
+      if (data.phase === 'prepare') setShuangxiongJudgeColor(null);
       // 体验优化②(BACKLOG): 阶段名中文化;批3:主语武将名化(formatter 单源)
       if (data.player) addLogEntry(formatPhaseLog(playersRef.current, data));
+    };
+
+    // F036 批4b 修单 OQ②:skillTriggered 下行接线——双雄授权态记录(「当决斗」
+    // 动态入口 affordance 数据源)+发动日志可见性(formatter 单源,双通道同构)
+    const handleSkillTriggered = (data: { skillId?: string; skillName?: string; player?: string; judgeColor?: string }) => {
+      if (data.skillId === 'shuangxiong' && data.judgeColor && data.player) {
+        setShuangxiongJudgeColor({ playerId: data.player, color: data.judgeColor });
+      }
+      addLogEntry(formatSkillTriggeredLog(playersRef.current, data));
     };
 
     const handlePrompt = (prompt: GamePrompt) => {
@@ -502,6 +529,7 @@ function App() {
 
     const handleGameOver = (data: { winner?: string }) => {
       clearPrompts();
+      setShuangxiongJudgeColor(null); // F036 批4b 修单:终局清授权态
       if (data?.winner) {
         // 胜方通知走日志(🏆)——error 通道是错误语义,正常终局走红横幅会误导(砚砚 F1 修单)
         addLogEntry(`🏆 游戏结束！胜方: ${data.winner}`);
@@ -521,6 +549,7 @@ function App() {
     socket.on('game:heal', handleHeal);
     socket.on('game:draw', handleDraw);
     socket.on('game:judgeAfter', handleJudgeAfter);
+    socket.on('game:skillTriggered', handleSkillTriggered);
     socket.on('game:playerDied', handlePlayerDied);
     socket.on('game:heroReplaced', handleHeroReplaced);
     socket.on('game:over', handleGameOver);
@@ -599,7 +628,7 @@ function App() {
     return () => {
       socket.removeAllListeners();
     };
-  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, setGameOver, addLogEntry]);
+  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, setGameOver, addLogEntry, setShuangxiongJudgeColor]);
 
   const handleConnect = useCallback((roomOverride?: string, reconnect?: { name: string; token: string }) => {
     const targetRoom = roomOverride || roomId;
@@ -1121,11 +1150,16 @@ function App() {
   const canPlaySelected = !!selectedCardId && (!asCardMode || materialCardIds.length === 1);
   // F032 批3:选中牌的可用转化轴(纯函数单源,transformAxes 缺省恒 undefined)——
   // GameToolbar「当X使用」按钮按此渲染;授权合法性引擎权威校验(prepareAsPlay 技能分支)
+  // F036 批4b 修单 OQ②:静态轴无命中时并查双雄动态轴(skillTriggered judgeColor 授权
+  // 态,shuangxiongTransformOption 纯函数单源)——人类玩家「当决斗」发动入口,静态
+  // 投影链恒空(双雄 effect:[] 无 playAs)的缺口由此补齐。GameToolbar 通用壳+
+  // transformMode 提交分支零改复用;引擎 authorizeTransform 单点权威兜底。
   const toolbarHero = heroes.find((h) => h.id === myHeroId);
   const selectedCardOfMine = myState?.hand.find((c) => c.id === selectedCardId);
   const selectedTransformAxis =
     isMyPlayPhase && selectedCardOfMine && toolbarHero
-      ? activeTransformOptionOf(selectedCardOfMine, toolbarHero.skills, isMyPlayPhase)
+      ? (activeTransformOptionOf(selectedCardOfMine, toolbarHero.skills, isMyPlayPhase)
+        ?? shuangxiongTransformOption(selectedCardOfMine, shuangxiongAuth, myPlayerId, isMyPlayPhase))
       : undefined;
   // F032 批5:出牌阶段转化语境批注(零协议,playPhaseTransformHints 单源聚合,
   // transformAxes 批3 已下发)——门=我的出牌阶段且无活动 prompt(响应窗语境由
