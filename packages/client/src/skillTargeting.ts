@@ -261,3 +261,14 @@ export function chooseTargetPromptEligibleIds(
     .filter((p) => !p.isDead && (allowSelf || p.id !== myPlayerId))
     .map((p) => p.id);
 }
+
+/**
+ * F035(operator 实测「驱虎一直报『两名目标手牌数相同,无需弃牌,可直接发动』」):
+ * 技能是否有 cost 选牌轴——handleCardClick cost 多选通道门与 handleUseSkill
+ * 缔盟式数量校验门同源单判。needCostCards===0 = spec 作者显式声明零选牌轴
+ * (quihu:拼点牌在效果面 pindian 窗权威选出);字段缺省=未知/可选轴(制衡族无 spec、
+ * 青囊可选弃牌),保守保持既有通道——合法性权威仍在引擎 handler。
+ */
+export function hasCostCardAxis(spec: SkillTargetSpec | undefined): boolean {
+  return spec?.needCostCards !== 0;
+}

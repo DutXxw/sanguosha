@@ -10,6 +10,7 @@ import {
   activeTransformOptionOf,
   playPhaseTransformHints,
   chooseTargetPromptEligibleIds,
+  hasCostCardAxis,
   type SkillTargetSpec,
 } from './skillTargeting';
 
@@ -326,5 +327,35 @@ describe('chooseTargetPromptEligibleIds chooseTarget 询问窗可点集', () => 
   it('钉:全灭/空桌 → 空集', () => {
     expect(chooseTargetPromptEligibleIds({ allowSelfTarget: true }, [{ id: 'me', isDead: true }], 'me')).toEqual([]);
     expect(chooseTargetPromptEligibleIds({}, [], 'me')).toEqual([]);
+  });
+});
+
+// ─────────────── F035:hasCostCardAxis 技能 cost 选牌轴判定(纯函数单源) ───────────────
+// operator 实测「驱虎一直报『两名目标手牌数相同,无需弃牌,可直接发动』」:
+// ①handleCardClick 技能待发动时点手牌无条件进 cost 多选,不看 spec 是否声明 cost 轴
+// ②handleUseSkill 缔盟式动态校验作为所有非 minCostCards spec 的兜底,对
+//   needCostCards=0(显式无轴,quihu)也执行 → 误选 cost 牌后恒报缔盟语境文案
+//   且 return 永堵发动。needCostCards: 0 在 SkillTargetSpec 注释里本就是
+//   「0=无 cost 选牌」,本函数让两处消费点真正读它——语义已声明,缺口在消费。
+
+describe('hasCostCardAxis 技能 cost 选牌轴(F035 驱虎误报根因钉)', () => {
+  it('quihu(needCostCards=0):false——零选牌轴显式声明,点手牌不得进 cost 多选', () => {
+    expect(hasCostCardAxis(getSkillTargetSpec('quihu'))).toBe(false);
+  });
+
+  it('qingnang(cost 字段缺省):true——可选弃牌通道不退化(引擎青囊 handler 权威)', () => {
+    expect(hasCostCardAxis(getSkillTargetSpec('qingnang'))).toBe(true);
+  });
+
+  it('静态/动态 cost 轴 spec 全 true(离间/缔盟/仁德/结姻/连环)——既有行为回归钉', () => {
+    expect(hasCostCardAxis(getSkillTargetSpec('lijian'))).toBe(true);
+    expect(hasCostCardAxis(getSkillTargetSpec('dimeng'))).toBe(true);
+    expect(hasCostCardAxis(getSkillTargetSpec('rende'))).toBe(true);
+    expect(hasCostCardAxis(getSkillTargetSpec('jieyin'))).toBe(true);
+    expect(hasCostCardAxis(getSkillTargetSpec('lianhuan'))).toBe(true);
+  });
+
+  it('无 spec(制衡族):true——既有 cost 多选通道保持(引擎权威校验兜底)', () => {
+    expect(hasCostCardAxis(undefined)).toBe(true);
   });
 });

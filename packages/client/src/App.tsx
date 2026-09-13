@@ -37,7 +37,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -769,6 +769,13 @@ function App() {
   const handleCardClick = useCallback((cardId: string) => {
     // operator bug④:技能待发动时点手牌 = 技能 cost 多选(制衡等),优先于出牌/素材路径
     if (selectedSkill) {
+      // F035:零 cost 选牌轴技能(驱虎 needCostCards=0 显式声明)点手牌不进 cost
+      // 多选——此前误选会被缔盟式校验误报「两名目标手牌数相同」且永堵发动
+      const spec = getSkillTargetSpec(selectedSkill);
+      if (!hasCostCardAxis(spec)) {
+        addLogEntry(`「${spec!.name}」无需选牌,直接点目标后发动`);
+        return;
+      }
       toggleSkillCostCard(cardId);
       return;
     }
@@ -1069,9 +1076,11 @@ function App() {
           addLogEntry(`⚠️ ${spec.name}:请先点选至少 ${spec.minCostCards} 张手牌`);
           return;
         }
-      } else {
+      } else if (hasCostCardAxis(spec)) {
         // 乙·缔盟:cost 牌数动态=两名目标手牌数之差,须点满目标后求值
         // (handCount 与引擎同式;差为 0 时免弃牌可直接发动)
+        // F035 守卫:零选牌轴 spec(驱虎 needCostCards=0)跳过——cost 槽恒空,
+        // 数量校验无意义且缔盟语境文案误导(「无需弃牌可直接发动」却 return 拒发)
         const handCounts = selectedPlayerIds.map(
           (id) => players.find((p) => p.id === id)?.handCount ?? 0,
         );
