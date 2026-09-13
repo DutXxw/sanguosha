@@ -45,6 +45,12 @@ export interface GamePrompt {
   };
   minTargets?: number;
   maxTargets?: number;
+  /**
+   * F034:chooseTarget 窗可否指向自己(节命官方「一名角色」含自己;雷击族「其他
+   * 角色」缺省 false 零变化)。client 据此推导可点座位集(高亮引导层,合法性
+   * 权威仍在引擎——死人/越权 id 零副作用)。
+   */
+  allowSelfTarget?: boolean;
   minCards?: number;
   maxCards?: number;
   timeout?: number;

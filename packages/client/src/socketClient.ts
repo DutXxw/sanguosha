@@ -44,6 +44,8 @@ export interface GamePrompt {
   cardFilter?: { types?: string[]; suits?: string[] };
   minTargets?: number;
   maxTargets?: number;
+  /** F034:chooseTarget 窗可否指向自己(节命含自己;雷击族缺省 false 零变化) */
+  allowSelfTarget?: boolean;
   minCards?: number;
   maxCards?: number;
   timeout?: number;

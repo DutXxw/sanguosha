@@ -9,6 +9,7 @@ import {
   isPanelSkillVisible,
   activeTransformOptionOf,
   playPhaseTransformHints,
+  chooseTargetPromptEligibleIds,
   type SkillTargetSpec,
 } from './skillTargeting';
 
@@ -297,5 +298,33 @@ describe('playPhaseTransformHints(F032 批5 出牌阶段转化语境高亮)', ()
   it('钉(防御缺省):无技能/transformAxes 缺省(旧 server)——空集零污染', () => {
     expect(playPhaseTransformHints(hand, [], true)).toEqual({});
     expect(playPhaseTransformHints(hand, [{}], true)).toEqual({});
+  });
+});
+
+// ─────────────── F034:chooseTarget 询问窗 eligible 集(纯函数单源) ───────────────
+// operator 实测「节命没法选择目标」client 轴:窗可点集原硬编码「存活非自己」
+// (App 内联),节命官方「一名角色」含自己——抽纯函数单源+allowSelfTarget 轴扩。
+// 合法性权威在引擎(放弃/死人 id 零副作用),高亮仅引导(点必中哲学,F032 批1)。
+
+describe('chooseTargetPromptEligibleIds chooseTarget 询问窗可点集', () => {
+  const players = [
+    { id: 'me', isDead: false },
+    { id: 'p2', isDead: false },
+    { id: 'p3', isDead: true },
+  ];
+
+  it('缺省(雷击 askTarget 族):存活非自己——现行为回归钉', () => {
+    const ids = chooseTargetPromptEligibleIds({}, players, 'me');
+    expect(ids).toEqual(['p2']);
+  });
+
+  it('allowSelfTarget: true(节命窗):含自己,死亡仍排除', () => {
+    const ids = chooseTargetPromptEligibleIds({ allowSelfTarget: true }, players, 'me');
+    expect(ids).toEqual(['me', 'p2']);
+  });
+
+  it('钉:全灭/空桌 → 空集', () => {
+    expect(chooseTargetPromptEligibleIds({ allowSelfTarget: true }, [{ id: 'me', isDead: true }], 'me')).toEqual([]);
+    expect(chooseTargetPromptEligibleIds({}, [], 'me')).toEqual([]);
   });
 });

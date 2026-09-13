@@ -70,7 +70,7 @@ created: 2026-09-08
 ## 非目标
 
 - 颜良文丑（双雄，拼点第二消费者）——批4 候选，拼点机制通用性届时自然复用
-- 节命人类玩家自定义目标窗（留观③）
+- ~~节命人类玩家自定义目标窗（留观③）~~ ✅ **已兑现（F034 修复批，operator 实测提前触发，见批次进度）**
 - 转化锦囊 playAs 完整引擎化（债1 其余：袁绍乱击/徐晃断粮/卧龙看破/甄姬倾国）
 - 翻面回合流（债2）曹仁据守/曹丕放逐；cannotBeTarget（债4）/循环判定（债6）/伤害转移（债7）
 - 拼点技能联动（督战/谗言等衍生技不在池）
@@ -79,6 +79,7 @@ created: 2026-09-08
 
 - **批1 全量落地（2026-09-08，待审）**：`Game.pindian` 机制单点（串行双选窗 respondCard+title='拼点' 结构化标识/揭示后统一落账 discardCards 咽喉/相同=发起方没赢边界/0 手牌前提门 null）+ `skills/xunyu.ts` 双 handler（驱虎五轴：持有/回合存活/恰1目标 hp>自己+有手牌/自己有手牌+limitOncePerTurn 声明式轴自动门；赢面二次选目标 chooseTarget 窗候选=isInRange 权威、越权 fail-closed 无伤害落定；**伤害 source=拼点对手非荀彧**；节命：damageAfter holder 族零改 canTrigger+每当逐点循环+目标=手牌最少存活角色座位序平手+X=min(maxHp,5) 补齐语义+零效果点留痕）+ 荀彧注册（wei/3血/男）+ 三 provider 拼点分支（Auto/Offline/AIResponse 选最大点数，**ResponseType 扩 'respondCard' 显式应答类型**+SocketResponseProvider title 映射）+ AIDecisionEngine 驱虎分支（无 cost 技显式分支：有手牌+存在 hp>自己有手牌角色，v1 取座位序第一）+ server lineup xunyu:5 + client（HeroArt TigerFanGlyph 双向护栏自动扩容/skillTargeting quihu spec **hpHigherThanSelf 新轴**前置镜像/App 点击门）。红先绿后 21 用例（engine 20+client 1）：红轮 **19/20 红**（1 先绿=前提门负面契约），绿轮全绿。护栏转正 3 处（22→23，F021 自注先例）。全仓 **1036 绿**（engine 595/server 226/client 215）+ 四包 typecheck 零错。
 - **构建序坑记二现**：shared→engine→client 构建序（client 消费 engine dist——xunyu 未入 dist 时 HeroArt 反向护栏误红）；shared dist 协议面（GamePrompt.skillOptions）未扩——拼点窗零 shared 改动，title 复用既有字段。
+- **F034 修复批（2026-09-13，operator 实测「节命没法选择目标」→ 留观③提前兑现）**：v1 裁定 2「自动必发+目标=手牌最少」经 operator 实测推翻——官方口径「**你可以**令**一名角色**」=可选发动+玩家自由选目标，玩家没有选择就不是「你可以」（官网玩法提示②是策略建议非规则替代）。修复三轴：①engine `createJiemingHandler` 每点伤害弹「发动+选目标」复合窗（chooseTarget，`askForSkillTarget` 雷击族同型；放弃/超时/死人 id=本点不发动 V2-A；「每当」逐点窗保留）；②协议 `GamePrompt.allowSelfTarget?: boolean` additive（节命官方含自己，缺省 false=雷击族零变化）；③client `chooseTargetPromptEligibleIds` 纯函数单源（App eligiblePlayerIds chooseTarget 分支收口，缺省存活非自己回归钉+allowSelfTarget 扩含自己）。AI 面：AutoResponseProvider chooseTarget 已落 none → AI 荀彧默认不发动（观星/鬼才鬼道「AI 不发动'你可以'窗」同族哲学，行为变化=伪自动必发消失，策略扩展属行为变化独立批留档）。红先绿后 **8 真红**（engine 5：窗存在性/自由选目标≠自动策略/放弃零副作用/死人 id/逐点窗+逐点决策；client 3：纯函数缺省/含自己/空集）+ 迁移钉（摸至差值/≥X 零摸留痕/min(maxHp,5)/含自己/heal 不触发）+ server wire 护栏 3 钉（窗+allowSelfTarget 下行/respond 含自己补齐/pass 零摸；server 零改动，SocketResponseProvider.chooseTarget F014 分支现成）。终态全仓 **1221 绿**（engine 688/server 241/client 292，基线 1211+10）+ 四包 typecheck 零错。坑记：server 布景人类 0 手牌仍有闪询问窗挂起（fake timers 不走 30s 超时）——先 pass 闪窗伤害才落定；shared dist 构建序三现（engine 编译吃 shared dist，协议字段先 build shared）。
 
 ## 坑记 / 风险
 
@@ -87,5 +88,5 @@ created: 2026-09-08
 - 节命补齐语义（摸**至**X 非**摸**X）：实现写成 drawCards(X) = 摸牌爆发 bug——AC-3① 差值断言钉
 - 留观①：两源「每当」句式差异（源1 无「每当」源2 有）——官方两站同义，v1 按每当逐点（更忠实源2 + 与遗计族官方裁定一致）；若 reviewer 有异见以规则集为准再对齐
 - 留观②：荀彧 3 血两源页面均未明示数字（与庞统同款 provenance 缺口；标准 3 勾玉口径，AC-4 会钉；冲突则一行 DSL 改）
-- 留观③：节命 v1 自动目标=策略简化，人类玩家精细选择（含指定自己以外特定角色）批4 升窗
+- 留观③：~~节命 v1 自动目标=策略简化，人类玩家精细选择（含指定自己以外特定角色）批4 升窗~~ ✅ **已兑现（F034 修复批 2026-09-13：operator 实测「节命没法选择目标」推动升窗，见批次进度）**
 - F026 批2 构建序坑记延续：引擎消费 shared dist——shared 改协议须先重建 shared 再 tsc engine

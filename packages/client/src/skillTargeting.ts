@@ -243,3 +243,21 @@ export function playPhaseTransformHints(
   }
   return hints;
 }
+
+/**
+ * F034(operator 实测「节命没法选择目标」client 轴):chooseTarget 询问窗可点座位集
+ * (纯函数单源,App eligiblePlayerIds 的 chooseTarget 分支由此推导)。缺省=存活非
+ * 自己(雷击 askTarget 族现行为回归钉);prompt.allowSelfTarget=true(节命官方
+ * 「一名角色」含自己)扩含自己。高亮仅引导,合法性权威在引擎(放弃/死人 id 零
+ * 副作用,V2-A);点必中哲学(批1)——引擎拒的绝不亮。
+ */
+export function chooseTargetPromptEligibleIds(
+  prompt: { allowSelfTarget?: boolean },
+  players: Array<{ id: string; isDead?: boolean }>,
+  myPlayerId: string,
+): string[] {
+  const allowSelf = prompt.allowSelfTarget === true;
+  return players
+    .filter((p) => !p.isDead && (allowSelf || p.id !== myPlayerId))
+    .map((p) => p.id);
+}

@@ -25,10 +25,11 @@
  * - 节命:passive+trigger damageAfter(V2-H holder 过滤既有族,canTrigger 零改动,
  *   仅被打者本人触发)。「每当」逐点(v1 裁定 1,reviewer 放行:源2 显式「每当」+
  *   damageTaken amount 载荷支持+遗计族官方裁定同构)——N 点伤害=N 次窗。
- *   v1 自动必发+目标=手牌数最少的存活角色(含自己;平手取座位序最先——getPlayers
- *   座位序+严格小于比较),官网玩法提示②「节命牌少的队友扩大收益」一手背书。
- *   X=min(其体力上限,5) 补齐语义(drawTo 非 drawN,AC-3① 差值断言);手牌已≥X
- *   该点零效果(AC-3② 零副作用)但发动留痕(skillTriggered 照发,自动必发哲学)。
+ *   F034 修正(operator 实测推翻 v1「自动必发+手牌最少」裁定):每点弹「发动+选
+ *   目标」复合窗(chooseTarget,雷击 askForSkillTarget 族同型;官方「你可以令
+ *   一名角色」=可选+自由选,含自己 allowSelfTarget 下行),放弃/死人id=本点
+ *   不发动(V2-A provider 不可信)。X=min(其体力上限,5) 补齐语义(drawTo 非
+ *   drawN);手牌已≥X 该点零效果但发动留痕(skillTriggered 照发)。
  * - 荀彧 3 血两源页面均未明示(留观②,庞统同款 provenance 缺口;标准 3 勾玉,
  *   AC-4 钉,冲突则一行 DSL 改)。
  */
@@ -116,30 +117,42 @@ export function createJiemingHandler(): SkillHandler {
     if (!heroHasSkill(game, player, def.id)) return { executed: false };
     if (player.isDead) return { executed: false };
 
-    // 「每当」逐点:N 点伤害=N 次窗(v1 裁定 1,spec 显式声明+reviewer 放行)
+    // 「每当」逐点:N 点伤害=N 次窗(v1 裁定 1 保留,spec 显式声明+reviewer 放行)
     const amount = Number(event.data.amount ?? 1);
     if (!Number.isFinite(amount) || amount < 1) return { executed: false };
 
     for (let point = 0; point < amount; point++) {
-      // 每点选目标:手牌数最少的存活角色(含自己;平手取座位序最先——getPlayers
-      // 座位序+严格小于比较)。官网玩法提示②「节命牌少的队友扩大收益」。
-      const alive = game.getAlivePlayers();
-      if (alive.length === 0) break;
-      let least: Player = alive[0];
-      for (const p of alive) {
-        if (p.hand.length < least.hand.length) least = p;
-      }
-      // X=min(其体力上限,5),补齐语义(drawTo 非 drawN——AC-3① 差值断言)
-      const x = Math.min(least.maxHp, 5);
-      const deficit = x - least.hand.length;
+      // F034(operator 实测「节命没法选择目标」)发动+选目标复合窗——askForSkillTarget
+      // 雷击族同型(通道不含规则只编组,放弃/超时=cancelled → 本点不发动)。官方口径
+      // 「你可以令一名角色」=可选发动+玩家自由选目标(含自己,allowSelfTarget 下行
+      // 驱动 client 可点集扩);v1「自动必发+手牌最少」裁定经 operator 实测推翻:
+      // 玩家没有选择就不是「你可以」。
+      const prompt: GamePrompt = {
+        type: 'chooseTarget',
+        message: `是否发动【节命】？点击一名角色（可含自己），其将手牌摸至X张（X为其体力上限且最多为5）。（放弃则不发动）`,
+        minTargets: 1,
+        maxTargets: 1,
+        timeout: 30,
+        allowSelfTarget: true,
+      };
+      const resp = await game.getResponseManager().getProvider().askForResponse(prompt, player, game);
+      // 放弃/超时/缺省=不发动本点(官方「你可以」;雷击 triggerAskTargetSkills 同判)
+      const targetId = resp.targetIds?.[0];
+      if (!targetId) continue;
+      // provider 不可信(V2-A):死人不复活、不存在 id 零副作用不发动
+      const target = game.getPlayer(targetId);
+      if (!target || target.isDead) continue;
+      // X=min(其体力上限,5),补齐语义(drawTo 非 drawN——AC-3⑥ 差值断言)
+      const x = Math.min(target.maxHp, 5);
+      const deficit = x - target.hand.length;
       if (deficit > 0) {
-        game.drawCards(least.id, deficit);
+        game.drawCards(target.id, deficit);
       }
       game.getEventBus().emit('skillTriggered', {
         skillId: def.id,
         skillName: def.name,
         player: player.id,
-        targetIds: [least.id],
+        targetIds: [target.id],
         data: { point: point + 1, drawTo: x, drew: Math.max(deficit, 0) },
       });
     }

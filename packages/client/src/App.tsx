@@ -37,7 +37,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -1340,7 +1340,8 @@ function App() {
 
   // F032 批1(002428):目标轴 eligible 集推导——技能目标轴激活(选中带 spec 技能
   // 且轮到自己出牌阶段,镜像 handlePlayerSelect 同门)时按 spec 四轴+isDead 推导
-  // 可点座位集;chooseTarget 询问窗(雷击 askTarget 族)泛化为「存活非自己」。
+  // 可点座位集;chooseTarget 询问窗走 chooseTargetPromptEligibleIds 纯函数单源
+  // (F034:缺省存活非自己=雷击族,allowSelfTarget=true 节命族含自己)。
   // 空集=零高亮常态。合法性权威在引擎,高亮仅引导(点必中,零「点了才报错」)。
   const activeSkillSpec = getSkillTargetSpec(selectedSkill);
   const skillTargetAxisActive = !!activeSkillSpec && phase === 'play' && currentPlayerId === myPlayerId;
@@ -1352,7 +1353,7 @@ function App() {
         .filter((p) => isPlayerEligibleForTargetSpec(activeSkillSpec, p, selfPlayer))
         .map((p) => p.id)
     : chooseTargetPromptActive
-      ? players.filter((p) => p.id !== myPlayerId && !p.isDead).map((p) => p.id)
+      ? chooseTargetPromptEligibleIds(promptQueue[0], players, myPlayerId)
       : [];
 
   return (

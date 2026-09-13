@@ -303,67 +303,178 @@ async function hurt(game: Game, targetId: string, amount: number): Promise<void>
   await game.damage({ source: 'p5', target: targetId, amount, element: 'normal' });
 }
 
-describe('F027 AC-3 节命(受伤摸至X)', () => {
-  it('①受伤后触发:目标摸至X差值(手牌3/maxHp4→摸1至4,非摸X张)', async () => {
+/**
+ * F034 修复(operator 2026-09-13 实测「节命没法选择目标」):v1 裁定「自动必发+
+ * 目标=手牌最少者」偏离官方口径「你可以令一名角色」(可选发动+玩家自由选目标,
+ * 含自己)——本组改窗应答驱动:每点伤害弹「发动+选目标」复合窗(chooseTarget,
+ * 雷击 askForSkillTarget 族同型)。红先绿后:窗存在性/自由选目标/放弃/死人id/
+ * 逐点决策 五用例对 v1 旧码确定性红;旧语义(摸至差值/≥X 零摸/min(maxHp,5)/
+ * 含自己/heal 不触发)迁移为窗应答驱动回归钉。
+ */
+describe('F034 AC-3 节命(受伤后可选发动+自由选目标窗)', () => {
+  it('①窗存在性:受伤后弹「发动节命+选目标」chooseTarget 窗恰1次,文案含节命', async () => {
     const game = makeGame({ heroes: [undefined, undefined, { id: 'xunyu' }] });
-    // 节命持有者 p3;目标=全场手牌最少者——p1 手 3 张唯一最少(其余≥4)
-    setHand(game, 'p1', [makeCard('a1', '杀', 'spade', 1), makeCard('a2', '闪', 'heart', 2), makeCard('a3', '桃', 'diamond', 3)]);
-    setHand(game, 'p2', [makeCard('b1', '杀', 'spade', 1), makeCard('b2', '闪', 'heart', 2), makeCard('b3', '桃', 'diamond', 3), makeCard('b4', '闪', 'club', 4)]);
-    setHand(game, 'p3', [makeCard('c1x', '杀', 'spade', 1), makeCard('c2x', '闪', 'heart', 2), makeCard('c3x', '桃', 'diamond', 3), makeCard('c4x', '闪', 'club', 4)]);
-    setHand(game, 'p4', [makeCard('d1', '杀', 'spade', 1), makeCard('d2', '闪', 'heart', 2), makeCard('d3', '桃', 'diamond', 3), makeCard('d4', '闪', 'club', 4)]);
-    setHand(game, 'p5', [makeCard('e1', '杀', 'spade', 1), makeCard('e2', '闪', 'heart', 2), makeCard('e3', '桃', 'diamond', 3), makeCard('e4', '闪', 'club', 4)]);
-    const p1Before = game.getPlayer('p1')!.hand.length;
+    const scripted = scriptedProvider(() => ({ playerId: 'p3', type: 'none', cancelled: true }));
+    game.setResponseProvider(scripted.provider);
     await hurt(game, 'p3', 1);
-    // p1 摸至 4(差值 1)——若实现写成 drawCards(X)=+4 张即红
-    expect(game.getPlayer('p1')!.hand.length).toBe(p1Before + 1);
+    const windows = scripted.prompts.filter((x) => x.prompt.type === 'chooseTarget' && x.playerId === 'p3');
+    expect(windows.length).toBe(1); // 旧码零窗(自动结算)即红
+    expect(windows[0].prompt.message).toContain('节命');
+    expect(windows[0].prompt.minTargets).toBe(1);
+    expect(windows[0].prompt.maxTargets).toBe(1);
   });
 
-  it('②手牌已≥X 不摸(零副作用红测)', async () => {
+  it('②自由选目标:应答选 p2(非手牌最少者)→ p2 摸至X,自动策略旧目标 p5 零变化', async () => {
+    const game = makeGame({ heroes: [undefined, undefined, { id: 'xunyu' }] });
+    // p5 手 0=全场最少(v1 自动策略必选它);p2 手 1=应答目标(maxHp4→X=4,补 3)——
+    // 应答目标≠自动策略目标才有判别力(初版布景 p2 恰最少,两码同途,红相漏判)
+    setHand(game, 'p1', [makeCard('a1', '杀', 'spade', 1), makeCard('a2', '闪', 'heart', 2), makeCard('a3', '桃', 'diamond', 3)]);
+    setHand(game, 'p2', [makeCard('b1', '杀', 'spade', 1)]);
+    setHand(game, 'p5', []);
+    const p5Before = game.getPlayer('p5')!.hand.length;
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p3', type: 'chooseTarget', targetIds: ['p2'] };
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
+    await hurt(game, 'p3', 1);
+    expect(game.getPlayer('p2')!.hand.length).toBe(4); // 摸至 X=4(补 3)——若仍走自动策略=摸 p5 即红
+    expect(game.getPlayer('p5')!.hand.length).toBe(p5Before); // 旧自动目标零变化
+    const triggers = eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming');
+    expect(triggers.length).toBe(1);
+    expect(triggers[0].targetIds).toEqual(['p2']);
+  });
+
+  it('③放弃不发动:应答 cancelled → 全场手牌零变化+零 skillTriggered(官方「你可以」)', async () => {
+    const game = makeGame({ heroes: [{ id: 'xunyu' }] });
+    setHand(game, 'p1', []);
+    const before = game.getPlayer('p1')!.hand.length;
+    const scripted = scriptedProvider(() => ({ playerId: 'p1', type: 'none', cancelled: true }));
+    game.setResponseProvider(scripted.provider);
+    await hurt(game, 'p1', 1);
+    expect(game.getPlayer('p1')!.hand.length).toBe(before); // 旧码自动摸 3 即红
+    expect(eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming').length).toBe(0);
+  });
+
+  it('④死人/不存在 id 零副作用(V2-A provider 不可信):应答 p9 → 零摸零触发', async () => {
+    const game = makeGame({ heroes: [{ id: 'xunyu' }] });
+    setHand(game, 'p1', []);
+    const before = game.getPlayer('p1')!.hand.length;
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p1', type: 'chooseTarget', targetIds: ['p9'] };
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
+    await hurt(game, 'p1', 1);
+    expect(game.getPlayer('p1')!.hand.length).toBe(before);
+    expect(eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming').length).toBe(0);
+  });
+
+  it('⑤逐点窗+逐点决策:amount=2 → 窗恰2次,第一点发动第二点放弃 → skillTriggered 恰1', async () => {
+    const game = makeGame({ heroes: [{ id: 'xunyu' }] });
+    setHand(game, 'p1', []);
+    setHand(game, 'p2', [makeCard('i1', '杀', 'spade', 1)]);
+    let asked = 0;
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        asked++;
+        return asked === 1
+          ? { playerId: 'p1', type: 'chooseTarget', targetIds: ['p2'] } // 第一点:摸 p2 至 4
+          : { playerId: 'p1', type: 'none', cancelled: true }; // 第二点:放弃
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
+    await hurt(game, 'p1', 2);
+    expect(asked).toBe(2); // 「每当」逐点窗(旧码零窗即红)
+    expect(game.getPlayer('p2')!.hand.length).toBe(4);
+    const triggers = eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming');
+    expect(triggers.length).toBe(1);
+  });
+
+  it('⑥摸至X差值(迁移钉,原AC-3①):应答选 p1(手3/maxHp4)→ 摸1至4,非摸X张', async () => {
+    const game = makeGame({ heroes: [undefined, undefined, { id: 'xunyu' }] });
+    setHand(game, 'p1', [makeCard('a1', '杀', 'spade', 1), makeCard('a2', '闪', 'heart', 2), makeCard('a3', '桃', 'diamond', 3)]);
+    const p1Before = game.getPlayer('p1')!.hand.length;
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p3', type: 'chooseTarget', targetIds: ['p1'] };
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
+    await hurt(game, 'p3', 1);
+    expect(game.getPlayer('p1')!.hand.length).toBe(p1Before + 1); // 差值语义:drawTo 非 drawN
+  });
+
+  it('⑦手牌已≥X 零摸但发动留痕(迁移钉,原AC-3②)', async () => {
     const game = makeGame({ heroes: [{ id: 'xunyu' }] });
     setHand(game, 'p1', Array.from({ length: 5 }, (_, i) => makeCard(`f${i}`, '杀', 'spade', i + 1)));
     const before = game.getPlayer('p1')!.hand.length;
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p1', type: 'chooseTarget', targetIds: ['p1'] };
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
     await hurt(game, 'p1', 1);
     expect(game.getPlayer('p1')!.hand.length).toBe(before);
+    expect(eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming').length).toBe(1);
   });
 
-  it('③X=min(maxHp,5) 上限钉:合成 maxHp6→X=5(reviewer 随批 note❶ 夹具)', async () => {
+  it('⑧X=min(maxHp,5) 上限钉(迁移钉,原AC-3③):合成 maxHp6→摸至5', async () => {
     const game = makeGame({ heroes: [undefined, { id: 'xunyu' }] });
-    // p1 合成 6 上限(运行时提升:标准池无 6 血将,合成夹具判别 min(,5) 一行坑)
     game.getPlayer('p1')!.maxHp = 6;
     setHand(game, 'p1', [makeCard('g1', '杀', 'spade', 1), makeCard('g2', '闪', 'heart', 2)]);
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p2', type: 'chooseTarget', targetIds: ['p1'] };
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
     await hurt(game, 'p2', 1);
-    // p1 是全场唯一角色(手 2 张)→ 摸至 5(非 6):实现若写成 X=maxHp 即红
-    expect(game.getPlayer('p1')!.hand.length).toBe(5);
+    expect(game.getPlayer('p1')!.hand.length).toBe(5); // min(6,5)=5,写成 maxHp 即红
   });
 
-  it('④目标含荀彧自己可达(自己=全场手牌最少时)', async () => {
+  it('⑨目标含持有者自己(迁移钉,原AC-3④):窗应答自己被接受', async () => {
     const game = makeGame({ heroes: [{ id: 'xunyu' }] });
     setHand(game, 'p1', []);
     setHand(game, 'p2', [makeCard('h1', '杀', 'spade', 1)]);
     const before = game.getPlayer('p1')!.hand.length;
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p1', type: 'chooseTarget', targetIds: ['p1'] };
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
     await hurt(game, 'p1', 1);
     expect(game.getPlayer('p1')!.hand.length).toBe(before + 3);
   });
 
-  it('⑤多段伤害(amount=2)触发2次(每当逐点语义,事件历史断言)', async () => {
-    const game = makeGame({ heroes: [{ id: 'xunyu' }] });
-    setHand(game, 'p1', [makeCard('i1', '杀', 'spade', 1)]);
-    setHand(game, 'p2', [makeCard('i2', '闪', 'heart', 2)]);
-    await hurt(game, 'p1', 2);
-    const triggers = eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming');
-    expect(triggers.length).toBe(2);
-  });
-
-  it('⑥受伤结算之外不触发(负面:回血不触发)', async () => {
+  it('⑩受伤结算之外不触发(负面,原AC-3⑥:回血不触发)', async () => {
     const game = makeGame({ heroes: [{ id: 'xunyu' }] });
     setHand(game, 'p1', [makeCard('j1', '杀', 'spade', 1)]);
-    // 先制造伤害使 hp<maxHp,再 heal(无 damageAfter 事件)
+    const scripted = scriptedProvider((_pid, prompt) => {
+      if (prompt.type === 'chooseTarget' && prompt.message.includes('节命')) {
+        return { playerId: 'p1', type: 'chooseTarget', targetIds: ['p2'] };
+      }
+      return undefined;
+    });
+    game.setResponseProvider(scripted.provider);
     await hurt(game, 'p1', 1);
     const handAfterHurt = game.getPlayer('p2')!.hand.length;
+    expect(handAfterHurt).toBe(4); // 那次伤害发动并结算(p2 摸至 maxHp4)
     game.heal({ source: 'p1', target: 'p1', amount: 1 });
-    expect(game.getPlayer('p2')!.hand.length).toBe(handAfterHurt);
+    expect(game.getPlayer('p2')!.hand.length).toBe(handAfterHurt); // heal 零摸牌
     const triggers = eventHistory(game, 'skillTriggered').filter((e) => e.skillId === 'jieming');
-    expect(triggers.length).toBe(1); // 仅那次伤害
+    expect(triggers.length).toBe(1); // 仅那次伤害,heal 零触发
   });
 });
 
