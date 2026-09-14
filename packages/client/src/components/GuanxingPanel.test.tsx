@@ -54,6 +54,12 @@ describe('F037:GuanxingPanel 渲染护栏', () => {
     expect(html.match(/◀<\/button>/g)?.length).toBe(5);
     expect(html.match(/▶<\/button>/g)?.length).toBe(5);
   });
+  it('边界禁用属性在位:首位◀/末位▶带 disabled(F037 终审留观①渲染钉;与存在性钉相减=中段 8 钮全启用)', () => {
+    const html = renderPanel();
+    // 缺省全底组原序 [a,b,c,d,e]:仅首位◀与末位▶各 1 钮禁用
+    expect(html.match(/<button[^>]*disabled=""[^>]*>◀<\/button>/g)?.length).toBe(1);
+    expect(html.match(/<button[^>]*disabled=""[^>]*>▶<\/button>/g)?.length).toBe(1);
+  });
   it('提示文案声明组内调序能力', () => {
     expect(renderPanel()).toContain('调序');
   });
