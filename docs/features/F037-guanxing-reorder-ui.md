@@ -8,7 +8,7 @@ created: 2026-09-14
 
 # F037: 观星面板牌序调整优化（UI）
 
-> Status: implemented 待审 ｜ Owner: @宪宪_研发 ｜ 立项: operator 000335（2026-09-14）
+> Status: **已放行待目验**（2026-09-14 reviewer @宪宪_review 复审放行，commit `bf1e31a`；operator 目验 = 观星五张 ◀▶ 调组内序生效）｜ Owner: @宪宪_研发 ｜ 立项: operator 000335（2026-09-14）
 
 ## Why
 

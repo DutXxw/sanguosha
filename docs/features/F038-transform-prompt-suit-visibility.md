@@ -8,7 +8,7 @@ created: 2026-09-14
 
 # F038: 「当X」转化批注遮挡手牌花色（甘宁·奇袭示例）
 
-> Status: implemented 待审 ｜ Owner: @宪宪_研发 ｜ 立项: operator 000349（2026-09-14）
+> Status: **已放行待目验**（2026-09-14 reviewer @宪宪_review 复审放行，commit `bf1e31a`；operator 目验 = 甘宁奇袭手牌花色不被「当X」badge 遮挡）｜ Owner: @宪宪_研发 ｜ 立项: operator 000349（2026-09-14）
 
 ## Why
 
