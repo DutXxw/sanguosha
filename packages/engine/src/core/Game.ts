@@ -8,6 +8,7 @@ import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManage
 import type { ResponseProvider } from '../effects/ResponseManager.js';
 import { registerLijianHandler } from '../skills/lijian.js';
 import { registerDimengHandler } from '../skills/dimeng.js';
+import { registerFanjianHandler } from '../skills/fanjian.js';
 import { registerLianhuanHandler, nirvanaAvailable, NIRVANA_SKILL_ID } from '../skills/lianhuan.js';
 import { registerXunyuHandlers } from '../skills/xunyu.js';
 import { ONCE_PER_TURN_KEY, markOncePerGame } from '../skills/SkillResolver.js';
@@ -118,6 +119,9 @@ export class Game {
 
     // 乙·缔盟:动态成本 X=两名目标手牌数之差,声明式 cost DSL 无此表达——同上注册
     registerDimengHandler(this.skillResolver);
+
+    // 反间:「选花色×获牌×异色致伤」交错交互流非声明式 effect 可表达——同上注册
+    registerFanjianHandler(this.skillResolver);
 
     // F026 批2:连环双模(重铸/转化)——转化须过 CardEffectResolver 真结算链
     // (无懈窗/横置/入堆继承),声明式 playAs 通道为通知面不落效果,自定义注册

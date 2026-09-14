@@ -26,6 +26,13 @@ export interface GameAction {
   topIds?: string[];
   /** F001 #9 观星响应:放回底部的牌 ID 有序(队首=底组中先被摸到);合法性权威校验在引擎 */
   bottomIds?: string[];
+  /**
+   * 反间:chooseSuit 窗应答——目标角色选择的花色('spade'|'heart'|'club'|'diamond')。
+   * 官方「选择一种花色」为必须动作(无弃权语义),超时/缺省由引擎确定性兜底(spade)。
+   * 只编组不校验——窗归属(恰为窗主)由 SocketResponseProvider pending 表天然约束,
+   * 花色值合法性引擎单点权威(非法值按缺省兜底,零副作用)。
+   */
+  suit?: string;
 }
 
 /**
@@ -43,7 +50,7 @@ export interface GamePrompt {
    * 发动应答=useSkill action skillId 透传(SocketResponseProvider 通用分支现成),
    * 放弃=pass,超时=server 自动弃权;skillId 合法性引擎权威复检(V2-A)。
    */
-  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone' | 'optionalConfirm';
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone' | 'optionalConfirm' | 'chooseSuit';
   message: string;
   /** F010 批2:结构化选牌窗标题(火攻展示窗区分五谷缺省;缺省=面板内置默认,向后兼容) */
   title?: string;

@@ -228,13 +228,40 @@ export function formatJudgeLog(players: PlayerLabelSource, d: JudgeLogPayload): 
  */
 export function formatSkillTriggeredLog(
   players: PlayerLabelSource,
-  d: { skillId?: string; skillName?: string; player?: string; judgeColor?: string },
+  d: {
+    skillId?: string;
+    skillName?: string;
+    player?: string;
+    judgeColor?: string;
+    target?: string;
+    cardName?: string;
+    cardSuit?: string;
+    chosenSuit?: string;
+    matched?: boolean;
+  },
 ): string {
   const who = resolvePlayerLabel(players, d.player);
   const skill = d.skillName ? `【${d.skillName}】` : `[${d.skillId ?? '技能'}]`;
   if (d.judgeColor) {
     const colorLabel = d.judgeColor === 'red' ? '红' : '黑';
     return `⚔️ ${who} 发动${skill}(判定${colorLabel})——本回合异色手牌可当【决斗】使用`;
+  }
+  // 反间:展示面全载荷——全桌可见获得何牌+猜何花色+是否受伤(官方"展示之")
+  if (d.skillId === 'fanjian') {
+    const suitNames: Record<string, string> = {
+      spade: '黑桃',
+      heart: '红桃',
+      club: '梅花',
+      diamond: '方块',
+    };
+    const victim = resolvePlayerLabel(players, d.target);
+    const suitCn = suitNames[d.chosenSuit ?? ''] ?? d.chosenSuit ?? '?';
+    const cardSuitCn = suitNames[d.cardSuit ?? ''] ?? d.cardSuit ?? '?';
+    const card = d.cardName ? `${d.cardName}(${cardSuitCn})` : '一张手牌';
+    if (d.matched) {
+      return `🎴 ${who} 发动${skill}：${victim} 猜${suitCn}——获得 ${card}，花色相同，未受伤害`;
+    }
+    return `🎴 ${who} 发动${skill}：${victim} 猜${suitCn}——获得 ${card}，花色不同，受到1点伤害`;
   }
   return `⚔️ ${who} 发动${skill}`;
 }

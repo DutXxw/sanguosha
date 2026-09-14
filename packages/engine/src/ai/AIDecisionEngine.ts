@@ -218,6 +218,9 @@ export class AIDecisionEngine {
     }
 
     if (skill.id === 'fanjian') {
+      // 官方「若你有手牌」前提:无牌可给不发动(引擎轴2 权威同判,AI 层提前
+      // 免一次注定被拒的窗流程)
+      if (player.hand.length === 0) return [];
       const others = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
       const target = this.findWeakestEnemy(player, others) ?? others[0];
       return target ? [target.id] : [];

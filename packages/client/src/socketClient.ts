@@ -38,7 +38,7 @@ export interface PromptCardView {
 
 export interface GamePrompt {
   /** F036 批4b:'optionalConfirm'=技能确认窗(双雄「你可以」二选一表态;发动=useSkill skillId,放弃=pass) */
-  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone' | 'optionalConfirm';
+  type: 'playCard' | 'respondCard' | 'useSkill' | 'discard' | 'chooseTarget' | 'viewTopRearrange' | 'chooseFromRevealed' | 'chooseFromZone' | 'optionalConfirm' | 'chooseSuit';
   message: string;
   /** F010 批2:结构化选牌窗标题(火攻展示窗区分五谷缺省;缺省=面板内置默认) */
   title?: string;
@@ -100,6 +100,8 @@ export interface GameAction {
   /** F001 #9 观星响应:放回顶部/底部的牌 ID(有序,合法性权威校验在引擎) */
   topIds?: string[];
   bottomIds?: string[];
+  /** 反间:chooseSuit 窗应答——选择的花色(非法值引擎确定性兜底,零副作用) */
+  suit?: string;
 }
 
 export class SocketClient {

@@ -41,6 +41,12 @@ export interface CardResponse {
    * 无效应答按放弃处理(V2-A)。
    */
   asName?: string;
+  /**
+   * 反间:chooseSuit 窗应答——目标角色选择的花色。官方「选择一种花色」为必须
+   * 动作(无弃权语义),内置 AI provider 均匀随机四选一;超时/缺省由引擎确定性
+   * 兜底(spade)。合法性(值域)引擎单点权威,非法按缺省兜底。
+   */
+  suit?: string;
 }
 
 export interface ResponseProvider {
@@ -138,6 +144,15 @@ export class AutoResponseProvider implements ResponseProvider {
         return { playerId: player.id, type: 'none' };
       }
       case 'chooseFromRevealed': {
+        // 反间·周瑜给牌窗(title 结构化标识,火攻窗同款分流先例):策略=不白给好牌——
+        // 非桃非闪优先(桃救人/闪保命,给对方=资敌),同族内取首张(确定性可测);
+        // 全是好牌时退化首张(v1 简化,花色博弈优化留观 v2)。
+        if (prompt.title?.includes('反间')) {
+          const hand = prompt.cards ?? [];
+          if (hand.length === 0) return { playerId: player.id, type: 'none' };
+          const junk = hand.find((c) => c.name !== '桃' && c.name !== '闪');
+          return { playerId: player.id, type: 'none', chosenCardId: (junk ?? hand[0]).id };
+        }
         // operator 6连:五谷选牌——确定性价值优先(桃>无懈>装备>首张)。官方必须选一张,
         // AI 不得弃权;候选牌面由 prompt.cards 携带(引擎权威校验 ∈ 亮出集)。
         const revealed = prompt.cards ?? [];
@@ -162,6 +177,13 @@ export class AutoResponseProvider implements ResponseProvider {
         return last
           ? { playerId: player.id, type: 'none', chosenCardId: last.id }
           : { playerId: player.id, type: 'none' };
+      }
+      case 'chooseSuit': {
+        // 反间·对方猜花色窗:官方「选择一种花色」=必须动作(无弃权语义),不可回
+        // 'none' 弃权(AI 弃权会落引擎兜底失去博弈面)。四花色均匀随机(周瑜手牌
+        // 花色分布对方不可见=盲猜,随机即官方无信息最优);分布感知 v2 留观。
+        const suits: Array<Card['suit']> = ['spade', 'heart', 'club', 'diamond'];
+        return { playerId: player.id, type: 'none', suit: suits[Math.floor(Math.random() * 4)] };
       }
       case 'playCard': {
         const hand = player.hand;
@@ -464,6 +486,48 @@ export class ResponseManager {
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, source, game);
+  }
+
+  // 反间·窗1:周瑜从自己手牌选一张(官方"该角色获得你的一张手牌",牌由周瑜选定,
+  // FAQ 暗选口径)。结构化选牌窗复用 chooseFromRevealed 通道——候选=周瑜手牌视图,
+  // title 字段携带反间语义(client ChooseCardPanel 据此渲染标题,AI provider 据此
+  // 分流给牌策略)。窗只下发周瑜本人(暗选物理隔离,对方不可见);选中合法性
+  // (∈周瑜手牌)由调用方引擎权威校验,此处只编组透传;缺省/非法兜底首张
+  // (技能已发动不可撤,官方必须给牌)。
+  async askForFanjianGive(source: Player, game: Game): Promise<{ givenCard?: Card }> {
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '【反间】请选择一张手牌',
+      message: `【反间】请选择一张手牌交给目标角色（对方将先选花色再获得此牌；花色不同你对其造成1点伤害）`,
+      cards: source.hand.map((c) => ({
+        id: c.id,
+        name: c.name,
+        suit: c.suit,
+        number: c.number,
+        type: c.type,
+        subType: c.subType,
+      })),
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, source, game);
+    const given = response.chosenCardId
+      ? source.hand.find((c) => c.id === response.chosenCardId)
+      : undefined;
+    return { givenCard: given ?? source.hand[0] };
+  }
+
+  // 反间·窗2:目标角色选择一种花色(官方必须动作,无"可以"=无弃权语义)。
+  // 独立窗型 'chooseSuit'——四选一表态窗,无可复用通道(optionalConfirm=布尔确认,
+  // chooseFromRevealed=选牌);三内置 AI provider 中 Auto 显式 case 均匀随机,
+  // Socket/Offline 落 server provider 人类应答链。超时/缺省/非法值由调用方
+  // 引擎确定性兜底 spade(对局不卡死),此处只编组透传。
+  async askForFanjianSuit(target: Player, game: Game): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseSuit',
+      message: `【反间】${target.name} 请选择一种花色：你将获得对方一张手牌并展示，若花色不同你受到1点伤害`,
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, target, game);
   }
 
   async askForBountifulHarvestChoice(

@@ -96,6 +96,20 @@ export class SocketResponseProvider implements ResponseProvider {
       return true;
     }
 
+    // 反间:chooseSuit 花色窗应答——透传 action.suit,pass/缺省=resolve none 无
+    // suit 字段(引擎 fanjian handler 确定性兜底 spade,官方「选择一种花色」必须
+    // 动作的缺省收口)。分支必须在通用手牌应答路径之前:chooseSuit 应答无 cardId,
+    // 通用路径会解析为 none 且丢 suit 字段(RED 实锤)。合法性(值域白名单)引擎
+    // 单点权威(非法值按缺省兜底零副作用),此处只编组。
+    if (pending.prompt.type === 'chooseSuit') {
+      if (action.type === 'pass' || !action.suit) {
+        pending.resolve({ playerId, type: 'none' });
+      } else {
+        pending.resolve({ playerId, type: 'none', suit: action.suit });
+      }
+      return true;
+    }
+
     // F026 批2:窗内技能应答(涅槃濒死窗)——client 发动按钮发 useSkill action,
     // pending 拦截转为 skillId 应答透传;合法性(本人窗/持有/限定技未消耗)引擎
     // 权威校验(Game.askForPeach nirvanaAvailable 复检),此处只编组。分支必须在

@@ -398,9 +398,11 @@ const zhouyu: HeroDefinition = {
     {
       id: 'fanjian',
       name: '反间',
-      description: '出牌阶段限一次，你可以令一名其他角色选择一种花色后展示手牌，然后弃置该花色的所有牌，若无该花色的牌则受到1点伤害',
+      description: '出牌阶段限一次，你可以令一名其他角色选择一种花色，然后该角色获得你的一张手牌并展示之，若此牌的花色与其所选的花色不同，则你对其造成1点伤害',
       type: 'active',
       trigger: 'phaseStart:play',
+      // F021:limitOncePerTurn 通用轴声明(resolve 入口统一门+成功路径自动占用)
+      limitOncePerTurn: true,
       cost: [{ type: 'chooseTarget', count: 1 }],
     },
   ],

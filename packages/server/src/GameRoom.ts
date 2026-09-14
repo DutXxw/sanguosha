@@ -580,10 +580,13 @@ export class GameRoom {
             // operator 6连:chooseFromRevealed/chooseFromZone 的 AI 应答携带 chosenCardId
             //(无 card 对象)——透传 cardId 供 SocketResponseProvider 选牌窗分支解析
             provider.handleResponse(playerId, {
-              type: response.type === 'none' && !response.chosenCardId ? 'pass' : 'playCard',
+              type: response.type === 'none' && !response.chosenCardId && !response.suit ? 'pass' : 'playCard',
               cardId: response.card?.id ?? response.chosenCardId,
               // F032 批2:AI 转化应答透传(保守转化决策在 autoProvider,编组经此映射)
               ...(response.asName ? { asName: response.asName } : {}),
+              // 反间:chooseSuit AI 应答透传(均匀随机决策在 autoProvider,编组经此映射;
+              // 与 OfflineGameMode 同构)
+              ...(response.suit ? { suit: response.suit } : {}),
             });
           }, 500);
         }

@@ -24,6 +24,7 @@ import { GameToolbar } from './components/GameToolbar';
 import { HeroSelectOverlay } from './components/HeroSelectOverlay';
 import { LineupSelectOverlay } from './components/LineupSelectOverlay';
 import { RespondPanel } from './components/RespondPanel';
+import { SuitSelectPanel } from './components/SuitSelectPanel';
 import { SkillTargetPanel } from './components/SkillTargetPanel';
 import { VictoryOverlay } from './components/VictoryOverlay';
 import { CardAnimationLayer } from './components/CardAnimationLayer';
@@ -1009,6 +1010,19 @@ function App() {
     addLogEntry(cardId === '__HAND_RANDOM__' ? '🎯 选牌:随机手牌' : '🎯 选牌完成');
   }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
 
+  // 反间·花色选择窗应答(chooseSuit)——通道同选牌窗(respond+suit,双模式同
+  // GameAction);官方「选择一种花色」=必须动作,窗无放弃钮(超时引擎兜底)。
+  const handleChooseSuit = useCallback((suit: string) => {
+    const action = { type: 'respond' as const, suit };
+    if (appMode === 'online' && socketClient) {
+      socketClient.emit(action);
+    } else if (appMode === 'offline') {
+      handleOfflineAction(action);
+    }
+    dequeuePrompt();
+    addLogEntry('🎴 花色已选择');
+  }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
+
   // F014:askTarget 选目标窗提交(雷击)——通道同观星(respond+targetIds / pass,
   // 双模式同 GameAction,合法性引擎权威校验);提交后清目标选择(座位点选态不残留)。
   const handleSkillTargetConfirm = useCallback(() => {
@@ -1494,6 +1508,15 @@ function App() {
                 prompt={promptQueue[0]}
                 onGiveUp={handleGiveUpResponse}
                 onUseSkill={handleRespondSkill}
+              />
+            )}
+            {/* 反间·花色选择窗(chooseSuit)——官方必须动作,四花色按钮即提交
+                (respond+suit 双模式透传,SocketResponseProvider chooseSuit 分支编组,
+                引擎权威兜底非法值);无放弃钮(与弃权窗的本质差异) */}
+            {promptQueue[0]?.type === 'chooseSuit' && (
+              <SuitSelectPanel
+                prompt={promptQueue[0]}
+                onChoose={handleChooseSuit}
               />
             )}
             {/* F014:askTarget 选目标窗(雷击)——minTargets>0 才挂载,雌雄 min0/max0 窗
