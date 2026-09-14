@@ -451,7 +451,12 @@
 
 .sg-card__transform {
   position: absolute;
-  top: 4px;
+  /* F038(operator 000349):badge 原 top:4px 与顶行花色标识(12px bold@padding-top
+     4px,底边≈19px)重叠——「当过河拆桥」5字×10px+padding=60px 恰为整卡宽,奇袭/
+     双雄语境花色被完全盖住,而「当X」合法性依赖花色/颜色,操作链物理卡断。
+     下移 20px 落装饰性牌面图区,花色/牌名/类型三行全保;jsdom 无布局引擎,
+     几何不可测,检测器=operator 目验(ACCEPTANCE.md 周瑜/甘宁行)。 */
+  top: 20px;
   right: 4px;
   padding: 1px 5px;
   border-radius: 6px;
@@ -618,6 +623,29 @@
 .sg-pick-card__name {
   font-size: 13px;
   font-weight: bold;
+}
+
+/* F037:组内步进调序钮(◀▶,边界禁用;点击 stopPropagation 不触组切换) */
+.sg-pick-card__steps {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.sg-pick-card__step {
+  flex: 1;
+  padding: 0 6px;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  background: var(--sg-white);
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.sg-pick-card__step:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 /* 面板动作按钮 */
