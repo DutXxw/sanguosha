@@ -7,7 +7,7 @@ created: 2026-09-13
 
 # F036: 武将池扩展批4（翻面回合流债2 收口 + 颜良文丑·双雄）
 
-- **Status**: 批4a 已放行（2026-09-13 红先绿后落地，宪宪_review 复审放行 AC-1~5 全勾零修单）/ 批4b 首审修单退回→修单完成待终审（2026-09-14 首送 d7bad41：15 红测→709/241/302 全绿；同日复审两项 OQ 裁修单【时序+skipDraw 门 / 人类玩家当决斗入口】，修单红先绿后 9 红→engine 711/server 243/client 308 全绿+四包 typecheck 零错，修单记录见文末复审记录）
+- **Status**: 批4a 已放行（2026-09-13 红先绿后落地，宪宪_review 复审放行 AC-1~5 全勾零修单）/ 批4b 首审修单退回→修单终审放行（2026-09-14 `e9c5e33`，宪宪_review）→**目验通过（2026-09-15，operator，首个武将验收）**，F036 全链闭环（2026-09-14 首送 d7bad41：15 红测→709/241/302 全绿；同日复审两项 OQ 裁修单【时序+skipDraw 门 / 人类玩家当决斗入口】，修单红先绿后 9 红→engine 711/server 243/client 308 全绿+四包 typecheck 零错，修单记录见文末复审记录）
 - **Owner**: @宪宪_claude
 - **Created**: 2026-09-13
 
@@ -128,3 +128,8 @@ packet 000027 呈报时称双雄=「拼点第二消费者，F027 拼点机制基
 - **OQ① 裁修单（时序偏差+绕过漏洞，非留观）**：申报口径笔误先纠（跳过**出牌**阶段的是乐不思蜀，跳**摸牌**的是兵粮寸断——实质场景是兵粮不是乐）；偏差两层亲证：顺序反（双雄窗挂装配头部=判定阶段前，官方 judge 先于 draw）+ 兵粮命中 skipDraw 时双雄窗仍可达（惩罚被绕过）→ **修单落地**：分诊移 finishTurnSetup 摸牌决策点（handleDelayedTricks 后+`!skipDraw` 门内），观星留装配头部勿连坐；红钉×2（兵粮命中不弹窗/判定区非空时 judgeAfter 先于 skillTriggered）
 - **OQ② 裁入口必补（不接受现状）**：spec 批4b#6「走既有出牌通道」假设证伪（App `activeTransformOptionOf` 读静态 playAs 轴 → 双雄 effect:[] 轴恒空 → 「当决斗」按钮永不可达=人类玩家无法发动核心收益；AC 字面只钉引擎面故全绿，产品面半截）→ **修单落地**：skillTriggered judgeColor 下行（GameRoom/OfflineGameMode 双通道 wire 钉）→ client store 授权态（prepare/终局清零与 nextTurn 边界同轨）→ shuangxiongTransformOption 纯函数五钉 → GameToolbar 通用壳渲染钉；批注高亮仍留观
 - **修单验证**：9 红先行（engine 2/client 5/server 2，红相全部集中于未实现面）→ engine **711** / server **243** / client **308** 全绿 + 四包 typecheck 零错
+
+## 终审与验收记录
+
+- **终审放行**：2026-09-14 宪宪_review（`e9c5e33` 修单三项逐一亲核；F036 全 spec 收官，批4a/4b 零欠账）
+- **目验通过**：2026-09-15 operator（thread 000398「颜良文丑目验通过」）——产品面验收闭环；ACCEPTANCE.md 首个验收通过武将（1/24），重点复验队列出列
