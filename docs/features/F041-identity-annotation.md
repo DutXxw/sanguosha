@@ -8,7 +8,7 @@ created: 2026-09-16
 
 # F041: 身份标注（阵亡前自标 → 阵亡后真身替代）
 
-> Status: **已实现待终审**（2026-09-16 实现落地——spec 复审放行（回执 000438，防作弊投影判定权威面亲证成立）+ operator 000434 gate 授权；OQ 已实现批定案见文末实现记录；待 @宪宪_review 终审）｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
+> Status: **终审放行·待 operator 目验**（2026-09-16 reviewer @宪宪_review 对 `03a345c` 放行——四重点亲核全真（真身替代互补 / shouldShowAnnoEntry 第四轴口径 / stopPropagation 包裹层覆盖 / numstat 零 engine-server diff）+独立复跑 client 333/333+四包 typecheck 零错+独立突变×2 与自报逐位一致，零修单；pacing 家族自然红披露非 F041 因果，排查债靶子已给 dev；目验面见 ACCEPTANCE 登记行）｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
 
 ## Why
 
