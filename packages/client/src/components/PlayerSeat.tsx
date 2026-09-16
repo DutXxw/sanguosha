@@ -8,6 +8,7 @@ import { PlayerState } from '../gameStore';
 import { GamePrompt } from '../socketClient';
 import { FACTION_COLORS } from '../types';
 import { formatIdentityLabel } from '../gameOverUi';
+import { shouldShowAnnoEntry, IdentityAnnotationMenu } from './identityAnnotation';
 
 interface PlayerSeatProps {
   player: PlayerState;
@@ -37,6 +38,10 @@ interface PlayerSeatProps {
   disconnected?: boolean;
   /** F015:身份局门禁(identity-5/8)——阵亡座位亮身份徽标;KOF/1v1 不呈现(AC-5) */
   showIdentityLabels?: boolean;
+  /** F041:本人标注身份(阵亡前呈现,真身替代后不再渲染;null/缺省=无标注) */
+  annotation?: string | null;
+  /** F041:标注选择回调(四身份之一或 null=清除);缺省=入口不呈现 */
+  onAnnotate?: (label: string | null) => void;
   /** F020:掉血受击层指令(单槽,GameBoard 按 playerId 比对透传;null=常态零渲染) */
   hitFx?: { seq: number; amount: number } | null;
   /** 体验优化⑨:环形排布槽位定位(grid-area,由 GameBoard 传 seatLayout 解析值) */
@@ -73,11 +78,15 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
   currentPrompt,
   disconnected,
   showIdentityLabels,
+  annotation,
+  onAnnotate,
   hitFx,
   style,
 }) => {
   const factionColor = FACTION_COLORS[player.faction] || '#999';
   const heroName = getHeroById(player.heroId)?.name ?? player.heroId;
+  // F041:标注菜单开合(纯 UI 瞬态,不入任何 store/协议)
+  const [annoOpen, setAnnoOpen] = React.useState(false);
 
   // 批①样式层迁移:状态走语义类(is-*),表现收敛到 styles/game.css;
   // 势力色是动态值,avatar 背景保留内联
@@ -145,6 +154,34 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             <div className="sg-seat__badge sg-seat__badge--identity">
               {formatIdentityLabel(player.identity)}
             </div>
+          )}
+          {shouldShowAnnoEntry({ isSelf, isDead: player.isDead, identity: player.identity }, showIdentityLabels) && onAnnotate && (
+            // F041:标注入口——包裹层 stopPropagation 隔离座位 onClick(目标选择
+            // 语义,AC-4 不劫持);门禁纯函数 shouldShowAnnoEntry 单源
+            <div className="sg-seat__anno-wrap" onClick={(e) => e.stopPropagation()}>
+              <button
+                className={`sg-seat__anno-btn${annoOpen ? ' sg-seat__anno-btn--open' : ''}`}
+                title="标注推断身份(仅本人可见)"
+                onClick={() => setAnnoOpen((o) => !o)}
+              >
+                标
+              </button>
+              {annoOpen && (
+                <IdentityAnnotationMenu
+                  value={annotation ?? undefined}
+                  onSelect={(label) => {
+                    onAnnotate(label);
+                    setAnnoOpen(false);
+                  }}
+                />
+              )}
+            </div>
+          )}
+          {!player.isDead && annotation && (
+            // F041:本人标注徽标(阵亡前呈现;猜·前缀+虚线样式与官方实线徽标
+            // 视觉可区分 AC-1)。真身替代=阵亡后由上方 F015 官方徽标呈现,
+            // 标注不再单独渲染(AC-2 真身优先,与 F015 徽标 isDead 条件互补不双显)
+            <div className="sg-seat__badge sg-seat__badge--anno">猜·{annotation}</div>
           )}
         </div>
       </div>

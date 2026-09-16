@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PlayerSeat } from './PlayerSeat';
 import { useGameStore, PlayerState, maskOpponentHand } from '../gameStore';
 import { GamePrompt } from '../socketClient';
@@ -45,6 +45,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const skillCostCardIds = useGameStore((state) => state.skillCostCardIds);
   // F012 批B: 弃牌多选(透传手牌高亮,仅自己座位 HandArea 消费)
   const discardSelection = useGameStore((state) => state.discardSelection);
+  // F041:身份标注(本人私有,playerId→身份词;不入 gameStore/协议——单局内存,
+  // GameBoard 卸载=换局自动清,零泄露面零 stale 键;刷新/重连丢失为 v1 已知限制)
+  const [annotations, setAnnotations] = useState<Record<string, string>>({});
 
   const maskedPlayers = maskOpponentHand(players, myPlayerId);
   const playersWithCurrent = maskedPlayers.map((p) => ({
@@ -124,6 +127,18 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             currentPrompt={currentPrompt}
             disconnected={(player as any).disconnected}
             showIdentityLabels={showIdentityLabels}
+            annotation={annotations[player.id] ?? null}
+            onAnnotate={
+              showIdentityLabels
+                ? (label) =>
+                    setAnnotations((prev) => {
+                      const next = { ...prev };
+                      if (label === null) delete next[player.id];
+                      else next[player.id] = label;
+                      return next;
+                    })
+                : undefined
+            }
             hitFx={damageHit && damageHit.playerId === player.id ? damageHit : null}
             onClick={() => onPlayerSelect?.(player.id)}
           />

@@ -8,7 +8,7 @@ created: 2026-09-16
 
 # F041: 身份标注（阵亡前自标 → 阵亡后真身替代）
 
-> Status: **spec 送审**（2026-09-16 送审 @宪宪_review；入口形态/持久化范围 OQ 留实现批定案）｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
+> Status: **已实现待终审**（2026-09-16 实现落地——spec 复审放行（回执 000438，防作弊投影判定权威面亲证成立）+ operator 000434 gate 授权；OQ 已实现批定案见文末实现记录；待 @宪宪_review 终审）｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
 
 ## Why
 
@@ -55,3 +55,16 @@ operator 优化点点名（2026-09-16）：「增加一个标注身份的功能�
 - 标注入口形态（座位角标按钮 / 悬停菜单 / 长按）
 - 标注持久化范围（单局 / 本地跨局；键 = 玩家 ID 稳定性）
 - 真身已可见者（主公）与自己座位：入口隐藏 vs 置灰
+
+## 实现记录（2026-09-16，红先绿后）
+
+- **OQ 定案**：
+  - **入口形态**=座位 status 块角标按钮「标」（`sg-seat__anno-btn`）→ 内联菜单（`IdentityAnnotationMenu` 独立组件：主公/忠臣/反贼/内奸+清除，当前值高亮）；**stopPropagation 包裹层**（`sg-seat__anno-wrap`）隔离座位 onClick 目标选择语义（AC-4）——一处包裹层拦截覆盖按钮+菜单全部子元素
+  - **持久化范围**=v1 单局内存（GameBoard `useState<Record<playerId,label>>`），GameBoard 卸载=换局自动清——零泄露面零 stale 键；刷新/重连丢失为 v1 已知限制（入目验面）；localStorage v2 待稳定局标识键（client 现无 roomId 直达）另批，不混入本批
+  - **主公/自己入口**=隐藏：入口门纯函数第四轴 `!formatIdentityLabel(identity)`——存活者身份词可出=权威蒙版放行位（仅主公），真身已可见标注无意义；自己座位第二轴排除
+- **门禁单源**：`shouldShowAnnoEntry` 纯函数（身份局门禁 × 非自己 × 存活 × 真身不可见）——渲染条件与纯函数钉同源
+- **真身替代实现**：标注徽标条件 `!isDead && annotation` 与 F015 官方徽标条件（`isDead`）互补——阵亡瞬间标注消失、真身徽标呈现，结构性不双显（AC-2）
+- **红先绿后**：`identityAnnotation.test.tsx` 九钉（入口门纯函数四轴/标注徽标+入口渲染/真身替代/入口渲染门禁三面/菜单四身份+清除+高亮/缺省零渲染）——实现前红（模块缺失）→ 9/9 绿；全仓 1300 绿（1288+9+3）+四包 typecheck 零错
+- **突变确证×2**：①真身替代条件砍（`!isDead &&`→恒真）→恰真身替代钉红；②入口门砍（`shouldShowAnnoEntry(...)`→`true`）→恰入口门禁渲染钉红——检测器双在案，树已还原
+- **不可测面申报**：stopPropagation（DOM 事件）/菜单开合交互/视觉可区分（AC-1 样式本体）——jsdom 无事件与布局引擎，承担面=代码审（包裹层一处拦截）+ operator 目验（标注入口弹出/选择/清除/不触发目标选择；徽标虚线+猜·前缀与官方实线徽标区分）
+- engine/server/协议零 diff（numstat 申报待 reviewer 亲核）；App.tsx 零改动（annotations 态在 GameBoard 内部）

@@ -291,6 +291,79 @@
 
 .sg-seat__status {
   text-align: right;
+  position: relative; /* F041:标注菜单 absolute 锚点 */
+}
+
+/* F041:身份标注(operator 000426)——入口角标+菜单+本人标注徽标。
+   纯 client 私有状态(不广播不入协议);猜·前缀+虚线边=与官方真身徽标
+   (实线)视觉可区分(AC-1);阵亡后由 F015 官方徽标替代(AC-2 真身优先) */
+.sg-seat__anno-wrap {
+  display: inline-block;
+  margin-left: 4px;
+}
+
+.sg-seat__anno-btn {
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border: 1px solid var(--sg-gray-3, #999);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--sg-gray-3, #999);
+  cursor: pointer;
+}
+
+.sg-seat__anno-btn:hover,
+.sg-seat__anno-btn--open {
+  color: var(--sg-color-selected, #f39c12);
+  border-color: var(--sg-color-selected, #f39c12);
+}
+
+.sg-seat__anno-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--sg-bg-panel, #2c2c34);
+  border: 1px solid var(--sg-gray-3, #999);
+  border-radius: 4px;
+  box-shadow: var(--sg-shadow-md, 0 2px 8px rgba(0, 0, 0, 0.4));
+}
+
+.sg-seat__anno-opt {
+  font-size: 12px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: right;
+}
+
+.sg-seat__anno-opt:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sg-seat__anno-opt--active {
+  color: var(--sg-color-selected, #f39c12);
+  font-weight: bold;
+}
+
+.sg-seat__anno-opt--clear {
+  color: var(--sg-gray-3, #999);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sg-seat__badge--anno {
+  color: var(--sg-color-selected, #f39c12);
+  border: 1px dashed var(--sg-color-selected, #f39c12);
+  border-radius: 3px;
+  padding: 0 3px;
 }
 
 .sg-seat__hp {
