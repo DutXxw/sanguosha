@@ -199,6 +199,17 @@
   opacity: 0.6;
 }
 
+/* F040:阵亡座位置灰(operator 000426「武将阵亡的时候,把他的牌面置灰」)——
+   isDead 单源驱动(AC-1/无 mode 门禁 AC-4);灰化锚=.sg-seat__identity(牌面
+   头像+名)+ header 外区块(装备/判定/手牌区),.sg-seat__status(HP+F015 身份
+   徽标等权威信息)结构性不在灰化范围——保可读(AC-2)。CSS 父级 filter 无法
+   豁免子元素,故不做根级 filter 而按块锚定 */
+.sg-seat--dead .sg-seat__identity,
+.sg-seat--dead > :not(.sg-seat__header) {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
 .sg-seat__header {
   display: flex;
   justify-content: space-between;

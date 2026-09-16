@@ -88,6 +88,9 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
     onClick ? 'sg-seat--clickable' : '',
     disconnected ? 'sg-seat--disconnected' : '',
     isSelf ? 'sg-seat--self' : '',
+    // F040:阵亡置灰(operator 000426)——isDead 单源驱动(AC-1/AC-4 无 mode 门禁),
+    // 缺省 undefined 不落类(AC-3 旧载荷零渲染变化);呈现本体在 game.css
+    player.isDead ? 'sg-seat--dead' : '',
   ].filter(Boolean).join(' ');
 
   return (
