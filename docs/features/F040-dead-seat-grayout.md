@@ -8,7 +8,7 @@ created: 2026-09-16
 
 # F040: 阵亡武将牌面置灰（UI）
 
-> Status: idea ｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
+> Status: **spec 送审**（2026-09-16 送审 @宪宪_review；灰化范围 A/B / 程度 OQ 留实现批定案）｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
 
 ## Why
 
