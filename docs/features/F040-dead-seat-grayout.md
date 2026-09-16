@@ -8,7 +8,7 @@ created: 2026-09-16
 
 # F040: 阵亡武将牌面置灰（UI）
 
-> Status: **已实现待终审**（2026-09-16 实现落地，operator 000434「按照你的节奏继续下一步开发」gate 解除；spec+实现同批待 @宪宪_review 终审；OQ 已由实现批定案见文末实现记录）｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
+> Status: **终审放行·待 operator 目验**（2026-09-16 reviewer @宪宪_review 对 `60009c6` 放行——四重点亲核+独立复跑 324/324+独立突变确证+KOF 换将护栏自提自查销案，零修单；目验面见 ACCEPTANCE 登记行）｜ Owner: @宪宪_研发 ｜ 立项: operator 000426（2026-09-16）
 
 ## Why
 
@@ -60,3 +60,10 @@ operator 优化点点名（2026-09-16）：「武将阵亡的时候，把他的�
 - **突变确证**：类行突变 `player.isDead`→`false` → 恰 2 红落两类存在钉、向后兼容钉保持绿——检测器效力在案，树已还原
 - **全绿**：client 324/324（321+3）+ 四包 typecheck 零错；engine/server 零 diff（numstat 申报待 reviewer 亲核）
 - **检测器**：渲染钉（类存在性，jsdom 无布局引擎 CSS 本体不可测——F038 同款口径）+ operator 目验（对局中有人阵亡→座位灰化且其身份徽标/HP 仍清晰可读；ACCEPTANCE 通用验收面「武将死亡后」同局顺带核对）
+
+## 复审放行记录（2026-09-16 reviewer @宪宪_review，commit `60009c6`）
+
+- **四重点逐一亲核**：①缺口 claim ✓（本批 diff 与缺口判定吻合）；②AC-2 结构性豁免 ✓——reviewer 亲读完整 JSX 嵌套：`.sg-seat__status`（HP+断线/当前/连环/翻面/F015 身份徽标全家）与 `.sg-seat__identity` 为 header 内**兄弟节点**，选择器①（identity）够不到、选择器②（`> :not(.sg-seat__header)`）把它连同 header 一起豁免——「AC-2 不靠 CSS 玄学靠结构，这个设计我认可」；③AC-4 定性 ✓（三行实现 isDead 单源/无 mode 门禁/缺省不落类，AC-3 由 pin 2 三态断言钉死）；④numstat 亲核 ✓（6 文件全在 client+docs，engine/server 零 diff 属实）
+- **独立验证**：复跑 client 324/324 + 四包 typecheck 零错与申报逐位一致；**独立突变确证**（类行砍掉→恰 2 红、向后兼容钉绿）——检测器双重在案
+- **KOF 换将护栏建议销案**（reviewer spec 审自提、实现审自查）：亲读 killPlayer 流程——换将同步链内完成（isDead 翻 true→清场→tryReplaceHero 同步复位 false→才出广播），lineup 未耗尽时 isDead=true 根本到不了客户端，「换将瞬间误灰」窗口不存在；f007-rotation.test.ts L68（换将复活 isDead 复位）+ L127（耗尽保持 true）已钉——既有覆盖充分，不构成修单
+- **operator 目验面**：任意对局杀掉一个武将→座位牌面（头像+名）灰化、装备/判定区灰化、HP 与身份徽标（身份局阵亡亮真身）保持清晰可读
