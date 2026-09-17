@@ -407,15 +407,42 @@ export class ResponseManager {
   async askForSkillConfirm(
     player: Player,
     game: Game,
-    opts: { skillId: string; skillName: string },
+    opts: { skillId: string; skillName: string; hint?: string },
   ): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'optionalConfirm',
-      message: `${player.name} 是否发动【${opts.skillName}】？（放弃则正常摸牌）`,
+      message: `${player.name} 是否发动【${opts.skillName}】？${opts.hint ?? '（放弃则正常摸牌）'}`,
       skillOptions: [{ skillId: opts.skillId, skillName: opts.skillName }],
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);
+  }
+
+  // F039 批5a-1 据守·强制弃牌窗:发动后必弃一张手牌(「若为装备牌改用之」分诊在
+  // 引擎调用方 Game.doJushouWindow)。chooseFromRevealed 通道复用(火攻展示/反间给牌
+  // 同款)——候选=曹仁手牌视图,title 语义供 client ChooseCardPanel 渲染;选中合法性
+  // (∈手牌)由调用方引擎权威校验,此处只编组透传(通道不含规则);缺省/非法兜底首张
+  // (技能已发动,弃置为强制结算,官方必须给——反间给牌同款纪律)。
+  async askForJushouDiscard(player: Player, game: Game): Promise<{ discardCard?: Card }> {
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '【据守】请弃置一张手牌',
+      message: `【据守】${player.name} 摸四张牌后请弃置一张手牌（若为装备牌则改为使用之）`,
+      cards: player.hand.map((c) => ({
+        id: c.id,
+        name: c.name,
+        suit: c.suit,
+        number: c.number,
+        type: c.type,
+        subType: c.subType,
+      })),
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, player, game);
+    const chosen = response.chosenCardId
+      ? player.hand.find((c) => c.id === response.chosenCardId)
+      : undefined;
+    return { discardCard: chosen ?? player.hand[0] };
   }
 
   // F001 #9 观星:单点显式询问窗(viewTopRearrange)。prompt 携带 count 与被查看牌面

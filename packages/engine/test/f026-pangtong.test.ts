@@ -105,7 +105,7 @@ describe('F026 批2:庞统注册面(AC-5)', () => {
   });
 
   it('标准池 21→22 将(AC-6 前置)', () => {
-    expect(STANDARD_HEROES.length).toBe(24);
+    expect(STANDARD_HEROES.length).toBe(25); // F039 批5a 曹仁入池 24→25
     expect(STANDARD_HEROES.some((h) => h.id === 'pangtong')).toBe(true);
   });
 });

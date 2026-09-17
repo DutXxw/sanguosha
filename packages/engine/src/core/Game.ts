@@ -303,6 +303,19 @@ export class Game {
     }
 
     this.phaseMachine.nextPhase();
+    // F039 批5a-1:据守窗(discard→end 移交后、回合移交前)。phaseStart/phaseEnd
+    // 自动链双门禁只放行 passive/locked+回合主,主动技窗走显式驱动——双雄
+    // finishTurnSetup 分诊同形态(时序=官方「结束阶段」,窗在弃牌结算后弹出)。
+    // V2-D 同步前缀契约:无据守技时零 await 注入(endDiscardPhase 存量未 await
+    // 调用方与同步断言依赖原同步推进语义——effects/e2e 回合推进族实测钉),
+    // 技能存在才进入异步段。
+    if (
+      this.status === 'running' &&
+      !currentPlayer.isDead &&
+      this.findHeroSkill(currentPlayer, 'jushou')
+    ) {
+      await this.doJushouWindow(currentPlayer);
+    }
     const next = this.nextTurn();
     if (next) await next;
   }
@@ -557,6 +570,57 @@ export class Game {
       judgeColor: color,
     });
     return true;
+  }
+
+  /**
+   * F039 批5a-1 据守(界曹仁):结束阶段显式驱动窗(endDiscardPhase 内 discard→end
+   * 移交后、回合移交前)。官方口径(operator 000475 一手贴文,spec 官方口径定案#1):
+   * 「结束阶段，你可以翻面并摸四张牌，然后弃置一张手牌，若为装备牌，你改为使用之。」
+   * 三态纪律沿双雄(AC 同款):skillId 恰为该技由本层权威复检,放弃/超时/伪造=零副作用
+   * (V2-A provider 不可信 fail-closed);AI 三 provider 对 optionalConfirm 无 cardFilter
+   * 早退=一律不发动(F034 保守纪律)。发动=翻面置位(isTurnedOver=true——据守语义是
+   * 「翻面至背面」,非 turnOver effect 的 toggle;下回合 beginPlayerTurn 头部翻回正面
+   * +turnSkipped 跳过=F036 批4a 回合流首个真实消费者,spec AC-e)+摸四(drawCards 单点
+   * 管线全事件链)+强制弃牌窗(手牌恒≥4 非空;缺省/非法兜底首张=引擎权威,反间给牌
+   * 同款);选中装备牌改走 useCard 装备链(「改为使用之」——同槽旧装经 discardCards
+   * 入弃牌堆,equipAfter 全事件链,非弃置语义)。
+   */
+  /** F039 批5a-1:英雄技能按 id 直查(registry 双源回退,findInteractionSkill 同形态) */
+  private findHeroSkill(player: Player, skillId: string): SkillDefinition | undefined {
+    const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
+    return hero?.skills.find((s) => s.id === skillId);
+  }
+
+  private async doJushouWindow(player: Player): Promise<void> {
+    const skill = this.findHeroSkill(player, 'jushou');
+    if (!skill) return;
+    const resp = await this.responseManager.askForSkillConfirm(player, this, {
+      skillId: skill.id,
+      skillName: skill.name,
+      hint: '（放弃则正常结束回合）',
+    });
+    if (this.status !== 'running' || resp.skillId !== skill.id) return;
+
+    // 翻面(置位至背面)——下回合 beginPlayerTurn 翻回+turnSkipped 跳过(AC-e)
+    player.isTurnedOver = true;
+    // 摸四
+    this.drawCards(player.id, 4);
+    this.eventBus.emit('skillTriggered', {
+      skillId: skill.id,
+      skillName: skill.name,
+      player: player.id,
+      turnedOver: player.isTurnedOver,
+    });
+
+    // 强制弃牌窗(摸四后手牌≥4 非空;非法/缺省兜底首张)
+    const { discardCard } = await this.responseManager.askForJushouDiscard(player, this);
+    if (!discardCard) return; // 防御(手牌空理论不可达)
+    if (discardCard.type === 'equip') {
+      // 「若为装备牌，你改为使用之」——useCard 装备链(同槽替换旧装入弃牌堆)
+      await this.useCard(player.id, discardCard.id, []);
+    } else {
+      this.discardCards(player.id, [discardCard.id]);
+    }
   }
 
   private async finishTurnSetup(currentPlayer: Player): Promise<void> {

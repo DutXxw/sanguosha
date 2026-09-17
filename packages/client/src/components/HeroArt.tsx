@@ -176,6 +176,13 @@ const TwinFangGlyph: React.FC = () => (
   </>
 );
 
+/** F039 批5a:曹仁——据守城盾(盾面带城垛,坚壁据守待机;主题化纪律 fill=currentColor) */
+const BastionShieldGlyph: React.FC = () => (
+  <>
+    <path d="M10 12 L16 12 L16 8 L21 8 L21 12 L27 12 L27 8 L32 8 L32 12 L38 12 L38 25 C38 35 31.5 41.5 24 44 C16.5 41.5 10 35 10 25 Z" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -191,6 +198,7 @@ export const HERO_ART: Record<string, React.FC> = {
   simayi: EagleGlyph, // 鹰视狼顾
   xiahoudun: ShieldEyeGlyph, // 盲夏侯独目盾
   guojia: PouchGlyph, // 遗计锦囊
+  caoren: BastionShieldGlyph, // 据守城盾(F039 批5a)
   // === 吴 ===
   sunquan: SealGlyph, // 传国玉玺
   zhouyu: ZhouYuCrest, // 赤壁火

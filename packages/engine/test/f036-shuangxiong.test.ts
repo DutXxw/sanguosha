@@ -68,8 +68,8 @@ describe('F036 批4b AC-1:注册+护栏', async () => {
   });
 
   it('护栏:标准池 23→24 转正(F027 AC-4 同构)', async () => {
-    expect(STANDARD_HEROES.length).toBe(24);
-    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(24);
+    expect(STANDARD_HEROES.length).toBe(25); // F039 批5a 曹仁入池 24→25
+    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(25);
   });
 
   it('护栏钉:全池无双 interaction 技并存(装配头部单分诊前提,spec AC-2)', async () => {

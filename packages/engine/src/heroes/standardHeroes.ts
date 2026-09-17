@@ -696,6 +696,28 @@ const yanliangwenchou: HeroDefinition = {
   ],
 };
 
+// F039 批5a-1:曹仁(界限突破)——operator 000475 一手贴文定案(spec 官方口径定案#1,
+// 与摘要级佐证逐字吻合)。据守无 interaction 字段:全池「装配头部单分诊」护栏共存面
+// (双雄 findInteractionSkill 不得误分诊)——结束阶段窗走 endDiscardPhase 显式驱动
+// (Game.doJushouWindow),非装配头部交互技;无 trigger:出牌阶段误点 useSkill 经
+// canTrigger(!def.trigger)=false 安全拒绝。解围 5a-2 随批追加。
+const caoren: HeroDefinition = {
+  id: 'caoren',
+  name: '曹仁',
+  faction: 'wei',
+  maxHp: 4,
+  gender: 'male',
+  skills: [
+    {
+      id: 'jushou',
+      name: '据守',
+      description: '结束阶段，你可以翻面并摸四张牌，然后弃置一张手牌，若为装备牌，你改为使用之。',
+      type: 'active',
+      effect: [],
+    },
+  ],
+};
+
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
@@ -721,6 +743,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   lvmeng,
   xunyu,
   yanliangwenchou,
+  caoren,
 ];
 
 export function getHeroById(id: string): HeroDefinition | undefined {
