@@ -605,6 +605,11 @@ export class Game {
     return hero?.skills.find((s) => s.id === skillId);
   }
 
+  /** F039 批5b-2:终局门禁只读取(surface for effect 层窗链,如流离转移窗;status 本体仍私有) */
+  get isRunning(): boolean {
+    return this.status === 'running';
+  }
+
   private async doJushouWindow(player: Player): Promise<void> {
     const skill = this.findHeroSkill(player, 'jushou');
     if (!skill) return;

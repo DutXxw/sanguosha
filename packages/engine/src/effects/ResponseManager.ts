@@ -472,6 +472,46 @@ export class ResponseManager {
     return { discardCard: chosen ?? player.hand[0] };
   }
 
+  // F039 批5b-2 流离·强制弃牌窗:发动后必弃一张手牌(「弃置一张牌」v1 手牌域定案,
+  // 与解围弃牌同款同源)。chooseFromRevealed 通道复用;缺省/非法兜底首张(技能已发动,
+  // 弃置为强制结算);转移目标窗的伪造/非法才是 fail-closed 面(消耗语义与转移语义分叉)。
+  async askForLiuliDiscard(player: Player, game: Game): Promise<{ discardCard?: Card }> {
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '【流离】请弃置一张手牌',
+      message: `【流离】${player.name}：请弃置一张手牌，将此【杀】转移给你攻击范围内的一名其他角色`,
+      cards: player.hand.map((c) => ({
+        id: c.id,
+        name: c.name,
+        suit: c.suit,
+        number: c.number,
+        type: c.type,
+        subType: c.subType,
+      })),
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, player, game);
+    const chosen = response.chosenCardId
+      ? player.hand.find((c) => c.id === response.chosenCardId)
+      : undefined;
+    return { discardCard: chosen ?? player.hand[0] };
+  }
+
+  // F039 批5b-2 流离·转移目标窗:候选集(攻击范围内+非杀使用者+非本杀已指定+cannotBeTarget
+  // 同判)由引擎推导并在调用方权威复检;此处只做编组透传(askForJieweiMoveTarget 同款分层)。
+  // 伪造/非法返回原样=调用方转移跳过(V2-A fail-closed,弃牌代价保留)。
+  async askForLiuliRedirectTarget(player: Player, game: Game, opts: { sourceName: string }): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseTarget',
+      message: `【流离】将 ${opts.sourceName} 的【杀】转移给你攻击范围内哪名角色？（须非杀使用者、攻击范围内）`,
+      minTargets: 1,
+      maxTargets: 1,
+      allowSelfTarget: false,
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
   // F039 批5a-3 解围(b)·源牌窗:候选=全场判定区+装备区平铺(引擎 deriveFieldCards
   // 下行),消息带 owner/zone 列表(观星 listing 先例——牌面无归属字段,列表文本补位
   // v1 UX 定案)。选中合法性(∈候选集)由调用方引擎权威校验;伪造/缺省返回空对象=

@@ -54,7 +54,7 @@ describe('F039 批5b-1 AC-1:大乔入池+国色声明形态', () => {
     expect(hero!.faction).toBe('wu');
     expect(hero!.maxHp).toBe(3);
     expect(hero!.gender).toBe('female');
-    expect(hero!.skills).toHaveLength(1); // 流离属批5b-2
+    expect(hero!.skills).toHaveLength(2); // 流离批5b-2 入池后双技
     const guose = hero!.skills[0];
     expect(guose.id).toBe('guose');
     expect(guose.name).toBe('国色');

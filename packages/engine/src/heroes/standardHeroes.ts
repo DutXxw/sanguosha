@@ -751,6 +751,15 @@ const daqiao: HeroDefinition = {
       cost: [{ type: 'playCard', filter: { suit: 'diamond' } }],
       effect: [{ type: 'playAs', cardName: '乐不思蜀', asNames: ['乐不思蜀'] }],
     },
+    {
+      // F039 批5b-2:流离——据守同形态(type active+零 trigger/零 effect/零 interaction):
+      // 杀单目标结算头部显式驱动(CardEffectResolver.tryLiuliRedirect),无 interaction=
+      // 全池装配头部单分诊护栏共存面,误点 useSkill 经 canTrigger(!def.trigger) 安全拒。
+      id: 'liuli',
+      name: '流离',
+      description: '当你成为【杀】的目标时，你可以弃置一张牌并将此【杀】转移给你攻击范围内的一名其他角色',
+      type: 'active',
+    },
   ],
 };
 

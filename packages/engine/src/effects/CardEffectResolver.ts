@@ -4,6 +4,7 @@ import { ResponseManager, AutoResponseProvider } from './ResponseManager.js';
 import type { CardResponse } from './ResponseManager.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt } from '@sanguosha/shared';
+import { getHeroById } from '../heroes/standardHeroes.js';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
 
@@ -572,8 +573,9 @@ export class CardEffectResolver {
 
     // F001 Phase 2: 方天画戟多目标循环——对每个目标独立结算
     const totalDamageDealt: DamageInfo[] = [];
+    const slashTargetIds = targets.map((t) => t.id);
     for (const target of targets) {
-      const singleResult = await this.resolveSlashSingleTarget(source, card, target, wineBonus);
+      const singleResult = await this.resolveSlashSingleTarget(source, card, target, wineBonus, slashTargetIds);
       totalDamageDealt.push(...singleResult.damageDealt);
     }
 
@@ -585,17 +587,98 @@ export class CardEffectResolver {
   }
 
   /**
+   * F039 批5b-2 流离(大乔):「当你成为【杀】的目标时，你可以弃置一张牌并将此【杀】
+   * 转移给你攻击范围内的一名其他角色。」(operator 000475 一手贴文)
+   * 显式驱动(据守同形态:技能声明零 trigger/零 interaction,本方法在杀单目标结算
+   * 头部驱动=批5a 显式驱动窗纪律)。窗链=确认(askForSkillConfirm,AI 三 provider
+   * 保守不发动=F034)→弃牌窗(v1 手牌域,强制,非法兜底首张=解围弃牌同款)→转移
+   * 目标窗(chooseTarget;伪造/非法=转移跳过且弃牌代价保留=解围移动 fail-closed
+   * 同款 V2-A)。
+   * 候选集权威单点=存活+非目标本人+非杀使用者+目标(大乔)攻击范围内+非本杀已指定
+   * 目标(v1 定案,防同杀双结算)+cannotBeTarget 修改器同判(空城族)。
+   * 钩点位=结算头部单次调用,结构性保证每杀每目标至多一次转移。
+   * 返回新目标(同函数续结算:防具/闪/无双全链对新目标生效),undefined=不转移。
+   */
+  private async tryLiuliRedirect(
+    source: Player,
+    target: Player,
+    slashTargetIds: string[],
+  ): Promise<Player | undefined> {
+    const hero = getHeroById(target.heroId);
+    const skill = hero?.skills.find((s) => s.id === 'liuli');
+    if (!skill) return undefined;
+    if (target.isDead || source.isDead) return undefined;
+    if (target.hand.length === 0) return undefined; // v1 弃牌域=手牌,空手=无窗零副作用
+    const candidates = this.game
+      .getState()
+      .players.map((p) => this.game.getPlayer(p.id)!)
+      .filter(
+        (p) =>
+          p &&
+          !p.isDead &&
+          p.id !== target.id &&
+          p.id !== source.id &&
+          !slashTargetIds.includes(p.id) &&
+          this.isInRange(target, p) &&
+          !this.hasCannotBeTargetModifier(p, '杀'),
+      );
+    if (candidates.length === 0) return undefined; // 无合法转移面=零窗零副作用(解围入口门禁同构)
+
+    const resp = await this.responseManager.askForSkillConfirm(target, this.game, {
+      skillId: skill.id,
+      skillName: skill.name,
+    });
+    if (!this.game.isRunning || resp.skillId !== skill.id) return undefined;
+
+    // 强制弃牌窗(入口门禁已查手牌非空;非法/缺省兜底首张=消耗语义)
+    const { discardCard } = await this.responseManager.askForLiuliDiscard(target, this.game);
+    if (discardCard) {
+      this.game.discardCards(target.id, [discardCard.id]);
+    }
+
+    // 转移目标窗+引擎权威复检(fail-closed:伪造/非法=转移跳过,弃牌代价保留)
+    const redirectResp = await this.responseManager.askForLiuliRedirectTarget(target, this.game, {
+      sourceName: source.name,
+    });
+    const destId = (redirectResp.targetIds && redirectResp.targetIds[0]) || redirectResp.targetId;
+    const dest = destId ? candidates.find((p) => p.id === destId) : undefined;
+    if (!dest) return undefined;
+
+    this.game.getEventBus().emit('skillTriggered', {
+      skillId: skill.id,
+      skillName: skill.name,
+      player: target.id,
+      redirectedSlashFrom: target.id,
+      redirectedSlashTo: dest.id,
+      discardedCardId: discardCard?.id,
+    });
+    return dest;
+  }
+
+  /**
    * F001 Phase 2: 方天画戟多目标时，对单个目标的杀结算。
    * 抽取为独立方法，供 resolveSlash 循环调用。
    * F010 M1:wineBonus=酒增益(本回合下一张杀伤害+1),由 resolveSlash 单点
    * 消费后透传——单目标内不改 extraState,多目标全享同一增益。
+   * F039 批5b-2:流离转移窗在本方法头部(cardTargeted 前)——「当你成为【杀】的目标时」
+   * 在最终目标确定前询问;cardTargeted 只发最终目标一次(雷击等 targeted 被动归属
+   * 新目标),cancel 语义对最终目标生效;放弃/无窗=原目标原路。钩点位=头部单次调用,
+   * 结构性保证每杀每目标至多一次转移(转移后同函数续结算,不再回钩)。slashTargetIds=
+   * 本杀全部已指定目标(候选排除轴)。
    */
   private async resolveSlashSingleTarget(
     source: Player,
     card: Card,
-    target: Player,
+    initialTarget: Player,
     wineBonus = false,
+    slashTargetIds: string[] = [],
   ): Promise<UseCardResult> {
+    let target = initialTarget;
+    const redirected = await this.tryLiuliRedirect(source, target, slashTargetIds);
+    if (redirected) {
+      target = redirected;
+    }
+
     const targetEvent = this.game.getEventBus().emit('cardTargeted', {
       source: source.id,
       target: target.id,
