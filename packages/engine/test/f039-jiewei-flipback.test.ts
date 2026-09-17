@@ -161,6 +161,47 @@ describe('F039 批5a-3 AC-1:发动全链(延时锦囊搬迁)', async () => {
   });
 });
 
+// F039 批5b 补钉(批5a 终审 000485 非阻塞修单,reviewer 第三突变「恒放行」暴露的
+// 验证层方向性盲区):judge 轴同名判定区门(isValidMoveDestination 单点)零钉且执行层
+// moveFieldCard 无同名防御——门被误删时非法同名移动真实发生且零测试红。本钉不被
+// 执行层遮蔽,锁死验证层独立价值。
+describe('F039 批5b 补钉 AC-6:judge 轴同名判定区门(验证层独立钉)', async () => {
+  it('p1 判定区已有乐不思蜀→p0 的乐移给 p1=非法跳过(弃牌代价保留,零移动)', async () => {
+    const { game, box } = await makeFlipbackGame({
+      jieweiConfirm: 'activate',
+      destTarget: 'p1', // 目的地 p1:对乐同名门应拒
+    });
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const lebuA = makeCard('lebu_a', '乐不思蜀', 'trick', 'spade', 'delay');
+    const lebuB = makeCard('lebu_b', '乐不思蜀', 'trick', 'heart', 'delay');
+    const bingliang = makeCard('bingliang_a', '兵粮寸断', 'trick', 'club', 'delay');
+    p0.judgeCards.push(lebuA, bingliang); // 源牌面:乐(对 p1 同名拒)+兵粮(对 p1 合法=窗可开)
+    box.discardId = p0.hand[0].id;
+    box.fieldCardId = 'lebu_a'; // 玩家点选的是乐——目的地门应独立拦截
+    const movedEvents: unknown[] = [];
+    game.getEventBus().on('skillTriggered', (e) => {
+      const d = e.data as { skillId?: string; movedCardId?: string };
+      if (d.skillId === 'jiewei' && d.movedCardId) movedEvents.push(e);
+    });
+    // 分步驱动(不能用 driveToP0Flipback:同名阻挡牌必须在 p1 装配【之后】注入——
+    // 预置进 p1 判定区会在 p1 装配的 handleDelayedTricks 被判定消费,窗到达时同名门
+    // 已无阻挡物,AC-1 坑记「p1 下回合判定消费」同源)
+    p0.isTurnedOver = true;
+    game.endPlayPhase();
+    await game.endDiscardPhase(); // p0 收尾(据守放弃)→ p1 装配(此刻 p1 判定区空,零判定)
+    p1.judgeCards.push(lebuB); // ★ 装配后注入同名阻挡牌(p1 回合内无判定时点,存活到窗)
+    game.endPlayPhase();
+    await game.endDiscardPhase(); // p1 收尾→p0 翻回+解围窗(窗开=兵粮面合法;选乐→目的地门拒)
+    expect(movedEvents).toHaveLength(0); // 零移动(验证层同名门独立拦截,非入口门禁挡窗)
+    expect(p0.judgeCards.map((c) => c.id)).toEqual(['lebu_a', 'bingliang_a']); // 源牌留原位
+    // 注:p1 判定区 lebu_b 在窗后 nextTurn 的 p1 装配被判定消费(AC-1 全生命周期同款
+    // =正确引擎行为),故不钉 p1 判定区末态——门判定结果由「零移动+源牌留位」锁定
+    expect(p0.hand.length).toBe(2); // 弃牌代价保留(V2-A fail-closed 与解围b 同判;
+    // 弃牌已发生=窗确实开了,拦截发生在目的地验证层,与入口门禁挡窗严格可区分)
+  });
+});
+
 describe('F039 批5a-3 AC-2:放弃/伪造确认=零副作用', async () => {
   it('放弃:不弃牌不移动,回合照常跳过', async () => {
     const { game, prompts } = await makeFlipbackGame({ jieweiConfirm: 'decline' });
