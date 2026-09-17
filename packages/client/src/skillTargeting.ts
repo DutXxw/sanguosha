@@ -190,6 +190,8 @@ export interface TransformAxisView {
   materialNames?: string[];
   /** 素材颜色约束(cost.filter 真源,如武圣 red/奇袭 black) */
   color?: string;
+  /** F039 批5b:素材花色约束(cost.filter.suit 真源,如国色 diamond;零污染缺省不挂) */
+  suit?: string;
   /** 回合外限定技标记(急救「你的回合外」)——client 据回合语境过滤 */
   outOfTurn?: boolean;
 }
@@ -214,6 +216,8 @@ export function activeTransformOptionOf(
       if (axis.materialNames !== undefined && !axis.materialNames.includes(card.name)) continue;
       if (axis.color === 'red' && !(card.suit === 'heart' || card.suit === 'diamond')) continue;
       if (axis.color === 'black' && !(card.suit === 'spade' || card.suit === 'club')) continue;
+      // F039 批5b:花色轴(单花色精确定,color 二值不可表达)——与引擎授权单点同源
+      if (axis.suit !== undefined && card.suit !== axis.suit) continue;
       return axis;
     }
   }

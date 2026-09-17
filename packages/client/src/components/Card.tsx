@@ -83,6 +83,8 @@ export interface TransformOptionView {
   /** F032 批2a:素材名轴(逆轴非空时素材牌名必须命中;缺省=颜色轴同族) */
   materialNames?: string[];
   color?: string;
+  /** F039 批5b:素材花色轴(cost.filter.suit 真源,如国色 diamond;零污染缺省不挂) */
+  suit?: string;
   /** F032 批4:素材区轴(缺省=hand-only 同判;含 'equip' 时装备区牌可作素材) */
   zones?: string[];
 }
@@ -119,6 +121,8 @@ export const transformOptionOf = (
     if (opt.materialNames !== undefined && !opt.materialNames.includes(card.name)) return false;
     if (opt.color === 'red') return card.suit === 'heart' || card.suit === 'diamond';
     if (opt.color === 'black') return card.suit === 'spade' || card.suit === 'club';
+    // F039 批5b:花色轴与引擎授权单点同源(单花色精确定,color 二值不可表达)
+    if (opt.suit !== undefined) return card.suit === opt.suit;
     return true;
   });
 };

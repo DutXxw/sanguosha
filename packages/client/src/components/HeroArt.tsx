@@ -183,6 +183,14 @@ const BastionShieldGlyph: React.FC = () => (
   </>
 );
 
+/** F039 批5b:大乔——双扇(对开团扇,国色娇柔中藏锋;主题化纪律 fill=currentColor) */
+const TwinFanGlyph: React.FC = () => (
+  <>
+    <path d="M22 6 L26 6 L26 24 L22 24 Z M22 26 L26 26 L26 44 L22 44 Z" transform="rotate(20 24 25)" />
+    <path d="M22 6 L26 6 L26 24 L22 24 Z M22 26 L26 26 L26 44 L22 44 Z" transform="rotate(-20 24 25)" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -204,6 +212,7 @@ export const HERO_ART: Record<string, React.FC> = {
   zhouyu: ZhouYuCrest, // 赤壁火
   lusu: JadeBiGlyph, // 好施玉璧
   ganning: BellGlyph, // 锦帆铃
+  daqiao: TwinFanGlyph, // 国色双扇(F039 批5b)
   huanggai: IronWhipGlyph, // 铁鞭(F021)
   sunshangxiang: XiangjiBow, // 弓腰姬之弓(F021)
   pangtong: ChainLinkGlyph, // 连环铁锁(F026)

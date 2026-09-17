@@ -106,6 +106,12 @@ export interface TransformOption {
   /** 素材颜色约束(cost.filter 颜色轴真源,V2-C 同源;如武圣/急救 red)——client 高亮素材面用 */
   color?: string;
   /**
+   * F039 批5b:素材花色轴(cost.filter.suit 真源;如国色 diamond)——仅声明时下发
+   * (零污染:color 轴技不挂字段,批2a 误导 affordance 教训同源)。与引擎
+   * authorizeTransform 授权单点 / deriveSkillTransformAxes 声明通道三处同源。
+   */
+  suit?: string;
+  /**
    * F032 批4:素材区轴(cost.zones 真源,批4-UI 装备提交链)——仅含 'equip' 时下发
    * (零污染:缺省 hand 技不挂字段,client 缺字段=hand-only 同判,与引擎
    * authorizeTransform materialZone 缺省同构)。装备素材选牌(急救红装当桃)的授权

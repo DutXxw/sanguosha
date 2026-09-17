@@ -730,6 +730,30 @@ const caoren: HeroDefinition = {
   ],
 };
 
+// F039 批5b(2026-09-18):大乔——国色(转化轴复用:方片牌当乐不思蜀)。
+// operator 000475 一手贴文定案=方片牌(压过立项摘要级「红色牌」候选,双源 gate 版本分叉预警命中实证)。
+// 奇袭同构 active transform(F032 批3 形态):授权(authorizeTransform suit 精确轴)/
+// 下发(deriveTransformOptions)/声明通道(deriveSkillTransformAxes)三处同源;
+// suit 单花色轴为 color 红/黑二值轴不可表达面的补全。
+const daqiao: HeroDefinition = {
+  id: 'daqiao',
+  name: '大乔',
+  faction: 'wu',
+  maxHp: 3,
+  gender: 'female',
+  skills: [
+    {
+      id: 'guose',
+      name: '国色',
+      description: '你可以将一张方片牌当【乐不思蜀】使用',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'playCard', filter: { suit: 'diamond' } }],
+      effect: [{ type: 'playAs', cardName: '乐不思蜀', asNames: ['乐不思蜀'] }],
+    },
+  ],
+};
+
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
@@ -756,6 +780,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   xunyu,
   yanliangwenchou,
   caoren,
+  daqiao,
 ];
 
 export function getHeroById(id: string): HeroDefinition | undefined {
@@ -770,6 +795,8 @@ export interface TransformAxis {
   materialNames?: string[];
   /** 素材颜色约束(cost.filter 真源,如武圣 red/奇袭 black) */
   color?: string;
+  /** F039 批5b:素材花色约束(cost.filter.suit 真源,如国色 diamond)——零污染缺省不挂 */
+  suit?: string;
   /** 回合外限定技标记(急救「你的回合外」)——client 据回合语境过滤 affordance */
   outOfTurn?: boolean;
 }
@@ -793,6 +820,7 @@ export function deriveSkillTransformAxes(skill: SkillDefinition): TransformAxis[
       | Record<string, unknown>
       | undefined;
     const color = (cost?.filter as Record<string, unknown> | undefined)?.color as string | undefined;
+    const suit = (cost?.filter as Record<string, unknown> | undefined)?.suit as string | undefined;
     for (const asName of skillAxes) {
       const key = `${skill.id}:${asName}`;
       if (seen.has(key)) continue;
@@ -802,6 +830,7 @@ export function deriveSkillTransformAxes(skill: SkillDefinition): TransformAxis[
         asName,
         ...(materialNames.length > 0 ? { materialNames } : {}),
         ...(color ? { color } : {}),
+        ...(suit ? { suit } : {}), // F039 批5b:花色轴随轴下发(零污染,缺省不挂)
         ...(skill.filter?.outOfTurn === true ? { outOfTurn: true } : {}),
       });
     }

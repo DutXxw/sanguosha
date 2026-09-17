@@ -1084,6 +1084,9 @@ export class Game {
         const costFilter = cost?.filter as Record<string, unknown> | undefined;
         if (costFilter?.color === 'red' && !(material.suit === 'heart' || material.suit === 'diamond')) continue;
         if (costFilter?.color === 'black' && !(material.suit === 'spade' || material.suit === 'club')) continue;
+        // F039 批5b:suit 精确轴(国色「方片牌」)——color 轴(红/黑二值)表达不了单花色,
+        // 随花色声明精确门;与 deriveTransformOptions 下行/deriveSkillTransformAxes 声明通道三处同源
+        if (typeof costFilter?.suit === 'string' && material.suit !== costFilter.suit) continue;
         // F032 批3 子块B:zones 精确轴——按调用方声明的素材所在区(materialZone
         // 参数,缺省 hand)对 zones 判定,授权面不猜素材位置(prepareAsPlay 双调用
         // 时点 canUseCard/resolve 之间素材会离手,按位置判会误拒第二次调用)。旧码
@@ -1164,6 +1167,7 @@ export class Game {
           | Record<string, unknown>
           | undefined;
         const color = (cost?.filter as Record<string, unknown> | undefined)?.color as string | undefined;
+        const suit = (cost?.filter as Record<string, unknown> | undefined)?.suit as string | undefined;
         for (const asName of axes) {
           // 虚拟牌按窗 filter 同轴匹配(C5 形态;name 轴映射回牌名比对)
           const virtualMatches = cardMatchesResponseFilter(
@@ -1187,6 +1191,7 @@ export class Game {
             asName,
             ...(materialNames.length > 0 ? { materialNames } : {}),
             ...(color ? { color } : {}),
+            ...(suit ? { suit } : {}), // F039 批5b:花色轴随选项下发(零污染,缺省不挂)
             ...(zones.includes('equip') ? { zones } : {}),
           });
         }
