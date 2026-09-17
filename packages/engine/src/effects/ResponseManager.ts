@@ -447,6 +447,91 @@ export class ResponseManager {
     return { discardCard: chosen ?? player.hand[0] };
   }
 
+  // F039 批5a-3 解围(b)·强制弃牌窗:翻回正面发动后必弃一张手牌(「弃置一张牌」v1
+  // 手牌域定案)。chooseFromRevealed 通道复用(据守弃牌窗同款);选中合法性(∈手牌)
+  // 由调用方引擎权威校验;缺省/非法兜底首张(技能已发动,弃置为强制结算)。
+  async askForJieweiDiscard(player: Player, game: Game): Promise<{ discardCard?: Card }> {
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '【解围】请弃置一张手牌',
+      message: `【解围】${player.name} 翻回正面：请弃置一张手牌，然后移动场上一张牌`,
+      cards: player.hand.map((c) => ({
+        id: c.id,
+        name: c.name,
+        suit: c.suit,
+        number: c.number,
+        type: c.type,
+        subType: c.subType,
+      })),
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, player, game);
+    const chosen = response.chosenCardId
+      ? player.hand.find((c) => c.id === response.chosenCardId)
+      : undefined;
+    return { discardCard: chosen ?? player.hand[0] };
+  }
+
+  // F039 批5a-3 解围(b)·源牌窗:候选=全场判定区+装备区平铺(引擎 deriveFieldCards
+  // 下行),消息带 owner/zone 列表(观星 listing 先例——牌面无归属字段,列表文本补位
+  // v1 UX 定案)。选中合法性(∈候选集)由调用方引擎权威校验;伪造/缺省返回空对象=
+  // 调用方移动跳过(V2-A fail-closed,不兜底——移动语义必须显式选择,静默兜底任意
+  // 场上牌属破坏性行为,与弃牌兜底首张的消耗语义分叉)。
+  async askForJieweiFieldCard(
+    player: Player,
+    game: Game,
+    candidates: Array<{ card: Card; ownerId: string; ownerName: string; zone: 'judge' | 'equip' }>,
+  ): Promise<{ card?: Card; ownerId?: string; zone?: 'judge' | 'equip' }> {
+    const zoneLabel: Record<string, string> = { judge: '判定区', equip: '装备区' };
+    const listing = candidates
+      .map(
+        (c, i) =>
+          `${i + 1}. ${c.ownerName}（${zoneLabel[c.zone] ?? c.zone}）${c.card.name}`,
+      )
+      .join('\n');
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '【解围】移动场上一张牌',
+      message: `【解围】请选择要移动的场上一张牌：\n${listing}`,
+      cards: candidates.map((c) => ({
+        id: c.card.id,
+        name: c.card.name,
+        suit: c.card.suit,
+        number: c.card.number,
+        type: c.card.type,
+        subType: c.card.subType,
+      })),
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, player, game);
+    const found = response.chosenCardId
+      ? candidates.find((c) => c.card.id === response.chosenCardId)
+      : undefined;
+    return found
+      ? { card: found.card, ownerId: found.ownerId, zone: found.zone }
+      : {};
+  }
+
+  // F039 批5a-3 解围(b)·目的地窗:chooseTarget 通道(离间/雷击同族),合法性(存活+
+  // 非原持有者+延时锦囊同名判定区门/装备对应槽空)由调用方引擎权威复检,此处只
+  // 编组透传(通道不含规则);allowSelfTarget=true(曹仁移动自己的装备给他人=合法,
+  // 自指约束在引擎侧按「非原持有者」判定而非「非自己」)。
+  async askForJieweiMoveTarget(
+    player: Player,
+    game: Game,
+    opts: { cardName: string; ownerName: string },
+  ): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseTarget',
+      message: `【解围】将 ${opts.ownerName} 的【${opts.cardName}】移动给哪名角色？（判定牌须目标判定区无同名，装备须对应槽位为空，且非原持有者）`,
+      minTargets: 1,
+      maxTargets: 1,
+      allowSelfTarget: true,
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
   // F001 #9 观星:单点显式询问窗(viewTopRearrange)。prompt 携带 count 与被查看牌面
   //(cards,最顶在前)供 UI 渲染;响应划分(topIds/bottomIds)的合法性由引擎权威校验,
   // 此处只做编组透传(askForJudgeReplace 同款"通道不含规则"分层)。

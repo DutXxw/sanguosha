@@ -422,6 +422,20 @@ export class Game {
       currentPlayer.isTurnedOver = false;
       this.eventBus.emit('turnSkipped', { player: currentPlayer.id, flippedBack: true });
       this.startTraceHook?.('turn:turnedOverSkip');
+      // F039 批5a-3:解围(b)窗(官方「当你从背面翻至正面时」时点=翻回正面后、
+      // 回合跳过前)。同步前缀契约:仅当翻回者持解围技+有手牌+场上存在合法移动面
+      // 才进异步段(他将/无牌/无移动面=零 await 注入,原同步跳过流零扰动——
+      // f036-turnover-turnflow 族同步语义实测钉)
+      if (
+        this.status === 'running' &&
+        !currentPlayer.isDead &&
+        this.findHeroSkill(currentPlayer, 'jiewei') &&
+        currentPlayer.hand.length > 0 &&
+        this.hasJieweiMoveFace()
+      ) {
+        const jieweiWindow = this.doJieweiFlipbackWindow(currentPlayer);
+        return jieweiWindow.then(() => this.nextTurn());
+      }
       return this.nextTurn();
     }
     this.startTraceHook?.('turn:beginEntry');
@@ -620,6 +634,140 @@ export class Game {
       await this.useCard(player.id, discardCard.id, []);
     } else {
       this.discardCards(player.id, [discardCard.id]);
+    }
+  }
+
+  /** F039 批5a-3:解围(b)入口门禁——场上存在至少一张可合法移动的牌(有源必有合法目的地:延时锦囊有非同名判定区角色/装备有对应空槽角色,均非原持有者) */
+  private hasJieweiMoveFace(): boolean {
+    const alive = this.getAlivePlayers();
+    for (const owner of alive) {
+      for (const jc of owner.judgeCards) {
+        if (alive.some((d) => d.id !== owner.id && !d.judgeCards.some((c) => c.name === jc.name))) {
+          return true;
+        }
+      }
+      for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+        const eq = owner.equipment[slot];
+        if (eq && alive.some((d) => d.id !== owner.id && !d.equipment[slot])) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** F039 批5a-3:场上可移动牌清单(存活角色判定区+装备区平铺,带 owner/zone 标注) */
+  private deriveFieldCards(): Array<{ card: Card; ownerId: string; ownerName: string; zone: 'judge' | 'equip' }> {
+    const out: Array<{ card: Card; ownerId: string; ownerName: string; zone: 'judge' | 'equip' }> = [];
+    for (const p of this.getAlivePlayers()) {
+      for (const jc of p.judgeCards) {
+        out.push({ card: jc, ownerId: p.id, ownerName: p.name, zone: 'judge' });
+      }
+      for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+        const eq = p.equipment[slot];
+        if (eq) {
+          out.push({ card: eq, ownerId: p.id, ownerName: p.name, zone: 'equip' });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** F039 批5a-3:移动目的地合法性(引擎权威单点)——存活+非原持有者+延时锦囊同名判定区门(v1)=canUseCard 同判/装备对应槽空(v1 不做替换破坏语义) */
+  private isValidMoveDestination(card: Card, zone: 'judge' | 'equip', ownerId: string, destId: string): boolean {
+    const dest = this.getPlayer(destId);
+    if (!dest || dest.isDead || destId === ownerId) return false;
+    if (zone === 'judge') {
+      return !dest.judgeCards.some((c) => c.name === card.name);
+    }
+    for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+      if (card.subType === slot) return !dest.equipment[slot];
+    }
+    return false;
+  }
+
+  /** F039 批5a-3:场上牌移动原语(验证先行调用;延时锦囊判定区搬迁/装备卸槽落空槽,恰移动一次) */
+  private moveFieldCard(ownerId: string, destId: string, card: Card, zone: 'judge' | 'equip'): boolean {
+    const owner = this.getPlayer(ownerId);
+    const dest = this.getPlayer(destId);
+    if (!owner || !dest) return false;
+    if (zone === 'judge') {
+      const idx = owner.judgeCards.findIndex((c) => c.id === card.id);
+      if (idx === -1) return false;
+      owner.judgeCards.splice(idx, 1);
+      dest.judgeCards.push(card);
+      return true;
+    }
+    for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+      if (card.subType === slot && !dest.equipment[slot]) {
+        const unequipped = this.unequipCard(owner, card.id);
+        if (!unequipped) return false;
+        dest.equipment[slot] = unequipped;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * F039 批5a-3 解围(b)(界曹仁):翻回正面时点窗(beginPlayerTurn 翻面拦截位内,
+   * turnSkipped 后、nextTurn 前)。官方口径(operator 000475 一手贴文,spec 官方口径
+   * 定案#1):「当你从背面翻至正面时，你可以弃置一张牌，然后移动场上一张牌。」
+   * 窗链=确认→弃牌窗(v1 手牌,强制,非法兜底首张=反间给牌同款)→源牌窗(候选=全场
+   * 判定区+装备区,消息带 owner/zone 列表=观星 listing 先例)→目的地窗(chooseTarget,
+   * 合法性引擎权威复检)。V2-A fail-closed:源牌/目的地伪造或非法=移动跳过(弃牌
+   * 代价保留,不循环重问);入口门禁=有解围技+有手牌+场上存在合法移动面
+   * (hasJieweiMoveFace),门禁不过=零窗零副作用。回合仍跳过(turnSkipped 已发),
+   * 窗后 nextTurn 续下家。
+   */
+  private async doJieweiFlipbackWindow(player: Player): Promise<void> {
+    const skill = this.findHeroSkill(player, 'jiewei');
+    if (!skill) return;
+    const resp = await this.responseManager.askForSkillConfirm(player, this, {
+      skillId: skill.id,
+      skillName: skill.name,
+      hint: '（放弃则正常跳过回合）',
+    });
+    if (this.status !== 'running' || resp.skillId !== skill.id) return;
+
+    // 强制弃牌窗(入口门禁已查手牌非空;非法/缺省兜底首张)
+    const { discardCard } = await this.responseManager.askForJieweiDiscard(player, this);
+    if (discardCard) {
+      this.discardCards(player.id, [discardCard.id]);
+    }
+
+    // 源牌窗(候选=全场判定区+装备区)
+    const candidates = this.deriveFieldCards();
+    if (candidates.length === 0) return; // 防御(入口门禁后场面变动理论不可达)
+    const source = await this.responseManager.askForJieweiFieldCard(player, this, candidates);
+    if (!source.card || !source.zone || !source.ownerId) {
+      return; // 伪造/缺省=移动跳过(V2-A fail-closed,弃牌代价保留)
+    }
+
+    // 目的地窗+引擎权威复检
+    const ownerName = this.getPlayer(source.ownerId)?.name ?? '';
+    const destResp = await this.responseManager.askForJieweiMoveTarget(player, this, {
+      cardName: source.card.name,
+      ownerName,
+    });
+    const destId = (destResp.targetIds && destResp.targetIds[0]) || destResp.targetId;
+    if (
+      !destId ||
+      !this.isValidMoveDestination(source.card, source.zone, source.ownerId, destId)
+    ) {
+      return; // 非法目的地=移动跳过(V2-A fail-closed,弃牌代价保留)
+    }
+    const moved = this.moveFieldCard(source.ownerId, destId, source.card, source.zone);
+    if (moved) {
+      this.eventBus.emit('skillTriggered', {
+        skillId: skill.id,
+        skillName: skill.name,
+        player: player.id,
+        movedCardId: source.card.id,
+        movedCardName: source.card.name,
+        fromPlayer: source.ownerId,
+        toPlayer: destId,
+      });
     }
   }
 

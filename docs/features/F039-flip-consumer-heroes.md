@@ -8,7 +8,7 @@ created: 2026-09-16
 
 # F039: 武将池扩展批5——翻面消费者武将（曹仁·据守 / 曹丕·放逐行殇 / 大乔·国色流离）
 
-> Status: **批5a 实现中**（2026-09-17 operator 三将一手贴文到手（000475），双源 gate 解除；OQ1/国色色域/批5c scope 定案见「官方口径定案」段；批5a=曹仁(界)据守+解围）｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000397「继续下一步开发」（2026-09-16）+ F036 spec 非目标段「后续批」排队项
+> Status: **批5a 已实现待终审**（2026-09-17~18 三子提交落地 `b3a86ed`据守 / `532260f`解围a / 解围b，全仓 1332 绿+四包 typecheck 零错+突变确证×2×3；实现记录见文末；待 @宪宪_review 终审）｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000397「继续下一步开发」（2026-09-16）+ F036 spec 非目标段「后续批」排队项
 
 ## Why
 
@@ -74,11 +74,11 @@ operator 贴文（结构化 技能N 标签格式，与反间批先例同款）�
 
 ## Acceptance Criteria（草案——数字待双源 gate 后落死）
 
-- [ ] AC-a（批5a）: 曹仁(界)入池 + 据守全链（结束阶段询问窗/翻面/摸四张/弃置一张手牌/装备牌改为使用之）+ 解围全链（装备区牌当无懈——资格预检与消耗轴扩装备区素材/翻回正面时弃置一张牌+移动场上一张牌新原语及合法性）+ AI 门禁（保守不发动，F034 先例）
+- [x] AC-a（批5a·2026-09-18 实现落地）: 曹仁(界)入池 + 据守全链（结束阶段询问窗/翻面/摸四张/弃置一张手牌/装备牌改为使用之）+ 解围全链（装备区牌当无懈——资格预检与消耗轴扩装备区素材/翻回正面时弃置一张牌+移动场上一张牌新原语及合法性）+ AI 门禁（保守不发动，F034 先例）
 - [ ] AC-b（批5b）: 大乔入池 + 国色转化（方片牌→乐不思蜀，authorizeTransform 权威校验）+ 流离转移（杀目标重定向，非杀使用者门禁）
 - [ ] AC-c（批5c）: 曹丕入池 + 放逐（受伤后触发 + 翻他人 + X 张快照时点正确）+ 行殇（死亡获牌范围 = 批5c 侦察后定案）+ 颂威（主公技，魏势力黑色判定牌生效摸牌）
 - [ ] AC-d: 三将 ACCEPTANCE.md 追加行（初始 ⬜）+ 名册完整性护栏绿（文案表/牌堆护栏不回退）
-- [ ] AC-e: 翻面机制真实流验证——`turnSkipped` 全链在真实武将对局可达（机制面首个真实消费者验收面）
+- [x] AC-e（批5a·2026-09-18 实现落地）: 翻面机制真实流验证——`turnSkipped` 全链在真实武将对局可达（机制面首个真实消费者验收面）
 
 ## Dependencies
 
@@ -106,3 +106,23 @@ operator 贴文（结构化 技能N 标签格式，与反间批先例同款）�
 3. **据守语义等价假设**（reviewer 记忆级非一手，仅 gate 线索不作依据）：风包「若如此做翻面」与 OL「然后翻面」疑为同语义两种表述（摸牌可选、摸了必翻）——若双源证实等价，OQ1 收敛为表述选择而非语义分叉（→**已销案 2026-09-17**：operator 贴文直接定案界版，非表述分叉而是版本+技能集分叉，见官方口径定案#1）
 
 复审放行记录：八个 load-bearing 机制 claim 逐条亲证全真（turnOver 原语 target 三源回退可翻他人/beginPlayerTurn 拦截/client 投影三件/dieAfter 锚带 identity/damageAfter 消费先例/authorizeTransform 单点/名册亲数 24 条零重名/排队谱系原文吻合）；F218 纪律形态获评 spec 层样板（摘要级显式标注+双源 gate=批1 首项+AC 不预写死）。
+
+## 批5a 实现记录（2026-09-17~18，三子提交，全仓 1332 绿+四包 typecheck 零错）
+
+**5a-1 据守**（`b3a86ed`，14 钉 8红→14绿+突变×2）：
+- 形态定案：据守**无 interaction 字段+无 trigger**——全池「装配头部单分诊」护栏（interaction 技 ≤1）共存面，双雄 `findInteractionSkill('optionalConfirm')` 不误分诊；出牌阶段误点 useSkill 经 `canTrigger(!def.trigger)=false` 安全拒绝。结束阶段窗=endDiscardPhase **显式驱动**（phaseStart/phaseEnd 自动链双门禁只放行 passive/locked+回合主，双雄 finishTurnSetup 分诊同形态）
+- **V2-D 同步前缀契约**（本批最大根因）：endDiscardPhase 存量未 await 调用方与同步断言依赖原同步推进语义——无据守技时**零 await 注入**（技能存在才进异步段），effects/e2e 回合推进族红相（相位 null/回合不推进）亲证根因后修
+- 发动=翻面置位（isTurnedOver=true，据守语义=翻至背面，非 turnOver toggle）+摸四（drawCards 单点管线）+强制弃牌窗（chooseFromRevealed，非法兜底首张=反间给牌同款），装备牌改走 useCard 装备链（同槽旧装入弃牌堆，equipAfter 全事件链）；放弃/超时/伪造 fail-closed（skillId 权威复检）；AI 三 provider 保守不发动（F034）
+- 护栏同步：名册 24→25 五处/f021+f026+f027+f036+newheroes/AI 编队价值表 caoren=4（AI 不发动=纯 4 血白板档）/client 纹章 BastionShieldGlyph（F019 双向完整性护栏抓漏即红，护栏工作正常实证）
+
+**5a-2 解围(a) 装备区牌当无懈**（`532260f`，9 钉+突变×2，client 零 diff）：接线全走既有单点零新规则面——①技能声明 playAs 无懈可击+cost zones:['equip'] → `deriveTransformOptions` filter 驱动自动注入无懈窗素材选项（**Game R2「当无懈」通道注释兑现**）；②`checkNullify` 资格双通道（真无懈在手 ∨ 转化轴可出+装备区非空——transformOptions 技级推导不查库存，素材空询问=空转一并门禁）；③`takeResponseCard` 素材区双查（手牌优先零扰动/装备区素材 authorizeTransform zones 精确轴授权+unequipCard 卸槽入堆=F032 批3 子块B 消耗模式同款）；④checkNullify asName 透传（转化应答 {cardId,asName}）；⑤askForNullify 入 withTransformOptions 单点。**确定性纪律**：四方手牌开局全量钉——随机牌堆可能发真无懈/装备污染资格断言（首版红相实证）。突变确证：砍资格通道恰红 6（通道依赖面全红，反/不问面绿）/砍素材轴恰红 3（消耗面红，资格面绿）
+
+**5a-3 解围(b) 翻回正面弃牌+移动场上牌**（9 钉+突变×2）：
+- 钩点=beginPlayerTurn 翻面拦截位（turnSkipped 后、nextTurn 前），**条件异步保同步前缀**（解围技+有手牌+hasJieweiMoveFace 才进异步段，f036-turnover-turnflow 族同步语义零扰动）
+- 窗链=确认→弃牌窗（v1 手牌域定案，强制，兜底首张）→源牌窗（deriveFieldCards 全场判定区+装备区平铺，消息带 owner/zone 列表=观星 listing 先例；**伪造/缺省不兜底**=移动跳过，与弃牌兜底的消耗语义显式分叉——移动语义必须显式选择，静默兜底任意场上牌属破坏性）→目的地窗（chooseTarget，allowSelfTarget=true，合法性=引擎 isValidMoveDestination 权威单点：存活+非原持有者+延时锦囊同名判定区门 canUseCard 同判/装备对应空槽）
+- V2-A fail-closed：源牌/目的地伪造或非法=移动跳过（弃牌代价保留，不循环重问）；v1 定案：装备移动仅落空槽（不做替换破坏语义）
+- 移动原语 moveFieldCard（验证先行+unequipCard 恰离区一次）+skillTriggered move 载荷（movedCardId/fromPlayer/toPlayer）
+- 突变确证：砍目的地验证恰红 2（全链+装备搬迁）/砍手牌门禁恰红 1（无手牌钉）
+- 测试坑记：延时锦囊置于真实回合将判定的角色判定区会在驱动中途被判定消费——AC-1 改用 move 事件钉+全生命周期断言（搬来的乐被 p1 下回合判定入堆=正确引擎行为）
+
+**测试清点**：f039-jushou 14 + f039-jiewei 9 + f039-jiewei-flipback 9 = 32 新钉；engine 721→753。批5b（大乔）/批5c（曹丕，含死亡清算侦察）待续。
