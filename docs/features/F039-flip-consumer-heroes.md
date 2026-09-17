@@ -8,7 +8,7 @@ created: 2026-09-16
 
 # F039: 武将池扩展批5——翻面消费者武将（曹仁·据守 / 曹丕·放逐行殇 / 大乔·国色流离）
 
-> Status: **批5a 终审放行**（2026-09-18 reviewer `@宪宪_review` 回执 000485：四重点亲核全真+独立复跑 round2 全绿+突变独立确证，零阻塞修单，一条非阻塞补钉建议随批5b；余 operator 目验）｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000397「继续下一步开发」（2026-09-16）+ F036 spec 非目标段「后续批」排队项
+> Status: **批5b 已实现待终审**（2026-09-18 双子提交 `9b8a178`国色 / `ad07097`流离 + 补钉 `2bdb2ed`，全仓 1349→1350 绿+四包 typecheck 零错；实现记录见文末；待 @宪宪_review 终审。批5a 已终审放行 000485，余 operator 目验）｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000397「继续下一步开发」（2026-09-16）+ F036 spec 非目标段「后续批」排队项
 
 ## Why
 
@@ -138,3 +138,13 @@ operator 贴文（结构化 技能N 标签格式，与反间批先例同款）�
 **flake 披露（非 F039 因果）**：全仓 round1 撞红 `f023-spectate`（`fetch failed: bad port`）——server 零 diff 因果不可能；隔离×2 绿/server 单包×2 绿/round2 绿 → **跨包连跑偶发**（1红/2轮），与 identity5.e2e 超时**不同签名**新家族素材 → pacing 排查债素材池（任务 000464）。
 
 **批5a 状态**：→**全链闭环**（双源 gate→三子提交实现→终审放行，余 operator 目验=1v1 选曹仁开局验据守翻面摸四+解围当无懈/翻回正面移牌）。**批5b 大乔 gate 已开**（终审放行+补钉建议随批捎带）。
+
+## 批5b 实现记录（2026-09-18，双子提交+补钉，全仓 1350 绿+四包 typecheck 零错）
+
+**5b-1 国色**（`9b8a178`，9 钉 5红→9绿+突变×2）：奇袭（F032 批3 active transform）同构复刻——转化虚拟牌经 resolve 的 asName 分支进 routeResolve（name=乐不思蜀）→ placeDelayedTrick + isKeeper 收口=**零新管线**（AC-3 端到端钉：素材离手、判定区落位、不入弃堆）。核心新增=**suit 精确轴三处同源**（color 红/黑二值表达不了单花色）：authorizeTransform 授权门（非方片 continue）/deriveTransformOptions 响应窗下行（零污染缺省不挂）/deriveSkillTransformAxes 声明通道+shared TransformOption/TransformAxis 双类型+client 两处镜像（activeTransformOptionOf/transformOptionOf——批2a「无轴不挂批注」误导 affordance 教训同源）。护栏同步：名册 25→26 九处六文件/AI 编队值 daqiao=5/client 纹章 TwinFanGlyph（F019 双向护栏抓漏即红实证=漏 dist 重建即红）。突变确证：A 砍 suit 门恒放行恰红 2（非方片拒绝钉）/B 断 keeper 恰红 1（消耗语义钉），方向性如实申报。
+
+**5b-2 流离**（`ad07097`，8 钉+突变×3）：**新交互面**（无现成转移钩子）——杀单目标结算头部（cardTargeted emit **前**）显式驱动 `tryLiuliRedirect`（据守同形态：技能声明零 trigger/零 interaction，装配单分诊共存面+误点 useSkill 安全拒）。**钩点位=头部单次调用结构性保证每杀每目标至多一转**；窗先定最终目标，cardTargeted 只发最终目标一次（雷击等 targeted 被动归新目标），cancel 对最终目标生效。窗链=确认（askForSkillConfirm，AI 三 provider 保守不发动=F034）→弃牌窗（v1 手牌域，强制，非法兜底首张=解围弃牌同款）→转移目标窗（chooseTarget；伪造/非法=转移跳过且弃牌代价保留=解围移动 fail-closed 同款 V2-A，与弃牌兜底的消耗语义显式分叉）。**候选集权威单点**=存活+非本人+非杀使用者+目标（大乔）攻击范围内+非本杀已指定目标（v1 定案防同杀双结算）+cannotBeTarget 修改器同判（空城族）。新增 Game.isRunning 公共只读 getter（effect 层窗链终局门禁面，status 本体仍私有）。突变确证 ×3（终审方法论=双向披露）：A 恒不发动恰红 4（窗链依赖面）/B 候选恒放行恰红 2（验证层独立价值=终审盲区方向）/C 砍确认门恰红 2（拒绝态+F034 保守钉）。**纪律披露**：5b-2 红相未严格先行（实现先于测试落码，单 session 流），以三向突变确证补检测器有效性证明。
+
+**终审非阻塞修单兑现**（`2bdb2ed`，补钉 1 钉+突变 D）：解围b judge 轴同名判定区门验证层独立钉——场景=窗开（兵粮对 p1 合法面存在）+玩家点选乐→p1=目的地门独立拦截，弃牌代价保留（与入口门禁挡窗严格可区分：弃牌已发生=窗确实开了）。突变 D 砍同名门恰红 1 钉=验证层独立价值锁定。坑记两笔：p1 判定区预置同名牌会被 p1 装配 handleDelayedTricks 判定消费（须装配后注入）；窗后 nextTurn 重装配再次判定消费（不钉末态）。
+
+**测试清点**：f039-guose 9 + f039-liuli 8 + flipback 补钉 1 = 18 新钉；engine 762→771。全仓 1350 绿（engine 771/client 333/server 246）+四包 typecheck 零错。**批5c（曹丕：放逐+行殇+颂威，含死亡清算侦察 OQ2 定案+pacing 债 000464 捎带）待续。**
