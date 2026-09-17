@@ -828,19 +828,42 @@ export class Game {
     if (!cardId) return undefined;
     const player = this.getPlayer(playerId);
     if (!player) return undefined;
-    const inHand = player.hand.find((c) => c.id === cardId);
-    if (!inHand) return undefined; // 轴1:伪造 id / 不在手
+    // F039 批5a-2 解围:素材区双查——手牌优先(原轴1语义零扰动),查无才查装备区
+    //(zones:['equip'] 限定技素材域;装备素材真名匹配不可达,走 asName 转化轴)。
+    // 两区查无=伪造 id,维持轴1 undefined 零副作用。
+    let material: Card | undefined = player.hand.find((c) => c.id === cardId);
+    let materialZone: 'hand' | 'equip' = 'hand';
+    if (!material) {
+      for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+        if (player.equipment[slot]?.id === cardId) {
+          material = player.equipment[slot];
+          materialZone = 'equip';
+          break;
+        }
+      }
+      if (!material) return undefined; // 轴1:伪造 id / 手牌装备区皆无
+    }
     let consumed: Card | undefined;
-    if (cardMatchesResponseFilter(inHand, filter)) {
+    if (cardMatchesResponseFilter(material, filter)) {
       // 轴2 真名通过 → 原路零扰动(asName 存在也被忽略,真名优先)
-      const removed = this.discardCards(playerId, [cardId]);
-      consumed = removed.length > 0 ? removed[0] : undefined;
+      if (materialZone === 'hand') {
+        const removed = this.discardCards(playerId, [cardId]);
+        consumed = removed.length > 0 ? removed[0] : undefined;
+      } else {
+        // F032 批3 子块B 同款装备卸槽消耗(恰离区一次,槽位置空,cardPile 落账)
+        consumed = this.unequipCard(player, cardId);
+      }
     } else {
       // 轴2 未过 → F032 批2 转化通道:无 asName 或授权不成立=无效按放弃
       if (!asName) return undefined;
-      consumed = this.authorizeTransform(player, inHand, asName);
+      consumed = this.authorizeTransform(player, material, asName, materialZone);
       if (!consumed) return undefined;
-      this.discardCards(playerId, [cardId]); // 素材离手入堆(消耗真名素材)
+      if (materialZone === 'hand') {
+        this.discardCards(playerId, [cardId]); // 素材离手入堆(消耗真名素材)
+      } else {
+        const unequipped = this.unequipCard(player, cardId);
+        if (unequipped) this.cardPile.discardOne(unequipped); // 装备素材卸槽入堆
+      }
     }
     // F021 克己轴:决斗/南蛮「打出一张杀」权威单点(takeResponseCard types:['slash']
     // 三处调用全走此通道,V2-F 校验通过=真打出),与 slashUsedThisTurn(使用轴,

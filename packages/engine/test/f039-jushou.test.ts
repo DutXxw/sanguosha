@@ -71,14 +71,14 @@ async function driveToEndPhase(game: Game): Promise<void> {
 }
 
 describe('F039 批5a-1 AC-1:注册+护栏', async () => {
-  it('caoren:魏/4血/男/据守单技/无 interaction 字段(装配单分诊护栏共存面)/无 trigger(useSkill 误点安全)', async () => {
+  it('caoren:魏/4血/男/据守无 interaction 字段(装配单分诊护栏共存面)/无 trigger(useSkill 误点安全)', async () => {
     const hero = getHeroById('caoren');
     expect(hero).toBeDefined();
     expect(hero!.name).toBe('曹仁');
     expect(hero!.faction).toBe('wei');
     expect(hero!.maxHp).toBe(4);
     expect(hero!.gender).toBe('male');
-    expect(hero!.skills).toHaveLength(1);
+    expect(hero!.skills).toHaveLength(2); // 5a-2 解围入池(转化轴声明),据守+解围
     const jushou = hero!.skills[0];
     expect(jushou.id).toBe('jushou');
     expect(jushou.name).toBe('据守');

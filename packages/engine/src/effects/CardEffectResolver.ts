@@ -277,15 +277,25 @@ export class CardEffectResolver {
 
     for (const player of alivePlayers) {
       if (skipId !== null && player.id === skipId) continue;
-      if (player.hand.findIndex((c) => c.name === '无懈可击') === -1) continue;
+      // F039 批5a-2 解围:资格双通道——真无懈在手 ∨ 转化轴可出无懈(filter 驱动
+      // deriveTransformOptions 单源=「当无懈」技自动获得窗资格,R2 注释兑现)。
+      // transformOptions 是技级推导不查素材库存,装备区空时询问=空转,一并门禁。
+      const canByHand = player.hand.some((c) => c.name === '无懈可击');
+      const canByTransform =
+        !canByHand &&
+        this.game.deriveTransformOptions(player.id, { types: ['nullify'] }).length > 0 &&
+        Object.values(player.equipment).some(Boolean);
+      if (!canByHand && !canByTransform) continue;
 
       const target = targets.length > 0 ? targets[0] : source;
       const response = await this.responseManager.askForNullify(player, this.game, target, source, judgeCtx);
 
       if (response.type === 'nullify' && response.card) {
         // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
-        // (拿闪冒充无懈)不再通过;失败=没出无懈,继续询问下家
-        const removed = this.game.takeResponseCard(player.id, response.card!.id, { types: ['nullify'] });
+        // (拿闪冒充无懈)不再通过;失败=没出无懈,继续询问下家。
+        // F039 批5a-2:asName 透传(转化应答 {cardId, asName})——授权校验收口在
+        // takeResponseCard(authorizeTransform zones 轴),伪造无效应答=没出无懈
+        const removed = this.game.takeResponseCard(player.id, response.card!.id, { types: ['nullify'] }, response.asName);
         if (removed === undefined) continue;
 
         this.game.getEventBus().emit('cardResolved', {

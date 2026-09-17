@@ -324,7 +324,9 @@ export class ResponseManager {
       cardFilter: { types: ['nullify'] },
       timeout: 30,
     };
-    return this.provider.askForResponse(prompt, player, game);
+    // F039 批5a-2 解围:入 withTransformOptions 单点——「当无懈」技(解围)自动获得
+    // 窗素材选项(filter 驱动分诊,R2 注释兑现;无转化技窗=空集零污染,形状零变化)
+    return this.provider.askForResponse(this.withTransformOptions(prompt, player, game), player, game);
   }
 
   /**

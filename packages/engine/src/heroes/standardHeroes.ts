@@ -715,6 +715,18 @@ const caoren: HeroDefinition = {
       type: 'active',
       effect: [],
     },
+    {
+      id: 'jiewei',
+      name: '解围',
+      description: '你可以将装备区里的牌当【无懈可击】使用。当你从背面翻至正面时，你可以弃置一张牌，然后移动场上一张牌。',
+      type: 'passive',
+      // 转化轴声明(5a-2):装备区任意牌当【无懈可击】——playAs+cost zones:['equip']
+      // 双声明=deriveTransformOptions 自动获得无懈窗素材选项(filter 驱动,Game R2
+      // 「当无懈」通道注释兑现)+authorizeTransform zones 精确轴授权(materialZone
+      // 位置声明判)。移动场上牌(5a-3)非 DSL 可表达,handler 随批另行落地。
+      effect: [{ type: 'playAs', asNames: ['无懈可击'] }],
+      cost: [{ type: 'playCard', zones: ['equip'] }],
+    },
   ],
 };
 
