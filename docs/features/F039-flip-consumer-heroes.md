@@ -8,7 +8,7 @@ created: 2026-09-16
 
 # F039: 武将池扩展批5——翻面消费者武将（曹仁·据守 / 曹丕·放逐行殇 / 大乔·国色流离）
 
-> Status: **批5c 实现中**（2026-09-21 operator 000512「继续下一步开发」gate 解除；批5b 终审放行 000492 全链闭环在案，余 operator 目验。批5c 定案见「定案五条」#6-#8：OQ2 死亡清算侦察定案=三区全夺+killPlayer 同步拦截窗；驱动面=行殇 killPlayer 显式拦截/放逐 damageAfter 标准被动/颂威 performJudge 显式驱动——回归红先绿后（终审注记#2））｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000397「继续下一步开发」（2026-09-16）+ F036 spec 非目标段「后续批」排队项
+> Status: **批5c 已实现待终审**（2026-09-21 单子提交 `443916e`：放逐+行殇+颂威三驱动面三分，26→27 将，全仓 1373 绿+四包 typecheck 零错，23 新钉红先绿后+突变×3 双向申报；实现记录见文末。待 @宪宪_review 终审。批5a/5b 均已终审放行，三将余 operator 目验）｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000397「继续下一步开发」（2026-09-16）+ F036 spec 非目标段「后续批」排队项
 
 ## Why
 
@@ -165,3 +165,19 @@ operator 贴文（结构化 技能N 标签格式，与反间批先例同款）�
 **两条非阻塞注记**：①**转移目标重复接杀角落**——方天画戟多目标+双流离持有者时 `slashTargetIds` 为原始指定快照，A 转给 X 后 B 的候选仍可含 X（X 接两次杀）；v1 定案+OQ 框架内，知悉级不构成修单；②5b-2 红相未严格先行已主动披露+三向突变补证+spec 入档，reviewer 独立抽验确认检测器实际有效（A/B 均红如申报）不构成退回事由，但**批5c 请回归红先绿后纪律**（家规测试面映射）。
 
 **批5b 状态**：→**全链闭环**（双源 gate→双子提交+补钉→终审放行，余 operator 目验）。**批5c 曹丕 gate 已开**（放逐+行殇+颂威+死亡清算侦察 OQ2 定案+pacing 债 000464 捎带；红先绿后回归）。
+
+## 批5c 实现记录（2026-09-21，单子提交，全仓 1373 绿+四包 typecheck 零错）
+
+**5c 侦察定案（OQ2，首项）**：killPlayer（`Game.ts:1380`，唯一死亡出口）内 dieAfter emit（:1393）时死者三区牌均在身（清算 :1395 起）——**现成拦截窗存在无需挪序**（复审补强#1 销案）。「所有牌」定案=手牌+装备区+判定区全部夺入曹丕**手牌**（获得≠装备）。
+
+**放逐**（handler 注册，节命 `xunyu.ts:117-166` 同构）：damageAfter V2-H holder 过滤既有族零 SkillResolver 改动（被打者本人=曹丕）；单窗单发（贴文无「每当」，异于节命逐点循环）；X=maxHp-hp handler 时点快照；翻面=turnOver toggle 同构（已翻面目标再翻=翻回）；chooseTarget 复合窗（allowSelfTarget 省略=目标限其他角色），放弃/缺省/多应答/死人/自己/伪造 id 全 fail-closed（V2-A）。**测试坑记**：identity-5 主公 +1 maxHp（曹操先例）——X 断言用 `p0.maxHp` 动态锚定，不硬编码 3。
+
+**行殇**（killPlayer 显式拦截，据守同形态）：dieAfter 未挂 triggerSkills 挂载清单+killPlayer 不 drain 异步链=事件路由存在清算竞态（Explore 测绘实证），显式驱动为唯一安全形。夺取三区→清死者区→optionalConfirm 窗→确认入持有者手牌/skillId 权威复检 fail-closed 照常入堆（放弃与伪造同分支）。死亡夺牌不发 equipLost（:888 死亡纪律同款）。**V2-D 亲证再+1**：初版无条件 `await this.doXingshangWindow(...)` 被 AC-5 同步前缀钉当场抓红（await 表达式本身即微任务边界，即使被调函数零内部 await）——修=**同步预查持有人存在才进异步段**（据守 endDiscardPhase 正形同款）；有行殇局条件异步+enterDyingState 调用点改 await（唯一非 test 调用点，亲证）。**坑记**：identity-5 随机身份下主公杀忠臣惩罚会弃光凶手含刚夺的牌（官方正确行为）——夺牌场景测试用内奸身份隔离奖惩分支。
+
+**颂威**（performJudge 显式驱动）：zhu 技 triggerSkills 被手动技门禁跳过（:1931）=事件路由不可达（Explore 测绘实证），显式驱动为唯一路径且零 SkillResolver diff（无需 judgeAfter anyTarget 逃生舱）。门禁五轴：持有者存活≠判定者/判定者存活/判定者 p.faction=wei/最终生效牌黑色（spade|club=matchesJudgeColor 口径，鬼道替换已在 settleSuccess 前收敛）/终局门。**决策权=判定者**（「其可以令你摸一张牌」）——optionalConfirm 问判定者，窗协议不含归属校验（发动应答=useSkill skillId Socket 通用分支只校验窗匹配，client 按 promptQueue[0].type 通用渲染）=零协议/client diff 实证；AI 判定者 default 早退不授予（F034）。主公技身份门 v1 不做（护驾/救援/黄天池现状，OQ5 v2 另批）。
+
+**护栏同步**：名册 26→27（length 断言 7 处+Set 唯一性断言 4 处=**两形态十一定**，批5b 的「九处」实勘含 Set 形态漏计——本批补记）/AI 编队值 caopi=5/client 纹章 ImperialCrownGlyph（文帝冕冠，fill=currentColor 纪律）。
+
+**测试清点**：f039-xingshang 8 + f039-fangzhu 7 + f039-songwei 8 = 23 新钉；**红先绿后严格执行**（终审注记#2 兑现）：14 红→23 绿，红相构成逐条与文件头预注一致（9 绿=负向钉红相预期内）。突变确证 ×3（方向性如实申报）：A 行殇恒拒恰红 4（全链依赖面）/B 放逐砍翻面+砍摸牌恰红 2（全链+X 快照）/C **颂威黑色门恒放行恰红 1**（红牌负向钉——终审要求的盲区向，验证层独立拦截有钉锁定）。全仓 **1373 绿**（engine 794/client 333/server 246，一次全绿零 flake）+四包 typecheck 零错。
+
+**F039 批5 状态**：三将全部落地（27 将=24+曹仁界+大乔+曹丕）。**AC-c 达成待终审**（送审 @宪宪_review）；余 operator 目验三将。
