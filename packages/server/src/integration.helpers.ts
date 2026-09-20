@@ -17,6 +17,34 @@ import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
 export const CONNECT_TIMEOUT_MS = 10_000;
 export const EVENT_TIMEOUT_MS = 10_000;
 
+/**
+ * pacing 排查债(任务 000464)诊断插桩——stage 级耗时观测面。
+ *
+ * Why:家族红相(identity5 方向A game:state 10s 超时/f023 fetch bad port)只在全仓
+ * 并行负载下现形,隔离复跑恒绿——健康跑时无法取证。本插桩让「下一次自然红」自带
+ * 取证:①单次等待 >2s 即 console.warn 慢事件行(vitest 输出可见);②全程记录在
+ * WAIT_LOG,失败现场调 dumpWaitLog() 吐完整 stage 时间分布。
+ * 零行为变更:不改超时/不改事件语义;阈值告警不影响判定。
+ */
+const SLOW_EVENT_WARN_MS = 2_000;
+
+interface WaitRecord {
+  event: string;
+  socketId: string;
+  ms: number;
+  at: string;
+}
+
+const WAIT_LOG: WaitRecord[] = [];
+
+export function dumpWaitLog(tag = 'pacing'): void {
+  for (const r of WAIT_LOG) {
+    // eslint-disable-next-line no-console
+    console.warn(`[waitlog:${tag}] ${r.at} ${r.socketId} ${r.event} ${r.ms}ms`);
+  }
+  WAIT_LOG.length = 0;
+}
+
 /** 建连并注册进 registry（测试文件 afterAll 统一断连），超时/连接错误即 reject */
 export function connectClient(url: string, registry: ClientSocket[]): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
@@ -44,10 +72,25 @@ export function waitFor(
   timeoutMs: number = EVENT_TIMEOUT_MS,
 ): Promise<Record<string, any>> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timeout waiting "${event}"`)), timeoutMs);
+    const started = Date.now();
+    const timer = setTimeout(() => {
+      recordWait(socket, event, Date.now() - started);
+      reject(new Error(`timeout waiting "${event}"`));
+    }, timeoutMs);
     socket.once(event, (data: Record<string, any>) => {
       clearTimeout(timer);
+      recordWait(socket, event, Date.now() - started);
       resolve(data ?? {});
     });
   });
+}
+
+/** 单次等待落账:>2s 即慢事件告警(自然红取证面),全部记录入 WAIT_LOG 供 dump */
+function recordWait(socket: ClientSocket, event: string, ms: number): void {
+  const transport = (socket.io?.engine?.transport?.name as string) ?? 'unknown';
+  WAIT_LOG.push({ event, socketId: transport, ms, at: new Date().toISOString().slice(11, 23) });
+  if (ms > SLOW_EVENT_WARN_MS) {
+    // eslint-disable-next-line no-console
+    console.warn(`[pacing:slow-wait] ${socket.id ?? '?'} "${event}" ${transport} 耗时 ${ms}ms(阈值 ${SLOW_EVENT_WARN_MS}ms)`);
+  }
 }
