@@ -69,8 +69,8 @@ describe('F039 批5b-1 AC-1:大乔入池+国色声明形态', () => {
   });
 
   it('护栏:标准池 25→26 转正(F039 批5b 大乔入池)', () => {
-    expect(STANDARD_HEROES.length).toBe(26);
-    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(26);
+    expect(STANDARD_HEROES.length).toBe(27);
+    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(27);
   });
 });
 

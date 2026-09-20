@@ -191,6 +191,15 @@ const TwinFanGlyph: React.FC = () => (
   </>
 );
 
+/** F039 批5c:曹丕——冕冠(魏文帝三峰冕冠+冠带,行殇收牌之主;主题化纪律 fill=currentColor) */
+const ImperialCrownGlyph: React.FC = () => (
+  <>
+    <path d="M10 32 L13 14 L19 26 L24 10 L29 26 L35 14 L38 32 Z" />
+    <rect x="10" y="34" width="28" height="4" />
+    <rect x="12" y="40" width="24" height="3" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -207,6 +216,7 @@ export const HERO_ART: Record<string, React.FC> = {
   xiahoudun: ShieldEyeGlyph, // 盲夏侯独目盾
   guojia: PouchGlyph, // 遗计锦囊
   caoren: BastionShieldGlyph, // 据守城盾(F039 批5a)
+  caopi: ImperialCrownGlyph, // 文帝冕冠(F039 批5c)
   // === 吴 ===
   sunquan: SealGlyph, // 传国玉玺
   zhouyu: ZhouYuCrest, // 赤壁火

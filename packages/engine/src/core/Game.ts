@@ -11,6 +11,7 @@ import { registerDimengHandler } from '../skills/dimeng.js';
 import { registerFanjianHandler } from '../skills/fanjian.js';
 import { registerLianhuanHandler, nirvanaAvailable, NIRVANA_SKILL_ID } from '../skills/lianhuan.js';
 import { registerXunyuHandlers } from '../skills/xunyu.js';
+import { registerCaopiHandlers } from '../skills/caopi.js';
 import { ONCE_PER_TURN_KEY, markOncePerGame } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
@@ -127,6 +128,9 @@ export class Game {
     // (无懈窗/横置/入堆继承),声明式 playAs 通道为通知面不落效果,自定义注册
     registerLianhuanHandler(this.skillResolver);
     registerXunyuHandlers(this.skillResolver);
+
+    // F039 批5c:曹丕放逐——damageAfter 标准被动路由(节命同构,handler 注册面)
+    registerCaopiHandlers(this.skillResolver);
 
     this.eventBus.on('damageAfter', (event) => {
       this.triggerSkills(event);
@@ -1377,7 +1381,7 @@ export class Game {
     return true;
   }
 
-  killPlayer(playerId: string, killerId?: string): void {
+  async killPlayer(playerId: string, killerId?: string): Promise<void> {
     const player = this.getPlayer(playerId);
     if (!player) return;
 
@@ -1391,6 +1395,17 @@ export class Game {
     // killPlayer 是唯一死亡出口(KOF 换将同经此),附载即全出口覆盖;
     // 呈现门禁(KOF/1v1 不呈现)在 client 层,引擎只保数据完整性。
     this.eventBus.emit('dieAfter', { player: playerId, killer: killerId, identity: player.identity });
+
+    // F039 批5c:行殇——dieAfter 后、清牌前同步拦截(OQ2 定案#6:emit 时三区牌均在
+    // 身,现成拦截窗)。V2-D 同步前缀契约(据守 endDiscardPhase 同款):**同步预查持有
+    // 人存在才进异步段**——无行殇局零 await 注入(await 表达式本身即微任务边界),
+    // 原同步清算路径逐字保持;唯一非 test 调用点 enterDyingState 已随本批改 await。
+    if (
+      this.status === 'running' &&
+      this.getAlivePlayers().some((p) => p.id !== playerId && !!this.findHeroSkill(p, 'xingshang'))
+    ) {
+      await this.doXingshangWindow(player);
+    }
 
     this.discardCards(playerId, player.hand.map((c) => c.id));
 
@@ -1437,6 +1452,49 @@ export class Game {
     }
 
     this.checkVictory();
+  }
+
+  /**
+   * F039 批5c:行殇——死者三区牌(手牌+装备区+判定区,OQ2 定案=官方通行口径)夺入
+   * 行殇持有者手牌。dieAfter emit 后、清牌前同步拦截(此时三区牌均在身);放弃/超时/
+   * 终局=照常入堆(消耗语义,V2-A 纵深:skillId 权威复检)。死亡夺牌不发 equipLost
+   * (死亡时点不再发动技能=:888 死亡纪律同款)。KOF 换将阵亡同经 killPlayer=可夺
+   * (v1 定案:官方换将制收牌技先例)。
+   * V2-D 同步前缀契约:无持有者/死者本人即持有者=零 await 注入,同步清算路径零扰动。
+   */
+  private async doXingshangWindow(dead: Player): Promise<void> {
+    const holder = this.getAlivePlayers().find(
+      (p) => p.id !== dead.id && !!this.findHeroSkill(p, 'xingshang'),
+    );
+    if (!holder) return;
+
+    // 夺取三区(先离区再询问——放弃时统一入堆,避免与后续清牌双重处理)
+    const seized: Card[] = [...dead.hand];
+    for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+      const eq = dead.equipment[slot];
+      if (eq) seized.push(eq);
+    }
+    seized.push(...dead.judgeCards);
+    dead.hand = [];
+    dead.equipment = {};
+    dead.judgeCards = [];
+
+    const resp = await this.responseManager.askForSkillConfirm(holder, this, {
+      skillId: 'xingshang',
+      skillName: '行殇',
+      hint: `（确认后获得 ${dead.name} 的所有牌，共 ${seized.length} 张；放弃则照常置入弃牌堆）`,
+    });
+    if (this.status !== 'running' || resp.skillId !== 'xingshang') {
+      this.cardPile.discard(seized);
+      return;
+    }
+    holder.hand.push(...seized);
+    this.eventBus.emit('skillTriggered', {
+      skillId: 'xingshang',
+      skillName: '行殇',
+      player: holder.id,
+      data: { deadId: dead.id, deadName: dead.name, count: seized.length },
+    });
   }
 
   /**
@@ -1724,6 +1782,10 @@ export class Game {
       judgeCard,
       success,
     });
+    // F039 批5c:颂威——judgeAfter 后显式驱动(定案#8:zhu 技 triggerSkills 跳过 :1931,
+    // 事件路由不可达)。黑色=最终生效牌口径(鬼道替换已在上方 settleSuccess 前收敛);
+    // 零颂威局纯同步门=零 await 注入(performJudge 本身异步链,无同步前缀风险)。
+    await this.doSongweiWindow(opts.ownerId, judgeCard);
     // 天妒(gainJudgeCard,同步 resolve)获得判定牌则免入堆;F036 批4b:双雄获牌
     // 改道(gainTo)=生效后入手(单点收尾,天妒 gained 优先互斥防双获/防双入弃堆);
     // 其余判定牌入弃牌堆
@@ -1736,6 +1798,42 @@ export class Game {
       }
     }
     return { judgeCard, success };
+  }
+
+  /**
+   * F039 批5c:颂威——其他魏势力角色黑色判定牌生效后,判定者可令曹丕摸一张牌。
+   * performJudge 显式驱动(zhu 技 triggerSkills 跳过 :1931,定案#8)。门禁五轴:
+   * 持有者存活≠判定者/判定者存活/判定者势力魏(p.faction)/最终生效牌黑色(spade|club
+   * =matchesJudgeColor 口径)/终局门。决策权=判定者(「其可以令你摸一张牌」),
+   * optionalConfirm 问判定者——窗协议不含归属校验(client 按 promptQueue[0].type
+   * 通用渲染),AI 三 provider default 早退=不授予(F034)。主公技身份门 v1 不做
+   * (护驾/救援/黄天池现状均不消费 isLord,OQ5=v2 另批)。
+   */
+  private async doSongweiWindow(ownerId: string, judgeCard: Card): Promise<void> {
+    if (this.status !== 'running') return;
+    const holder = this.getAlivePlayers().find(
+      (p) => p.id !== ownerId && !!this.findHeroSkill(p, 'songwei'),
+    );
+    if (!holder) return;
+    const owner = this.getPlayer(ownerId);
+    if (!owner || owner.isDead) return;
+    if (owner.faction !== 'wei') return;
+    if (judgeCard.suit !== 'spade' && judgeCard.suit !== 'club') return;
+
+    const resp = await this.responseManager.askForSkillConfirm(owner, this, {
+      skillId: 'songwei',
+      skillName: '颂威',
+      hint: `（确认后 ${holder.name} 摸一张牌；放弃则不授予）`,
+    });
+    if (this.status !== 'running' || resp.skillId !== 'songwei') return;
+    this.drawCards(holder.id, 1);
+    this.eventBus.emit('skillTriggered', {
+      skillId: 'songwei',
+      skillName: '颂威',
+      player: holder.id,
+      target: owner.id,
+      data: { grantedBy: owner.id, judgeCardId: judgeCard.id, judgeCardName: judgeCard.name },
+    });
   }
 
   /**
@@ -1773,7 +1871,7 @@ export class Game {
         if (damageInfo) {
           this.eventBus.emit('damageAfter', { ...damageInfo });
         }
-        this.killPlayer(playerId, killerId);
+        await this.killPlayer(playerId, killerId);
         return true;
       }
     }

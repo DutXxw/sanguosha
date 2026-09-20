@@ -763,6 +763,45 @@ const daqiao: HeroDefinition = {
   ],
 };
 
+// F039 批5c(2026-09-21):曹丕——operator 000475 一手贴文(定案#4 scope 扩=放逐+行殇+颂威)。
+// 三技驱动面三分(spec 定案#6/#7/#8):放逐=damageAfter 标准被动路由(handler 注册,节命同构);
+// 行殇=killPlayer 显式拦截(dieAfter 后清牌前,零 trigger=误点 useSkill canTrigger 安全拒,
+// dieAfter 不在 triggerSkills 挂载清单=零双发面);颂威=zhu 技 triggerSkills 跳过(:1931)
+// →performJudge 显式驱动(零 trigger 同理),主公技身份门 v1 不做(池现状,OQ5)。
+const caopi: HeroDefinition = {
+  id: 'caopi',
+  name: '曹丕',
+  faction: 'wei',
+  maxHp: 3,
+  gender: 'male',
+  isLord: true,
+  skills: [
+    {
+      id: 'fangzhu',
+      name: '放逐',
+      description: '当你受到伤害后，你可以令一名其他角色翻面，并令其摸X张牌（X为你已损失体力值）。',
+      type: 'passive',
+      trigger: 'damageAfter',
+      effect: [], // handler 注册(skills/caopi.ts,节命同构)
+    },
+    {
+      // 行殇:零 trigger/零 effect/零 interaction——killPlayer 同步拦截窗(Game.doXingshangWindow)
+      id: 'xingshang',
+      name: '行殇',
+      description: '当其他角色死亡时，你可以获得其所有牌。',
+      type: 'passive',
+    },
+    {
+      // 颂威:零 trigger/零 effect/零 interaction——performJudge 显式驱动(Game.doSongweiWindow),
+      // 决策权=判定者(其可令你摸一张牌),optionalConfirm 问判定者窗
+      id: 'songwei',
+      name: '颂威',
+      description: '主公技，当其他魏势力角色的黑色判定牌生效后，其可以令你摸一张牌。',
+      type: 'zhu',
+    },
+  ],
+};
+
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
@@ -790,6 +829,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   yanliangwenchou,
   caoren,
   daqiao,
+  caopi,
 ];
 
 export function getHeroById(id: string): HeroDefinition | undefined {
