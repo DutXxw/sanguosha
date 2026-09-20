@@ -68,7 +68,7 @@ describe('F039 批5b-1 AC-1:大乔入池+国色声明形态', () => {
     expect(cost?.filter).toEqual({ suit: 'diamond' }); // operator 贴文定案=方片牌(压过摘要级「红色牌」)
   });
 
-  it('护栏:标准池 25→26 转正(F039 批5b 大乔入池)', () => {
+  it('护栏:标准池 26→27 转正(F039 批5c 曹丕入池)', () => {
     expect(STANDARD_HEROES.length).toBe(27);
     expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(27);
   });
