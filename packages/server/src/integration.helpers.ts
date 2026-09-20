@@ -45,11 +45,41 @@ export function dumpWaitLog(tag = 'pacing'): void {
   WAIT_LOG.length = 0;
 }
 
+/**
+ * pacing 家族债(任务 000464)收口——询问窗自动弃权应答器。
+ *
+ * 红相根因(2026-09-21 自然复现取证,并行组合 load-round3):identity5 方向A 主公
+ * 随机抽中双雄类 optionalConfirm 技武将 → 开局装配 finishTurnSetup 弹「你可以」
+ * 确认窗 → SocketResponseProvider 按 prompt.timeout=30s 挂起等 client 应答 →
+ * 测试 client 无应答者 → game:state 广播推迟到装配完成(观测 10044ms)→
+ * waitFor 预算(10s)先到判红。stage 断流形态:turn:shuangxiongConfirm +3ms →
+ * start:resolved +10044ms,预注册判读表「provider 询问窗未归(装配真等待面)」
+ * 精确命中。红不红=主公位抽将概率(dealHeroChoices(3) 取首候选),与机器负载无关
+ * ——负载轮的红只是样本量累积。
+ *
+ * 修法:client 侧窄白名单自动弃权。game:prompt 到达且 type ∈ 白名单 → 立即回
+ * game:action{type:'pass'}。语义合法:两类窗均为官方「你可以」可选技,pass=放弃=
+ * 零副作用(F034 保守纪律;引擎对放弃/超时/非法应答同路径 fail-closed 收口,
+ * SocketResponseProvider pass 分支 + handleAction hasPending 门既有)。
+ * 窄白名单纪律:只应答两类已证同族窗——观星(viewTopRearrange)与双雄族
+ * (optionalConfirm)同构同险(主公位抽中即同款装配挂起);其余窗型(discard/
+ * chooseTarget/respondCard/chooseFromRevealed...)不碰,未来显式应答测试不受
+ * 自动应答竞态影响(现仓 game:prompt 显式断言全在 offline drainEvents 形态,
+ * 不走 socket,零撞车已勘)。
+ * 先听后发:监听在 socket 构造期注册,先于任何 emit,无事件已逝竞态。
+ */
+const AUTO_DECLINE_PROMPT_TYPES = new Set(['optionalConfirm', 'viewTopRearrange']);
+
 /** 建连并注册进 registry（测试文件 afterAll 统一断连），超时/连接错误即 reject */
 export function connectClient(url: string, registry: ClientSocket[]): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const c = ioClient(url, { transports: ['websocket'], reconnection: false });
     registry.push(c);
+    c.on('game:prompt', (prompt: { type?: string }) => {
+      if (prompt?.type && AUTO_DECLINE_PROMPT_TYPES.has(prompt.type)) {
+        c.emit('game:action', { type: 'pass' });
+      }
+    });
     const timer = setTimeout(() => reject(new Error('connect timeout')), CONNECT_TIMEOUT_MS);
     c.on('connect', () => {
       clearTimeout(timer);
