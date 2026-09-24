@@ -409,11 +409,17 @@ export class ResponseManager {
   async askForSkillConfirm(
     player: Player,
     game: Game,
-    opts: { skillId: string; skillName: string; hint?: string },
+    opts: { skillId: string; skillName: string; hint?: string; granteeName?: string },
   ): Promise<CardResponse> {
+    // F039 攒批(终审注记#1):granteeName=技主(授予方)——决策者≠技主的窗(颂威:
+    // 问判定者「是否令曹丕发动」),文案授予方显形;缺省保持「是否发动」原形态
+    // (问者=技主,guose/liuli/据守/双雄/涅槃/节命全族不受扰)。
+    const message = opts.granteeName
+      ? `${player.name} 是否令 ${opts.granteeName} 发动【${opts.skillName}】？${opts.hint ?? ''}`
+      : `${player.name} 是否发动【${opts.skillName}】？${opts.hint ?? '（放弃则正常摸牌）'}`;
     const prompt: GamePrompt = {
       type: 'optionalConfirm',
-      message: `${player.name} 是否发动【${opts.skillName}】？${opts.hint ?? '（放弃则正常摸牌）'}`,
+      message,
       skillOptions: [{ skillId: opts.skillId, skillName: opts.skillName }],
       timeout: 30,
     };

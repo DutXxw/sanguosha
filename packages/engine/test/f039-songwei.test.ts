@@ -22,13 +22,13 @@ interface SongweiScript {
 }
 
 function makeProvider(script: SongweiScript) {
-  const prompts: Array<{ playerId: string; type?: string; songweiConfirm: boolean }> = [];
+  const prompts: Array<{ playerId: string; type?: string; songweiConfirm: boolean; message?: string }> = [];
   const provider = {
     askForResponse: async (prompt: GamePrompt, player: Player) => {
       const isSongwei =
         prompt.type === 'optionalConfirm' &&
         (prompt.skillOptions ?? []).some((s) => s.skillId === 'songwei');
-      prompts.push({ playerId: player.id, type: prompt.type, songweiConfirm: isSongwei });
+      prompts.push({ playerId: player.id, type: prompt.type, songweiConfirm: isSongwei, message: prompt.message });
       if (isSongwei) {
         return script.grant
           ? { playerId: player.id, type: 'none' as const, skillId: 'songwei' }
@@ -47,7 +47,7 @@ async function makeGame(script: SongweiScript, opts: { noProvider?: boolean } = 
     { id: 'p2', name: '孙权方', heroId: 'sunquan', faction: 'wu' },
   ];
   const game = new Game({ players, mode: 'identity-5' });
-  let prompts: Array<{ playerId: string; type?: string; songweiConfirm: boolean }> = [];
+  let prompts: Array<{ playerId: string; type?: string; songweiConfirm: boolean; message?: string }> = [];
   if (!opts.noProvider) {
     const made = makeProvider(script);
     prompts = made.prompts;
@@ -151,5 +151,19 @@ describe('F039 批5c AC-8:AI 保守(F034 optionalConfirm default 早退)', () =>
     supplyJudgeCard(game, makeCard('jb5', '杀', 'basic', 'spade', 7));
     await judgeFor(game, 'p1');
     expect(game.getPlayer('p0')!.hand).toHaveLength(0);
+  });
+});
+
+// F039 攒批(终审注记#1):窗文案授予方化——决策权在判定者,技属于曹丕,文案应为
+// 「判定者 是否令 曹丕 发动【颂威】」而非主语错位的「判定者 是否发动【颂威】」
+// (判定者不是发动方,是授予方)。
+describe('F039 攒批 AC-9:颂威窗文案授予方化(判定者≠技主)', () => {
+  it('窗文案含「是否令」+技主名(曹丕),非「是否发动」主语错位形态', async () => {
+    const { game, prompts } = await makeGame({ grant: true });
+    supplyJudgeCard(game, makeCard('jb9', '杀', 'basic', 'spade', 7));
+    await judgeFor(game, 'p1');
+    const msg = prompts.find((p) => p.songweiConfirm)?.message ?? '';
+    expect(msg).toContain('是否令'); // RED:当前=「是否发动」(主语错位)
+    expect(msg).toContain('曹丕'); // 技主名在窗文案中(授予方显形)
   });
 });

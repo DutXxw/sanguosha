@@ -1824,6 +1824,7 @@ export class Game {
       skillId: 'songwei',
       skillName: '颂威',
       hint: `（确认后 ${holder.name} 摸一张牌；放弃则不授予）`,
+      granteeName: holder.name, // 攒批注记#1:技主显形——「是否令曹丕发动」而非「是否发动」
     });
     if (this.status !== 'running' || resp.skillId !== 'songwei') return;
     this.drawCards(holder.id, 1);
