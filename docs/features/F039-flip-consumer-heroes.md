@@ -200,3 +200,5 @@ operator 贴文（结构化 技能N 标签格式，与反间批先例同款）�
 
 - **注记#1 颂威窗文案授予方化**：askForSkillConfirm 增可选 `granteeName`（技主显形），doSongweiWindow 传入 holder.name——判定者窗文案由主语错位的「X 是否发动【颂威】」改为「X 是否令 曹丕 发动【颂威】」；缺省形态不变（guose/liuli/据守/双雄/涅槃/节命全族=问者即技主，零受扰）。红先绿后 AC-9 钉窗文案（f039-songwei 9 用例）。client 零 diff（通用 prompt.message 渲染既有）。
 - **注记#2 declinePrompt 窗弃权分语义**（server 面批，承载于 F039 攒批 commit）：`pass`=回合「过」专责；新 `declinePrompt`=窗弃权专责——provider 窗内归一化为 pass 应答（四窗型分支零改，老 client 向后兼容），GameRoom/OfflineGameMode 双轴显式 `case 'declinePrompt': return false`（迟到/漏发弃权零副作用，永不误终出牌阶段）；client 三处窗弃权（观星 skip/放弃响应/技能目标放弃）+ helpers 自动弃权器 + identity8 兜底应答器全改发 declinePrompt。红先绿后 6 用例（decline-prompt-semantics.test.ts：观星窗 cancelled 钉修前红）。全仓 1380 绿（engine 795/server 252/client 333）+ 四包 typecheck 过。
+
+**攒批终审放行**（2026-09-24 reviewer `@宪宪_review` 回执 000552，零修单零注记）：Item A 缺省分支逐字一致+行殇窗问者=技主判别准确；Item B 归一化在 pending 检查后（承重墙位置正确）+对照钉=语义分离两侧都有钉+identity8 discard 分支保留 pass（相位语义非窗弃权，未一刀切）；独立复跑 1380 绿逐位一致+突变 Z 砍归一化恰 1 红落观星 cancelled 钉（reviewer 披露：该钉为归一化面唯一判别钉，当前在位无缺口）。F039 注记挂账清零，余 operator 目验三将。
