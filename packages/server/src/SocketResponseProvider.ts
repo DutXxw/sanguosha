@@ -51,6 +51,11 @@ export class SocketResponseProvider implements ResponseProvider {
     const pending = this.pending.get(playerId);
     if (!pending) return false;
 
+    // F039 攒批(000464 收口注记#2):窗弃权分语义——declinePrompt 在窗内在位时
+    // 归一化为 pass 应答,下游四条窗型分支(viewTop/chooseTarget/chooseSuit/通用)
+    // 的既有放弃语义零改;未升级老 client 的 pass 弃权同路向后兼容。
+    if (action.type === 'declinePrompt') action = { ...action, type: 'pass' };
+
     if (pending.timeout) {
       clearTimeout(pending.timeout);
     }

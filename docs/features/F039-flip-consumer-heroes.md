@@ -195,3 +195,8 @@ operator 贴文（结构化 技能N 标签格式，与反间批先例同款）�
 **批5 三批终审全部零阻塞修单放行**（5a 回执 000485 / 5b 回执 000492 / 5c 回执 000518），红先绿后纪律批5c 完整回归（reviewer 评语：三批里质量面最干净）。三将（曹仁界/大乔/曹丕）全部落地入册，**27 将名册齐**；AC-a/b/c 全达成；翻面机制（F036 批4a 回合流）自此有真实武将消费者三面覆盖（据守翻面置位+放逐翻面他人+解围b 翻回正面拦截）。余 **operator 目验三将**（ACCEPTANCE 重点复验队列已登记，目验后 feature 归档）。
 
 ** pacing 债 000464 同日收官**（捎带载体本 feature，非 F039 因果面）：红相负载复现取证→根因=主公抽中 optionalConfirm 技武将时开局装配弹「你可以」确认窗 30s 挂起（测试 client 无应答者，game:state 广播推迟 ≥10s 判红；抽将概率与负载无关）→修 `541bee4` E2E 自动弃权器（窄白名单 optionalConfirm/viewTopRearrange→pass，产品零变更）→负载下 15/15 绿含 6 轮自然命中即时化解（命中局装配 5-13ms）→**终审放行**（reviewer 回执 000524：pass 路由安全=handleAction 首行窗分支优先亲证、独立 7 轮 4 文件组合 147/147 全绿含 **4 轮观星窗自然命中**=白名单第二类直接验到）。注记#2 勘破表述修正：identity8 attachCtx L134 既有 socket 面 defaultRespond 兜底应答器与白名单**不构成冲突**（认领面全桃窗/respondCard 型，双应答器第二 pass 漏发语义与修前一致）——「零撞车」结论维持、论据覆盖面修正入任务档案；declinePrompt 窗弃权/回合过语义分窗加固攒下个 server 面批。家族终态：identity5 超时签名=已根修闭合；f023 bad port 签名=30+ 轮未复现未定案，插桩面保持在岗自动取证。
+
+## 终审两条注记攒批兑现（2026-09-24）
+
+- **注记#1 颂威窗文案授予方化**：askForSkillConfirm 增可选 `granteeName`（技主显形），doSongweiWindow 传入 holder.name——判定者窗文案由主语错位的「X 是否发动【颂威】」改为「X 是否令 曹丕 发动【颂威】」；缺省形态不变（guose/liuli/据守/双雄/涅槃/节命全族=问者即技主，零受扰）。红先绿后 AC-9 钉窗文案（f039-songwei 9 用例）。client 零 diff（通用 prompt.message 渲染既有）。
+- **注记#2 declinePrompt 窗弃权分语义**（server 面批，承载于 F039 攒批 commit）：`pass`=回合「过」专责；新 `declinePrompt`=窗弃权专责——provider 窗内归一化为 pass 应答（四窗型分支零改，老 client 向后兼容），GameRoom/OfflineGameMode 双轴显式 `case 'declinePrompt': return false`（迟到/漏发弃权零副作用，永不误终出牌阶段）；client 三处窗弃权（观星 skip/放弃响应/技能目标放弃）+ helpers 自动弃权器 + identity8 兜底应答器全改发 declinePrompt。红先绿后 6 用例（decline-prompt-semantics.test.ts：观星窗 cancelled 钉修前红）。全仓 1380 绿（engine 795/server 252/client 333）+ 四包 typecheck 过。

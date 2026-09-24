@@ -388,6 +388,11 @@ export class GameRoom {
         }
         return false;
       }
+      case 'declinePrompt':
+        // F039 攒批(000464 收口注记#2):窗弃权专用语义——无 pending 窗在位时的
+        // 迟到/漏发弃权零副作用,永不误触 endPlayPhase(回合「过」=pass 专责)。
+        // 显式 case 而非依赖 fallthrough:未来 switch 增改 case 时防线不丢。
+        return false;
       case 'pass': {
         if (!this.game) return false;
         const currentPhase = this.game.getPhaseMachine().getCurrentPhase();

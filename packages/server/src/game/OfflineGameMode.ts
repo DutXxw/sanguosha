@@ -312,6 +312,10 @@ export class OfflineGameMode {
         }
         return false;
       }
+      case 'declinePrompt':
+        // F039 攒批(000464 收口注记#2):窗弃权专用语义,与在线轴 GameRoom 同构——
+        // 无 pending 窗在位时的迟到/漏发弃权零副作用,永不误触 endPlayPhase。
+        return false;
       case 'pass': {
         const phase = this.game.getPhaseMachine().getCurrentPhase();
         if (phase === 'play') {

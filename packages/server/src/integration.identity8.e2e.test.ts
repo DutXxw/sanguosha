@@ -155,7 +155,9 @@ function defaultRespond(ctx: ClientCtx, p: GamePrompt): void {
     ctx.socket.emit('game:action', { type: 'pass' });
     return;
   }
-  ctx.socket.emit('game:action', { type: 'pass' });
+  // F039 攒批:兜底应答改窗弃权专用语义(declinePrompt)——窗内被 provider 归一化
+  // 为放弃应答语义不变;窗不在位(双应答器竞态第二发)时零副作用,永不误终出牌阶段。
+  ctx.socket.emit('game:action', { type: 'declinePrompt' });
 }
 
 async function waitState(

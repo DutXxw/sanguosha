@@ -6,7 +6,13 @@ export interface RoomConfig {
 }
 
 export interface GameAction {
-  type: 'playCard' | 'useSkill' | 'respond' | 'discard' | 'pass';
+  /**
+   * F039 攒批(000464 收口注记#2):窗弃权与回合「过」分语义。
+   * `pass`=回合「过」专责(出牌阶段结束);`declinePrompt`=询问窗弃权专责——
+   * 窗在位时被 provider 归一化为 pass 应答(放弃窗),窗不在位时迟到/漏发的
+   * declinePrompt 零副作用(永不误触 endPlayPhase),根修双应答器竞态面。
+   */
+  type: 'playCard' | 'useSkill' | 'respond' | 'discard' | 'pass' | 'declinePrompt';
   cardId?: string;
   skillId?: string;
   targetIds?: string[];

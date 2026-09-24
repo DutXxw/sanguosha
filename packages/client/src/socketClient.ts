@@ -83,7 +83,8 @@ export interface GameState {
 }
 
 export interface GameAction {
-  type: 'playCard' | 'useSkill' | 'respond' | 'discard' | 'pass';
+  /** F039 攒批:declinePrompt=窗弃权专用语义(与回合「过」pass 分离,见 shared protocol) */
+  type: 'playCard' | 'useSkill' | 'respond' | 'discard' | 'pass' | 'declinePrompt';
   cardId?: string;
   skillId?: string;
   targetIds?: string[];

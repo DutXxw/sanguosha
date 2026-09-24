@@ -954,8 +954,10 @@ function App() {
     addLogEntry(`🌟 观星:顶 ${topIds.length} 张 / 底 ${bottomIds.length} 张`);
   }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
 
+  // F039 攒批(000464 收口注记#2):窗弃权统一 declinePrompt 专用语义——与工具栏
+  // 「跳过」(pass=回合「过」)分离,迟到/漏发的窗弃权永不误终出牌阶段。
   const handleGuanxingSkip = useCallback(() => {
-    const action = { type: 'pass' as const };
+    const action = { type: 'declinePrompt' as const };
     if (appMode === 'online' && socketClient) {
       socketClient.emit(action);
     } else if (appMode === 'offline') {
@@ -966,10 +968,10 @@ function App() {
   }, [appMode, socketClient, handleOfflineAction, dequeuePrompt, addLogEntry]);
 
   // 体验优化⑦:响应询问窗专钮「放弃响应」——与工具栏「跳过」语义分离(operator
-  // 指示:跳过=出牌阶段跳过,放弃=不作答本次响应)。通道同观星 skip:pass action
-  // 被 server SocketResponseProvider.handleResponse 拦截 resolve none,流程继续。
+  // 指示:跳过=出牌阶段跳过,放弃=不作答本次响应)。declinePrompt 被 server
+  // SocketResponseProvider.handleResponse 窗内归一化为放弃应答,流程继续。
   const handleGiveUpResponse = useCallback(() => {
-    const action = { type: 'pass' as const };
+    const action = { type: 'declinePrompt' as const };
     if (appMode === 'online' && socketClient) {
       socketClient.emit(action);
     } else if (appMode === 'offline') {
@@ -1040,7 +1042,8 @@ function App() {
   }, [promptQueue, selectedPlayerIds, appMode, socketClient, handleOfflineAction, clearTargetSelection, dequeuePrompt, addLogEntry]);
 
   const handleSkillTargetGiveUp = useCallback(() => {
-    const action = { type: 'pass' as const };
+    // F039 攒批:技能目标窗放弃=窗弃权,declinePrompt 专用语义(同观星 skip/放弃响应)
+    const action = { type: 'declinePrompt' as const };
     if (appMode === 'online' && socketClient) {
       socketClient.emit(action);
     } else if (appMode === 'offline') {

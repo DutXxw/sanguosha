@@ -58,14 +58,18 @@ export function dumpWaitLog(tag = 'pacing'): void {
  * ——负载轮的红只是样本量累积。
  *
  * 修法:client 侧窄白名单自动弃权。game:prompt 到达且 type ∈ 白名单 → 立即回
- * game:action{type:'pass'}。语义合法:两类窗均为官方「你可以」可选技,pass=放弃=
- * 零副作用(F034 保守纪律;引擎对放弃/超时/非法应答同路径 fail-closed 收口,
- * SocketResponseProvider pass 分支 + handleAction hasPending 门既有)。
+ * game:action{type:'declinePrompt'}。语义合法:两类窗均为官方「你可以」可选技,
+ * 弃权=零副作用(F034 保守纪律;引擎对放弃/超时/非法应答同路径 fail-closed 收口;
+ * declinePrompt 窗内被 provider 归一化为 pass 应答,窗不在位时零副作用——迟到/
+ * 漏发弃权永不误终出牌阶段,双应答器竞态面根修,000464 收口注记#2)。
  * 窄白名单纪律:只应答两类已证同族窗——观星(viewTopRearrange)与双雄族
  * (optionalConfirm)同构同险(主公位抽中即同款装配挂起);其余窗型(discard/
  * chooseTarget/respondCard/chooseFromRevealed...)不碰,未来显式应答测试不受
- * 自动应答竞态影响(现仓 game:prompt 显式断言全在 offline drainEvents 形态,
- * 不走 socket,零撞车已勘)。
+ * 自动应答竞态影响(identity8 attachCtx 的 socket 面 defaultRespond 兜底应答器
+ * 与本弃权器并存不冲突:其 expectPrompt 认领面全在桃窗 respondCard 型,不在
+ * 白名单;兜底应答同为窗弃权语义,先后到达均被 hasPending 门安全收口——
+ * 000524 注记#1 论据修正:原「显式断言全在 offline」表述漏了 identity8 这处
+ * socket 面,结论不变)。
  * 先听后发:监听在 socket 构造期注册,先于任何 emit,无事件已逝竞态。
  */
 const AUTO_DECLINE_PROMPT_TYPES = new Set(['optionalConfirm', 'viewTopRearrange']);
@@ -77,7 +81,7 @@ export function connectClient(url: string, registry: ClientSocket[]): Promise<Cl
     registry.push(c);
     c.on('game:prompt', (prompt: { type?: string }) => {
       if (prompt?.type && AUTO_DECLINE_PROMPT_TYPES.has(prompt.type)) {
-        c.emit('game:action', { type: 'pass' });
+        c.emit('game:action', { type: 'declinePrompt' });
       }
     });
     const timer = setTimeout(() => reject(new Error('connect timeout')), CONNECT_TIMEOUT_MS);
