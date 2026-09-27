@@ -38,7 +38,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption, huangtianGiverEligible, isCostCardAllowed, HUANGTIAN_TOOLBAR_SKILL } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -806,6 +806,15 @@ function App() {
         addLogEntry(`「${spec!.name}」无需选牌,直接点目标后发动`);
         return;
       }
+      // F043 批2:cost 牌名轴(黄天「一张【闪】或【闪电】」)——非轴内牌名不进
+      // cost 多选(点必中;引擎 giveCard cardNames 权威兜底,与提交镜像同源单判)
+      const costCard = playersRef.current
+        .find((p) => p.id === myPlayerId)
+        ?.hand.find((c) => c.id === cardId);
+      if (spec && costCard && !isCostCardAllowed(spec, costCard.name)) {
+        addLogEntry(`⚠️ ${spec.name}:只能交${(spec.costCardNames ?? []).join('/')}`);
+        return;
+      }
       toggleSkillCostCard(cardId);
       return;
     }
@@ -826,7 +835,7 @@ function App() {
       return;
     }
     selectCard(cardId);
-  }, [selectedSkill, toggleSkillCostCard, selectCard, asCardMode, selectedCardId, selectMaterialCard, discardModeActive, discardSelection, discardReq, setDiscardSelection, addLogEntry]);
+  }, [selectedSkill, toggleSkillCostCard, selectCard, asCardMode, selectedCardId, selectMaterialCard, discardModeActive, discardSelection, discardReq, setDiscardSelection, addLogEntry, myPlayerId]);
 
   const handlePlayerSelect = useCallback((targetId: string) => {
     // 甲·离间:技能目标轴优先——选中带目标规格的技能时,点座位=按序选技能目标
@@ -1140,6 +1149,19 @@ function App() {
           return;
         }
       }
+      // F043 批2:牌名轴提交镜像(与点选门 isCostCardAllowed 同源单判;
+      // 引擎 giveCard cardNames 权威兜底,此处省必败往返)
+      if (spec.costCardNames) {
+        const myHand = players.find((p) => p.id === myPlayerId)?.hand ?? [];
+        const offAxis = skillCostCardIds.some((id) => {
+          const card = myHand.find((h) => h.id === id);
+          return !card || !isCostCardAllowed(spec, card.name);
+        });
+        if (offAxis) {
+          addLogEntry(`⚠️ ${spec.name}:只能交${spec.costCardNames.join('/')}`);
+          return;
+        }
+      }
     }
 
     if (appMode === 'online' && socketClient) {
@@ -1154,11 +1176,21 @@ function App() {
     setSelectedSkill('');
     clearSkillCostCards();
     clearTargetSelection();
-  }, [selectedSkill, selectedPlayerIds, skillCostCardIds, appMode, socketClient, handleOfflineAction, addLogEntry, clearSkillCostCards, clearTargetSelection, players]);
+  }, [selectedSkill, selectedPlayerIds, skillCostCardIds, appMode, socketClient, handleOfflineAction, addLogEntry, clearSkillCostCards, clearTargetSelection, players, myPlayerId]);
 
   // F001 #6 出牌通道派生态
   const myState = players.find((p) => p.id === myPlayerId);
   const isMyPlayPhase = phase === 'play' && currentPlayerId === myPlayerId;
+  // F043 批2:黄天交牌人 affordance(资格镜像纯函数单源)——群势力交牌人(官方
+  // 发动者)的技能下拉虚拟注入;owner-centric 面板(F042 定案4 client 零 diff 在
+  // 本 feature 不可延续)由此破局。合法性权威在 engine checkActorAxisGate+
+  // canTrigger filter+F042 身份门单点,伪造提交引擎拒绝零副作用(V2-A 同款杠位)。
+  const huangtianEligible = huangtianGiverEligible({
+    isIdentityMode: identityGate,
+    isMyPlayPhase,
+    myId: myPlayerId,
+    players,
+  });
   // isMyDiscardPhase 上移至订阅区(F012 批B:handleCardClick 引用 discardModeActive)
   const hasSpear = !!myState?.equip?.some((c) => c.name === '丈八蛇矛');
   // 蛇矛入口:轮到我出牌 + 装备丈八蛇矛 + 手牌至少 2 张(主卡+素材)
@@ -1404,7 +1436,9 @@ function App() {
   // (F034:缺省存活非自己=雷击族,allowSelfTarget=true 节命族含自己)。
   // 空集=零高亮常态。合法性权威在引擎,高亮仅引导(点必中,零「点了才报错」)。
   const activeSkillSpec = getSkillTargetSpec(selectedSkill);
-  const skillTargetAxisActive = !!activeSkillSpec && phase === 'play' && currentPlayerId === myPlayerId;
+  // F043 批2:count=0 spec(黄天,目标由 server findSkillOwner 自推导)不入目标轴
+  // ——eligible 高亮座位零意义误导(0 目标技能无需点座位)
+  const skillTargetAxisActive = !!activeSkillSpec && activeSkillSpec.count > 0 && phase === 'play' && currentPlayerId === myPlayerId;
   const chooseTargetPromptActive =
     promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0;
   const selfPlayer = players.find((p) => p.id === myPlayerId);
@@ -1457,8 +1491,11 @@ function App() {
           onToggleTransform={() => setTransformMode(selectedTransformAxis?.asName ?? null)}
           canDiscard={discardModeActive ? discardSelection.length === discardReq : (!!selectedCardId && isMyDiscardPhase)}
           discardProgress={discardModeActive ? discardProgressLabel(discardSelection, discardReq) : undefined}
-          skills={heroes.find((h) => h.id === myHeroId)?.skills
-            .filter(isPanelSkillVisible) ?? []}
+          skills={[
+            ...(heroes.find((h) => h.id === myHeroId)?.skills.filter(isPanelSkillVisible) ?? []),
+            // F043 批2:黄天交牌人虚拟入口(资格镜像推导,资格不符缺席)
+            ...(huangtianEligible ? [HUANGTIAN_TOOLBAR_SKILL] : []),
+          ]}
           selectedSkill={selectedSkill}
           costCount={skillCostCardIds.length}
           targetCount={selectedPlayerIds.length}

@@ -8,7 +8,7 @@ created: 2026-09-27
 
 # F043: 黄天交互模型重写——交牌人轴 + 手动通道 actor 轴(F042 终审注记#1 兑现)
 
-> Status: **批1 终审放行·收官**(2026-09-27,实现 `63c783c`)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
+> Status: **批1 终审放行·收官;批2 实现完成·送审中**(2026-09-27,批1 实现 `63c783c`)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
 > **spec 终审**: reviewer @宪宪_review(glm_5.3) 2026-09-27 **放行,两条注记**(spec `e4a9055`):五层断层锚点逐处亲核属实+官方口径 provenance 标注合格+AC 结构可验证;OQ-A 终审立场=**A**(B 经注记#2 修正后更贵,C 一票否决),供 operator 参考。注记#1=第六层断层(手动通道相位轴权威缺口,本版已补+定案8);注记#2=方案 B 成本低估(本版已修正)
 > **gate seal(2026-09-27,实现批放行)**: OQ-D 达成——官方规则集3.0(gltjk 权威整理,v3.0 20140716)引文「黄天——主公技，其他群势力角色的出牌阶段限一次，其可以将一张【闪】或【闪电】交给你」(「其」=「该角色」=交牌人,版本措辞差异零语义分歧)+五源转载收敛=**六源零分歧 seal**;OQ-A 终定 **A**(review 终定,F042 OQ-B「review 终定」同权;operator 2026-09-27 14:01 UTC「继续下一步开发」放行信号)——实现批红先绿后开工
 > **批1 终审(2026-09-27,reviewer @宪宪_review)**: **放行,零修单,一条知悉注记**(实现 `63c783c`)——spec 七定案逐条兑现亲核:①AC-5 fail-closed 突变确证(reviewer 废 fail-closed 首行→恰 1 红精确落 AC-5 钉,黄天自有 15 钉不受扰);②AC-6 mode_gate 与 F042 谓词 mode 轴分层不冲突(canTrigger 谓词语义不变,端到端 1v1 黄天维持死技不抢跑批2);③once 键 actor 分支存量零迁移+拒绝不烧额度(`result.executed` 才 markOncePerTurn=官方「没交成不算用过」);④giveCard 六轴校验全在变更段前零部分执行面+张角已死拒钉兑现;⑤定案8 相位断言只对 actor 轴技生效(no_actor_axis 前置拦截=存量手动技零迁移,存量缺口 BACKLOG 观察项另批)。独立验证: engine 823/823(807 存量+16 新钉)+server 252/252+四包 typecheck 零错(照 gotcha 先 build)+client 333 零 diff 面基线+树还原零残留;gate seal(OQ-D 六源零分歧+OQ-A review 终定)review 认可,operator 保留事后否决权。**注记#1(知悉级→OQ-F)**: 双通道 `sourceFaction=playerObj.faction` 单轴,askFactionPlay 先例(SkillResolver:684-689)有 hero.faction 双轴回退——Player.faction 实勘在位现状正确,未来自定义武将 hero.faction≠player.faction 构造时判定会偏,彼批回头

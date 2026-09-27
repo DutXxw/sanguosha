@@ -12,6 +12,9 @@ import {
   chooseTargetPromptEligibleIds,
   hasCostCardAxis,
   shuangxiongTransformOption,
+  huangtianGiverEligible,
+  isCostCardAllowed,
+  HUANGTIAN_TOOLBAR_SKILL,
   type SkillTargetSpec,
 } from './skillTargeting';
 
@@ -393,5 +396,100 @@ describe('shuangxiongTransformOption 双雄动态轴(F036 批4b 修单 OQ② 入
   it('无授权(null/undefined) → undefined(放弃/超时/边界清零后零 affordance)', () => {
     expect(shuangxiongTransformOption({ suit: 'spade' }, null, 'p1', true)).toBeUndefined();
     expect(shuangxiongTransformOption({ suit: 'spade' }, undefined, 'p1', true)).toBeUndefined();
+  });
+});
+
+// ─────────────── F043 批2:黄天交牌人 affordance(纯函数单源) ───────────────
+// 批1(63c783c)engine/server 全链已通(交牌人轴+actor 资格门),但 client 面板
+// owner-centric——群势力交牌人(官方发动者)零入口,黄天 UX 层依旧死技。
+// 资格纯函数镜像 engine checkActorAxisGate 五轴+canTrigger filter(群势力/notSelf)
+// +F042 身份门(张角=主公)中 client 可见面;合法性权威仍在引擎,此处仅前置引导
+// (点必中哲学,批1 同款杠位)。once 每交牌人每回合一次轴 server 独占,不镜像
+// (二次提交引擎拒,❌ 操作失败日志如实反馈)。
+
+describe('黄天 spec(F043 批2):0 目标+恰 1 张 cost 手牌+牌名轴', () => {
+  it('count=0/minCount=0(holder 由 server findSkillOwner 自推导,无需点选目标)', () => {
+    const spec = getSkillTargetSpec('huangtian');
+    expect(spec).toBeDefined();
+    expect(spec!.count).toBe(0);
+    expect(spec!.minCount).toBe(0);
+    expect(spec!.needCostCards).toBe(1);
+    expect(spec!.costZones).toEqual(['hand']);
+    expect(spec!.costCardNames).toEqual(['闪', '闪电']);
+  });
+
+  it('虚拟工具栏技能项:id=huangtian 注入 skills 下拉(交牌人入口)', () => {
+    expect(HUANGTIAN_TOOLBAR_SKILL.id).toBe('huangtian');
+    expect(HUANGTIAN_TOOLBAR_SKILL.name).toBe('黄天');
+  });
+});
+
+describe('isCostCardAllowed 牌名轴(F043 批2 costCardNames)', () => {
+  it('spec 无 costCardNames/无 spec → 恒 true(制衡族存量零迁移)', () => {
+    expect(isCostCardAllowed(undefined, '桃')).toBe(true);
+    expect(isCostCardAllowed(getSkillTargetSpec('lijian'), '杀')).toBe(true);
+    expect(isCostCardAllowed(getSkillTargetSpec('rende'), '闪')).toBe(true);
+  });
+
+  it('黄天牌名轴:闪/闪电放行,其他拒(点必中,引擎 giveCard cardNames 权威兜底)', () => {
+    const spec = getSkillTargetSpec('huangtian');
+    expect(isCostCardAllowed(spec, '闪')).toBe(true);
+    expect(isCostCardAllowed(spec, '闪电')).toBe(true);
+    expect(isCostCardAllowed(spec, '桃')).toBe(false);
+    expect(isCostCardAllowed(spec, '杀')).toBe(false);
+  });
+});
+
+describe('huangtianGiverEligible 交牌人资格镜像(F043 批2)', () => {
+  const lordZhangjiao = { id: 'lord1', heroId: 'zhangjiao', identity: 'lord', faction: 'qun' };
+  const giver = { id: 'g1', heroId: 'liubei', identity: 'loyalist', faction: 'qun' };
+  const outsider = { id: 'p3', heroId: 'caocao', identity: 'rebel', faction: 'wei' };
+  const base = { isIdentityMode: true, isMyPlayPhase: true, myId: 'g1' };
+
+  it('全轴满足:身份局+我出牌阶段+我群势力存活+主公张角存活在场+我非张角 → true', () => {
+    expect(huangtianGiverEligible({ ...base, players: [lordZhangjiao, giver, outsider] })).toBe(true);
+  });
+
+  it('mode_gate 镜像:非 identity 局(1v1/kof)恒 false——AC-6 同层不可见,不抢跑 F042 批2', () => {
+    expect(huangtianGiverEligible({ ...base, isIdentityMode: false, players: [lordZhangjiao, giver] })).toBe(false);
+  });
+
+  it('phase_gate 镜像:非我的出牌阶段 false', () => {
+    expect(huangtianGiverEligible({ ...base, isMyPlayPhase: false, players: [lordZhangjiao, giver] })).toBe(false);
+  });
+
+  it('no_actor/群势力轴镜像:我死亡或非群势力 false', () => {
+    expect(huangtianGiverEligible({ ...base, players: [lordZhangjiao, { ...giver, isDead: true }] })).toBe(false);
+    expect(huangtianGiverEligible({ ...base, players: [lordZhangjiao, { ...giver, faction: 'wei' }] })).toBe(false);
+    expect(huangtianGiverEligible({ ...base, players: [lordZhangjiao, { ...giver, faction: undefined }] })).toBe(false);
+  });
+
+  it('no_owner 镜像:主公张角不在场/已死 false', () => {
+    expect(huangtianGiverEligible({ ...base, players: [giver, outsider] })).toBe(false);
+    expect(huangtianGiverEligible({ ...base, players: [{ ...lordZhangjiao, isDead: true }, giver] })).toBe(false);
+  });
+
+  it('F042 身份门镜像:主公在场但非张角(张角非主公局)/张角在场面非主公 → false', () => {
+    expect(huangtianGiverEligible({ ...base, players: [{ ...lordZhangjiao, heroId: 'caocao' }, giver] })).toBe(false);
+    const zhangjiaoRebel = { id: 'p2', heroId: 'zhangjiao', identity: 'rebel', faction: 'qun' };
+    const lordCaocao = { id: 'lord9', heroId: 'caocao', identity: 'lord', faction: 'wei' };
+    expect(huangtianGiverEligible({ ...base, players: [zhangjiaoRebel, lordCaocao, giver] })).toBe(false);
+  });
+
+  it('identity 缺省(旧 server 载荷)防御 → false(affordance 缺席,引擎权威在局中照常)', () => {
+    expect(
+      huangtianGiverEligible({ ...base, players: [{ ...lordZhangjiao, identity: undefined }, giver] }),
+    ).toBe(false);
+  });
+
+  it('self_submit 镜像:我自己就是主公张角 false(官方发动权=其他群势力角色)', () => {
+    expect(
+      huangtianGiverEligible({
+        isIdentityMode: true,
+        isMyPlayPhase: true,
+        myId: 'lord1',
+        players: [lordZhangjiao, { ...giver, id: 'p9' }],
+      }),
+    ).toBe(false);
   });
 });

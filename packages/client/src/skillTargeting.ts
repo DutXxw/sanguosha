@@ -29,6 +29,10 @@ export interface SkillTargetSpec {
   /** F018 仁德:cost 可选区(声明即前置镜像,引擎 zones 同源权威校验兜底;
    *  缺省不限制=制衡手牌/装备均可;rende 官方「手牌」限 hand) */
   costZones?: Array<'hand' | 'equipment'>;
+  /** F043 批2:cost 牌名轴(黄天「一张【闪】或【闪电】」)——点选 cost 牌前置镜像,
+   *  非轴内牌名不进 cost 多选(点必中);引擎 giveCard filter.cardNames 权威兜底。
+   *  缺省不限制(制衡族存量零迁移)。 */
+  costCardNames?: string[];
   /** 动态 cost 牌数(乙·缔盟:'handCountDiff'=两名目标手牌数的差,
    *  需先点满目标才能算出;引擎同式权威校验,此处仅省必败往返) */
   dynamicCost?: 'handCountDiff';
@@ -106,6 +110,22 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     hpHigherThanSelf: true,
     needCostCards: 0,
     hint: '选择一名体力值大于你的角色拼点:你赢,其攻击范围内你选的一名角色受1点伤害;你没赢,其对你造成1点伤害(每回合限一次)',
+  },
+  // F043 批2 黄天(张角主公技,他人代发):0 目标——holder 由 server findSkillOwner
+  // 自推导(提交者=交牌人 actor,target=技主张角,均 server 侧权威);恰 1 张 cost
+  // 手牌限【闪】/【闪电】(官方「将一张闪或闪电交给你」,costCardNames 轴点必中)。
+  // 发动资格镜像=huangtianGiverEligible(注入面),合法性权威在 engine
+  // checkActorAxisGate(mode_gate/phase_gate/self_submit 五轴)+canTrigger filter
+  // (群势力/notSelf)+F042 身份门(张角=主公)单点。
+  huangtian: {
+    name: '黄天',
+    count: 0,
+    minCount: 0,
+    ordered: false,
+    needCostCards: 1,
+    costZones: ['hand'],
+    costCardNames: ['闪', '闪电'],
+    hint: '群势力角色:点一张【闪】或【闪电】手牌交给主公张角(每回合限一次,无需点选目标)',
   },
 };
 
@@ -297,4 +317,65 @@ export function shuangxiongTransformOption(
  */
 export function hasCostCardAxis(spec: SkillTargetSpec | undefined): boolean {
   return spec?.needCostCards !== 0;
+}
+
+// ─────────────── F043 批2:黄天交牌人 affordance(交牌人轴 client 入口) ───────────────
+// 批1(63c783c)engine/server 全链已通(actor 资格门+giveCard 交牌人轴),但 client
+// 技能面板 owner-centric(技能项=技主自己的 skills)——群势力交牌人(官方发动者)
+// 零入口,F042 定案4「client 零 diff」在本 feature 不可延续。修法=资格镜像纯函数
+// 推导虚拟技能项注入下拉(client 侧 affordance;合法性权威在 engine checkActorAxisGate
+// +canTrigger filter+F042 身份门单点,伪造提交引擎拒绝零副作用,V2-A 同款杠位)。
+
+/** 黄天虚拟技能项——非技主 skills 下拉注入用(资格推导见 huangtianGiverEligible) */
+export const HUANGTIAN_TOOLBAR_SKILL = { id: 'huangtian', name: '黄天' } as const;
+
+/**
+ * cost 牌名轴(F043 批2):黄天「一张【闪】或【闪电】」点选前置镜像。
+ * spec 缺 costCardNames/无 spec → 恒 true(制衡族存量零迁移,缺省=不限制);
+ * 声明轴 → 牌名∈轴才放行(点必中——引擎 giveCard filter.cardNames 权威兜底,
+ * 此处省必败往返,handleCardClick 点选门与 handleUseSkill 提交镜像同源单判)。
+ */
+export function isCostCardAllowed(spec: SkillTargetSpec | undefined, cardName: string): boolean {
+  if (!spec?.costCardNames) return true;
+  return spec.costCardNames.includes(cardName);
+}
+
+/** huangtianGiverEligible 输入面(结构化最小集,不依赖完整 PlayerState) */
+export interface HuangtianGiverContext {
+  /** identity 局(identity-5/8)——App identityGate 既有单源(offlineMode/roomMode) */
+  isIdentityMode: boolean;
+  /** 轮到我出牌(phase==='play' && currentPlayerId===myPlayerId) */
+  isMyPlayPhase: boolean;
+  myId: string;
+  players: Array<{
+    id: string;
+    isDead?: boolean;
+    faction?: string;
+    identity?: string;
+    heroId?: string;
+  }>;
+}
+
+/**
+ * F043 批2:黄天交牌人资格镜像(纯函数单源)。镜像 engine 资格门中 client 可见轴:
+ * ①mode_gate——非 identity 局(1v1/kof)恒 false(AC-6 死技语义同层不可见,不抢跑
+ * F042 批2 OQ-A gate);②phase_gate——交牌时机=该角色自己的出牌阶段;③no_actor+
+ * 群势力轴——发动权=其他群势力角色(活体,faction==='qun');④no_owner+F042 身份门
+ * ——技主张角须以主公身份存活在场(identity==='lord' 主公局中公开,F015 三面投影;
+ * 张角非主公局黄天整技禁用,affordance 同层缺席);⑤self_submit——我自己是主公
+ * 张角则非「其他角色」。once 每交牌人每回合一次轴为 server 独占态,不镜像(二次
+ * 提交引擎拒,❌ 操作失败如实反馈)。identity 缺省(旧 server 载荷)防御恒 false
+ * ——affordance 缺席,引擎权威在局中照常判定。
+ */
+export function huangtianGiverEligible(ctx: HuangtianGiverContext): boolean {
+  if (!ctx.isIdentityMode) return false;
+  if (!ctx.isMyPlayPhase) return false;
+  const me = ctx.players.find((p) => p.id === ctx.myId);
+  if (!me || me.isDead || me.faction !== 'qun') return false;
+  const lordZhangjiao = ctx.players.find(
+    (p) => p.identity === 'lord' && p.heroId === 'zhangjiao' && !p.isDead,
+  );
+  if (!lordZhangjiao) return false;
+  if (lordZhangjiao.id === ctx.myId) return false;
+  return true;
 }
