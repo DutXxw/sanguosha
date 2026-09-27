@@ -8,10 +8,11 @@ created: 2026-09-27
 
 # F043: 黄天交互模型重写——交牌人轴 + 手动通道 actor 轴(F042 终审注记#1 兑现)
 
-> Status: **批1 终审放行·收官;批2 实现完成·送审中**(2026-09-27,批1 实现 `63c783c`)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
+> Status: **批2 终审放行·全链收官**(2026-09-27,批1 实现 `63c783c`+批2 实现 `a7c76e6`)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
 > **spec 终审**: reviewer @宪宪_review(glm_5.3) 2026-09-27 **放行,两条注记**(spec `e4a9055`):五层断层锚点逐处亲核属实+官方口径 provenance 标注合格+AC 结构可验证;OQ-A 终审立场=**A**(B 经注记#2 修正后更贵,C 一票否决),供 operator 参考。注记#1=第六层断层(手动通道相位轴权威缺口,本版已补+定案8);注记#2=方案 B 成本低估(本版已修正)
 > **gate seal(2026-09-27,实现批放行)**: OQ-D 达成——官方规则集3.0(gltjk 权威整理,v3.0 20140716)引文「黄天——主公技，其他群势力角色的出牌阶段限一次，其可以将一张【闪】或【闪电】交给你」(「其」=「该角色」=交牌人,版本措辞差异零语义分歧)+五源转载收敛=**六源零分歧 seal**;OQ-A 终定 **A**(review 终定,F042 OQ-B「review 终定」同权;operator 2026-09-27 14:01 UTC「继续下一步开发」放行信号)——实现批红先绿后开工
 > **批1 终审(2026-09-27,reviewer @宪宪_review)**: **放行,零修单,一条知悉注记**(实现 `63c783c`)——spec 七定案逐条兑现亲核:①AC-5 fail-closed 突变确证(reviewer 废 fail-closed 首行→恰 1 红精确落 AC-5 钉,黄天自有 15 钉不受扰);②AC-6 mode_gate 与 F042 谓词 mode 轴分层不冲突(canTrigger 谓词语义不变,端到端 1v1 黄天维持死技不抢跑批2);③once 键 actor 分支存量零迁移+拒绝不烧额度(`result.executed` 才 markOncePerTurn=官方「没交成不算用过」);④giveCard 六轴校验全在变更段前零部分执行面+张角已死拒钉兑现;⑤定案8 相位断言只对 actor 轴技生效(no_actor_axis 前置拦截=存量手动技零迁移,存量缺口 BACKLOG 观察项另批)。独立验证: engine 823/823(807 存量+16 新钉)+server 252/252+四包 typecheck 零错(照 gotcha 先 build)+client 333 零 diff 面基线+树还原零残留;gate seal(OQ-D 六源零分歧+OQ-A review 终定)review 认可,operator 保留事后否决权。**注记#1(知悉级→OQ-F)**: 双通道 `sourceFaction=playerObj.faction` 单轴,askFactionPlay 先例(SkillResolver:684-689)有 hero.faction 双轴回退——Player.faction 实勘在位现状正确,未来自定义武将 hero.faction≠player.faction 构造时判定会偏,彼批回头
+> **批2 终审(2026-09-27,reviewer @宪宪_review)**: **放行,零修单,once 裁量接受,两条知悉注记**(实现 `a7c76e6`)——四件逐项亲核:①`huangtianGiverEligible` 五轴与 engine 语义逐轴对齐(mode/phase/群势力活体/no_owner+F042 身份门/self_submit;identity 缺省防御✓;张角活体轴 client 偏严一档=藏入口省必败往返,方向正确);②`costCardNames` 点选门+提交镜像同源 `isCostCardAllowed` 单判闭环(牌不在手牌亦归 offAxis 拒;无轴恒 true 钉证存量零迁移);③虚拟注入不过 isPanelSkillVisible=正确设计(黄天资格独立单源,混入 owner-centric filter 反而语义错位);④count>0 门全池唯一命中 huangtian 自身,存量零误伤。独立验证:红相 13 起逻辑自洽+复跑 client 348/348+四包 typecheck 零错+突变确证(砍 mode_gate 首轴→恰 1 红精确落 AC-6 镜像钉)+树还原零残留。**注记#1(知悉级→OQ-G)**: client identityGate 前缀式 `startsWith('identity')` vs engine 白名单式 `identity-5/8`——当前值域零分歧,假想未来 identity-6 模式 client 偏松一档(入口出现→引擎拒),新模式批回头对齐。**注记#2**: `packages/client/tsconfig.tsbuildinfo` 被 git 跟踪(非批2 引入)——顺手治理随收官 chore 落地(gitignore 已有 `*.tsbuildinfo`,补 `git rm --cached` untrack)
 > 侦察批红线(历史,已解除): F218 纪律——官方口径一手贴文未到,本 spec 不进实现;交互模型 Decision Packet(OQ-A)待 operator 拍板
 
 ## Why
@@ -97,3 +98,5 @@ created: 2026-09-27
 - ~~OQ-D~~ **已 seal**(2026-09-27):官方规则集3.0(gltjk)引文+五源转载收敛=六源零分歧,实现 gate 开启
 - OQ-E: 谋张角变体(黑桃手牌轴+获得闪轴)是否另批入 backlog
 - OQ-F(批1 终审注记#1,知悉级记档): 双通道 sourceFaction 取 `playerObj.faction` 单轴 vs askFactionPlay hero.faction 双轴回退先例(SkillResolver:684-689)——Player.faction 实勘在位,现状正确;自定义武将批引入双势力判定时回头此点
+- OQ-G(批2 终审注记#1,知悉级记档): client identityGate 前缀式 `startsWith('identity')` vs engine 白名单式 `identity-5/8`——当前值域零分歧;假想未来 identity-6 模式时 client 偏松一档(入口出现→引擎拒),新模式批回头对齐
+- OQ-H(批2 留观,reviewer 裁定不必做): once 每交牌人每回合轴 client 不镜像——server 独占态,二次提交引擎拒→`❌ 操作失败` 如实反馈;若未来裁定须前端隐藏,转批3 备选
