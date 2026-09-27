@@ -8,7 +8,8 @@ created: 2026-09-27
 
 # F043: 黄天交互模型重写——交牌人轴 + 手动通道 actor 轴(F042 终审注记#1 兑现)
 
-> Status: **spec 立项·送审中**(2026-09-27)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
+> Status: **spec 终审放行·Decision Packet 阶段**(2026-09-27)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
+> **spec 终审**: reviewer @宪宪_review(glm_5.3) 2026-09-27 **放行,两条注记**(spec `e4a9055`):五层断层锚点逐处亲核属实+官方口径 provenance 标注合格+AC 结构可验证;OQ-A 终审立场=**A**(B 经注记#2 修正后更贵,C 一票否决),供 operator 参考。注记#1=第六层断层(手动通道相位轴权威缺口,本版已补+定案8);注记#2=方案 B 成本低估(本版已修正)
 > 侦察批红线: F218 纪律——官方口径一手贴文未到,本 spec 不进实现;交互模型 Decision Packet(OQ-A)待 operator 拍板
 
 ## Why
@@ -17,7 +18,7 @@ created: 2026-09-27
 - **玩家可感知功能缺失**:黄天全链路不可发动(F042 实现批新发现节红相实证,主公亦然),主公技是身份局核心体验面(reviewer 立项立场,F042 载)
 - **死技修复=整体重写非补丁**:交牌人双玩家 hand 轴+交牌询问交互模型,不是「补 event 构造后即正确」(F042 注记#1 原话,防另批猫误判)
 
-## 机制面断层盘点(实勘 2026-09-27,五层)
+## 机制面断层盘点(实勘 2026-09-27,六层——#6 为终审注记#1 增补)
 
 | # | 断层 | 锚点 | F042 已载? |
 |---|------|------|-----------|
@@ -25,7 +26,8 @@ created: 2026-09-27
 | 2 | **filter/event 构造缺失**:三通道 event data 只含 `{phase,targetIds,cardIds}`,`source/sourceFaction` 缺失 → matchFilter({sourceFaction:'qun',notSelf:true}) 恒 false | GameRoom:351-357 / OfflineGameMode:286-292 / OfflineAIPlayer:120-126 | 是(新发现节) |
 | 3 | **giveCard 交牌人轴缺失**:candidates=张角手牌,splice+push 同玩家=恒等操作 | SkillResolver:702-724 | 是(注记#1) |
 | 4 | **限一次轴双缺失**:①DSL 未挂 `limitOncePerTurn`;②现有 ONCE_PER_TURN_KEY 键=`${player.id}:${skillId}`(SkillResolver:17-20/:164),resolve 的 player=技主张角 → 直接挂键=「张角每回合全局一次」≠官方「**每交牌人**每出牌阶段一次」 | standardHeroes.ts:141-149 / SkillResolver:164 | **否,本 spec 实勘新增** |
-| 5 | **驱动层回合守卫双向定性**:handleAction 入口拒绝非当前回合玩家的一切主动动作 → ①giver 在自己出牌阶段提交天然通过(官方「该角色的出牌阶段」时机轴免新增断言);②「张角代发/被动方发起」模型与该守卫正面冲突,不可行 | GameRoom:277-286 | **否,本 spec 实勘新增** |
+| 5 | **驱动层回合守卫双向定性**:handleAction 入口拒绝非当前回合玩家的一切主动动作 → ①giver 在自己回合提交天然通过(时机轴的**回合归属半轴**免新增断言;相位半轴见断层6);②「张角代发/被动方发起」模型与该守卫正面冲突,不可行 | GameRoom:277-286 | **否,本 spec 实勘新增** |
+| 6 | **相位轴权威缺口(spec 终审注记#1)**:三手动通道 event 构造 `phase:'play'` 硬编码——「出牌阶段」半轴 server 侧零权威校验,自己回合任何相位提交均被构造成 phaseStart:play 过 trigger 匹配,相位轴现状=client UX 约定非 server 权威(与「服务端权威」原则缺口)。黄天路径批1 顺手加真实相位断言(定案8);存量手动技共享缺口另批(BACKLOG 观察项在案) | GameRoom:350-358 / OfflineGameMode:285-292 / OfflineAIPlayer:120-126 | **否,reviewer spec 终审挖出** |
 
 - **phase 双门禁(Game:2043-2068)定性不变**:zhu/active 手动技 trigger 字段仅时机装饰,黄天修复落手动通道,不碰事件路由(F042 盘点表结论延续)
 
@@ -45,7 +47,7 @@ created: 2026-09-27
 | 方案 | 形状 | 优点 | 代价 |
 |------|------|------|------|
 | **A. DSL actor 轴(推荐)** | def 显式声明 actor 维度(如 `actor:'others'`)→ 三手动通道改 holderId=技主+event.data.source=actor,playerOwnsSkill 换 actor 资格校验(fail-closed:仅显式声明技放行);giveCard 重写读双玩家 hand 轴 | 发动权归属精确对齐官方;通用原语利好未来「他人代发」技族;复用 operator bug④ 显式选牌通道(F018 先例) | 触碰 V2-A 归属门安全语义,须 fail-closed 钉守护;三通道同步改;client 需给交牌人新 affordance |
-| **B. 交牌询问窗(askFactionGive 族)** | 引擎在群角色出牌阶段经 ResponseManager 弹窗问「是否交给张角一张【闪】/【闪电】」(响应路径经 hasPending 旁路回合守卫,GameRoom:273-275 可行) | 不动归属门;窗机械成熟(五谷 chooseFromRevealed 对任意玩家弹窗先例);每阶段一次天然 | 发动时机被窗约束(阶段开始单点 vs 官方阶段内任意时点=语义偏差);持续窗机械量大 |
+| **B. 交牌询问窗(askFactionGive 族)** | 引擎在群角色出牌阶段经 ResponseManager 弹窗问「是否交给张角一张【闪】/【闪电】」(响应路径经 hasPending 旁路回合守卫,GameRoom:273-275 可行) | 不动归属门;每阶段一次天然 | **spec 终审注记#2 成本修正**:「引擎阶段开始主动询问他人技」是**新机械非成熟复用**——五谷=事件驱动结算询问,观星/据守=holder 自己的技窗,现系统无此模型;时机偏差玩家可感知(想先出几张牌看局势再决定交不交)——比初稿评估更贵更偏 |
 | **C. 黄天专用 action(不推荐)** | server 新增 `huangtianGive` 专用 handler | 半径最小 | 武将技硬编码进 server 路由,违反「规则引擎优先/数据驱动」家规;后续同族技重复付税 |
 
 **spec 推荐 A**。review 定夺 + operator 拍板后进实现批。
@@ -59,11 +61,12 @@ created: 2026-09-27
 5. **张角无否决窗**(官方文本无 veto;若 operator 要 UX 确认窗=有意偏差,OQ-B)
 6. **AI 轴批1 零 diff**:黄天无 cost 字段,AIDecisionEngine.canUseSkill(:156-163)恒 false=天然保守(F034 先例);交牌人策略另批
 7. **批切分**:批1=engine 重写+server 三通道 actor 轴+钉族(红先绿后);批2=client 交牌人 affordance(skillTargeting/App 按钮模型现状 owner-centric,**F042 定案4 client 零 diff 在本 feature 不可延续**);AI 策略批3 候选
+8. **相位断言轴(spec 终审注记#1 兑现)**:黄天 actor 校验路径加 server 真实相位断言(`game.getPhaseMachine().getCurrentPhase() !== 'play'` → 拒,API=Game:1623 getPhaseMachine/PhaseMachine.getCurrentPhase 既有消费先例 :295/:930)——新代码零历史包袱顺手修;**存量手动技共享相位缺口不在 F043 scope**(逐技修=补锅匠反模式,全通道同根应另批一次收口),BACKLOG 观察项在案
 
 ## Acceptance Criteria(草案)
 
 - [ ] AC-1(批1): 身份局主公张角+群势力交牌人,交牌人出牌阶段发动黄天:交牌人手牌-1(所选【闪】/【闪电】),张角手牌+1 同牌,skillTriggered 事件含 giver/receiver 双轴
-- [ ] AC-2(批1): 非群势力交牌人/张角自己提交/非法 cardIds(非闪闪电/不在交牌人手牌)→ 整体拒绝零副作用
+- [ ] AC-2(批1): 非群势力交牌人/张角自己提交/张角已死(giver 出牌阶段中张角被闪电/决斗致死真实可达,活体校验)/非出牌相位提交(定案8 相位断言)/非法 cardIds(非闪闪电/不在交牌人手牌)→ 整体拒绝零副作用
 - [ ] AC-3(批1): 非主公张角(identity 局)→ 禁(F042 批1 门在 actor 轴下仍生效,五钉回归)
 - [ ] AC-4(批1): 每交牌人每出牌阶段恰一次(两 giver 各一次钉+同 giver 二次拒钉)
 - [ ] AC-5(批1): 归属门 fail-closed 钉——未声明 actor 轴的技经「他人提交」恒拒(V2-A 回归守护)
@@ -86,7 +89,7 @@ created: 2026-09-27
 
 ## Open Questions
 
-- OQ-A: **交互模型 A/B/C**(Decision Packet 上表)——spec 推荐 A,operator 拍板+review 定夺
+- OQ-A: **交互模型 A/B/C**(Decision Packet 上表)——spec 推荐 A,**review 终审立场=A**(2026-09-27,B 经注记#2 修正后更贵,C 一票否决),operator 拍板后 seal
 - OQ-B: 张角 UX 确认窗——官方无 veto,默认不做;operator 若要=有意偏差项
 - OQ-C: AI 交牌人策略(给不给/给哪张)——批1 保守零 diff,策略另批立项
 - OQ-D: 官方口径一手贴文 gate(operator)——转载级五源收敛已列,贴文后 seal 进实现批
