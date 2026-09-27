@@ -66,6 +66,16 @@ export interface SkillDefinition {
    * 唯一差异)。涅槃(F026)为首个消费者;Game.askForPeach 濒死窗选项下发同键过滤。
    */
   limitOncePerGame?: boolean;
+  /**
+   * F043:他人代发轴(actor)——声明后技能可由「其他角色」经手动通道提交发动,
+   * 提交者(actor)≠技主(holder):归属门 playerOwnsSkill 换 actor 资格统一门
+   * (checkActorAxisGate,engine 单点收口防通道漂移),canTrigger holderId=技主
+   * (F042 zhu 身份门原样生效),event.data 增 source/sourceFaction/target 三键
+   * (matchFilter 消费契约)。fail-closed:未声明的技他人提交恒拒(V2-A 归属门
+   * 回归面,AC-5 钉守护)。首个消费者=黄天(官方「其他群势力角色...交给你」,
+   * 官方规则集3.0 六源零分歧 seal)。
+   */
+  actor?: 'others';
 }
 
 /**

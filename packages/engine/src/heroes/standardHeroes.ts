@@ -143,6 +143,14 @@ const zhangjiao: HeroDefinition = {
       name: '黄天',
       description: '主公技，其他群势力角色的出牌阶段限一次，该角色可以将一张闪或闪电交给你',
       type: 'zhu',
+      // F043:他人代发轴——发动权=其他群势力角色(六源零分歧,官方规则集3.0 seal);
+      // filter sourceFaction/notSelf=actor 资格谓词(手动通道 actor 分支构造
+      // source/sourceFaction/target 三键);giveCard 整体重写见 SkillResolver
+      // (F042 注记#1 交牌人轴兑现);limitOncePerTurn 键绑 actor(每交牌人每
+      // 出牌阶段一次,resolve onceSourceId 分支);资格统一门 checkActorAxisGate
+      // (fail-closed+真实相位断言+zhu 技 1v1/kof 批2 前维持死技)。
+      actor: 'others',
+      limitOncePerTurn: true,
       trigger: 'phaseStart:play',
       filter: { sourceFaction: 'qun', notSelf: true },
       effect: [{ type: 'giveCard', filter: { cardNames: ['闪', '闪电'] } }],

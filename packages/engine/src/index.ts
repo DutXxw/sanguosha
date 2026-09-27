@@ -8,7 +8,7 @@ export * from './core/CardPile.js';
 export { EventBus } from './events/EventBus.js';
 export type { TimingEvent, GameEvent, EventHandler } from './events/EventBus.js';
 
-export { SkillResolver, heroHasSkill, playerOwnsSkill } from './skills/SkillResolver.js';
+export { SkillResolver, heroHasSkill, playerOwnsSkill, findSkillOwner, checkActorAxisGate, ONCE_PER_TURN_KEY } from './skills/SkillResolver.js';
 export type { SkillHandler, SkillResult } from './skills/SkillResolver.js';
 
 export { CardEffectResolver, SELF_TARGET_FORBIDDEN } from './effects/CardEffectResolver.js';

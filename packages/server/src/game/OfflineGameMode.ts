@@ -1,6 +1,6 @@
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig, Player } from '@sanguosha/engine';
-import { AutoResponseProvider, playerOwnsSkill } from '@sanguosha/engine';
+import { AutoResponseProvider, playerOwnsSkill, findSkillOwner, checkActorAxisGate } from '@sanguosha/engine';
 import { HeroRegistry } from '@sanguosha/engine';
 import { decideGuanxingRearrange } from '@sanguosha/engine';
 import type { HeroDefinition } from '@sanguosha/shared';
@@ -281,20 +281,48 @@ export class OfflineGameMode {
         // 不验持有权则恶意客户端可 invoke 他人 active 技(服务端权威缺口)。
         // V2-A 从逐 handler 自查演进为路由统一收口;playerOwnsSkill 单一真相源
         // (hero.skills ∪ addedSkills 动态轴),与在线轴(GameRoom)同构家规。
-        if (!playerOwnsSkill(this.game, playerObj, action.skillId)) return false;
+        // F043 actor 轴:他人代发通道——def.actor==='others' 时提交者(actor)≠技主
+        // (holder),归属门 playerOwnsSkill 换 actor 资格统一门(engine 单点收口,
+        // 与 GameRoom 同构);未声明技维持 V2-A 归属门原样(fail-closed)。
+        if (def.actor !== 'others' && !playerOwnsSkill(this.game, playerObj, action.skillId)) {
+          return false;
+        }
+        let holderId = playerObj.id;
+        let resolvePlayer = playerObj;
+        const eventData: Record<string, unknown> = {
+          phase: 'play',
+          targetIds: action.targetIds,
+          cardIds: action.cardIds,
+        };
+        if (def.actor === 'others') {
+          const owner = findSkillOwner(this.game, action.skillId);
+          const gate = checkActorAxisGate(this.game, def, playerObj.id, owner);
+          if (gate) {
+            // 资格门拒绝如实上报(与 GameRoom 同构);拒绝码留 server 日志排查面。
+            console.warn(`[OfflineGameMode] actor-axis gate rejected ${action.skillId}: ${gate}`);
+            this.emitToHuman('game:actionResult', { action, success: false });
+            return false;
+          }
+          holderId = owner!.id;
+          resolvePlayer = owner!;
+          eventData.source = playerObj.id;
+          eventData.sourceFaction = playerObj.faction;
+          eventData.target = owner!.id;
+        }
         const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
         const event = {
           type: triggerType as any,
           // operator bug④:透传 client 显式选牌(cost 弃牌类,如制衡多选)——引擎权威校验
-          data: { phase: 'play', targetIds: action.targetIds, cardIds: action.cardIds },
+          data: eventData,
           timestamp: Date.now(),
           cancelled: false,
         };
-        // F042 批1:传 holderId+game——zhu 技身份门谓词在手动通道同点生效(与 GameRoom 同构)
-        if (resolver.canTrigger(action.skillId, event, playerObj.id, this.game)) {
+        // F042 批1:传 holderId+game——zhu 技身份门谓词在手动通道同点生效
+        // (F043 actor 路径 holderId=技主张角,门语义不变;与 GameRoom 同构)
+        if (resolver.canTrigger(action.skillId, event, holderId, this.game)) {
           // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
           // 甲·离间起 handler 可 async——同 GameRoom:.then 承接链落定后的真相
-          Promise.resolve(resolver.resolve(action.skillId, this.game, playerObj, event))
+          Promise.resolve(resolver.resolve(action.skillId, this.game, resolvePlayer, event))
             .then(async (result) => {
               this.emitToHuman('game:actionResult', { action, success: result.executed });
               // F007 批3:技能链自伤致死(自定义武将面)同构消费——与 playCard 同款

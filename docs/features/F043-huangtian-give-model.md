@@ -8,7 +8,7 @@ created: 2026-09-27
 
 # F043: 黄天交互模型重写——交牌人轴 + 手动通道 actor 轴(F042 终审注记#1 兑现)
 
-> Status: **spec 终审放行·Decision Packet 阶段**(2026-09-27)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
+> Status: **批1 实现完成·送审中**(2026-09-27)｜ Owner: @宪宪_研发 ｜ 来源: F042 批1 终审注记#1+实现批新发现节(reviewer 立项建议)+co-creator「继续下一步开发」授权侦察(gate 卡实现不卡 spec)
 > **spec 终审**: reviewer @宪宪_review(glm_5.3) 2026-09-27 **放行,两条注记**(spec `e4a9055`):五层断层锚点逐处亲核属实+官方口径 provenance 标注合格+AC 结构可验证;OQ-A 终审立场=**A**(B 经注记#2 修正后更贵,C 一票否决),供 operator 参考。注记#1=第六层断层(手动通道相位轴权威缺口,本版已补+定案8);注记#2=方案 B 成本低估(本版已修正)
 > **gate seal(2026-09-27,实现批放行)**: OQ-D 达成——官方规则集3.0(gltjk 权威整理,v3.0 20140716)引文「黄天——主公技，其他群势力角色的出牌阶段限一次，其可以将一张【闪】或【闪电】交给你」(「其」=「该角色」=交牌人,版本措辞差异零语义分歧)+五源转载收敛=**六源零分歧 seal**;OQ-A 终定 **A**(review 终定,F042 OQ-B「review 终定」同权;operator 2026-09-27 14:01 UTC「继续下一步开发」放行信号)——实现批红先绿后开工
 > 侦察批红线(历史,已解除): F218 纪律——官方口径一手贴文未到,本 spec 不进实现;交互模型 Decision Packet(OQ-A)待 operator 拍板
@@ -66,13 +66,13 @@ created: 2026-09-27
 
 ## Acceptance Criteria(草案)
 
-- [ ] AC-1(批1): 身份局主公张角+群势力交牌人,交牌人出牌阶段发动黄天:交牌人手牌-1(所选【闪】/【闪电】),张角手牌+1 同牌,skillTriggered 事件含 giver/receiver 双轴
-- [ ] AC-2(批1): 非群势力交牌人/张角自己提交/张角已死(giver 出牌阶段中张角被闪电/决斗致死真实可达,活体校验)/非出牌相位提交(定案8 相位断言)/非法 cardIds(非闪闪电/不在交牌人手牌)→ 整体拒绝零副作用
-- [ ] AC-3(批1): 非主公张角(identity 局)→ 禁(F042 批1 门在 actor 轴下仍生效,五钉回归)
-- [ ] AC-4(批1): 每交牌人每出牌阶段恰一次(两 giver 各一次钉+同 giver 二次拒钉)
-- [ ] AC-5(批1): 归属门 fail-closed 钉——未声明 actor 轴的技经「他人提交」恒拒(V2-A 回归守护)
-- [ ] AC-6(批1): 1v1/kof 行为=F042 批2 OQ-A gate 前现状维持(不新增语义)
-- [ ] AC-7(全批): 全仓绿+四包 typecheck 零错(server typecheck 走 engine dist,改 engine 先 build 红线)
+- [x] AC-1(批1): 身份局主公张角+群势力交牌人,交牌人出牌阶段发动黄天:交牌人手牌-1(所选【闪】/【闪电】),张角手牌+1 同牌,skillTriggered 事件含 giver/receiver 双轴(f043 AC-1 双钉:手牌转移+EventBus 双轴捕获,EventBus payload 在 GameEvent.data 内)
+- [x] AC-2(批1): 非群势力交牌人/张角自己提交/张角已死(活体校验)/非出牌相位提交(定案8 相位断言)/非法 cardIds(非闪闪电/不在交牌人手牌/数量≠1)→ 整体拒绝零副作用(f043 AC-2 七钉:canTrigger filter 两+resolve 拒绝面五;相位轴=checkActorAxisGate phase_gate 钉)
+- [x] AC-3(批1): 非主公张角(identity 局)→ 禁(F042 批1 门在 actor 轴下仍生效:canTrigger holderId=技主零改动,f042 钉族全绿+f043 filter 放行侧两钉)
+- [x] AC-4(批1): 每交牌人每出牌阶段恰一次(once 键绑 actor=onceSourceId 分支:同 giver 键占用二次拒+p2 占用 p1 不受影响隔离钉;存量键格式零迁移)
+- [x] AC-5(批1): 归属门 fail-closed 钉——未声明 actor 轴的技(制衡)经 checkActorAxisGate 恒拒 no_actor_axis(V2-A 回归守护)
+- [x] AC-6(批1): 1v1/kof 维持现状死技(F042 批2 OQ-A gate 前:checkActorAxisGate zhu 技 mode_gate 显式收口——F042 谓词 mode 条件在 1v1 不拦,防黄天复活抢跑批2)
+- [x] AC-7(全批): 全仓绿+四包 typecheck 零错(engine 823=807 存量+16 新钉,红相先证 14 红|2 绿;server 252;client 333;四包 build+tsc 零错;server 验证前 engine 先 build 红线遵守)
 
 ## Dependencies
 

@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
-import { getHeroById, STANDARD_HEROES, AutoResponseProvider, HeroRegistry, playerOwnsSkill } from '@sanguosha/engine';
+import { getHeroById, STANDARD_HEROES, AutoResponseProvider, HeroRegistry, playerOwnsSkill, findSkillOwner, checkActorAxisGate } from '@sanguosha/engine';
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
 import type { HeroDefinition } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
@@ -346,23 +346,52 @@ export class GameRoom {
         // 不验持有权则恶意客户端可 invoke 他人 active 技(服务端权威缺口)。
         // V2-A 从逐 handler 自查演进为路由统一收口;playerOwnsSkill 单一真相源
         // (hero.skills ∪ addedSkills 动态轴),与离线轴(OfflineGameMode)同构家规。
-        if (!playerOwnsSkill(this.game, playerObj, action.skillId)) return false;
+        // F043 actor 轴:他人代发通道——def.actor==='others' 时提交者(actor)≠技主
+        // (holder),归属门 playerOwnsSkill 换 actor 资格统一门(engine 单点收口,
+        // 与 OfflineGameMode 同构);未声明技维持 V2-A 归属门原样(fail-closed)。
+        if (def.actor !== 'others' && !playerOwnsSkill(this.game, playerObj, action.skillId)) {
+          return false;
+        }
+        let holderId = playerObj.id;
+        let resolvePlayer = playerObj;
+        const eventData: Record<string, unknown> = {
+          phase: 'play',
+          targetIds: action.targetIds,
+          cardIds: action.cardIds,
+        };
+        if (def.actor === 'others') {
+          const owner = findSkillOwner(this.game, action.skillId);
+          const gate = checkActorAxisGate(this.game, def, playerObj.id, owner);
+          if (gate) {
+            // 资格门拒绝如实上报(canTrigger 拒走下方 success:false 同款 UX);
+            // 拒绝码留 server 日志排查面(相位/身份局/持有者轴)。
+            console.warn(`[GameRoom] actor-axis gate rejected ${action.skillId}: ${gate}`);
+            this.emitToPlayer(socketId, 'game:actionResult', { action, success: false });
+            return false;
+          }
+          holderId = owner!.id;
+          resolvePlayer = owner!;
+          eventData.source = playerObj.id;
+          eventData.sourceFaction = playerObj.faction;
+          eventData.target = owner!.id;
+        }
         const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
         const event = {
           type: triggerType as any,
           // operator bug④:透传 client 显式选牌(cost 弃牌类,如制衡多选)——引擎权威校验
-          data: { phase: 'play', targetIds: action.targetIds, cardIds: action.cardIds },
+          data: eventData,
           timestamp: Date.now(),
           cancelled: false,
         };
-        // F042 批1:传 holderId+game——zhu 技身份门谓词在手动通道同点生效(黄天仅手动通道可达)
-        if (resolver.canTrigger(action.skillId, event, playerObj.id, this.game)) {
+        // F042 批1:传 holderId+game——zhu 技身份门谓词在手动通道同点生效
+        // (F043 actor 路径 holderId=技主张角,门语义不变;黄天仍仅手动通道可达)
+        if (resolver.canTrigger(action.skillId, event, holderId, this.game)) {
           // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
           // 甲·离间起 handler 可 async(强制视为使用的闪响应链)——resolve 返回 Promise。
           // 本方法契约保持同步 boolean(调用方含 server.test),actionResult/broadcast
           // 移入 .then:结果语义=技能链落定后的真相(比"弃牌瞬间"更准,引擎权威不变)。
           const game = this.game; // 回调内 this.game 收窄丢失,case 体内(收窄有效)先捕获
-          Promise.resolve(resolver.resolve(action.skillId, game, playerObj, event))
+          Promise.resolve(resolver.resolve(action.skillId, game, resolvePlayer, event))
             .then(async (result) => {
               this.emitToPlayer(socketId, 'game:actionResult', {
                 action,

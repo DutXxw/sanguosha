@@ -71,6 +71,49 @@ export function playerOwnsSkill(game: Game, player: Player, skillId: string): bo
   return added.includes(skillId);
 }
 
+/**
+ * F043:actor 轴技主查找——首个持有该技的存活玩家(hero.skills ∪ addedSkills
+ * 双源,playerOwnsSkill 同源语义)。黄天=张角。多持技者(自定义武将同名技)取
+ * 座序第一,黄天场景(zhu 主公技,身份局至多主公持有)不歧义。
+ */
+export function findSkillOwner(game: Game, skillId: string): Player | undefined {
+  return game.getAlivePlayers().find((p) => playerOwnsSkill(game, p, skillId));
+}
+
+/**
+ * F043:actor 轴手动通道资格统一门(engine 单点收口,GameRoom/OfflineGameMode
+ * 双 human 通道共用防漂移;OfflineAIPlayer 零消费=AI 不代发他人技,spec 定案6)。
+ * 返回 null=放行,字符串=拒绝码(通道据此如实上报 success:false)。
+ * ①no_actor_axis:未声明 actor 轴(fail-closed——V2-A 归属门立起后的首个合法
+ *   旁路,只对显式声明技开放;AC-5 钉守护)
+ * ②no_owner:技主不存在/已死
+ * ③no_actor/self_submit:提交者缺席/已死/即技主(发动权在其他角色,filter.notSelf
+ *   兜底前的前置拦截)
+ * ④mode_gate:zhu 技批2(1v1/kof 语义,F042 OQ-A gate)前仅身份局可达——F042 谓词
+ *   mode 条件在 1v1 不拦,此处显式收口防黄天在 1v1/kof 复活抢跑批2(AC-6)
+ * ⑤phase_gate:真实相位断言(spec 定案8,终审注记#1)——手动通道 event
+ *   phase:'play' 硬编码的权威缺口,黄天新路径顺手修;存量手动技共享缺口
+ *   BACKLOG 另批,本门不扩及无 actor 轴技(零迁移)
+ */
+export function checkActorAxisGate(
+  game: Game,
+  def: SkillDefinition,
+  actorId: string,
+  owner?: Player,
+): string | null {
+  if (def.actor !== 'others') return 'no_actor_axis';
+  if (!owner || owner.isDead) return 'no_owner';
+  const actor = game.getPlayer(actorId);
+  if (!actor || actor.isDead) return 'no_actor';
+  if (actor.id === owner.id) return 'self_submit';
+  if (def.type === 'zhu') {
+    const mode = game.getMode();
+    if (mode !== 'identity-5' && mode !== 'identity-8') return 'mode_gate';
+  }
+  if (game.getPhaseMachine().getCurrentPhase() !== 'play') return 'phase_gate';
+  return null;
+}
+
 interface RegisteredSkill {
   definition: SkillDefinition;
   handler?: SkillHandler;
@@ -161,7 +204,15 @@ export class SkillResolver {
     // F021:通用「出牌阶段限一次」轴(声明式 active 技)——resolve 入口检查通用
     // oncePerTurnSkills 态,占用在成功路径收口。声明式/自定义 handler 两条路统一
     // 受门(离间/缔盟 handler 内自查同键,重复检查幂等无害)。
-    const onceKey = `${player.id}:${skillId}`;
+    // F043 定案4:限一次轴键绑 actor——官方「每交牌人每出牌阶段一次」非「技主全局
+    // 每回合一次」;def.actor 声明技的键源=event.data.source(提交者),其余技键源=
+    // player(技主)零迁移(制衡/仁德/离间/缔盟存量键格式不变)。oncePerTurnSkills
+    // nextTurn 重置粒度对黄天恒等价(仅交牌人自己出牌阶段可达,键存活期=其本回合)。
+    const onceSourceId =
+      def.limitOncePerTurn === true && def.actor === 'others'
+        ? (event.data.source as string | undefined)
+        : undefined;
+    const onceKey = onceSourceId ? `${onceSourceId}:${skillId}` : `${player.id}:${skillId}`;
     const onceSet = (game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
     const limitOnce = def.limitOncePerTurn === true;
     // F026 批2:限定技轴(债8)——整局不复位,与 limitOncePerTurn 同门不同态
@@ -179,7 +230,7 @@ export class SkillResolver {
 
     const result = await dispatch();
     if (limitOnce && result.executed) {
-      markOncePerTurn(game, player.id, skillId);
+      markOncePerTurn(game, onceSourceId ?? player.id, skillId);
     }
     if (limitGame && result.executed) {
       markOncePerGame(game, player.id, skillId);
@@ -271,8 +322,13 @@ export class SkillResolver {
       }
     }
 
+    // F043:effect 可拒绝(giveCard 交牌人轴校验失败=false)——整体零副作用,
+    // 拒绝路径全部在变更段之前(黄天单 effect 无部分执行面;cost 面已在其自身
+    // 前置失败收口)。
     for (const effect of def.effect) {
-      this.applyEffect(effect, game, player, event, def);
+      if (this.applyEffect(effect, game, player, event, def) === false) {
+        return { executed: false };
+      }
     }
 
     return { executed: true };
@@ -471,7 +527,7 @@ export class SkillResolver {
     return true;
   }
 
-  private applyEffect(effect: Record<string, unknown>, game: Game, player: Player, event: GameEvent, def?: SkillDefinition): void {
+  private applyEffect(effect: Record<string, unknown>, game: Game, player: Player, event: GameEvent, def?: SkillDefinition): boolean | void {
     const type = effect.type as string;
 
     switch (type) {
@@ -700,28 +756,36 @@ export class SkillResolver {
         break;
       }
       case 'giveCard': {
+        // F043 整体重写(spec 定案3;F042 终审注记#1「交牌人轴缺失」兑现):官方
+        // 语义「其他群势力角色...将一张【闪】或【闪电】交给你」(六源零分歧,官方
+        // 规则集3.0 seal)——源=交牌人(event.data.source)手牌,收=技主(resolve 的
+        // player)。旧实现 candidates=player.hand(张角自取)+splice+push 同玩家=
+        // 恒等操作,交牌人轴从缺(F042 批1 AC-3 钉保留为不变量守护:牌不飞给
+        // 非技主方向;重写后无 source 直调=整体拒绝)。校验形=F018 giveCards 同构
+        // (显式 cardIds 全量校验,非法整体拒绝零副作用,V2-A provider 不可信);
+        // 拒绝路径全部在变更段之前。
         const filter = effect.filter as Record<string, unknown> | undefined;
         const cardNames = filter?.cardNames as string[] | undefined;
-        const candidates = player.hand.filter((c) =>
-          !cardNames || cardNames.includes(c.name)
-        );
-        if (candidates.length > 0) {
-          const cardToGive = candidates[0];
-          const idx = player.hand.indexOf(cardToGive);
-          player.hand.splice(idx, 1);
-          // F042 批1 偏差收敛(spec Why③/AC-3):收牌人=技主(player),原硬编码
-          // getPlayersByIdentity('lord')[0] 使非主公张角发动黄天时牌飞给身份主公。
-          // 身份门生效后该路径在身份局不可达(张角非主公→黄天被禁);giveCard 为
-          // 黄天专属 effect(全池唯一消费点),收敛零外溢。
-          player.hand.push(cardToGive);
-          game.getEventBus().emit('skillTriggered', {
-            skillId: 'huangtian',
-            skillName: '黄天',
-            player: player.id,
-            cardGiven: cardToGive.id,
-          });
-        }
-        break;
+        const giverId = event.data.source as string | undefined;
+        if (!giverId || giverId === player.id || player.isDead) return false;
+        const giver = game.getPlayer(giverId);
+        if (!giver || giver.isDead) return false;
+        const chosenIds = event.data.cardIds as string[] | undefined;
+        if (!Array.isArray(chosenIds) || chosenIds.length !== 1) return false; // 官方「一张」
+        const cardToGive = giver.hand.find((c) => c.id === chosenIds[0]);
+        if (!cardToGive) return false; // 不在交牌人手牌
+        if (cardNames && !cardNames.includes(cardToGive.name)) return false; // 牌名轴
+        giver.hand = giver.hand.filter((c) => c.id !== cardToGive.id);
+        player.hand.push(cardToGive);
+        game.getEventBus().emit('skillTriggered', {
+          skillId: 'huangtian',
+          skillName: '黄天',
+          player: player.id, // receiver=技主(收牌人)
+          giver: giver.id, // F043 交牌人双轴
+          target: player.id,
+          cardGiven: cardToGive.id,
+        });
+        return true;
       }
       case 'conditional': {
         const condition = effect.condition as string;
