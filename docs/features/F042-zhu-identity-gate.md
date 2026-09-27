@@ -8,14 +8,16 @@ created: 2026-09-27
 
 # F042: 主公技身份门——zhu 技池级 gate(F039 OQ5 v2 另批兑现)
 
-> Status: **批1 实现完毕待审**(2026-09-27)｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000571「继续下一步开发」+ F039 定案#8/OQ5「池级主公身份门=v2 另批」
+> Status: **批1 终审放行·批1 收官**(2026-09-27)｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000571「继续下一步开发」+ F039 定案#8/OQ5「池级主公身份门=v2 另批」
+> **终审**: reviewer @宪宪_review(glm_5.3) 2026-09-27 **放行,零修单,两条注记**(实现 `35d9abf`)。核验矩阵:谓词亲证 fail-closed 方向正确/调用点全景 grep 恰 5 处全传零遗漏/缺省零扰动钉守护在案/phase 双门禁教训对照判别准确/颂威轴分离双向突变确证/reviewer 独立复跑 M1 突变恰 5 红逐位一致+全仓 1392 绿(engine 807/server 252/client 333)亲验。
+> **OQ-B 终定**: 挂点方案 **X' 成立**(单点收门合 P4;Y 六挂点分散批2 扩展漏改风险更高)。附注(知悉级不要求改):未来 canTrigger 调用点继续增殖时,可评估 game 从可选参转构造期注入;批1 务实解成立,批2 仅扩 mode 条件不动结构。
 > 批1 交付: 谓词+canTrigger 可选第4参(X')+Game 两调用点+server 三手动通道传参+doSongweiWindow 轴+黄天偏差收敛钉;钉族 12(负向 8 先红/正向 4 放行侧)+三突变确证(M1 谓词禁用→五钉红/M2 身份反转→主公钉红/M3 颂威轴禁用→颂威钉红);engine 807+server 252 全绿,四包 typecheck 零错
 
 ## Why
 
 - **F039 定案#8 明示欠账**:主公技身份门(isLord 消费)v1 不做,颂威同池现状(任何模式曹丕在场即可发动),池级门=v2 另批入 OQ(OQ5)
 - **实勘修正 F039 漏列**:F039 OQ5/定案#8 只列「护驾/救援/黄天/颂威」四技——实勘 2026-09-27,池内 zhu 技实为**五个**,漏列**激将**(刘备,`standardHeroes.ts:31-38`,type:'zhu' + cardUsed trigger + askFactionPlay effect)。五技全不消费 isLord/identity,任何模式任何身份可发动
-- **潜伏语义偏差顺带收敛**:黄天 giveCard effect 收牌人硬编码 `getPlayersByIdentity('lord')[0]`(`SkillResolver.ts:694`)而非技主——张角以非主公身份发动黄天,牌会飞给身份主公(语义偏差)。**实现批实勘修正**:该偏差在「完整手动链路」现状不可达(黄天手动通道死技拦截,见下方新发现),仅 resolve 直调/未来修复 event 构造后可达;收敛改动照做(防御纵深+死技修复后的正确性保障),giveCard 为黄天专属 effect,收敛零外溢
+- **潜伏语义偏差顺带收敛**:黄天 giveCard effect 收牌人硬编码 `getPlayersByIdentity('lord')[0]`(`SkillResolver.ts:694`)而非技主——张角以非主公身份发动黄天,牌会飞给身份主公(语义偏差)。**实现批实勘修正**:该偏差在「完整手动链路」现状不可达(黄天手动通道死技拦截,见下方新发现),仅 resolve 直调可达;收敛改动照做(防御纵深:消灭「牌飞给 lord」的指向错误),giveCard 为黄天专属 effect,收敛零外溢。**终审注记#1 修正**:收敛后 splice+push 同一玩家=恒等操作——giveCard 的交牌人轴(源手牌消费+交牌询问)从来缺失,死技修复须整体重写,详见新发现节
 
 ## 机制面盘点(侦察实证 2026-09-27)
 
@@ -46,9 +48,11 @@ created: 2026-09-27
 - **批1(身份局内门)官方语义零争议**:「主公技」=主公身份限定技,operator 历次贴文(F039 定案#4 颂威贴文带「主公技」标签)即一手锚,不需要新 gate
 - **批2(1v1/kof 语义)照 F039 纪律 gate 前不落死**:官方 1v1/KOF 规则中主公技效力(通行口径=无效,因主公技发动条件「你是主公」在两方对抗中不成立)待 operator 贴文/一手页双源确认。摘要级候选仅作预警,不作 AC 依据(F218 纪律)
 
-## 实现批新发现(2026-09-27,红相实证,另行申报)
+## 实现批新发现(2026-09-27,红相实证,另批申报;终审注记#1 已并入)
 
-**黄天手动通道死技断层(family 级既有缺陷,非本批引入)**:黄天 `filter={sourceFaction:'qun', notSelf:true}` 由 matchFilter 消费 `event.data`,而三手动通道 useSkill event 构造(GameRoom:351-357/OfflineGameMode:286-292/OfflineAIPlayer:120-126)只含 `{phase,targetIds,cardIds}`——`sourceFaction`/`source`/`target` 缺失 → canTrigger 恒 false,**主公亦然**(红相 AC-2 主公张角钉实现前即红实证)。即黄天现状在全部链路不可发动:事件路由被 phase 双门禁拦(:2051),手动通道被自身 filter 拦。事件路由断层(engine phaseStart event 亦无 sourceFaction)同根。spec 侦察面「手动通道以 canTrigger 做 trigger 匹配校验」结论如实修正为「校验存在但恒 false」。修复方向(修 server event 构造补轴 or filter 语义重审+黄天「其他群角色交牌」交互模型)涉及黄天官方交互语义,超批1 scope,另批立项;本批钉族用 filter 满足形态隔离门禁轴(单测 canTrigger 谓词本身),不受该断层假绿污染
+**黄天手动通道死技断层(family 级既有缺陷,非本批引入)**:黄天 `filter={sourceFaction:'qun', notSelf:true}` 由 matchFilter 消费 `event.data`,而三手动通道 useSkill event 构造(GameRoom:351-357/OfflineGameMode:286-292/OfflineAIPlayer:120-126)只含 `{phase,targetIds,cardIds}`——`sourceFaction`/`source`/`target` 缺失 → canTrigger 恒 false,**主公亦然**(红相 AC-2 主公张角钉实现前即红实证)。即黄天现状在全部链路不可发动:事件路由被 phase 双门禁拦(:2051),手动通道被自身 filter 拦。事件路由断层(engine phaseStart event 亦无 sourceFaction)同根。spec 侦察面「手动通道以 canTrigger 做 trigger 匹配校验」结论如实修正为「校验存在但恒 false」。reviewer 立场:**建议立项**(主公张角黄天全链路不可发动=玩家可感知功能缺失,主公技是身份局核心体验面);本批钉族用 filter 满足形态隔离门禁轴(单测 canTrigger 谓词本身),不受该断层假绿污染
+
+**终审注记#1(giveCard 交牌人轴缺失——比「收牌人硬编码」更深一层,reviewer 实勘)**:giveCard case 里**交牌人轴(源手牌消费+交牌询问)从来不存在**——candidates 全程取 `player.hand`(resolve 的 player=张角本人),收敛后 splice+push 同一玩家=**恒等操作**(牌从张角手里出来又回张角手里),实际效果仅剩 skillTriggered 事件广播。官方黄天语义=「**其他群势力角色**将牌交给张角」,交牌人应为别的群角色而非张角自取。因此:①本批 AC-3 钉语义=「牌不飞给 lord」**不变量钉**(reviewer 裁定钉设计合格,死技重写后依然守护正确方向,保留);②**死技修复时 giveCard 必须整体重写**(交牌人双玩家 hand 轴+交牌询问交互模型——谁交牌/交什么牌的选择权),**不是**「补 event 构造后即正确」——另批猫勿以为收牌侧已就绪只欠 event 构造
 
 ## 定案
 
