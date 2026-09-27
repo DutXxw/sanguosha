@@ -124,7 +124,9 @@ export class OfflineAIPlayer {
           timestamp: Date.now(),
           cancelled: false,
         };
-        if (resolver.canTrigger(action.skillId, event)) {
+        // F042 批1:传 holderId+game——zhu 技身份门谓词在 AI 手动通道同点生效
+        // (spec 定案5:AI 零 diff——AI 主动发动 zhu 技策略维持 F034 保守先例,门禁只收 canTrigger 层)
+        if (resolver.canTrigger(action.skillId, event, player.id, this.game)) {
           // 甲·离间起 resolve 可返回 Promise——AI 侧在 async 上下文,await 链落定
           const result = await resolver.resolve(action.skillId, this.game, player, event);
           if (result.executed) {

@@ -75,6 +75,12 @@ export class Game {
   /** 奸雄类"待获得伤害牌"登记:cardId → claimantId(见 claimDamageCard/discardToPile) */
   private damageCardClaims = new Map<string, string>();
   private mode: 'identity-5' | 'identity-8' | '1v1' | 'kof';
+
+  /** F042 批1:mode 只读面——SkillResolver.canTrigger 身份门谓词(game 第4参)消费,
+   * 替代既往 game 实例在 resolver 侧不可达只能逐点内联的困局 */
+  getMode(): 'identity-5' | 'identity-8' | '1v1' | 'kof' {
+    return this.mode;
+  }
   // F007 轮换制:己方回合阵亡换将后的回合终止信号(官方三-4 后半)。延迟信号而非就地
   // nextTurn——死亡可能发生在异步链中(闪电判定环/刚烈反噬/决斗),就地换回合会在链中途
   // 重置相位机。消费点:finishTurnSetup(判定环真流)、nextTurn(防跨回合泄漏);
@@ -487,7 +493,8 @@ export class Game {
     for (const player of this.getAlivePlayers()) {
       const skill = this.findInteractionSkill(player, 'askTarget');
       if (!skill || player.isDead) continue;
-      if (!this.skillResolver.canTrigger(skill.id, event, player.id)) continue;
+      // F042 批1:第4参传 this——canTrigger 身份门谓词消费(zhu 技与本链零交集时零影响)
+      if (!this.skillResolver.canTrigger(skill.id, event, player.id, this)) continue;
       const chooseCost = skill.cost?.find((c) => c.type === 'chooseTarget') as
         | { count?: number }
         | undefined;
@@ -1815,6 +1822,15 @@ export class Game {
       (p) => p.id !== ownerId && !!this.findHeroSkill(p, 'songwei'),
     );
     if (!holder) return;
+    // F042 批1:主公技身份门——颂威显式驱动不经 canTrigger(spec 驱动面三类第三类,
+    // 定案#8),同谓词轴收本方法。identity-5/8 中非主公曹丕零窗;1v1/kof 批1 维持现状,
+    // 批2 官方口径 gate 后随 canTrigger 谓词同批扩展。
+    if (
+      (this.mode === 'identity-5' || this.mode === 'identity-8') &&
+      holder.identity !== 'lord'
+    ) {
+      return;
+    }
     const owner = this.getPlayer(ownerId);
     if (!owner || owner.isDead) return;
     if (owner.faction !== 'wei') return;
@@ -2062,7 +2078,9 @@ export class Game {
         // 双门禁跳过,本行为语义显式防御,未来 type 演进不漂移)
         if (skill.interaction?.type === 'optionalConfirm') continue;
         // V2-H:传入持有者 id——canTrigger 据此对 damageAfter 族做"被打者本人"过滤
-        if (this.skillResolver.canTrigger(skill.id, event, player.id)) {
+        // F042 批1:第4参传 this——zhu 技身份门(激将/护驾/救援事件路由可达的唯一门禁面,
+        // phase 双门禁 :2051 不拦 cardUsed/healAfter 自动链,spec 机制面盘点)
+        if (this.skillResolver.canTrigger(skill.id, event, player.id, this)) {
           // 甲·离间起 resolve 可返回 Promise(async handler)——本分发上下文是同步
           // EventBus 回调,fire-and-forget 链 trackPendingChain 跟踪,由
           // damage()/useCard() 终点 drain(V2-K await 闭环同族)

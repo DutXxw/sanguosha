@@ -355,7 +355,8 @@ export class GameRoom {
           timestamp: Date.now(),
           cancelled: false,
         };
-        if (resolver.canTrigger(action.skillId, event)) {
+        // F042 批1:传 holderId+game——zhu 技身份门谓词在手动通道同点生效(黄天仅手动通道可达)
+        if (resolver.canTrigger(action.skillId, event, playerObj.id, this.game)) {
           // operator bug④:resolve 结果如实上报——cost 校验不过(未选牌/伪造 id)不再假成功
           // 甲·离间起 handler 可 async(强制视为使用的闪响应链)——resolve 返回 Promise。
           // 本方法契约保持同步 boolean(调用方含 server.test),actionResult/broadcast

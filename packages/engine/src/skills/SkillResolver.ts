@@ -92,12 +92,30 @@ export class SkillResolver {
     return this.skills.get(skillId)?.definition;
   }
 
-  canTrigger(skillId: string, event: GameEvent, holderId?: string): boolean {
+  /**
+   * F042 批1:主公技身份门(F039 OQ5 v2 另批兑现,spec 定案1/2)。
+   * 谓词 = mode ∈ {identity-5, identity-8} && 持有者 identity !== 'lord' → zhu 技禁用。
+   * 消费游戏身份(identity)而非武将 isLord 标记——曹操以反贼身份在场,护驾无效(官方语义);
+   * 与主公 +1 maxHp 的「身份特权仅身份场」先例(Game.start, F008)同构。
+   * 挂点方案 X'(spec 定案2):可选第 4 参 game——缺省零扰动(存量测试直调
+   * canTrigger(skillId, event) 无 game 参,谓词不生效,红线);holderId 缺席而 game
+   * 在位时按安全默认拦截(同 selfSource「holderId 缺席=非触发链查询按不匹配处理」同构)。
+   * 批2(1v1/kof 语义)gate 后仅扩本谓词 mode 条件,返工面一行。
+   */
+  canTrigger(skillId: string, event: GameEvent, holderId?: string, game?: Game): boolean {
     const skill = this.skills.get(skillId);
     if (!skill) return false;
 
     const def = skill.definition;
     if (!def.trigger) return false;
+
+    if (game && def.type === 'zhu') {
+      const mode = game.getMode();
+      if (mode === 'identity-5' || mode === 'identity-8') {
+        const holder = holderId !== undefined ? game.getPlayer(holderId) : undefined;
+        if (!holder || holder.identity !== 'lord') return false;
+      }
+    }
 
     if (def.trigger.includes(':')) {
       const [timing, phase] = def.trigger.split(':');
@@ -691,10 +709,11 @@ export class SkillResolver {
           const cardToGive = candidates[0];
           const idx = player.hand.indexOf(cardToGive);
           player.hand.splice(idx, 1);
-          const lord = game.getPlayersByIdentity('lord')[0];
-          if (lord) {
-            lord.hand.push(cardToGive);
-          }
+          // F042 批1 偏差收敛(spec Why③/AC-3):收牌人=技主(player),原硬编码
+          // getPlayersByIdentity('lord')[0] 使非主公张角发动黄天时牌飞给身份主公。
+          // 身份门生效后该路径在身份局不可达(张角非主公→黄天被禁);giveCard 为
+          // 黄天专属 effect(全池唯一消费点),收敛零外溢。
+          player.hand.push(cardToGive);
           game.getEventBus().emit('skillTriggered', {
             skillId: 'huangtian',
             skillName: '黄天',
