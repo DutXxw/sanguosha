@@ -1,4 +1,4 @@
-import { AIDecisionEngine } from '@sanguosha/engine';
+import { AIDecisionEngine, findSkillOwner, checkActorAxisGate } from '@sanguosha/engine';
 import type { AIAction } from '@sanguosha/engine';
 import type { Game } from '@sanguosha/engine';
 import type { Card } from '@sanguosha/engine';
@@ -117,21 +117,53 @@ export class OfflineAIPlayer {
           this.game.endPlayPhase();
           return;
         }
-        const triggerType = (def.trigger?.split(':')[0] || 'phaseStart') as TimingEvent;
-        const event: GameEvent = {
-          type: triggerType,
-          data: { phase: 'play', targetIds: action.targetIds, cardIds: action.cardIds },
-          timestamp: Date.now(),
-          cancelled: false,
+        // F043 批3:actor 轴他人代发通道——镜像批1 human 通道 actor 分支
+        // (OfflineGameMode 同构):def.actor==='others' 时提交者(actor)≠技主
+        // (holder),findSkillOwner 单源找技主+checkActorAxisGate 统一资格门,
+        // event 补 source/sourceFaction/target 三键(matchFilter 消费契约)。
+        // 存量技(无 actor 轴)原路径逐字节不变(零迁移)。
+        let holderId = player.id;
+        let resolvePlayer = player;
+        const eventData: Record<string, unknown> = {
+          phase: 'play',
+          targetIds: action.targetIds,
+          cardIds: action.cardIds,
         };
-        // F042 批1:传 holderId+game——zhu 技身份门谓词在 AI 手动通道同点生效
-        // (spec 定案5:AI 零 diff——AI 主动发动 zhu 技策略维持 F034 保守先例,门禁只收 canTrigger 层)
-        if (resolver.canTrigger(action.skillId, event, player.id, this.game)) {
-          // 甲·离间起 resolve 可返回 Promise——AI 侧在 async 上下文,await 链落定
-          const result = await resolver.resolve(action.skillId, this.game, player, event);
-          if (result.executed) {
-            this.onAction?.({ playerId: this.playerId, action: 'useSkill' });
-            await this.pause(this.actionMs);
+        let actorGated = false;
+        if (def.actor === 'others') {
+          const owner = findSkillOwner(this.game, action.skillId);
+          const gate = checkActorAxisGate(this.game, def, player.id, owner);
+          if (gate) {
+            // 资格门拒绝:AI 决策层预过滤应拦住此面(资格轴单源复用同款),此处
+            // 兜底跳过本动作继续循环不终止阶段(AI 无 UI 上报面,human 通道
+            // 「拒+如实上报」的 AI 同构=拒+跳过;20 轮迭代上限兜底防挂死)
+            console.warn(`[OfflineAIPlayer] actor-axis gate rejected ${action.skillId}: ${gate}`);
+            actorGated = true;
+          } else {
+            holderId = owner!.id;
+            resolvePlayer = owner!;
+            eventData.source = player.id;
+            eventData.sourceFaction = player.faction;
+            eventData.target = owner!.id;
+          }
+        }
+        if (!actorGated) {
+          const triggerType = (def.trigger?.split(':')[0] || 'phaseStart') as TimingEvent;
+          const event: GameEvent = {
+            type: triggerType,
+            data: eventData,
+            timestamp: Date.now(),
+            cancelled: false,
+          };
+          // F042 批1:传 holderId+game——zhu 技身份门谓词在 AI 手动通道同点生效
+          // (F043 actor 路径 holderId=技主张角,门语义不变;与 GameRoom 同构)
+          if (resolver.canTrigger(action.skillId, event, holderId, this.game)) {
+            // 甲·离间起 resolve 可返回 Promise——AI 侧在 async 上下文,await 链落定
+            const result = await resolver.resolve(action.skillId, this.game, resolvePlayer, event);
+            if (result.executed) {
+              this.onAction?.({ playerId: this.playerId, action: 'useSkill' });
+              await this.pause(this.actionMs);
+            }
           }
         }
       } else {

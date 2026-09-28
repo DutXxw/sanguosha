@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { OfflineGameMode, aiGuanxingResponse } from '../src/game/OfflineGameMode.js';
+import { OfflineAIPlayer } from '../src/game/OfflineAIPlayer.js';
 import { SocketResponseProvider } from '../src/SocketResponseProvider.js';
+import { Game } from '@sanguosha/engine';
+import type { Card, PlayerConfig } from '@sanguosha/engine';
 import type { HeroDefinition, GamePrompt } from '@sanguosha/shared';
 
 describe('OfflineGameMode 集成', () => {
@@ -556,4 +559,60 @@ describe('operator 6连: 选牌窗响应通道(chooseFromRevealed/chooseFromZone
     const response = await promise;
     expect(response.chosenCardId).toBeUndefined();
   });
+});
+
+// ---------------------------------------------------------------------------
+// F043 批3:OfflineAIPlayer actor 轴(黄天 AI 交牌)——AI useSkill 通道镜像
+// 批1 human 通道 actor 分支(OfflineGameMode:297-311 蓝本):findSkillOwner+
+// checkActorAxisGate+event 三键 source/sourceFaction/target,holder=技主张角。
+// 红相预期(实现前):AI event 缺 sourceFaction → canTrigger filter 拒 → 闪电
+// 留在交牌人手牌(甚至被旧路径 shouldPlayLightning 自己挂雷),张角零获得 = 红。
+// ---------------------------------------------------------------------------
+
+describe('F043 批3:OfflineAIPlayer actor 轴(黄天 AI 交牌)', () => {
+  it('AI 交牌人把闪电交进主公张角手牌(actor 分支 event 三键+resolve 交牌人轴)', async () => {
+    const FACTIONS: Record<string, string> = {
+      zhangjiao: 'qun',
+      huatuo: 'qun',
+      caocao: 'wei',
+      sunquan: 'wu',
+      guanyu: 'shu',
+    };
+    const players: PlayerConfig[] = ['zhangjiao', 'huatuo', 'caocao', 'sunquan', 'guanyu'].map(
+      (heroId, i) => ({
+        id: `p${i}`,
+        name: heroId,
+        heroId,
+        faction: FACTIONS[heroId]!,
+      }),
+    );
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+    game.getPhaseMachine().jumpTo('play');
+
+    const p1 = game.getPlayer('p1')!; // huatuo qun loyalist(身份序 IDENTITY_5[1])
+    expect(p1.identity).toBe('loyalist');
+    const shandian: Card = {
+      id: 'ai_sv_1',
+      name: '闪电',
+      type: 'basic',
+      suit: 'spade',
+      number: 1,
+    };
+    p1.hand = [shandian];
+
+    // 推进回合到 p1:p0 空过出牌+弃牌,endDiscardPhase await 装配完(判定→摸牌→出牌)
+    game.endPlayPhase();
+    await game.endDiscardPhase();
+    expect(game.getCurrentPlayer().id).toBe('p1');
+    // 装配摸牌已完成,重置手牌保确定性(只留闪电)
+    p1.hand = [shandian];
+
+    const ai = new OfflineAIPlayer('p1', game, { actionMs: 0, phaseMs: 0 });
+    await ai.takeTurn();
+
+    const p0 = game.getPlayer('p0')!;
+    expect(p0.hand.some((c) => c.id === 'ai_sv_1')).toBe(true); // 张角收牌
+    expect(p1.hand.some((c) => c.id === 'ai_sv_1')).toBe(false); // 交牌人消费
+  }, 10000);
 });

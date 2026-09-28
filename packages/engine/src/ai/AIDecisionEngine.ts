@@ -2,6 +2,7 @@ import type { Game } from '../core/Game.js';
 import type { Player, Card } from '../core/types.js';
 import type { CardEffectResolver } from '../effects/CardEffectResolver.js';
 import { getHeroById } from '../heroes/standardHeroes.js';
+import { findSkillOwner, checkActorAxisGate, ONCE_PER_TURN_KEY } from '../skills/SkillResolver.js';
 
 export interface AIAction {
   type: 'playCard' | 'endPhase' | 'discard' | 'useSkill';
@@ -288,6 +289,50 @@ export class AIDecisionEngine {
     return player.hand.filter((c) => this.cardValue(c) <= 4).map((c) => c.id);
   }
 
+  /**
+   * F043 批3:黄天交牌人策略(spec OQ-C「AI 交牌人策略另批」兑现,public 供测试
+   * =decideIronChainTargets 先例)。decideSkillUsage 是 owner-centric(只遍历自己
+   * hero 的 skills),黄天=张角主公技在交牌人侧零候选——本方法是交牌人侧独立轴。
+   *
+   * 资格轴单源=engine checkActorAxisGate 原样复用(mode_gate/phase_gate/no_owner/
+   * self_submit 全在内,零镜像漂移)+faction 预过滤(官方「群势力」轴在 canTrigger
+   * 的 matchFilter 层不在 gate,AI 不预过滤=每轮 do-loop 20 次空转)+once 态预检
+   * (ONCE_PER_TURN_KEY,zhihengUsed 同构——once 拒绝不烧额度,不预检同 do-loop)。
+   *
+   * 策略轴(简单可测非最优,F004 家风):
+   * ①身份意愿:反贼不资敌(张角主公=反贼的胜利障碍,交闪=资敌);忠臣给;内奸给
+   *   (filterEnemies「先帮主公清场」既有策略同构)
+   * ②选牌:闪电优先(cardValue=1 近乎死牌,shouldPlayLightning 赌雷门严苛且挂上
+   *   后每回合自吃雷判,交出=卸雷+资主);闪需冗余(hand≥2 闪)且 hp>2
+   *   (discardValue lowHp 保防御同构,残血不拆自保)
+   */
+  decideHuangtianGive(player: Player): AIAction | null {
+    const resolver = this.game.getSkillResolver();
+    const def = resolver.getSkill('huangtian');
+    if (!def) return null;
+    const owner = findSkillOwner(this.game, 'huangtian');
+    if (checkActorAxisGate(this.game, def, player.id, owner)) return null;
+    if (player.faction !== 'qun') return null;
+    const onceSet =
+      (this.game.getExtraState(ONCE_PER_TURN_KEY) as Set<string> | undefined) ?? new Set<string>();
+    if (onceSet.has(`${player.id}:huangtian`)) return null;
+    // 策略轴①:身份意愿(反贼不资敌)
+    if (player.identity === 'rebel') return null;
+    // 策略轴②:选牌——闪电优先卸雷
+    const shandian = player.hand.find((c) => c.name === '闪电');
+    if (shandian) {
+      return { type: 'useSkill', skillId: 'huangtian', cardIds: [shandian.id] };
+    }
+    // 冗余闪才给(≥2 且 hp>2):单闪是自保底仓,残血不拆防御
+    if (player.hp > 2) {
+      const spareShan = player.hand.find((c) => c.name === '闪');
+      if (spareShan && player.hand.filter((c) => c.name === '闪').length >= 2) {
+        return { type: 'useSkill', skillId: 'huangtian', cardIds: [spareShan.id] };
+      }
+    }
+    return null;
+  }
+
   decidePlayPhase(player: Player): AIAction {
     const hand = player.hand;
 
@@ -305,6 +350,14 @@ export class AIDecisionEngine {
     const zhihengEarly = this.decideSkillUsage(player);
     if (zhihengEarly.type === 'useSkill' && zhihengEarly.skillId === 'zhiheng') {
       return zhihengEarly;
+    }
+
+    // F043 批3:黄天交牌(卸雷/冗余闪资主)在出牌循环前——闪电交张角严格优于
+    // 自己赌雷(shouldPlayLightning 门严苛且挂上后每回合自吃雷判;交出=卸雷+资主,
+    // 非反贼时团队正收益);once 键占用/资格不符时本方法恒 null,出牌循环零扰动
+    const huangtianGive = this.decideHuangtianGive(player);
+    if (huangtianGive) {
+      return huangtianGive;
     }
 
     const sorted = this.sortByPriority(hand, player);
