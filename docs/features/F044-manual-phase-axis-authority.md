@@ -6,70 +6,93 @@ doc_kind: spec
 created: 2026-10-07
 ---
 
-# F044: 手动通道相位轴权威缺口存量收口——三通道如实上报真实相位(BACKLOG 观察项兑现)
+# F044: 手动通道相位轴权威缺口存量收口——三通道如实上报真实相位+手动发动集合 fail-closed
 
-> Status: **spec 立项·送审中**(2026-10-07,co-creator「继续」000691=进度汇报立场排序#1 开工信号;来源=F043 spec 终审注记#1 reviewer 挖出+BACKLOG 观察项在案)｜ Owner: @宪宪_研发 ｜ 侦察:2026-10-07 实勘闭环(三通道锚点+手动技全量普查+canTrigger 消费面+提交形态三源核实)
+> Status: **spec v2·二次送审中**(2026-10-07;v1 终审退回三修单:①普查失真 ②英姿面护栏缺位 ③手动集合显式定义,reviewer @宪宪_review;v2 全部落账)｜ Owner: @宪宪_研发 ｜ 来源: F043 spec 终审注记#1+BACKLOG 观察项 ｜ v1=`dd889cb`
 
 ## Why
 
 - **观察项原文**(BACKLOG 2026-09-27,F043 spec 终审注记#1):三手动通道 event 构造 `phase:'play'` 硬编码(GameRoom:358/OfflineGameMode:293/OfflineAIPlayer:128)——「出牌阶段」时机半轴 server 侧零权威校验,自己回合**任何相位**提交手动技均被构造成 `phaseStart:play` 事件过 trigger 匹配,与「服务端权威」原则有缺口
-- **可利用面**:恶意/误操作客户端在摸牌/判定阶段提交 useSkill(如制衡)→ 通道谎报 `phase:'play'` → canTrigger 匹配通过 → 技能在非出牌阶段生效(制衡在摸牌阶段换牌=绕过弃牌阶段代价,官方语义破坏)
-- **F043 只修了新路径**:黄天 actor 轴走 `checkActorAxisGate` phase_gate(定案8,`getCurrentPhase()!=='play'` 拒),存量全手动技族共享缺口原样——本批一次收口,**不逐技修**(补锅匠反模式)
+- **可利用面**:摸牌/判定等非出牌相位提交 useSkill(如制衡)→ 通道谎报 `phase:'play'` → canTrigger 匹配通过 → 技能在非出牌阶段生效(制衡摸牌阶段换牌=绕过弃牌代价)
+- **F043 只修了新路径**(黄天 actor 轴 `checkActorAxisGate` phase_gate 定案8),存量族共享缺口——本批一次收口不逐技修
 
-## 实勘盘点(2026-10-07)
+## 实勘盘点(v2 全量重普查,object 边界配对脚本验证)
 
 ### 缺口单点与权威现状
 
 | 面 | 锚点 | 现状 |
 |---|------|------|
 | 通道谎报点×3 | GameRoom:358 / OfflineGameMode:293 / OfflineAIPlayer:128 | `eventData={phase:'play',...}` 硬编码;`triggerType=def.trigger.split(':')[0]` 派生(event.type 无谎) |
-| **engine 权威已在位** | SkillResolver:163-167 | `trigger.includes(':')` → `[timing,phase]=split(':')` → `event.data.phase!==phase` 拒——**canTrigger 本就是相位轴语义权威**,缺口纯属通道层谎报 input |
-| 拒绝 UX 面 | GameRoom:398 canTrigger false 分支 | canTrigger 拒=actionResult `success:false` 如实上报(F043 批1 注记「canTrigger 拒走下方 success:false 同款 UX」),非静默 |
+| **engine 相位权威已在位** | SkillResolver:163-167 | `trigger.split(':')` → `event.data.phase!==phase` 拒——canTrigger 本就是相位轴语义权威,缺口纯通道层谎报 input |
+| **type 门零存在(v2 修单②实锚)** | 通道三文件+SkillResolver 全文 | `def.type` 仅 zhu 门(:109/:155);**locked/passive 技经 useSkill 提交零 type 拦截** |
+| 拒绝 UX 面 | GameRoom:398 canTrigger false 分支 | canTrigger 拒=actionResult `success:false` 如实上报,非静默 |
 
-### 存量手动技人口普查(useSkill 三通道实际服务面)
+### 全量普查(standardHeroes.ts 46 技,逐对象 type+trigger 配对,可复算)
 
-全仓 active 技 35 项 trigger 分布:**`phaseStart:play` ×28**(rende/zhiheng/qingnang/wusheng/longdan/fanjian/dimeng/qixi/lijian/kuru/jieyin/lianhuan/quihu/guose/daqi 全族)+ **非 play 相位声明 ×7** 全数**不经三通道**:
+| type | 数 | trigger 分布 |
+|---|---|---|
+| active | 19 | `phaseStart:play`×14(rende/zhiheng/qingnang/wusheng/longdan/fanjian/dimeng/qixi/lijian/kuru/jieyin/lianhuan/quihu/guose)+`phaseStart:draw`×2(haoshi/shuangxiong)+`roundStart`×1(guanxing)+无 trigger×2(jushou/liuli) |
+| locked | 5 | `phaseStart:play`×2(**paoxiao/keji**)+`phaseStart:draw`×1(**yingzi**)+`cardTargeted`×1(wushuang)+无×1(kongcheng) |
+| passive | 17 | `phaseStart:end`×1(**biyue**)+其余非相位(cardUsed/damageAfter×7/judgeBefore×2/judgeAfter×2/cardResolved×2/cardTargeted×1/enterDying/equipLost/NONE×2) |
+| zhu | 5 | `phaseStart:play`×1(huangtian,actor 轴)+`cardUsed`×2(jijiang/hujia)+`healAfter`×1(jiuyuan)+无×1(songwei) |
 
-| 技 | trigger | 真实通道 | 实勘锚 |
-|---|---------|---------|--------|
-| 观星 guanxing | `roundStart` | 专用 `viewTopRearrange` action 类型(protocol :59),不走 useSkill | client App.tsx:1521 promptQueue 分支 |
-| 好施 haoshi | `phaseStart:draw` | 引擎自动触发链(Game.triggerSkills phaseStart:draw 真实事件) | AI/client 提交面零命中 |
-| 双雄分诊 shuangxiong | `phaseStart:draw` | F036 批4b 服务端分诊(finishTurnSetup 摸牌决策点,server 权威驱动) | gameStore shuangxiongJudgeColor 授权流 |
-| 双雄「当决斗」 | 同上 | **playCard 通道** `asCardName:'决斗'`(非 useSkill) | App.tsx:1211 transformMode 分支 |
-| 据守 jushou | 无 trigger | 引擎直调(Game.ts:325/:625) | 非手动技 |
-| 琉璃 liuli | 无 trigger | 响应窗(CardEffectResolver:608) | 非手动技 |
-| 黄天 huangtian | `phaseStart:play`+actor 轴 | useSkill 通道但已带 checkActorAxisGate phase_gate | F043 定案8 |
+### 三类面定案(v2 修单①②核心)
 
-**结论:三通道真实人口=28 项 `phaseStart:play` 手动技+黄天(actor 轴自带门)。如实上报相位对全人口零行为破坏——28 项全部只在 play 相位合法,修复后合法路径零 diff,非法路径(非 play 相位提交)从「假成功」变「真拒绝」。**
+| 面 | 技 | 现状行为 | 修复后(v1 仅相位轴) | v2(相位轴+type 门) |
+|---|---|---------|--------------------|-------------------|
+| **F-A 现状已活面**(存量,非本批引入) | paoxiao/keji(locked+play) | 谎报 play **恰好匹配** → 今天即可手动发动(锁定技手动调用=语义外通道) | 不变(仍过) | **type 门拒** ✓顺手关闭 |
+| **F-B 修复新开面**(reviewer 修单②抓出) | yingzi(locked+draw)/biyue(passive+end) | `'play'≠'draw'/'end'` 巧合拦 | **放行**=资源性作弊面(英姿每回合免费+1 摸/闭月免费+1 摸) | **type 门拒** ✓ |
+| **F-C 修复语义变化面** | haoshi/shuangxiong(active+draw) | 巧合拦(而 haoshi 引擎自动链=死技:draw 相位装配流零发射,英姿 F036 同族断层) | 放行=haoshi 手动通道复活 | **active 过 type 门+真实相位过 trigger 匹配**=好施复活面成立;双雄重复提交面→OQ-④ |
+| 非通道技 | guanxing(专用 viewTopRearrange)/jushou/liuli(引擎直调/响应窗) | 不经三通道 | 不变 | 不变 |
+
+**v1 census 误差订正**:v1 表「×28/35 项」系首版脚本 700 字符窗口误配对(混入 hero id 块);v2 46 技全配对为 ground truth。reviewer 抽查数(41/×16-17)与 v2 差异=口径(含 NONE 与否),以 v2 可复算配对表为准。
 
 ## 方案
 
 ### 定案1(核心):通道如实上报真实相位,权威单源留在 engine
 
-三通道 `phase: 'play'` → `phase: game.getPhaseMachine().getCurrentPhase()`(各通道 game 引用同名在位)。canTrigger `:166` 既有检查自动成为真权威——**server 零新增解析/零新 gate 函数/零 trigger 正则镜像**(F043 批3「资格轴单源」同款纪律:server 侧自行 split trigger 必然制造镜像漂移面)。非相位 trigger(如 `roundStart`)无 `:` 段,canTrigger 不查 phase,如实上报零影响。
+三通道 `phase: 'play'` → `phase: game.getPhaseMachine().getCurrentPhase()`(各通道 game 引用在位)。canTrigger `:166` 既有检查自动成为真权威——server 零新增解析/零新 gate 函数/零 trigger 正则镜像(F043 批3「资格轴单源」同款纪律)。非相位 trigger 无 `:` 段,canTrigger 不查 phase,如实上报零影响。
 
-### 定案2:拒绝 UX 维持 canTrigger 既有面,不加专用前置门
+### 定案2(v2 新增,修单③):useSkill 可手动发动集合显式定义——fail-closed
 
-相位拒绝走 canTrigger false → actionResult `success:false`(与 faction filter 拒/once 拒同族 UX)。不仿 actor-gate 加显式前置拒——前置门需 server 侧自行解析 trigger 相位段=定案1 明确避免的镜像。AI 通道(OfflineAIPlayer)canTrigger 拒=跳过本动作既有语义,零改动。
+三通道统一判据(单点,与定案1 同处):
 
-### 定案3:修复后 eventData.phase=真实相位,成功路径可观测面零 diff
+```
+const manualInvokable = def.type === 'active' || (def.type === 'zhu' && def.actor === 'others');
+if (!manualInvokable) → 拒(与归属门同款 silent false / AI 跳过)
+```
 
-28 项合法技全部只在 play 相位提交成功 → 修复后成功路径 `data.phase` 值不变('play')。skillTriggered 下游消费者(shuangxiongJudgeColor 授权窗等)零感知。
+- **人口**:active×19+黄天(zhu+actor)×1=20;其余 locked×5/passive×17/zhu 无 actor×4(jijiang/hujia/jiuyuan/songwei)全拒
+- **关闭面**:F-A(paoxiao/keji 现状已活)+F-B(yingzi/biyue 修复新开)一类收口,非逐技修
+- **终态方向(→OQ-③)**:DSL 显式 `manual` 轴(数据驱动,fail-closed 缺省 false)——v1 判据等价物先行零迁移,新技立项起按 manual 轴声明,存量迁移另批
+- 判据落点=通道层(server),不改 canTrigger(canTrigger 保持语义层不设 type 白名单——黄天 actor 轴已证明 zhu 技合法走通道的形态,白名单是通道入口职责)
+
+### 定案3:拒绝 UX 维持既有面,不加专用前置门
+
+相位拒绝=canTrigger false→actionResult `success:false`(faction 拒/once 拒同族);type 拒=归属门同款 silent false(human)/跳过(AI)。不仿 actor-gate 加显式前置拒——前置门需 server 解析 trigger 相位段=定案1 要避免的镜像。
+
+### 定案4:成功路径可观测面零 diff
+
+active×14 play 族合法路径 `data.phase` 值不变('play');黄天 actor 轴 phase_gate 读 `getCurrentPhase()` 不读 eventData,天然免疫。
 
 ## AC
 
-1. **AC-1 拒绝轴**:摸牌阶段(phase machine 推至 draw)提交 `useSkill{skillId:'zhiheng'}` → actionResult `success:false` + 引擎状态零变化(制衡未发动/手牌零变化);GameRoom+OfflineGameMode 双通道同钉
-2. **AC-2 合法路径零回归**:play 相位提交同技全绿(存量套件天然覆盖,28 项族回归=全仓绿)
-3. **AC-3 真实相位上报钉**:构造 event 断言 `data.phase===getCurrentPhase()`(非硬编码 'play')——用非 play 相位提交后的拒绝路径间接钉(拒绝 event 内 phase=真实值)
-4. **AC-4 AI 通道兜底钉**:OfflineAIPlayer 在 draw 相位被驱动的 useSkill 提案 → canTrigger 拒跳过(循环继续不挂死)
-5. **AC-5 黄天零回归**:actor 轴 phase_gate 语义不变(它读 `getCurrentPhase()` 非 eventData,天然不受影响,回归钉守护)
-6. **AC-6 观星/好施/双雄/据守/琉璃零回归**:非通道技全量套件零 diff(普查结论的可执行证明)
+1. **AC-1 拒绝轴(相位)**:摸牌相位提交 `useSkill{skillId:'zhiheng'}` → `success:false`+状态零变化;GameRoom+OfflineGameMode 双通道同钉
+2. **AC-2 拒绝轴(type,v2 新增)**:摸牌相位提交 `useSkill{skillId:'yingzi'}`(locked)→ 拒+零变化;play 相位提交 `useSkill{skillId:'paoxiao'}`(locked+play,F-A 现状面)→ 拒(关闭存量面)
+3. **AC-3 合法路径零回归**:play 相位提交同技全绿(存量套件天然覆盖)
+4. **AC-4 真实相位上报钉**:非 play 相位提交后的拒绝路径间接断言 event `data.phase`=真实值(非硬编码)
+5. **AC-5 AI 通道兜底钉**:OfflineAIPlayer 非 play 相位驱动 useSkill 提案 → 拒跳过循环不挂死
+6. **AC-6 黄天零回归**:actor 轴全钉族不动(phase_gate 读 getCurrentPhase 天然免疫)
+7. **AC-7 非通道技零回归**:guanxing/jushou/liuli 全量套件零 diff
 
 ## OQ
 
-- **OQ-①(记档,非阻塞)**:非相位 trigger 手动技经 useSkill 通道提交的相位权威——观星(trigger roundStart)是唯一人口,专用 UI 在位但 socket 层理论上可提交 `useSkill{skillId:'guanxing'}`(canTrigger 无相位段可查→match type 即过→play 相位提前观星)。严重度低(须本人+提前信息非破坏性)。终态方向=DSL 显式 `phaseWindow` 字段(数据驱动),v1 不做留档;触发力=未来新增非相位段手动技或 operator 实测关切
-- **OQ-②(裁量,reviewer 定)**:AC-1 拒绝的 client 提示语——canTrigger false 走既有 `❌ 操作失败` 通用面,不加「非出牌阶段」专用文案(与 faction 拒同族粒度)。若 reviewer 认为时机类拒绝需要专属反馈,转实现批加错误码
+- **OQ-①(记档)**:非相位 trigger 手动技相位权威——观星(active+roundStart,type 门**不**拦它,canTrigger 无相位段可查)socket 层理论可 play 相位提前观星。严重度低(本人+信息性)。终态=DSL `phaseWindow` 字段,v1 留档
+- **OQ-②(裁量)**:AC-1 拒绝 client 提示语维持 `❌ 操作失败` 通用面(faction 拒同族粒度);reviewer 认为需专属反馈码则实现批加
+- **OQ-③(记档,定案2 终态)**:DSL 显式 `manual` 轴——新技立项起声明,存量判据等价物长期维持或另批迁移
+- **OQ-④(裁量,reviewer 定)**:F-C 双雄重复提交面——分诊已由 F036 引擎在 draw 决策点驱动;修复后手动提交 shuangxiong 在 draw 相位可过 type 门+相位匹配,与引擎驱动是否构成重复执行取决于 handler once 轴,v2 未实锚;若裁定有重复面,批1 判据追加 trigger 排除或记 BACKLOG 观察项
+- **OQ-⑤(记档,v2 普查衍生)**:haoshi 现状死技(draw 相位装配流零发射=英姿 F036 同族断层)——本批修复后手动通道成为其唯一可达路径(复活面),client affordance 是否给(面板显示/摸牌阶段入口)属 UX 批另立,不混本批
 
 ## 批切分
 
-- **批1(本 spec 唯一实现批)**:三通道各一行如实上报+红先绿后钉族(AC-1~6)。预估 diff ≤10 行实现+测试文件两份(server 双通道+AI 兜底),存量零迁移
+- **批1(唯一实现批)**:三通道「定案1 相位如实上报+定案2 type 判据」各约 3 行+红先绿后钉族(AC-1~7)。存量零迁移,预估 diff ≤20 行+测试两份
