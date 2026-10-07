@@ -352,10 +352,23 @@ export class GameRoom {
         if (def.actor !== 'others' && !playerOwnsSkill(this.game, playerObj, action.skillId)) {
           return false;
         }
+        // F044 定案2(修单③,砚砚 v2 放行 000709):useSkill 可手动发动集合
+        // fail-closed——active 技 + zhu∧actor='others'(黄天先例)之外一律拒:
+        // locked×5/passive×17/zhu 无 actor×4 全拒(英姿/闭月 F-B 修复新开面+
+        // 咆哮/克己 F-A 存量已活面一类收口,非逐技修)。判据落通道层不改
+        // canTrigger(语义层不设 type 白名单——黄天 actor 轴先例=白名单是
+        // 通道入口职责)。拒=归属门同款 silent false(定案3)。
+        const manualInvokable =
+          def.type === 'active' || (def.type === 'zhu' && def.actor === 'others');
+        if (!manualInvokable) return false;
         let holderId = playerObj.id;
         let resolvePlayer = playerObj;
         const eventData: Record<string, unknown> = {
-          phase: 'play',
+          // F044 定案1:如实上报真实相位——canTrigger(SkillResolver)既有相位轴
+          // 检查自此成为真权威(缺口纯通道谎报 input);谎报 'play' 使非出牌相位
+          // 提交全数假匹配(摸牌相位制衡=绕过弃牌代价)。非相位 trigger 无 ':'
+          // 段不查 phase,零影响。
+          phase: this.game.getPhaseMachine().getCurrentPhase(),
           targetIds: action.targetIds,
           cardIds: action.cardIds,
         };

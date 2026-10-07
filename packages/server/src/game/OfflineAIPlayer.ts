@@ -122,10 +122,17 @@ export class OfflineAIPlayer {
         // (holder),findSkillOwner 单源找技主+checkActorAxisGate 统一资格门,
         // event 补 source/sourceFaction/target 三键(matchFilter 消费契约)。
         // 存量技(无 actor 轴)原路径逐字节不变(零迁移)。
+        // F044 定案2(AI 同构,与 OfflineGameMode/GameRoom 三通道一致):手动
+        // 发动集合 fail-closed——决策层预过滤应拦住非 active/黄天型技(同
+        // actor-gate 先例),此处兜底静默跳过本动作继续循环不终止阶段(AI 无
+        // UI 上报面);20 轮迭代上限兜底防挂死。
+        const manualInvokable =
+          def.type === 'active' || (def.type === 'zhu' && def.actor === 'others');
         let holderId = player.id;
         let resolvePlayer = player;
         const eventData: Record<string, unknown> = {
-          phase: 'play',
+          // F044 定案1(三通道同构):如实上报真实相位,权威单源留 engine
+          phase: this.game.getPhaseMachine().getCurrentPhase(),
           targetIds: action.targetIds,
           cardIds: action.cardIds,
         };
@@ -147,7 +154,7 @@ export class OfflineAIPlayer {
             eventData.target = owner!.id;
           }
         }
-        if (!actorGated) {
+        if (!actorGated && manualInvokable) {
           const triggerType = (def.trigger?.split(':')[0] || 'phaseStart') as TimingEvent;
           const event: GameEvent = {
             type: triggerType,

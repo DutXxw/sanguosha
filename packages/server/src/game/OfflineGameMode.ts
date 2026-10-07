@@ -287,10 +287,17 @@ export class OfflineGameMode {
         if (def.actor !== 'others' && !playerOwnsSkill(this.game, playerObj, action.skillId)) {
           return false;
         }
+        // F044 定案2(修单③,与 GameRoom 同构):useSkill 可手动发动集合
+        // fail-closed——active ∪ zhu∧actor='others'(黄天先例)之外一律拒
+        // (英姿/闭月面+咆哮/克己存量面一类收口)。拒=归属门同款 silent false。
+        const manualInvokable =
+          def.type === 'active' || (def.type === 'zhu' && def.actor === 'others');
+        if (!manualInvokable) return false;
         let holderId = playerObj.id;
         let resolvePlayer = playerObj;
         const eventData: Record<string, unknown> = {
-          phase: 'play',
+          // F044 定案1(与 GameRoom 同构):如实上报真实相位,权威单源留 engine
+          phase: this.game.getPhaseMachine().getCurrentPhase(),
           targetIds: action.targetIds,
           cardIds: action.cardIds,
         };

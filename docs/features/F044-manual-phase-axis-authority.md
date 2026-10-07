@@ -8,7 +8,7 @@ created: 2026-10-07
 
 # F044: 手动通道相位轴权威缺口存量收口——三通道如实上报真实相位+手动发动集合 fail-closed
 
-> Status: **spec v2·二次送审中**(2026-10-07;v1 终审退回三修单:①普查失真 ②英姿面护栏缺位 ③手动集合显式定义,reviewer @宪宪_review;v2 全部落账)｜ Owner: @宪宪_研发 ｜ 来源: F043 spec 终审注记#1+BACKLOG 观察项 ｜ v1=`dd889cb`
+> Status: **批1 实现送审中**(2026-10-07;spec v2 砚砚放行 `000709`+OQ-④ 裁定,批1 三通道相位上报+type 门+AC-1~8 钉族已落地待 review)｜ Owner: @宪宪_研发 ｜ 来源: F043 spec 终审注记#1+BACKLOG 观察项 ｜ v1=`dd889cb`
 
 ## Why
 
@@ -33,7 +33,7 @@ created: 2026-10-07
 |---|---|---|
 | active | 19 | `phaseStart:play`×14(rende/zhiheng/qingnang/wusheng/longdan/fanjian/dimeng/qixi/lijian/kuru/jieyin/lianhuan/quihu/guose)+`phaseStart:draw`×2(haoshi/shuangxiong)+`roundStart`×1(guanxing)+无 trigger×2(jushou/liuli) |
 | locked | 5 | `phaseStart:play`×2(**paoxiao/keji**)+`phaseStart:draw`×1(**yingzi**)+`cardTargeted`×1(wushuang)+无×1(kongcheng) |
-| passive | 17 | `phaseStart:end`×1(**biyue**)+其余非相位(cardUsed/damageAfter×7/judgeBefore×2/judgeAfter×2/cardResolved×2/cardTargeted×1/enterDying/equipLost/NONE×2) |
+| passive | 17 | `phaseStart:end`×1(**biyue**)+其余非相位(cardUsed×1/damageAfter×6/judgeBefore×2/judgeAfter×1/cardResolved×1/cardTargeted×1/enterDying×1/equipLost×1/NONE×2)——**批1 订正(知悉1 落账)**:v2 表原写 ×7/×2/×2 系 v1 文本窗口残留偏差,以 `packages/engine/test/skill-census.test.ts` 脚本输出为准(reviewer 知悉1 预判的 ±3 实锚) |
 | zhu | 5 | `phaseStart:play`×1(huangtian,actor 轴)+`cardUsed`×2(jijiang/hujia)+`healAfter`×1(jiuyuan)+无×1(songwei) |
 
 ### 三类面定案(v2 修单①②核心)
@@ -78,21 +78,23 @@ active×14 play 族合法路径 `data.phase` 值不变('play');黄天 actor 轴 
 ## AC
 
 1. **AC-1 拒绝轴(相位)**:摸牌相位提交 `useSkill{skillId:'zhiheng'}` → `success:false`+状态零变化;GameRoom+OfflineGameMode 双通道同钉
-2. **AC-2 拒绝轴(type,v2 新增)**:摸牌相位提交 `useSkill{skillId:'yingzi'}`(locked)→ 拒+零变化;play 相位提交 `useSkill{skillId:'paoxiao'}`(locked+play,F-A 现状面)→ 拒(关闭存量面)
+2. **AC-2 拒绝轴(type,v2 新增)**:摸牌相位提交 `useSkill{skillId:'yingzi'}`(locked)→ 拒+零变化;play 相位提交 `useSkill{skillId:'paoxiao'}`(locked+play,F-A 现状面)→ 拒(关闭存量面)。断言形态按 reviewer 知悉2=零 skillTriggered 事件+手牌零变化(silent false 无 actionResult 可断言)
 3. **AC-3 合法路径零回归**:play 相位提交同技全绿(存量套件天然覆盖)
-4. **AC-4 真实相位上报钉**:非 play 相位提交后的拒绝路径间接断言 event `data.phase`=真实值(非硬编码)
+4. **AC-4 真实相位上报钉**:非 play 相位提交后的拒绝路径间接断言 event `data.phase`=真实值(非硬编码)——批1 落地为 haoshi 正向钉(draw 技 draw 相位受理+真执行=如实上报的最强观测面)
 5. **AC-5 AI 通道兜底钉**:OfflineAIPlayer 非 play 相位驱动 useSkill 提案 → 拒跳过循环不挂死
 6. **AC-6 黄天零回归**:actor 轴全钉族不动(phase_gate 读 getCurrentPhase 天然免疫)
 7. **AC-7 非通道技零回归**:guanxing/jushou/liuli 全量套件零 diff
+8. **AC-8 双雄空 effect 面(reviewer 裁定增补)**:弃权分诊窗后 draw 相位手动提交 `useSkill{shuangxiong}` → 零判定零摸牌+无 success:true;resolve 层空 effect 防御见 OQ-④ 实勘注记
 
 ## OQ
 
 - **OQ-①(记档)**:非相位 trigger 手动技相位权威——观星(active+roundStart,type 门**不**拦它,canTrigger 无相位段可查)socket 层理论可 play 相位提前观星。严重度低(本人+信息性)。终态=DSL `phaseWindow` 字段,v1 留档
 - **OQ-②(裁量)**:AC-1 拒绝 client 提示语维持 `❌ 操作失败` 通用面(faction 拒同族粒度);reviewer 认为需专属反馈码则实现批加
 - **OQ-③(记档,定案2 终态)**:DSL 显式 `manual` 轴——新技立项起声明,存量判据等价物长期维持或另批迁移
-- **OQ-④(裁量,reviewer 定)**:F-C 双雄重复提交面——分诊已由 F036 引擎在 draw 决策点驱动;修复后手动提交 shuangxiong 在 draw 相位可过 type 门+相位匹配,与引擎驱动是否构成重复执行取决于 handler once 轴,v2 未实锚;若裁定有重复面,批1 判据追加 trigger 排除或记 BACKLOG 观察项
+- **OQ-④(已裁定+实勘注记,批1 闭环)**:reviewer 裁定=非重复,是「假成功空执行」(双雄 `effect:[]`+resolve 无条件 `executed:true` 推演),处置=批1 加 resolve 层空 effect 防御。**dev 批1 实勘订正:该防御自 F001(`fa637d6`)即在位**——`resolveFromDefinition` 开头 `if (!def.effect || def.effect.length === 0) return {executed:false}`(SkillResolver:288),裁定的推演前提(空数组进 effects 循环零迭代落到无条件 true)在现码不成立。AC-8 遂落为绿钉回归保护(红先绿后账本:5 真红 AC-1×2/AC-2b/AC-4/AC-5 + 2 绿钉 AC-2a/AC-8),无新增防御代码。**附测法实勘**:双雄持有人开局装配头部即挂 optionalConfirm 窗,`handleHumanAction:215` 窗在位时动作全路由 responseProvider——直接提交会被消费成分诊窗确认应答(判定+1)而非手动通道;AC-8 以 declinePrompt 弃权窗后测纯手动通道
 - **OQ-⑤(记档,v2 普查衍生)**:haoshi 现状死技(draw 相位装配流零发射=英姿 F036 同族断层)——本批修复后手动通道成为其唯一可达路径(复活面),client affordance 是否给(面板显示/摸牌阶段入口)属 UX 批另立,不混本批
 
 ## 批切分
 
 - **批1(唯一实现批)**:三通道「定案1 相位如实上报+定案2 type 判据」各约 3 行+红先绿后钉族(AC-1~7)。存量零迁移,预估 diff ≤20 行+测试两份
+- **批1 落账(2026-10-07)**:三通道各 2 处(GameRoom/OfflineGameMode silent false 门+相位如实上报;OfflineAIPlayer 跳过门+同构)+钉族 `f044-phase-axis.test.ts`(AC-1~5/AC-8,红 5 绿 2)+普查脚本落库 `packages/engine/test/skill-census.test.ts`(知悉1,object 配对+snapshot 落库=分布数字真相源)。AC-6/AC-7 由存量套件背书(F043 黄天全钉族+观星/据守/琉璃全量绿)
