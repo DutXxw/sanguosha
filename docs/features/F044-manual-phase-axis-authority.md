@@ -8,7 +8,7 @@ created: 2026-10-07
 
 # F044: 手动通道相位轴权威缺口存量收口——三通道如实上报真实相位+手动发动集合 fail-closed
 
-> Status: **批1 实现送审中**(2026-10-07;spec v2 砚砚放行 `000709`+OQ-④ 裁定,批1 三通道相位上报+type 门+AC-1~8 钉族已落地待 review)｜ Owner: @宪宪_研发 ｜ 来源: F043 spec 终审注记#1+BACKLOG 观察项 ｜ v1=`dd889cb`
+> Status: **completed**(2026-10-07;spec v2 放行 `000709` → 批1 `dcb0da5` 送审 → 砚砚终审放行+收官补钉 `000724`/补投回执 → 收口:在线轴 type 门绿钉+突变验证+spec/BACKLOG 落账)｜ Owner: @宪宪_研发 ｜ 来源: F043 spec 终审注记#1+BACKLOG 观察项 ｜ v1=`dd889cb`
 
 ## Why
 
@@ -98,3 +98,4 @@ active×14 play 族合法路径 `data.phase` 值不变('play');黄天 actor 轴 
 
 - **批1(唯一实现批)**:三通道「定案1 相位如实上报+定案2 type 判据」各约 3 行+红先绿后钉族(AC-1~7)。存量零迁移,预估 diff ≤20 行+测试两份
 - **批1 落账(2026-10-07)**:三通道各 2 处(GameRoom/OfflineGameMode silent false 门+相位如实上报;OfflineAIPlayer 跳过门+同构)+钉族 `f044-phase-axis.test.ts`(AC-1~5/AC-8,红 5 绿 2)+普查脚本落库 `packages/engine/test/skill-census.test.ts`(知悉1,object 配对+snapshot 落库=分布数字真相源)。AC-6/AC-7 由存量套件背书(F043 黄天全钉族+观星/据守/琉璃全量绿)
+- **收口落账(2026-10-07,砚砚终审放行+突变反向发现)**:reviewer 突变抽验(砍 GameRoom type 门→钉族全绿)暴露**在线生产主通道 type 门零钉守护**(AC-2a/2b 双钉均在 OfflineGameMode 通道)——收官补**在线轴同构绿钉**(GameRoom locked 技提交→silent 拒+零 actionResult+零 skillTriggered),dev 复做突变验证钉咬人(砍门→钉红,还原→8/8 绿)。另:reviewer 复跑核验 server 260/engine 838 逐位一致;OQ-④ 订正获采纳(reviewer 认错,零新增防御正确);附 harness 观察:reviewer 侧 post_message/cross_post 报成功不落盘(静默丢消息,已沉淀记忆 tag harness-bug),关键投递走最终回复通道

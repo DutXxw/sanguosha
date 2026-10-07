@@ -174,6 +174,40 @@ describe('F044 AC-2 type 拒绝轴:手动集合 fail-closed', () => {
     expect(human.hand.length).toBe(before);
     expect(actionResults(mode.drainEvents()).length).toBe(0);
   });
+
+  it('AC-2 在线轴同构绿钉(砚砚批1 终审突变发现收官补钉):GameRoom locked 技提交 → silent 拒+零事件零状态', async () => {
+    // 突变反向发现(砚砚 000724):砍 GameRoom type 门 → 既有钉族全绿——
+    // AC-2a/2b 双钉都在 OfflineGameMode 通道,在线生产主通道的 type 门零钉
+    // 守护。本钉=同构锁定:砍在线门必红。
+    vi.useFakeTimers();
+    const toPlayer: { socketId: string; event: string; data: Record<string, unknown> }[] = [];
+    const room = new GameRoom(
+      'room_f044_typegate',
+      { mode: 'kof' },
+      (socketId, event, data) => toPlayer.push({ socketId, event, data: data as Record<string, unknown> }),
+      () => {},
+    );
+    room.addPlayer('s1', 'A');
+    room.addPlayer('s2', 'B');
+    room.selectLineup('s1', ['zhangfei', 'caocao', 'sunquan']);
+    room.selectLineup('s2', ['guanyu', 'zhaoyun', 'liubei']);
+    room.setReady('s1', true);
+    room.setReady('s2', true);
+    await vi.advanceTimersByTimeAsync(100);
+    const game = (room as unknown as { game: Game }).game;
+    expect(game.getCurrentPlayer().id).toBe('player_0');
+    toPlayer.length = 0; // 清装配噪音
+    const human = game.getPlayer('player_0')!;
+    const before = human.hand.length;
+
+    const accepted = room.handleAction('s1', { type: 'useSkill', skillId: 'paoxiao' } as never);
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(accepted).toBe(false);
+    expect(human.hand.length).toBe(before);
+    expect(toPlayer.some((e) => e.event === 'game:actionResult')).toBe(false); // silent
+    expect(toPlayer.some((e) => e.event === 'game:skillTriggered')).toBe(false); // 零触发
+  });
 });
 
 describe('F044 AC-4 真实相位上报钉:好施复活面(正向)', () => {
