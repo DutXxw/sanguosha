@@ -8,7 +8,7 @@ created: 2026-10-08
 
 # F046: 激将/护驾势力代出交互链——zhu 交互技族活体化(askFactionPlay 广播桩重写)
 
-> Status: **批1 激将全时刻收官**(2026-10-10,红先绿后:真红5 账本兑现+绿相窗链落地+AC-7 全仓绿 engine 854/server 264/client 348+四包 typecheck/build;spec v2 落定 2026-10-08,v1 review 退回修单①② reviewer @宪宪_review `000749`)｜ Owner: @宪宪_研发 ｜ 来源: co-creator 实机反馈「刘备的主公技似乎没法使用」(000696)+「继续下一步开发」授权(000744,优先级自决 F046 先:bug>增强,通报在案)
+> Status: **批1 激将全时刻收官+终审放行**(2026-10-10,红先绿后真红5 账本兑现+绿相窗链落地+终审收官补钉;全仓绿 engine 854/server 266/client 348+四包 typecheck/build;spec v2 落定 2026-10-08,v1 review 退回修单①② reviewer @宪宪_review `000749`,批1 终审放行 reviewer @宪宪_review `000783`)｜ Owner: @宪宪_研发 ｜ 来源: co-creator 实机反馈「刘备的主公技似乎没法使用」(000696)+「继续下一步开发」授权(000744,优先级自决 F046 先:bug>增强,通报在案)
 > **spec v1 终审(2026-10-08,reviewer @宪宪_review)**: 退回 v2——锚点亲核账本全绿(广播桩/零消费者/时机错挂/needPlay 装饰/三 ask 点/zhu×5 普查/hasPending 旁路/身份门第4参),triage 勘误处理认可;硬修单=主动面无杀入口缺口+与 F044 门真实相交(修单①),轻订正=zhu 普查措辞(订正②);OQ-B=方案 A/OQ-D=维持 confirm 窗/OQ-A=有条件确认(v2 落定即视同开闸)
 > **triage 勘误(2026-10-08 实勘订正)**: F044 期 triage「jijiang 全仓零实现=黄天同族死技」**不成立**——DSL 已接通用 effect `askFactionPlay`(SkillResolver:737),engine 测试在绿(newfeatures.test.ts:239 断言 resolve 后 triggered=true)。真实断点见断层盘点:实现是**广播桩**非交互链,且时机轴错挂。教训:按技名 grep 漏通用 effect 类型(「碎片够了」家族病,勘误已记 memory tag: 勘误/F046-triage)
 
@@ -125,9 +125,10 @@ created: 2026-10-08
 
 - **绿相定案兑现**: trigger 装饰化=**方案 i**(jijiang trigger `phaseStart:play`,f042 钉族载具换相 7 处门语义不变;**hujia 载具批1 不动**——spec 定案5 批2 同构泛化时随批,红相首跑实证换相过宽翻红缺省零扰动钉后回退);manual 轴三通道判据 `active ∪ manual ∪ zhu∧actor='others'`(GameRoom/OfflineGameMode/OfflineAIPlayer 同构);factionPlay 交互技通道分诊→Game 级编排(受理=return true,actionResult 异步如实上报,离间 async 契约同款);filter{cardName,needPlay} 删除(定案5 提前兑现 jijiang 半边:phaseStart 载具无 cardName 轴,matchFilter 恒拒手动入口)
 - **编排落地形状**: `Game.tryFactionPlayForResponse(askedPlayerId) → Card|null`(响应面三 ask 点)+`Game.activateFactionPlayManual(holderId, skillId, targetIds) → Promise<boolean>`(手动入口,V2-A 验证集=manual 轴+interaction 形状+canTrigger 相位/身份门单源+canUseCard 虚拟杀目标轴单源)+`tryFactionPlayDeclaration`(useCard 声明拦截,canUseCard 过后 splice 前)+`runFactionPlayFanout`(扇出=行动顺序自持有者下家起,首家打出即止,takeResponseCard 真牌单源)+`CardEffectResolver.resolveVirtualSlash`(虚拟消费收口:emit cardUsed+resolveSlash 既有结算,**禁再 discardToPile**——双入堆=弃牌堆同 id 状态分裂)
-- **红相勘误③(实勘发现,勘误家族第 3 笔)**: 全仓 `on('cardUsed')` 订阅为**零**——Game.triggerSkills 只挂 damageAfter/cardResolved/healAfter/judge*/phase*/equipLost,cardUsed 事件流**从未接入**。断层②「现状=每次任意杀都触发的伪广播噪声面」**不成立**:广播桩仅 resolve 直调可达=端到端死链(v1 review 锚点账本核的是 canTrigger 语义层,未核事件流布线层——「碎片够了」家族病又一次)。AC-6 实际兑现=AC-6a 墓碑钉(现状即绿,守护拆除后零复活)+AC-6b trigger 装饰化(真红)。**不影响方案有效性**(交互链缺失+时机轴错挂两断层照旧成立,拆除+窗链照做);F192 签名若复验此面按本勘误追
+- **红相勘误③(实勘发现,勘误家族第 3 笔)**: 全仓 `on('cardUsed')` 订阅为**零**——Game.triggerSkills 只挂 damageAfter/cardResolved/healAfter/judge*/phase*/equipLost,cardUsed 事件流**从未接入**。断层②「现状=每次任意杀都触发的伪广播噪声面」**不成立**:广播桩仅 resolve 直调可达=端到端死链(v1 review 锚点账本核的是 canTrigger 语义层,未核事件流布线层——「碎片够了」家族病又一次;批1 终审 reviewer 亲证采纳并**自账同犯**:v1 锚点核在 canTrigger 层(f042:139 直调)未核布线层,勘误账两猫各半——家族病账本诚实注记)。AC-6 实际兑现=AC-6a 墓碑钉(现状即绿,守护拆除后零复活)+AC-6b trigger 装饰化(真红)。**不影响方案有效性**(交互链缺失+时机轴错挂两断层照旧成立,拆除+窗链照做);F192 签名若复验此面按本勘误追
 - **OQ-E 闭环**: 「势力请求」/faction_play 全仓(client/server src 非测试)消费面=**零**,拆除无未知消费方 ✓
 - **定案6 闭环**: client respondCard 通用渲染在位(App.tsx:915/1082/1502/1534),prompt.title 优雅回落(ChooseCardPanel:42),激将代出窗零 client diff ✓
+- **批1 终审落账(2026-10-10,reviewer @宪宪_review 000783)**: **放行**——OQ①勘误③亲证成立采纳/OQ②弃牌堆一致性亲读代码通过(takeResponseCard 离手落堆单源,resolveVirtualSlash 无二次 discardToPile)/OQ③扇出行动顺序口径认可;附赠亲证两笔=假成功面结构性不可达(三通道分诊前置,常规 resolve 永远收不到 jijiang)+回合所有权探针实证闭合(幽灵动作防线 GameRoom:280,hasPending 旁路=响应窗专用)。**唯一放行条件=收官补钉,已兑现**:终审突变抽验(砍 GameRoom 门 `def.manual === true`→离线 3 钉全绿)实锤在线主通道 manual 轴+factionPlay 分诊零钉守护(F044 收官砚砚突变同款盲区)→在线轴补钉 2 落盘(f046-faction-play-channel.test.ts「在线轴补钉」describe:正钉=identity-5 房 lord 刘备无杀 useSkill 受理+异步 success:true+虚拟杀落目标+代出者真牌离手;负钉=owner 提交 passive 奸雄+zhu 护驾批1 未开 manual 恒拒 silent——护驾钉兼批2 边界哨兵,批2 开闸翻红强制显式化),突变复验双刀接住(砍 manual 轴→正钉红/砍分诊→正钉红),server 266/266+四包 typecheck 绿
 - **批2 指针**: hujia trigger 换相+filter 删除+FACTION_PLAY_TOKEN 扩 'dodge'+同构三入口(响应面=万箭/杀闪窗,主动面=曹操),f042 护驾钉族载具随批换相
 - **批3 指针**: OQ-C 策略(蜀 AI 代出/刘备 AI 发动),批1 三 provider title:'激将' 一律拒绝在位(资敌面封死)
 

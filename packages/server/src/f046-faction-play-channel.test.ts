@@ -6,14 +6,16 @@
  * + factionPlay 交互技分诊→Game 级窗链编排(resolve 语义不匹配)。本文件钉:
  *   - AC-8① 端到端:无杀 play 相位 useSkill{jijiang,targetIds} → 受理(扩展判据放行)
  *     → 异步 actionResult success:true → 虚拟杀落原选目标(离线通道 OfflineGameMode;
- *     在线 GameRoom 与 AI 通道同构改法,由 AC-7 全量+等价性钉承接)
+ *     在线 GameRoom 主通道由本文件「在线轴补钉」describe 承接——批1 终审突变发现
+ *     全量绿≠守护(F044 收官同款教训):砍 GameRoom 门 manual 轴,离线 3 钉全绿)
  *   - AC-8② 通道等价性:manual 轴外技(zhu 无 actor 的救援/passive 奸雄)play 相位
  *     useSkill 恒拒——判据扩展只加 manual 声明技,存量零放宽(fail-closed 回归)
  * 红先绿后:实现前 useSkill{jijiang} 被 F044 门拒(判据无 manual 轴)=本文件红。
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
-import type { Card, Player } from '@sanguosha/engine';
+import { GameRoom } from './GameRoom.js';
+import type { Card, Player, Game } from '@sanguosha/engine';
 import type { GamePrompt } from '@sanguosha/shared';
 
 function makeCard(id: string, name: string, type: Card['type'], suit: Card['suit'] = 'spade', number = 7): Card {
@@ -106,5 +108,117 @@ describe('F046 批1 手动通道(离线轴):F044 门 manual 轴扩展', () => {
     const events = mode.drainEvents() as Array<{ event: string; data: { success?: boolean } }>;
     const result = events.find((e) => e.event === 'game:actionResult');
     expect(result!.data.success).toBe(false);
+  });
+});
+
+/**
+ * 在线轴补钉(批1 终审补钉,F044 收官同款教训):GameRoom 在线生产主通道的
+ * manual 轴门+factionPlay 分诊此前零钉守护——批1 终审突变抽验(砍 GameRoom 门
+ * `def.manual === true`)离线 3 钉全绿,在线门被砍会静默掉在线玩家手动入口。
+ * 本 describe 同构锁定:砍门/砍分诊必红。
+ */
+describe('F046 批1 在线轴补钉:GameRoom 主通道 manual 轴+factionPlay 分诊', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * 在线 identity-5 房:座位0=lord(F008 身份表按座位分配先例)。将池为随机下发
+   * (dealHeroChoices Math.random),测试级 mutation 定向(离线轴 ai_1 关羽化同款
+   * 手法)后走 selectHero 正路——faction 由 registry 权威落,不旁路。
+   */
+  function makeOnlineFactionRoom(lordHero: 'liubei' | 'caocao') {
+    vi.useFakeTimers();
+    const toPlayer: { socketId: string; event: string; data: Record<string, unknown> }[] = [];
+    const room = new GameRoom(
+      'room_f046_online',
+      { mode: 'identity-5' },
+      (socketId, event, data) => toPlayer.push({ socketId, event, data: data as Record<string, unknown> }),
+      () => {},
+    );
+    for (let i = 1; i <= 5; i++) room.addPlayer(`s${i}`, `P${i}`);
+    const players = (
+      room as unknown as { players: Array<{ socketId: string; heroChoices: string[] }> }
+    ).players;
+    const wants: Record<string, string[]> = {
+      s1: [lordHero, 'guanyu', 'zhangfei'],
+      s2: ['guanyu', 'zhangfei', 'liubei'],
+      s3: ['caocao', 'sunquan', 'huatuo'],
+      s4: ['sunquan', 'huatuo', 'caocao'],
+      s5: ['huatuo', 'caocao', 'sunquan'],
+    };
+    for (const p of players) p.heroChoices = wants[p.socketId]!;
+    for (const [sid, choices] of Object.entries(wants)) room.selectHero(sid, choices[0]!);
+    for (let i = 1; i <= 5; i++) room.setReady(`s${i}`, true);
+    return { room, toPlayer };
+  }
+
+  async function startOnlineGame(room: GameRoom): Promise<Game> {
+    await vi.advanceTimersByTimeAsync(100); // 开局调度窗(F044 在线钉先例同款)
+    const game = (room as unknown as { game: Game }).game;
+    expect(game).not.toBeNull();
+    expect(game!.getCurrentPlayer().id).toBe('player_0'); // lord=座位0
+    game!.getPhaseMachine().jumpTo('play');
+    return game!;
+  }
+
+  it('在线正钉:无杀 play 相位 useSkill{jijiang}→受理+异步 success:true→虚拟杀落目标', async () => {
+    const { room, toPlayer } = makeOnlineFactionRoom('liubei');
+    const game = await startOnlineGame(room);
+    toPlayer.length = 0; // 清装配噪音
+    const lord = game.getPlayer('player_0')!;
+    const gySlash = makeCard('gy_slash_online', '杀', 'basic');
+    // 池序在线局无蜀候选(lord 取走刘备后全魏吴群)——测试级 mutation 补蜀活体
+    const guanyu = game.getPlayer('player_1')!;
+    guanyu.faction = 'shu';
+    guanyu.hand = [gySlash];
+    lord.hand = []; // 无杀——招牌场景
+    const target = game.getPlayer('player_4')!;
+    target.hand = [];
+    const targetHpBefore = target.hp;
+    // 脚本注入同离线轴先例:蜀活体代出窗应答杀(批1 默认 provider 对该窗保守拒绝)
+    game.setResponseProvider(
+      makeScriptedProvider((prompt, player) => {
+        if (prompt.type === 'respondCard' && prompt.title === '激将' && player.id === 'player_1') {
+          return { type: 'slash', card: gySlash };
+        }
+        return undefined;
+      }) as never,
+    );
+
+    // 受理=GameRoom 门 manual 轴放行(砍门突变此断言必红);分诊=factionPlay
+    // 进 Game 级窗链(砍分诊突变走常规 resolve no-op,success 必非 true)
+    const accepted = room.handleAction('s1', {
+      type: 'useSkill',
+      skillId: 'jijiang',
+      targetIds: ['player_4'],
+    } as never);
+    expect(accepted).toBe(true);
+    await vi.advanceTimersByTimeAsync(50);
+
+    const result = toPlayer.find((e) => e.socketId === 's1' && e.event === 'game:actionResult');
+    expect(result).toBeDefined();
+    expect(result!.data.success).toBe(true);
+    // 虚拟杀按声明目标结算:目标吃 1 伤,代出者真牌离手,holder 手牌零变化
+    expect(target.hp).toBe(targetHpBefore - 1);
+    expect(guanyu.hand).toHaveLength(0);
+    expect(lord.hand).toHaveLength(0);
+  });
+
+  it('在线负钉:manual 轴外技 owner 提交仍拒(passive 奸雄+zhu 护驾批1 未开 manual)', async () => {
+    // lord=曹操:两负钉技的 owner=提交者=当值玩家——拒因唯一落在 manual 门
+    // (奸雄=passive 类型拒;护驾=zhu 未声明 manual——批1 边界,批2 开闸时本钉
+    // 翻红=泛化被强制显式化,fail-closed 回归面)
+    const { room, toPlayer } = makeOnlineFactionRoom('caocao');
+    await startOnlineGame(room);
+    toPlayer.length = 0;
+
+    expect(room.handleAction('s1', { type: 'useSkill', skillId: 'jianxiong', targetIds: [] } as never)).toBe(false);
+    expect(room.handleAction('s1', { type: 'useSkill', skillId: 'hujia', targetIds: [] } as never)).toBe(false);
+    await vi.advanceTimersByTimeAsync(50);
+
+    // silent 拒(F044 定案3 同款):零 actionResult 零触发
+    expect(toPlayer.some((e) => e.event === 'game:actionResult')).toBe(false);
+    expect(toPlayer.some((e) => e.event === 'game:skillTriggered')).toBe(false);
   });
 });
