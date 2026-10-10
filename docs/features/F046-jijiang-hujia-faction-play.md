@@ -141,6 +141,19 @@ created: 2026-10-08
 - **批2 红相账本(计划)**: 真红=①杀闪窗链(曹操主公无闪被杀→confirm 护驾→魏活体出闪→免伤+代出者离手+skillTriggered 双轴+雷击事实曹操名下+扇出唯一性)②万箭窗同构③AI 资敌拒绝钉(wei AI 手有闪对护驾窗必须零贡献);绿钉=token 失配门(刘备被问闪激将零窗照吃伤)+身份门回归(非主公曹操零护驾窗);随绿相落=无双次闪钉(需自定义吕布 modifier 装配,实勘后补)+f042 换相翻红(绿相 DSL 落地时随批换相)
 - **批3 指针**: OQ-C 策略(蜀 AI 代出/刘备 AI 发动),批1 三 provider title:'激将' 一律拒绝在位(资敌面封死)
 
+## 批3 红相前置实勘(2026-10-11,开工日设计注记)
+
+- **provider 拓扑实勘**: 人类窗=SocketResponseProvider(socket 下发,server :18);AI 补位窗=离线 OfflineAIProvider(OfflineGameMode :179 全局 setResponseProvider)+在线 **AutoResponseProvider**(GameRoom :644 无 socket 补位 500ms 延迟应答)——**三 provider 改动面=离线+在线全覆盖**
+- **confirm 窗可达性缝(批1「保守天然」机制勘实)**: askForSkillConfirm 的 prompt **无 cardFilter**——三 provider 的 `!cardFilter?.types?.length → none` 提前返回=factionPlay 发动窗天然不发动(机制注解修正:非「default 分支不发动」,是 cardFilter 空门);AIResponseProvider:54 的 skillOptions→发动分支仅在 cardFilter 非空窗可达(濒死涅槃窗),批3 confirm 分流须置于空门**之前**;Auto 的 switch 无 optionalConfirm case→default none=在线 AI 主公现行不发动,批3 显式 case 开闸
+- **决策层提案点实勘**: decidePlayPhase 结构=紧急青囊→制衡前移→黄天交牌→出牌循环→decideSkillUsage→endPhase;**提案插点=出牌循环后/decideSkillUsage 前**(有杀先杀,「无杀招牌场景」字面),独立方法 decideFactionPlayActivate(黄天 decideHuangtianGive 先例)——decideSkillUsage 的 `type!=='active'&&!=='limited'` 门挡 zhu 技,不走该门;目标选择复用 findBestTargets(虚拟杀评分:射程内敌人 killValue 降序)+filterEnemies+isInRange+canUseCard 虚拟探针全可达(cardEffectResolver 引用 :66)
+- **资敌面消解(批1/批2 拒绝纪律的批3 解除依据)**: fanout 窗只发 faction 匹配候选(runFactionPlayFanout ordered 过滤)——AI 收窗恒为帮 holder(己方主公),开「有就出」无跨阵营资敌;**身份局反贼帮主公立场偏差 v1 接受**(蜀反贼代出帮刘备杀忠臣=借刀有利/杀反贼=资敌,不辨身份,留观 v2 身份轴)
+- **批3 修单(OQ-C 兑现形状,「简单可测非最优」家风 F004/F043)**:
+  - **A 代出窗开闸**: 三 provider title '激将'/'护驾' 分流 none→**手有首张匹配牌即出,无则 none**(确定性可测;R5/R7 直测钉随批翻新)
+  - **B 发动窗开闸**: AIResponseProvider/OfflineAIProvider 的 cardFilter 空门前加 `skillOptions[0].skillId∈{jijiang,hujia}` →发动;AutoResponseProvider 加 optionalConfirm case 同款——三 provider 一致;发动零成本(窗仅候选活体在场时开,OQ-D 前置,候选全拒=未发动)
+  - **C 主动提案**: AIDecisionEngine.decideFactionPlayActivate——条件=有 jijiang 技(zhu+manual+factionPlay)+**手无杀**+蜀活体候选在场+findBestTargets 有合法目标(canUseCard 验证);护驾无主动面(勘误④)不提案
+  - **D ARCHITECTURE.md 两轴语义落档**: 「响应面资格=token 轴、manual=通道资格轴」入技能交互节(reviewer 批2 建议随批兑现)
+- **批3 红相账本(计划)**: 真红=A1 蜀 AI 代出杀(引擎 provider 直测:手有杀对激将窗→出首张)/A2 魏 AI 代出闪同构/A3 AI 刘备响应面全链(AI 刘备被问杀→confirm 发动→蜀 AI 代出→杀落目标)/A4 AI 刘备主动提案(无杀 play 相位→useSkill 提案→activateFactionPlayManual→虚拟杀落目标)/A5 在线轴(Auto 补位:AI 候选代出+AI 主公发动);绿钉=G1 手无匹配牌 AI 候选仍 none(代出窗回 none=问下家)/G2 非 factionPlay confirm 窗保守面不回流(双雄/据守/涅槃链零扰动)/G3 手有杀不提案(A 出牌循环优先)
+
 ## 批2 收官落账(2026-10-10,绿相兑现)
 
 - **绿相兑现面**: hujia DSL 换相+filter 删除+interaction 声明(**勘误④兑现:不开 manual**);`findActivatableFactionPlay(holder, neededToken)` token 感知入口(泛化缝①修复:闪窗只认代出闪技/杀窗只认代出杀技,**manual 过滤摘除**——manual 轴语义收窄=useSkill 通道资格轴,响应面资格与 manual 解耦,jijiang 有 manual 行为零变化);`tryFactionPlayForResponse` 加 neededToken 轴;`askDodgeWithFactionPlay` 三窗接线(杀首闪/无双次闪/万箭,F014 单点纪律——noteDodgePlayed 两路径同归,雷击事实归曹操);AI 三 provider(AIResponseProvider/OfflineAIProvider/AutoResponseProvider)title '护驾' 分流扩表;f042 护驾钉族 2 处换相+cardUsed 死助手清理;在线负钉哨兵注释按勘误④转**永久边界钉**(批1 预期「批2 开闸翻红」随实勘收窄,manual 轴不回流守护)
