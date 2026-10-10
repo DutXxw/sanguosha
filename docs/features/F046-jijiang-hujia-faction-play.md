@@ -130,6 +130,15 @@ created: 2026-10-08
 - **定案6 闭环**: client respondCard 通用渲染在位(App.tsx:915/1082/1502/1534),prompt.title 优雅回落(ChooseCardPanel:42),激将代出窗零 client diff ✓
 - **批1 终审落账(2026-10-10,reviewer @宪宪_review 000783)**: **放行**——OQ①勘误③亲证成立采纳/OQ②弃牌堆一致性亲读代码通过(takeResponseCard 离手落堆单源,resolveVirtualSlash 无二次 discardToPile)/OQ③扇出行动顺序口径认可;附赠亲证两笔=假成功面结构性不可达(三通道分诊前置,常规 resolve 永远收不到 jijiang)+回合所有权探针实证闭合(幽灵动作防线 GameRoom:280,hasPending 旁路=响应窗专用)。**唯一放行条件=收官补钉,已兑现**:终审突变抽验(砍 GameRoom 门 `def.manual === true`→离线 3 钉全绿)实锤在线主通道 manual 轴+factionPlay 分诊零钉守护(F044 收官砚砚突变同款盲区)→在线轴补钉 2 落盘(f046-faction-play-channel.test.ts「在线轴补钉」describe:正钉=identity-5 房 lord 刘备无杀 useSkill 受理+异步 success:true+虚拟杀落目标+代出者真牌离手;负钉=owner 提交 passive 奸雄+zhu 护驾批1 未开 manual 恒拒 silent——护驾钉兼批2 边界哨兵,批2 开闸翻红强制显式化),突变复验双刀接住(砍 manual 轴→正钉红/砍分诊→正钉红),server 266/266+四包 typecheck 绿
 - **批2 指针**: hujia trigger 换相+filter 删除+FACTION_PLAY_TOKEN 扩 'dodge'+同构三入口(响应面=万箭/杀闪窗,主动面=曹操),f042 护驾钉族载具随批换相
+
+## 批2 红相前置实勘(2026-10-10,开工日设计注记)
+
+- **泛化缝① token 失配(实勘发现,批2 机制轴)**: `findActivatableFactionPlay`/`tryFactionPlayForResponse` 不筛代出牌名——直接接闪窗会让刘备的激将在闪窗误激活(蜀代出杀被当闪消费)。修法=**token 感知入口**: `findActivatableFactionPlay(holder, neededToken)` 加 `FACTION_PLAY_TOKEN[effect.cardName]===neededToken` 过滤;批1 杀窗 call site(askSlashWithFactionPlay)传 'slash' 行为等价(jijiang 杀匹配/hujia 闪排除)。**`manual!==true` 过滤从 findActivatableFactionPlay 摘除**: manual 轴语义收窄=useSkill 通道资格轴(F044 门+activateFactionPlayManual 双检,职责归通道),响应/拦截面资格=token 匹配与 manual 无关——jijiang 批1 行为零变化(有 manual),未来仅响应技不再被迫开 manual
+- **泛化缝② 主动面语义收窄(勘误④候选,送审显式申报)**: 修单①「jijiang/hujia DSL 加 manual:true」批2 兑现时按官方语义收窄为 jijiang——护驾官方时机轴纯响应(「当你需要使用或打出闪时」),play 相位无闪消费面(闪不可主动声明,与杀的可声明性结构不同),手动入口无官方锚点+canUseCard 虚拟探针轴(杀目标轴)不适用:开 manual=受理后零结算槽(纯浪费=负反馈)或新造消费机械(违零新机械初衷)。**批2=护驾响应面全时刻**(万箭/杀首闪/无双次闪三窗);在线负钉 hujia 恒拒**转永久边界钉**(批1 哨兵注释随勘误④更新),无翻红
+- **响应面接线形状**: `askDodgeWithFactionPlay(asked, ownAsk)` 同构 askSlashWithFactionPlay——代出成功返回牌已离手落堆(fanout takeResponseCard 单源),调用点 dodged=true+`noteDodgePlayed(asked.id)`(视为曹操打出闪:雷击事实归曹操,官方「视为你打出」语义+张角②触发面与真实打出同构,F014 单点收口纪律)。三挂点=杀首闪(resolveSlash :734)/无双次闪(:750)/万箭(:1041 askForDodgeForArrowRain)——F014 教训(侦察漏计无双次闪)三窗全接线全钉
+- **AI 资敌面实锤(批1 同款发现)**: AIResponseProvider generic 分支(cardFilter dodge+手有闪=无条件应答)对 title:'护驾' 窗会无条件代出闪=魏 AI 资敌(与批1 激将发现同构)。批2 分流扩表: AIResponseProvider(:25)/OfflineAIProvider(:23)/OfflineAIPlayer title '护驾'→'none'(批3 OQ-C 前保守纪律,F034)
+- **hujia DSL**: trigger `cardUsed`→`phaseStart:play`(装饰化,jijiang 同构)+filter{cardName,needPlay} 删除(定案5 另一半兑现)+`interaction{type:'factionPlay'}`;census snapshot 显式更新(批1 同款);f042 护驾钉族 2 处(:90/:213)cardUsed 载体随批换相 playPhaseStart(门语义断言原样)
+- **批2 红相账本(计划)**: 真红=①杀闪窗链(曹操主公无闪被杀→confirm 护驾→魏活体出闪→免伤+代出者离手+skillTriggered 双轴+雷击事实曹操名下+扇出唯一性)②万箭窗同构③AI 资敌拒绝钉(wei AI 手有闪对护驾窗必须零贡献);绿钉=token 失配门(刘备被问闪激将零窗照吃伤)+身份门回归(非主公曹操零护驾窗);随绿相落=无双次闪钉(需自定义吕布 modifier 装配,实勘后补)+f042 换相翻红(绿相 DSL 落地时随批换相)
 - **批3 指针**: OQ-C 策略(蜀 AI 代出/刘备 AI 发动),批1 三 provider title:'激将' 一律拒绝在位(资敌面封死)
 
 ## Open Questions
