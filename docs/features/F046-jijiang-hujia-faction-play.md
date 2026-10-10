@@ -110,6 +110,15 @@ created: 2026-10-08
 - operator 目验成本: 激将全时刻需身份局多角色配合,目验清单实现批随收官投递
 - 1v1/kof mode gate(F042 批2 OQ-A)未决——本 spec 沿用「维持死技」现状,不抢跑
 
+## 批1 红相前置实勘(2026-10-10,开工日设计注记)
+
+- **编排形状**: 窗链走 **Game 级编排**(如 `Game.tryFactionPlayAsk(skillId, askedPlayer, ctx) → CardResponse | null`),**不进 SkillResolver effect**(扇出窗链返回牌响应,与 resolve 的 executed/事件语义不匹配);调用方=CardEffectResolver 三 ask case(决斗 :223→askForSlashInDuel :251 / 南蛮 :229→:261 / 借刀 :243→:357)+useCard 声明路径+手动通道。代出窗=respondCard+`title:'激将'`(F027 拼点 title 结构化分流先例 :62),cardFilter types:['slash']
+- **AI 保守分支必配(红相设计发现)**: AutoResponseProvider generic slash 分支(:84-89)会自动应答**任何** slash 窗——代出窗若无 title 前置分流,蜀 AI 会无条件代出(资敌面,违反 F034 保守纪律)。批1 AI 轴=代出窗 title 分流一律 'none'(拒绝),OQ-C 策略批3
+- **发动窗**: optionalConfirm(askForSkillConfirm :409 先例;三 AI provider 对该窗型 default 不发动=保守天然);主动面手动入口=发起即发动无 confirm(v2 定案7)
+- **trigger 装饰化机制取舍(绿相定案点,两案)**: **方案 i**=DSL trigger 改 `phaseStart:play`——自动链 isPhaseEvent 双门(:2067 只放行 passive/locked)天然跳过 zhu,手动通道 trigger 匹配自然过;**波及面: f042 钉族 :82/:124/:139/:190/:198 以 cardUsed 事件为载具,需随批换事件合成(钉的门语义不变,载具换相)——送审显式申报,reviewer 知情**。**方案 ii**=trigger 不动+interaction 显式标记跳自动链(:2075 askTarget 先例)+手动通道 manual 轴技 trigger 匹配豁免——多一处豁免逻辑。绿相定夺,倾向 i(机制更少)
+- **消费语义 v1**: 代出者真牌离手走既有响应消费路径(takeResponseCard 族单点权威),结算归 asked(刘备);skillTriggered 带 holder/actor 双轴(F043 giveCard 先例);决斗/南蛮=视为打出,借刀=视为使用(虚拟杀打借刀指定目标)
+- **红绿账本计划**: 真红=AC-1(决斗链)/AC-2(南蛮+借刀)/AC-3(声明拦截)/AC-6(拆除钉,现状伪广播)/AC-8①(无杀手动入口);绿钉=AC-5(身份门+mode gate 零窗,f042 门语义钉在位)/AC-8②(判据等价性,F044 钉在位)/AC-8④(相位拒,F044 相位轴在位);AC-4(全员未出回退)+AC-8③(零双窗)随绿相落
+
 ## Open Questions
 
 - ~~OQ-A~~ **已有条件确认→开闸**(v1 review): 五轴独立对照零分歧;seal 随 v2 落定(修单①已落)视同开闸
