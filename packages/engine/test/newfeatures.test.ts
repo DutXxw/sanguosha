@@ -212,21 +212,25 @@ describe('SkillResolver - qingnang (青囊)', () => {
   });
 });
 
-describe('SkillResolver - askFactionPlay effect', () => {
+// F046 批1(2026-10-10)拆除钉:旧「askFactionPlay emits skillTriggered」广播桩测试重写——
+// 广播桩(SkillResolver askFactionPlay case)删除,交互链改走 Game 级扇出窗链
+// (spec 定案1;窗链 AC 见 f046-jijiang-faction-play.test.ts)。resolve 直调不触发
+// 广播=拆除面钉;trigger 装饰化(方案 i)同步钉 cardUsed 载具失配。
+describe('SkillResolver - askFactionPlay 拆除钉(F046 批1)', () => {
   let game: Game;
 
   beforeEach(() => {
     game = makeGame();
   });
 
-  it('askFactionPlay emits skillTriggered event', async () => {
+  it('广播桩拆除:resolve(jijiang) 不再发「势力请求」事件', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p2.faction = 'shu';
     p2.heroId = 'guanyu';
 
-    let triggered = false;
-    game.getEventBus().on('skillTriggered', () => { triggered = true; });
+    const names: string[] = [];
+    game.getEventBus().on('skillTriggered', (e) => { names.push(((e.data as { skillName?: string }).skillName) ?? ''); });
 
     const resolver = game.getSkillResolver();
     const event = {
@@ -237,34 +241,25 @@ describe('SkillResolver - askFactionPlay effect', () => {
     };
 
     await resolver.resolve('jijiang', game, p1, event);
-    expect(triggered).toBe(true);
-  });
-});
-
-describe('SkillResolver - matchFilter with needPlay', () => {
-  let game: Game;
-
-  beforeEach(() => {
-    game = makeGame();
+    expect(names).not.toContain('势力请求');
   });
 
-  it('jijiang filter requires cardName in event', () => {
+  it('trigger 装饰化(方案 i):cardUsed 载具失配,phaseStart:play 匹配', () => {
+    const p1 = game.getPlayer('p1')!;
+    p1.identity = 'lord'; // 谓词轴(f042 门)与触发匹配轴分开钉,此处只钉触发轴
     const resolver = game.getSkillResolver();
-    const eventWithCard = {
+    expect(resolver.canTrigger('jijiang', {
       type: 'cardUsed' as const,
       data: { source: 'p1', cardName: '杀' },
       timestamp: Date.now(),
       cancelled: false,
-    };
-    expect(resolver.canTrigger('jijiang', eventWithCard)).toBe(true);
-
-    const eventWithoutCard = {
-      type: 'cardUsed' as const,
-      data: { source: 'p1' },
+    }, p1.id, game)).toBe(false);
+    expect(resolver.canTrigger('jijiang', {
+      type: 'phaseStart' as const,
+      data: { phase: 'play' },
       timestamp: Date.now(),
       cancelled: false,
-    };
-    expect(resolver.canTrigger('jijiang', eventWithoutCard)).toBe(false);
+    }, p1.id, game)).toBe(true);
   });
 });
 

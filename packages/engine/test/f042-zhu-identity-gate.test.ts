@@ -40,13 +40,6 @@ function makeGame(mode: 'identity-5' | 'identity-8' | '1v1' | 'kof', heroIds: st
   return game;
 }
 
-const cardUsed = (source: string, cardName: string) => ({
-  type: 'cardUsed' as const,
-  data: { source, cardName },
-  timestamp: Date.now(),
-  cancelled: false,
-});
-
 const playPhaseStart = () => ({
   type: 'phaseStart' as const,
   data: { phase: 'play' },
@@ -74,20 +67,20 @@ const huangtianFilterSatisfiable = (holderId: string) => ({
 // ---------------------------------------------------------------------------
 
 describe('F042 批1 AC-1:非主公五 zhu 技全禁(identity-5)', () => {
-  it('激将:非主公刘备(loyalist) cardUsed(杀) 事件路由禁触发', () => {
+  it('激将:非主公刘备(loyalist) phaseStart:play 路由禁触发(F046 载具换相:门语义不变)', () => {
     const game = makeGame('identity-5', ['caocao', 'liubei', 'sunquan', 'zhangjiao', 'huatuo']);
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord'); // 前置护栏:seat1 恒非 lord(seat0=lord 确定性)
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('jijiang', cardUsed('p2', '杀'), p1.id, game)).toBe(false);
+    expect(resolver.canTrigger('jijiang', playPhaseStart(), p1.id, game)).toBe(false);
   });
 
-  it('护驾:非主公曹操(loyalist) cardUsed(闪) 事件路由禁触发', () => {
+  it('护驾:非主公曹操(loyalist) phaseStart:play 路由禁触发(F046 载具换相)', () => {
     const game = makeGame('identity-5', ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo']);
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord');
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('hujia', cardUsed('p2', '闪'), p1.id, game)).toBe(false);
+    expect(resolver.canTrigger('hujia', playPhaseStart(), p1.id, game)).toBe(false);
   });
 
   it('救援:非主公孙权(loyalist) healAfter 事件路由禁触发', () => {
@@ -121,7 +114,7 @@ describe('F042 批1 AC-1:非主公五 zhu 技全禁(identity-5)', () => {
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord');
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('jijiang', cardUsed('p2', '杀'), p1.id, game)).toBe(false);
+    expect(resolver.canTrigger('jijiang', playPhaseStart(), p1.id, game)).toBe(false);
   });
 });
 
@@ -131,12 +124,12 @@ describe('F042 批1 AC-1:非主公五 zhu 技全禁(identity-5)', () => {
 // ---------------------------------------------------------------------------
 
 describe('F042 批1 AC-2:主公放行双轴(canTrigger 层)', () => {
-  it('主公刘备(lord) 激将照常触发', () => {
+  it('主公刘备(lord) 激将照常触发(F046 载具换相:phaseStart:play)', () => {
     const game = makeGame('identity-5', ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo']);
     const p0 = game.getPlayer('p0')!;
     expect(p0.identity).toBe('lord'); // seat0=lord 确定性
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('jijiang', cardUsed('p1', '杀'), p0.id, game)).toBe(true);
+    expect(resolver.canTrigger('jijiang', playPhaseStart(), p0.id, game)).toBe(true);
   });
 
   it('主公张角(lord) 黄天照常触发(filter 满足形态,见 helper 注释)', () => {
@@ -182,20 +175,20 @@ describe('F042 批1 AC-3:黄天 giveCard 收牌人=技主(偏差收敛)', () => 
 // ---------------------------------------------------------------------------
 
 describe('F042 批1 AC-4:1v1/kof 现状维持(批2 前行为不变)', () => {
-  it('1v1 非主公标签玩家(rebel) zhu 技仍可触发', () => {
+  it('1v1 非主公标签玩家(rebel) zhu 技仍可触发(F046 载具换相)', () => {
     const game = makeGame('1v1', ['caocao', 'liubei']);
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord'); // IDENTITY_1V1: seat0=lord, seat1=rebel
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('jijiang', cardUsed('p0', '杀'), p1.id, game)).toBe(true);
+    expect(resolver.canTrigger('jijiang', playPhaseStart(), p1.id, game)).toBe(true);
   });
 
-  it('kof 非主公标签玩家(rebel) zhu 技仍可触发', () => {
+  it('kof 非主公标签玩家(rebel) zhu 技仍可触发(F046 载具换相)', () => {
     const game = makeGame('kof', ['caocao', 'liubei']);
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord');
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('jijiang', cardUsed('p0', '杀'), p1.id, game)).toBe(true);
+    expect(resolver.canTrigger('jijiang', playPhaseStart(), p1.id, game)).toBe(true);
   });
 });
 
@@ -210,7 +203,7 @@ describe('F042 批1 缺省零扰动红线:canTrigger 无 game 参时谓词不生
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord');
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('hujia', cardUsed('p2', '闪'))).toBe(true);
+    expect(resolver.canTrigger('hujia', playPhaseStart())).toBe(true);
   });
 });
 
