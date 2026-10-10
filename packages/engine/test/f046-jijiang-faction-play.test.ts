@@ -403,44 +403,44 @@ describe('F046 批1 AC-5:身份门与触发界零窗', () => {
 // ---------------------------------------------------------------------------
 
 describe('F046 批1 AC-4:全员未出回退 + AC-8③ 零双窗', () => {
-  it('决斗发动但蜀活体全拒→刘备回退自身窗→无杀按无杀受伤(官方未发动语义)', async () => {
+  it('决斗发动但蜀活体全员未出(物理无杀)→刘备回退自身窗→无杀按无杀受伤(官方未发动语义)', async () => {
     const game = makeFactionGame();
-    const gySlash = makeCard('gy_slash', '杀', 'basic', 'spade', 7);
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p1.hand = [];
-    p2.hand = [gySlash];
+    // 批3 翻新(AI 轴 OQ-C 开闸):「全员未出」构造从「AI 拒绝」改「候选物理无杀」
+    // ——批3 后 AI 候选手有杀即代出(帮己方),未出仅来自无牌;AC-4 回退轴语义不变
+    p2.hand = [makeCard('gy_dodge', '闪', 'dodge', 'heart', 8)]; // 非杀哨兵:留手=零扰动可见
     const p1HpBefore = p1.hp;
     const hooked: Array<Record<string, unknown>> = [];
     game.getEventBus().on('skillTriggered', (e) => hooked.push(e.data as Record<string, unknown>));
-    // 发动窗=发动;代出窗=拒绝(Auto fallback 对空手牌天然 none——代出与自身两窗皆拒)
+    // 发动窗=发动;代出窗走 Auto fallback:候选无杀=none(全员未出)
     const scripted = makeScriptedProvider((prompt, player) => {
       if (prompt.type === 'optionalConfirm' && player.id === 'p1') {
         return { type: 'none', skillId: 'jijiang' };
       }
-      return undefined; // 代出窗走 Auto fallback:无杀=none
+      return undefined;
     });
     game.setResponseProvider(scripted.provider);
     game.getPhaseMachine().jumpTo('play');
 
     const duel = makeCard('duel_5', '决斗', 'trick', 'spade', 1);
-    p2.hand = [gySlash, duel];
+    p2.hand = [makeCard('gy_dodge', '闪', 'dodge', 'heart', 8), duel];
     await game.useCard('p2', duel.id, ['p1']);
 
-    // 全员未出=未发动:零 skillTriggered,关羽手牌零扰动,刘备按无杀吃决斗伤
+    // 全员未出=未发动:零 skillTriggered,关羽手牌零扰动(决斗牌留手),刘备按无杀吃决斗伤
     expect(hooked.some((e) => e.skillId === 'jijiang')).toBe(false);
     expect(p2.hand).toHaveLength(1);
     expect(p1.hp).toBe(p1HpBefore - 1);
   });
 
-  it('手动入口全员未出→false 零状态变化(代出者手牌/目标血量/使用计数全不动)', async () => {
+  it('手动入口全员未出(候选物理无杀)→false 零状态变化(代出者手牌/目标血量/使用计数全不动)', async () => {
     const game = makeFactionGame();
-    const gySlash = makeCard('gy_slash', '杀', 'basic', 'spade', 7);
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     const p5 = game.getPlayer('p5')!;
     p1.hand = [];
-    p2.hand = [gySlash];
+    p2.hand = [makeCard('gy_dodge2', '闪', 'dodge', 'heart', 9)]; // 批3 翻新:物理无杀=全员未出(闪留手=零扰动可见)
     const p5HpBefore = p5.hp;
     const scripted = makeScriptedProvider(() => undefined); // 代出窗 Auto fallback=无杀拒
     game.setResponseProvider(scripted.provider);

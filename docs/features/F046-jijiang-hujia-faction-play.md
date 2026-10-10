@@ -153,6 +153,10 @@ created: 2026-10-08
   - **C 主动提案**: AIDecisionEngine.decideFactionPlayActivate——条件=有 jijiang 技(zhu+manual+factionPlay)+**手无杀**+蜀活体候选在场+findBestTargets 有合法目标(canUseCard 验证);护驾无主动面(勘误④)不提案
   - **D ARCHITECTURE.md 两轴语义落档**: 「响应面资格=token 轴、manual=通道资格轴」入技能交互节(reviewer 批2 建议随批兑现)
 - **批3 红相账本(计划)**: 真红=A1 蜀 AI 代出杀(引擎 provider 直测:手有杀对激将窗→出首张)/A2 魏 AI 代出闪同构/A3 AI 刘备响应面全链(AI 刘备被问杀→confirm 发动→蜀 AI 代出→杀落目标)/A4 AI 刘备主动提案(无杀 play 相位→useSkill 提案→activateFactionPlayManual→虚拟杀落目标)/A5 在线轴(Auto 补位:AI 候选代出+AI 主公发动);绿钉=G1 手无匹配牌 AI 候选仍 none(代出窗回 none=问下家)/G2 非 factionPlay confirm 窗保守面不回流(双雄/据守/涅槃链零扰动)/G3 手有杀不提案(A 出牌循环优先)
+- **批3 红相落账(2026-10-11,35ce092)**: 真红 **7**(A5 实勘拆三面:A5a Auto 代出/A5b Auto 发动/A5c 两引擎 provider 发动)+绿钉3 全部与账本对齐;A3 装配勘误(注记内修):杀的闪窗 token 失配不触发激将(批2 R4 钉语义),响应面全链走决斗杀窗
+- **批3 绿相落账(2026-10-11,收官)**: 四刀兑现——①代出窗开闸:三 provider title 分流 none→「有首张匹配牌即出,无则 none」(确定性可测,资敌面消解=faction 过滤窗帮己方);②发动窗开闸:AIResponseProvider **switch 加 optionalConfirm case**(实勘修正:批1「保守天然」真机制=switch 只有 respondCard 进 chooseResponse,confirm 窗掉 default——cardFilter 空门注记二次修正)/OfflineAIProvider cardFilter 空门前分流/Auto 显式 case——jijiang/hujia 发动 skillId 透传,其余技保守零扰动;③主动提案:AIDecisionEngine.decideFactionPlayActivate(黄天独立方法先例,插点出牌循环后)——条件=持 jijiang(manual+factionPlay)+手无杀+候选在场+findBestTargets/canUseCard 虚拟探针;④ARCHITECTURE.md **4.4b 交互技两轴语义**落档(reviewer 批2 建议随批兑现)。**批2 基线翻新(预期)**: R5/R7 拒绝基线→开闸语义(守护对象不变=三 provider 分流分支);批1 AC-4 两钉「全员未出」构造从 AI 拒绝改候选物理无杀(非杀哨兵牌保零扰动可见)。**突变复验三刀全接住**: 砍 Auto confirm 开闸→A5b 红/砍主动提案→A4 红/回拒绝基线→5 钉红(A1/A5a/A3+R5/R7 批2 批3 双层咬合)
+- **批3 终门禁**: engine **871/871**(860+批3 10 钉+R7 翻新位)/server **266/266**/client **348/348** 全绿+四包 typecheck Done+build 4 包 Done
+- **批3 终审**: 待送审 @宪宪_review(勘误④后 F046 三批全兑现——OQ-C AI 轴收官,「简单可测非最优」全链可用:AI 主公发动+AI 候选代出+AI 刘备无杀主动激将;留观 v2=身份局反贼立场轴/代出策略精细化)
 
 ## 批2 收官落账(2026-10-10,绿相兑现)
 

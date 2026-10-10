@@ -184,6 +184,14 @@ const leiji: SkillDefinition = {
 | zhuanhuan | 转换技，两种状态切换 | 龙魂、蛊惑 |
 | zhu | 主公技，仅主公可用 | 激将、护驾 |
 
+### 4.4b 交互技两轴语义（F046 批3 落档，review 建议随批兑现）
+
+势力代出交互技（`interaction: { type: 'factionPlay' }`，激将/护驾族）的资格判定分**两轴**，后续技族新增时不得合并：
+
+- **响应面资格 = token 轴**：被问杀/闪时是否激活，只看 `Game.findActivatableFactionPlay(holder, neededToken)` 的代出牌名映射（`FACTION_PLAY_TOKEN`：杀→slash/闪→dodge），**与 manual 无关**——纯响应技（护驾）不开 manual 也全时刻可激活。
+- **manual 轴 = useSkill 通道资格轴**：`manual: true` 仅声明「可从 useSkill 动作主动发动」（F044 门 + `activateFactionPlayManual` 双检）。主动面是否有官方锚点由技能语义决定：激将有（无杀主动声明），护驾无（官方时机轴纯响应，勘误④）。
+- 编排形状：窗链走 Game 级（`tryFactionPlayForResponse` / `activateFactionPlayManual` / `runFactionPlayFanout`），不进 SkillResolver effect；代出牌真牌单源（`takeResponseCard`），虚拟消费禁二次入堆。
+
 ### 4.5 卡牌系统
 
 ```typescript

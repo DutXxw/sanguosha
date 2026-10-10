@@ -210,7 +210,7 @@ describe('F046 批2 护驾响应面(闪轴):token 感知入口+窗链', () => {
 });
 
 describe('F046 批2 AI 保守分流扩表(红相=provider 单元直测资敌面)', () => {
-  it('R5 AI 资敌拒绝钉:三 provider 对 title 护驾窗手有闪必须零贡献(Auto 分支直测补钉)', async () => {
+  it('R5 AI 代出开闸钉(批3 翻新):三 provider 对 title 护驾窗手有闪→出首张(帮己方主公)', async () => {
     const game = makeHujiaGame();
     const p5 = game.getPlayer('p5')!;
     p5.hand = [makeCard('wd5', '闪', 'dodge', 'heart', 5)];
@@ -221,21 +221,25 @@ describe('F046 批2 AI 保守分流扩表(红相=provider 单元直测资敌面)
       cardFilter: { types: ['dodge'] },
       timeout: 30,
     };
-    // 批1 激将同款资敌面:generic 分支(cardFilter dodge+手有闪=无条件应答)——
-    // 分流扩表前三 provider 都会把闪打出去;扩表后=一律 'none'(F034 保守,批3 OQ-C)
+    // 批3(OQ-C 开闸)翻新:批2 基线=一律 none(F034 资敌面守护)——代出窗只发
+    // faction 匹配候选(runFactionPlayFanout 过滤),AI 收窗=帮 holder,资敌面消解,
+    // 开闸=「有首张匹配即出」(与批3 A2/A5a 同语义双守护;手无匹配仍 none 见 G1)
     const aiResp = await new AIResponseProvider().askForResponse(hujiaPrompt, p5, game);
-    expect(aiResp.type).toBe('none');
+    expect(aiResp.type).toBe('dodge');
+    expect(aiResp.card?.id).toBe('wd5');
     const offlineResp = await new OfflineAIProvider(game).askForResponse(hujiaPrompt, p5, game);
-    expect(offlineResp.type).toBe('none');
-    // review 批2 突变②补钉:Auto 分支直测——此前零守护(突变砍 Auto 分流 6 钉全绿;
-    // f036/f039/f032 三 provider 全直测同款惯例)
+    expect(offlineResp.type).toBe('dodge');
+    expect(offlineResp.card?.id).toBe('wd5');
+    // review 批2 突变②补钉:Auto 分支直测(f036/f039/f032 三 provider 全直测惯例)
     const autoResp = await new AutoResponseProvider().askForResponse(hujiaPrompt, p5, game);
-    expect(autoResp.type).toBe('none');
+    expect(autoResp.type).toBe('dodge');
+    expect(autoResp.card?.id).toBe('wd5');
+    expect(p5.hand).toHaveLength(1); // 直测零副作用:闪留手
   });
 
-  it('R7 激将资敌拒绝直测钉:三 provider 对 title 激将窗手有杀必须零贡献(批1 间接保护转直测)', async () => {
-    // review 批2 突变②附带补钉:批1 激将 Auto 分流仅被 AC-4 回退轴**间接**咬住
-    // (无直接断言)——直测补齐,f036/f039/f032 三 provider 全直测惯例
+  it('R7 激将代出开闸钉(批3 翻新):三 provider 对 title 激将窗手有杀→出首张', async () => {
+    // 批2 突变②直测补钉的批3 翻新:断言从「拒绝基线」翻为「开闸语义」——
+    // 守护对象不变(三 provider 分流分支),守护语义随 OQ-C 兑现更新
     const game = makeHujiaGame();
     const p2 = game.getPlayer('p2')!; // 刘备(代出候选语境载体,直测不读 faction)
     p2.hand = [makeCard('sd7', '杀', 'basic', 'spade', 7)];
@@ -247,11 +251,14 @@ describe('F046 批2 AI 保守分流扩表(红相=provider 单元直测资敌面)
       timeout: 30,
     };
     const aiResp = await new AIResponseProvider().askForResponse(jijiangPrompt, p2, game);
-    expect(aiResp.type).toBe('none');
+    expect(aiResp.type).toBe('slash');
+    expect(aiResp.card?.id).toBe('sd7');
     const offlineResp = await new OfflineAIProvider(game).askForResponse(jijiangPrompt, p2, game);
-    expect(offlineResp.type).toBe('none');
+    expect(offlineResp.type).toBe('slash');
+    expect(offlineResp.card?.id).toBe('sd7');
     const autoResp = await new AutoResponseProvider().askForResponse(jijiangPrompt, p2, game);
-    expect(autoResp.type).toBe('none');
+    expect(autoResp.type).toBe('slash');
+    expect(autoResp.card?.id).toBe('sd7');
     expect(p2.hand).toHaveLength(1); // 直测零副作用:杀留手
   });
 });

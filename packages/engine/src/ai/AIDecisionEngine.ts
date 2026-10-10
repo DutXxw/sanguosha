@@ -333,6 +333,41 @@ export class AIDecisionEngine {
     return null;
   }
 
+  /**
+   * F046 批3(OQ-C 主动提案):无杀招牌场景——AI 刘备出牌提案激将。黄天
+   * decideHuangtianGive 同款独立方法(decideSkillUsage 的 `type!=='active'&&!=='limited'`
+   * 门挡 zhu 技,不走该门);插点=出牌循环后(有杀先杀,G3 钉)、decideSkillUsage 前。
+   * 条件(简单可测非最优):持 jijiang(zhu+manual+factionPlay)+手无杀+同阵营活体
+   * 候选在场(扇出有界前置 OQ-D 同款)+虚拟杀目标合法(findBestTargets 评分复用+
+   * canUseCard 终验:射程/限一次/自指)。护驾勘误④无 manual 天然排除(响应面
+   * confirm 窗已覆盖其发动轴)。提案 action 经通道 factionPlay 分诊进
+   * activateFactionPlayManual(批1 已落),扇出候选全拒=false 零状态变化(AC-4)。
+   */
+  private decideFactionPlayActivate(player: Player): AIAction | null {
+    const hero = getHeroById(player.heroId) ?? this.game.getHeroRegistry()?.getHero(player.heroId);
+    if (!hero) return null;
+    const def = hero.skills.find((s) => s.interaction?.type === 'factionPlay' && s.manual === true);
+    if (!def) return null;
+    if (player.hand.some((c) => c.name === '杀')) return null; // 手有杀=出牌循环的事(G3)
+    const effect = def.effect?.[0] as Record<string, unknown> | undefined;
+    const faction = effect?.faction as string | undefined;
+    if (!faction) return null;
+    const hasCandidate = this.game.getAlivePlayers().some((p) => {
+      if (p.id === player.id) return false;
+      if (p.faction === faction) return true;
+      const h = getHeroById(p.heroId) ?? this.game.getHeroRegistry()?.getHero(p.heroId);
+      return h?.faction === faction;
+    });
+    if (!hasCandidate) return null;
+    // 虚拟杀探针:目标评分复用 findBestTargets(射程内敌人 killValue 降序),
+    // canUseCard 终验与引擎手动门同源(批1 activateFactionPlayManual 同款探针形状)
+    const probe: Card = { id: `ai_faction_play_probe_${def.id}`, name: '杀', type: 'basic', suit: 'spade', number: 0 };
+    const targets = this.findBestTargets(player, probe);
+    if (targets.length === 0) return null;
+    if (!this.cardEffectResolver.canUseCard(player, probe, targets)) return null;
+    return { type: 'useSkill', skillId: def.id, targetIds: targets.map((t) => t.id) };
+  }
+
   decidePlayPhase(player: Player): AIAction {
     const hand = player.hand;
 
@@ -364,6 +399,13 @@ export class AIDecisionEngine {
     for (const card of sorted) {
       const action = this.tryPlayCard(player, card);
       if (action) return action;
+    }
+
+    // F046 批3(OQ-C 主动提案):无杀招牌场景——出牌循环跑完(有杀已出/射程内
+    // 无目标不出)后提案激将(黄天先例独立方法,decideFactionPlayActivate 注记)
+    const jijiangAction = this.decideFactionPlayActivate(player);
+    if (jijiangAction) {
+      return jijiangAction;
     }
 
     const skillAction = this.decideSkillUsage(player);

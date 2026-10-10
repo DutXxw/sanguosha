@@ -8,6 +8,18 @@ export class AIResponseProvider implements ResponseProvider {
     switch (prompt.type) {
       case 'respondCard':
         return this.chooseResponse(prompt, player);
+      case 'optionalConfirm': {
+        // F046 批3(OQ-C 发动窗开闸):factionPlay 发动窗显式开闸——批1「保守天然」
+        // 真正机制=switch 只有 respondCard 进 chooseResponse,confirm 窗掉 default
+        // none(空门注记修正:cardFilter 空门是 respondCard 内的第二道,confirm 窗
+        // 根本不进);jijiang/hujia 发动(skillId 透传=askForSkillConfirm 契约),
+        // 其余技 default 语义原样(据守/双雄等保守面不回流,G2 钉守护)
+        const sid = prompt.skillOptions?.[0]?.skillId;
+        if (sid === 'jijiang' || sid === 'hujia') {
+          return { playerId: player.id, type: 'none', skillId: sid };
+        }
+        return { playerId: player.id, type: 'none' };
+      }
       default:
         return { playerId: player.id, type: 'none' };
     }
@@ -20,16 +32,21 @@ export class AIResponseProvider implements ResponseProvider {
         const best = player.hand.reduce<Card | null>((acc, c) => (!acc || c.number > acc.number ? c : acc), null);
         if (best) return { playerId: player.id, type: 'respondCard', card: best };
       }
-      // F046 批1:激将代出窗(title 结构化分流)一律拒绝——蜀 AI 无条件代出=资敌面
-      // (F034 保守纪律,三 provider 一致性;批1 AI 轴=拒绝起步,OQ-C 策略批3)
-      if (prompt.title === '激将') {
+      // F046 批3(OQ-C 代出窗开闸,批1/批2 拒绝基线翻新):代出窗只发 faction 匹配
+      // 候选(runFactionPlayFanout ordered 过滤),AI 收窗=帮 holder(己方主公),
+      // 「有首张匹配牌即出」无跨阵营资敌(F034 保守纪律随 OQ-C 解除;「简单可测
+      // 非最优」家风 F004/F043——首张确定性可测;身份局反贼帮主公立场偏差 v1
+      // 接受留观 v2 身份轴)。无匹配牌=none(扇出问下家,官方「依次选择」)
+      if (prompt.title === '激将' || prompt.title === '护驾') {
+        const wanted = prompt.title === '激将' ? '杀' : '闪';
+        const card = player.hand.find((c) => c.name === wanted);
+        if (card) {
+          return { playerId: player.id, type: prompt.title === '激将' ? 'slash' : 'dodge', card };
+        }
         return { playerId: player.id, type: 'none' };
       }
-      // F046 批2:护驾代出窗扩表(批1 同构)——魏 AI 手有闪无条件代出=资敌面
-      // (R5 钉:generic dodge 分支在分流前会无条件应答)
-      if (prompt.title === '护驾') {
-        return { playerId: player.id, type: 'none' };
-      }
+      // F046 批3 注:factionPlay 发动窗分流在 askForResponse switch 的
+      // optionalConfirm case(confirm 窗不进 chooseResponse,此处不可达)
     const { cardFilter } = prompt;
 
     if (!cardFilter?.types?.length) {

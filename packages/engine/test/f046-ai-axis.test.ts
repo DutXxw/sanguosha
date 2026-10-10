@@ -167,6 +167,9 @@ describe('F046 批3 C:主动提案(AIDecisionEngine.decidePlayPhase,黄天先例
   it('A4 AI 刘备无杀主动激将:提案 useSkill{jijiang,targetIds}(无杀招牌场景)', () => {
     const game = makeAiFactionGame();
     const p1 = game.getPlayer('p1')!; // 刘备(主公)
+    // filterEnemies 按身份局敌我判定——p5(邻座,射程内)显式设 rebel 保确定性
+    // (identity-5 随机分配下射程内是否有敌人不确定,目标探针会空)
+    game.getPlayer('p5')!.identity = 'rebel';
     p1.hand = []; // 无杀——招牌场景
     game.getPlayer('p2')!.hand = []; // 蜀候选在手,但提案不看候选手牌(扇出窗让候选决定)
     const engine = new AIDecisionEngine(game);
@@ -179,6 +182,7 @@ describe('F046 批3 C:主动提案(AIDecisionEngine.decidePlayPhase,黄天先例
   it('G3 手有杀不提案:出牌循环优先(激将省杀是锦上添花,不是替代出牌)', () => {
     const game = makeAiFactionGame();
     const p1 = game.getPlayer('p1')!;
+    game.getPlayer('p5')!.identity = 'rebel';
     p1.hand = [makeCard('gd3', '杀', 'basic')]; // 手有杀
     const engine = new AIDecisionEngine(game);
     const action = engine.decidePlayPhase(p1);

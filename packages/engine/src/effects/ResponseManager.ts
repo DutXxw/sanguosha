@@ -63,15 +63,17 @@ export class AutoResponseProvider implements ResponseProvider {
         const best = player.hand.reduce<Card | null>((acc, c) => (!acc || c.number > acc.number ? c : acc), null);
         if (best) return { playerId: player.id, type: 'respondCard', card: best };
       }
-      // F046 批1:激将代出窗(title 结构化分流,F027 拼点先例)一律拒绝——下方
-      // generic slash 分支会无条件应答任何杀窗,蜀 AI 无条件代出=资敌面(F034
-      // 保守纪律;spec 红相实勘注记 AI 保守分支必配)。批1 AI 轴=拒绝起步,OQ-C 策略批3。
-      if (prompt.title === '激将') {
-        return { playerId: player.id, type: 'none' };
-      }
-      // F046 批2:护驾代出窗扩表(批1 同构)——下方 generic dodge 分支会无条件应答
-      // 任何闪窗,魏 AI 无条件代出=资敌面(R5 钉:F034 保守,批3 OQ-C 策略)。
-      if (prompt.title === '护驾') {
+      // F046 批3(OQ-C 代出窗开闸,批1/批2 拒绝基线翻新,与两引擎 provider 同构):
+      // 代出窗只发 faction 匹配候选(runFactionPlayFanout 过滤),AI 收窗=帮 holder
+      // (己方主公),「有首张匹配牌即出」无跨阵营资敌;无匹配牌=none(扇出问下家)。
+      // 此前拒绝理由(generic 分支资敌面)随 OQ-C 解除——窗本身已是 faction 过滤后的
+      // 己方窗,generic 分支语义与本分流一致。
+      if (prompt.title === '激将' || prompt.title === '护驾') {
+        const wanted = prompt.title === '激将' ? '杀' : '闪';
+        const card = player.hand.find((c) => c.name === wanted);
+        if (card) {
+          return { playerId: player.id, type: prompt.title === '激将' ? 'slash' : 'dodge', card };
+        }
         return { playerId: player.id, type: 'none' };
       }
         // F010 批2:火攻弃牌窗(types:['all']+suits 同花色轴)——AI 使用者有同花色
@@ -147,6 +149,17 @@ export class AutoResponseProvider implements ResponseProvider {
         return { playerId: player.id, type: 'none' };
       }
       case 'chooseTarget': {
+        return { playerId: player.id, type: 'none' };
+      }
+      case 'optionalConfirm': {
+        // F046 批3(OQ-C 发动窗开闸,在线 AI 主公补位通道):GameRoom 无 socket
+        // 补位走 Auto(此前 switch 掉 default none=在线 AI 主公永不发动)。
+        // jijiang/hujia 显式开闸(skillId 透传=askForSkillConfirm 契约),其余技
+        // case 内兜底 none=批1 保守语义原样(据守/双雄等不回流,G2 钉守护)。
+        const sid = prompt.skillOptions?.[0]?.skillId;
+        if (sid === 'jijiang' || sid === 'hujia') {
+          return { playerId: player.id, type: 'none', skillId: sid };
+        }
         return { playerId: player.id, type: 'none' };
       }
       case 'viewTopRearrange': {
