@@ -32,8 +32,21 @@ const liubei: HeroDefinition = {
       name: '激将',
       description: '主公技，当你需要使用或打出杀时，你可以令其他蜀势力角色打出一张杀',
       type: 'zhu',
-      trigger: 'cardUsed',
-      filter: { cardName: '杀', needPlay: true },
+      // F046 批1(trigger 装饰化方案 i,绿相定案):trigger 改 phaseStart:play——
+      // 自动链 isPhaseEvent 双门(Game.triggerSkills 只放行 passive/locked)天然跳过
+      // zhu+cardUsed 载具失配,旧 cardUsed 自动链(伪广播)两面拆除;手动通道经 F044
+      // 相位轴(如实上报)自然获得 play 相位门。f042 钉族载具已随批换相(门语义不变)。
+      trigger: 'phaseStart:play',
+      // F044 OQ-③ 预留轴兑现:主动面无杀入口(官方招牌场景)唯一可达通道
+      manual: true,
+      // 交互形状声明:扇出窗链编排走 Game 级(tryFactionPlayForResponse/
+      // activateFactionPlayManual,spec 实勘注记——扇出返回牌响应,与 resolve 的
+      // executed/事件语义不匹配,不进 SkillResolver effect)
+      interaction: { type: 'factionPlay' },
+      // effect 保留=faction/cardName 数据源(Game 编排读取;批2 护驾泛化同轴),
+      // 执行面已拆除(旧广播桩 case 删除,applyEffect default no-op)
+      // (filter{cardName,needPlay} 删除:needPlay 死装饰(spec 定案5 批1 兑现
+      // jijiang 半边——phaseStart 载体无 cardName 轴,matchFilter 会恒拒手动入口)
       effect: [{ type: 'askFactionPlay', faction: 'shu', cardName: '杀' }],
     },
   ],

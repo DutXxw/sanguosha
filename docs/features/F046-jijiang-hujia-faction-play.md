@@ -8,7 +8,7 @@ created: 2026-10-08
 
 # F046: 激将/护驾势力代出交互链——zhu 交互技族活体化(askFactionPlay 广播桩重写)
 
-> Status: **spec v2 落定·批1 放行**(2026-10-08,v1 review **退回**一硬修单+一订正(reviewer @宪宪_review `000749`),OQ-B/D/A 三裁定同回执落定;v2 落定修单即放行进批1 无需三审)｜ Owner: @宪宪_研发 ｜ 来源: co-creator 实机反馈「刘备的主公技似乎没法使用」(000696)+「继续下一步开发」授权(000744,优先级自决 F046 先:bug>增强,通报在案)
+> Status: **批1 激将全时刻收官**(2026-10-10,红先绿后:真红5 账本兑现+绿相窗链落地+AC-7 全仓绿 engine 854/server 264/client 348+四包 typecheck/build;spec v2 落定 2026-10-08,v1 review 退回修单①② reviewer @宪宪_review `000749`)｜ Owner: @宪宪_研发 ｜ 来源: co-creator 实机反馈「刘备的主公技似乎没法使用」(000696)+「继续下一步开发」授权(000744,优先级自决 F046 先:bug>增强,通报在案)
 > **spec v1 终审(2026-10-08,reviewer @宪宪_review)**: 退回 v2——锚点亲核账本全绿(广播桩/零消费者/时机错挂/needPlay 装饰/三 ask 点/zhu×5 普查/hasPending 旁路/身份门第4参),triage 勘误处理认可;硬修单=主动面无杀入口缺口+与 F044 门真实相交(修单①),轻订正=zhu 普查措辞(订正②);OQ-B=方案 A/OQ-D=维持 confirm 窗/OQ-A=有条件确认(v2 落定即视同开闸)
 > **triage 勘误(2026-10-08 实勘订正)**: F044 期 triage「jijiang 全仓零实现=黄天同族死技」**不成立**——DSL 已接通用 effect `askFactionPlay`(SkillResolver:737),engine 测试在绿(newfeatures.test.ts:239 断言 resolve 后 triggered=true)。真实断点见断层盘点:实现是**广播桩**非交互链,且时机轴错挂。教训:按技名 grep 漏通用 effect 类型(「碎片够了」家族病,勘误已记 memory tag: 勘误/F046-triage)
 
@@ -83,16 +83,18 @@ created: 2026-10-08
 7. **manual 轴(修单①兑现,F044 OQ-③)**: jijiang/hujia DSL `manual:true`;F044 门判据扩 `active ∪ manual ∪ zhu∧actor='others'`,显式声明制零默认放宽;手动入口 V2-A 验证集见修单①节;trigger 装饰化与 active 家族同构
 8. **两路汇一窗零双发(修单①)**: useCard 声明拦截与手动入口互斥(拦截触发时手动入口不可达;同一时刻单窗链),AC-8 零双窗钉
 
-## Acceptance Criteria(草案,批1)
+## Acceptance Criteria(批1 兑现账本 2026-10-10)
 
-- [ ] AC-1: 身份局刘备主公被决斗问杀→发动窗出现→发动→蜀活体按座次被问→首家打出杀→决斗续转视为刘备打出,代出者手牌-1
-- [ ] AC-2: 南蛮/借刀两点同构各一钉(南蛮=打出轴,借刀=使用轴)
-- [ ] AC-3: 出牌阶段主动面(有杀): 刘备声明用杀→发动窗→代出成功=虚拟杀按其原选目标结算;拒绝发动=原路径零变化
-- [ ] AC-4: 全员未出杀=未发动,刘备回退自身路径(决斗中=按无杀受伤/主动面=用自己杀或取消/手动入口=零状态变化如实反馈)
-- [ ] AC-5: 身份门回归: 非主公刘备零窗(zhu 门)+1v1/kof 零窗(mode gate)+f042 钉族全绿
-- [ ] AC-6: 拆除钉: 任意角色使用杀→零「势力请求」广播(现状伪发翻红转绿)
-- [ ] AC-7: 全仓绿+四包 typecheck/build(红先绿后账本先证;engine dist 红线:改 engine 先 build)
-- [ ] AC-8(修单①钉族): ①刘备**无杀** play 相位 useSkill{jijiang,targetIds}→扇出窗链出现(无杀入口活体)②未声明 manual 的技(制衡)走 manual 判据恒拒(F044 门扩展等价性/fail-closed 回归)③同次声明+拦截后零双窗④非 play 相位手动入口拒(F044 相位轴复用)
+- [x] AC-1: 决斗链(f046-jijiang-faction-play.test.ts:决斗问杀→发动窗→蜀活体代出→续转+代出者手牌-1+holder/actor 双轴;非蜀零窗钉)
+- [x] AC-2: 南蛮(打出轴:代出≠自身应答,代出者随后自身南蛮窗照常)+借刀(使用轴:虚拟杀打借刀指定目标,武器不收)各一钉
+- [x] AC-3: 声明拦截(代出成功=虚拟杀按原选目标结算,刘备自身杀留手,使用计数记刘备名下)+拒绝发动=原路径零变化钉
+- [x] AC-4: 全员未出回退三面(决斗=按无杀受伤/手动入口=false 零状态变化/声明=用自己杀)+零 skillTriggered
+- [x] AC-5: 身份门/触发界零窗(非主公 loyalist 零发动窗零代出窗+无 zhu 技零窗)+f042 钉族全绿(载具换相后门语义不变)
+- [x] AC-6: 拆除钉 AC-6a(墓碑钉,见勘误③)+AC-6b(trigger 装饰化 cardUsed 失配,真红兑现)
+- [x] AC-7: 全仓绿 engine 854/server 264/client 348+四包 typecheck/build(红相 commit 先证 15红/49绿)
+- [x] AC-8: ①无杀手动入口端到端(引擎面+离线通道面 f046-faction-play-channel.test.ts)②通道等价性(救援/奸雄 play 相位 useSkill 恒拒)③零双窗(拦截成功后限一次门拒+扇出窗数不增)④相位拒(引擎面 jumpTo draw+通道面 actionResult success:false)
+- [ ] 批2(护驾同构:闪轴+魏势力,hujia trigger/filter 随批泛化,FACTION_PLAY_TOKEN 扩表)
+- [ ] 批3(AI 轴 OQ-C:蜀 AI 代出策略+刘备 AI 发动策略,批1 三 provider 代出窗一律拒绝在位)
 
 ## Dependencies
 
@@ -119,10 +121,20 @@ created: 2026-10-08
 - **消费语义 v1**: 代出者真牌离手走既有响应消费路径(takeResponseCard 族单点权威),结算归 asked(刘备);skillTriggered 带 holder/actor 双轴(F043 giveCard 先例);决斗/南蛮=视为打出,借刀=视为使用(虚拟杀打借刀指定目标)
 - **红绿账本计划**: 真红=AC-1(决斗链)/AC-2(南蛮+借刀)/AC-3(声明拦截)/AC-6(拆除钉,现状伪广播)/AC-8①(无杀手动入口);绿钉=AC-5(身份门+mode gate 零窗,f042 门语义钉在位)/AC-8②(判据等价性,F044 钉在位)/AC-8④(相位拒,F044 相位轴在位);AC-4(全员未出回退)+AC-8③(零双窗)随绿相落
 
+## 批1 收官落账(2026-10-10,绿相兑现+红相勘误)
+
+- **绿相定案兑现**: trigger 装饰化=**方案 i**(jijiang trigger `phaseStart:play`,f042 钉族载具换相 7 处门语义不变;**hujia 载具批1 不动**——spec 定案5 批2 同构泛化时随批,红相首跑实证换相过宽翻红缺省零扰动钉后回退);manual 轴三通道判据 `active ∪ manual ∪ zhu∧actor='others'`(GameRoom/OfflineGameMode/OfflineAIPlayer 同构);factionPlay 交互技通道分诊→Game 级编排(受理=return true,actionResult 异步如实上报,离间 async 契约同款);filter{cardName,needPlay} 删除(定案5 提前兑现 jijiang 半边:phaseStart 载具无 cardName 轴,matchFilter 恒拒手动入口)
+- **编排落地形状**: `Game.tryFactionPlayForResponse(askedPlayerId) → Card|null`(响应面三 ask 点)+`Game.activateFactionPlayManual(holderId, skillId, targetIds) → Promise<boolean>`(手动入口,V2-A 验证集=manual 轴+interaction 形状+canTrigger 相位/身份门单源+canUseCard 虚拟杀目标轴单源)+`tryFactionPlayDeclaration`(useCard 声明拦截,canUseCard 过后 splice 前)+`runFactionPlayFanout`(扇出=行动顺序自持有者下家起,首家打出即止,takeResponseCard 真牌单源)+`CardEffectResolver.resolveVirtualSlash`(虚拟消费收口:emit cardUsed+resolveSlash 既有结算,**禁再 discardToPile**——双入堆=弃牌堆同 id 状态分裂)
+- **红相勘误③(实勘发现,勘误家族第 3 笔)**: 全仓 `on('cardUsed')` 订阅为**零**——Game.triggerSkills 只挂 damageAfter/cardResolved/healAfter/judge*/phase*/equipLost,cardUsed 事件流**从未接入**。断层②「现状=每次任意杀都触发的伪广播噪声面」**不成立**:广播桩仅 resolve 直调可达=端到端死链(v1 review 锚点账本核的是 canTrigger 语义层,未核事件流布线层——「碎片够了」家族病又一次)。AC-6 实际兑现=AC-6a 墓碑钉(现状即绿,守护拆除后零复活)+AC-6b trigger 装饰化(真红)。**不影响方案有效性**(交互链缺失+时机轴错挂两断层照旧成立,拆除+窗链照做);F192 签名若复验此面按本勘误追
+- **OQ-E 闭环**: 「势力请求」/faction_play 全仓(client/server src 非测试)消费面=**零**,拆除无未知消费方 ✓
+- **定案6 闭环**: client respondCard 通用渲染在位(App.tsx:915/1082/1502/1534),prompt.title 优雅回落(ChooseCardPanel:42),激将代出窗零 client diff ✓
+- **批2 指针**: hujia trigger 换相+filter 删除+FACTION_PLAY_TOKEN 扩 'dodge'+同构三入口(响应面=万箭/杀闪窗,主动面=曹操),f042 护驾钉族载具随批换相
+- **批3 指针**: OQ-C 策略(蜀 AI 代出/刘备 AI 发动),批1 三 provider title:'激将' 一律拒绝在位(资敌面封死)
+
 ## Open Questions
 
 - ~~OQ-A~~ **已有条件确认→开闸**(v1 review): 五轴独立对照零分歧;seal 随 v2 落定(修单①已落)视同开闸
 - ~~OQ-B~~ **已定 A**(v1 review 裁定: 官方双轴天然覆盖响应+主动面)
 - OQ-C: AI 轴(批3): 蜀 AI「是否代出」+刘备 AI「是否发动」——官方可选语义,F004/F043 批3 家风「简单可测非最优」,v1 保守默认(拒绝)起步(review 维持)
 - ~~OQ-D~~ **已定维持 confirm 窗**(v1 review: 引擎按官方语义询问是正确底座,「嫌扰」归 client 偏好层事后可加,不砍 scope 换安静;触发有界=身份局主公+声明杀+蜀活体在场)
-- OQ-E: 广播桩拆除后「势力请求」事件消费面清零——client 若有未知消费点(日志/成就面)实现批 grep 确认(review 认可)
+- ~~OQ-E~~ **已闭环**(批1 收官 grep): 「势力请求」/faction_play 全仓消费面=零,拆除无未知消费方

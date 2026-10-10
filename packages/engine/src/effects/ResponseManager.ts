@@ -63,6 +63,12 @@ export class AutoResponseProvider implements ResponseProvider {
         const best = player.hand.reduce<Card | null>((acc, c) => (!acc || c.number > acc.number ? c : acc), null);
         if (best) return { playerId: player.id, type: 'respondCard', card: best };
       }
+      // F046 批1:激将代出窗(title 结构化分流,F027 拼点先例)一律拒绝——下方
+      // generic slash 分支会无条件应答任何杀窗,蜀 AI 无条件代出=资敌面(F034
+      // 保守纪律;spec 红相实勘注记 AI 保守分支必配)。批1 AI 轴=拒绝起步,OQ-C 策略批3。
+      if (prompt.title === '激将') {
+        return { playerId: player.id, type: 'none' };
+      }
         // F010 批2:火攻弃牌窗(types:['all']+suits 同花色轴)——AI 使用者有同花色
         // 手牌即弃(1点火焰伤害换1牌,进攻面对敌方纯赚;现存窗中唯火攻带 suits 轴,
         // 贯石斧/鬼才的 ['all'] 窗不带,天然不误触)。

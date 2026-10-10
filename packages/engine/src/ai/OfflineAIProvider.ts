@@ -18,6 +18,11 @@ export class OfflineAIProvider implements ResponseProvider {
         const best = player.hand.reduce<Card | null>((acc, c) => (!acc || c.number > acc.number ? c : acc), null);
         if (best) return { playerId: player.id, type: 'respondCard', card: best };
       }
+      // F046 批1:激将代出窗(title 结构化分流)一律拒绝——蜀 AI 无条件代出=资敌面
+      // (F034 保守纪律,三 provider 一致性;批1 AI 轴=拒绝起步,OQ-C 策略批3)
+      if (prompt.title === '激将') {
+        return { playerId: player.id, type: 'none' };
+      }
     const { cardFilter } = prompt;
     if (!cardFilter?.types?.length) {
       return { playerId: player.id, type: 'none' };

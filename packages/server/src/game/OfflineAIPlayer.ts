@@ -155,6 +155,17 @@ export class OfflineAIPlayer {
           }
         }
         if (!actorGated && manualInvokable) {
+          // F046 批1:势力代出交互技(factionPlay)AI 手动通道分诊→Game 级窗链编排
+          // (三通道同构,AI 侧 async 上下文直 await)。批1 AI 决策层不提案 jijiang
+          // (激将 AI 轴=批3 OQ-C),本分支为通道对称面+防御性兜底。
+          if (def.interaction?.type === 'factionPlay') {
+            const played = await this.game.activateFactionPlayManual(holderId, action.skillId, action.targetIds ?? []);
+            if (played) {
+              this.onAction?.({ playerId: this.playerId, action: 'useSkill' });
+              await this.pause(this.actionMs);
+            }
+            continue;
+          }
           const triggerType = (def.trigger?.split(':')[0] || 'phaseStart') as TimingEvent;
           const event: GameEvent = {
             type: triggerType,

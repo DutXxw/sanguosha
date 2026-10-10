@@ -734,27 +734,6 @@ export class SkillResolver {
         }
         break;
       }
-      case 'askFactionPlay': {
-        const faction = effect.faction as string;
-        const cardName = effect.cardName as string;
-        const factionPlayers = game.getAlivePlayers().filter((p) => {
-          if (p.id === player.id) return false;
-          if (p.faction === faction) return true;
-          const hero = game.getHeroRegistry()?.getHero(p.heroId);
-          return hero?.faction === faction;
-        });
-        if (factionPlayers.length > 0) {
-          game.getEventBus().emit('skillTriggered', {
-            skillId: def?.id || 'faction_play',
-            skillName: '势力请求',
-            player: player.id,
-            faction,
-            cardName,
-            candidates: factionPlayers.map((p) => p.id),
-          });
-        }
-        break;
-      }
       case 'giveCard': {
         // F043 整体重写(spec 定案3;F042 终审注记#1「交牌人轴缺失」兑现):官方
         // 语义「其他群势力角色...将一张【闪】或【闪电】交给你」(六源零分歧,官方

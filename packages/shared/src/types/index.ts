@@ -52,7 +52,15 @@ export interface SkillDefinition {
    * (观星同位分诊),发动/放弃由玩家表态;不进 triggerSkills 自动结算链(askTarget
    * 同款门禁),真实执行收口 Game 装配头显式询问。
    */
-  interaction?: { type: 'viewTopRearrange' } | { type: 'askTarget' } | { type: 'optionalConfirm' };
+  interaction?: { type: 'viewTopRearrange' } | { type: 'askTarget' } | { type: 'optionalConfirm' } | { type: 'factionPlay' };
+  /**
+   * F046 批1(F044 OQ-③ 预留轴兑现):manual 声明轴——手动通道 useSkill 可发动
+   * 集合判据扩为 `active ∪ manual ∪ zhu∧actor='others'`(三通道同构,显式声明制
+   * fail-closed 哲学不变:未声明技判据等价,存量零破坏)。首个消费者=激将
+   * (主动面无杀入口:官方招牌场景「无杀时激将」无 useCard 声明可达,唯一入口
+   * =useSkill{jijiang,targetIds});护驾(批2)同构跟进。
+   */
+  manual?: boolean;
   /**
    * F021:通用「出牌阶段限一次」轴(active 技声明面)——resolve 入口检查通用
    * oncePerTurnSkills 态,占用/重置单点收口(SkillResolver)。离间/缔盟走自定义

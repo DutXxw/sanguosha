@@ -358,8 +358,10 @@ export class GameRoom {
         // 咆哮/克己 F-A 存量已活面一类收口,非逐技修)。判据落通道层不改
         // canTrigger(语义层不设 type 白名单——黄天 actor 轴先例=白名单是
         // 通道入口职责)。拒=归属门同款 silent false(定案3)。
+        // F046 批1(修单①兑现,F044 OQ-③ 预留轴):判据扩 manual 轴——显式声明制
+        // 哲学不变,未声明技判据等价(存量零破坏,f044 钉族+AC-8② 等价性钉守护)。
         const manualInvokable =
-          def.type === 'active' || (def.type === 'zhu' && def.actor === 'others');
+          def.type === 'active' || def.manual === true || (def.type === 'zhu' && def.actor === 'others');
         if (!manualInvokable) return false;
         let holderId = playerObj.id;
         let resolvePlayer = playerObj;
@@ -387,6 +389,32 @@ export class GameRoom {
           eventData.source = playerObj.id;
           eventData.sourceFaction = playerObj.faction;
           eventData.target = owner!.id;
+        }
+        // F046 批1:势力代出交互技(factionPlay)手动通道分诊→Game 级窗链编排
+        // (tryFactionPlayForResponse/activateFactionPlayManual,spec 实勘注记——
+        // 扇出返回牌响应,与 resolve 的 executed/事件语义不匹配,不进 SkillResolver
+        // effect)。V2-A 验证集(manual 轴/相位 play/身份门/holder 活体/目标合法)
+        // 引擎单点权威,拒=actionResult success:false 如实上报。
+        if (def.interaction?.type === 'factionPlay') {
+          const game = this.game; // 回调内 this.game 收窄丢失,case 体内先捕获(离间同款)
+          void Promise.resolve(game.activateFactionPlayManual(holderId, action.skillId, action.targetIds ?? []))
+            .then(async (played) => {
+              this.emitToPlayer(socketId, 'game:actionResult', { action, success: played });
+              if (played) {
+                // 技能链自伤致死同构消费(离间先例:链落定后真相)
+                if (game.isTurnTerminationPending()) await game.nextTurn();
+                this.broadcastGameState();
+              }
+            })
+            .catch((err) => {
+              console.error(`[GameRoom] factionPlay activation failed for player ${player.playerId}:`, err);
+              this.emitToPlayer(socketId, 'game:error', {
+                action,
+                error: 'unknown',
+                message: err instanceof Error ? err.message : 'Internal server error',
+              });
+            });
+          return true; // action 受理,结果异步如实上报(甲·离间 async 链同款契约)
         }
         const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
         const event = {

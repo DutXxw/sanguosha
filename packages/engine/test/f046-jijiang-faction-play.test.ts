@@ -397,3 +397,90 @@ describe('F046 批1 AC-5:身份门与触发界零窗', () => {
     expect(scripted.prompts.some((r) => r.prompt.title === '激将')).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// AC-4(绿相落):全员未出=未发动——回退轴三面(决斗受伤/手动入口零状态/AC-8③ 零双窗)
+// ---------------------------------------------------------------------------
+
+describe('F046 批1 AC-4:全员未出回退 + AC-8③ 零双窗', () => {
+  it('决斗发动但蜀活体全拒→刘备回退自身窗→无杀按无杀受伤(官方未发动语义)', async () => {
+    const game = makeFactionGame();
+    const gySlash = makeCard('gy_slash', '杀', 'basic', 'spade', 7);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [];
+    p2.hand = [gySlash];
+    const p1HpBefore = p1.hp;
+    const hooked: Array<Record<string, unknown>> = [];
+    game.getEventBus().on('skillTriggered', (e) => hooked.push(e.data as Record<string, unknown>));
+    // 发动窗=发动;代出窗=拒绝(Auto fallback 对空手牌天然 none——代出与自身两窗皆拒)
+    const scripted = makeScriptedProvider((prompt, player) => {
+      if (prompt.type === 'optionalConfirm' && player.id === 'p1') {
+        return { type: 'none', skillId: 'jijiang' };
+      }
+      return undefined; // 代出窗走 Auto fallback:无杀=none
+    });
+    game.setResponseProvider(scripted.provider);
+    game.getPhaseMachine().jumpTo('play');
+
+    const duel = makeCard('duel_5', '决斗', 'trick', 'spade', 1);
+    p2.hand = [gySlash, duel];
+    await game.useCard('p2', duel.id, ['p1']);
+
+    // 全员未出=未发动:零 skillTriggered,关羽手牌零扰动,刘备按无杀吃决斗伤
+    expect(hooked.some((e) => e.skillId === 'jijiang')).toBe(false);
+    expect(p2.hand).toHaveLength(1);
+    expect(p1.hp).toBe(p1HpBefore - 1);
+  });
+
+  it('手动入口全员未出→false 零状态变化(代出者手牌/目标血量/使用计数全不动)', async () => {
+    const game = makeFactionGame();
+    const gySlash = makeCard('gy_slash', '杀', 'basic', 'spade', 7);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p5 = game.getPlayer('p5')!;
+    p1.hand = [];
+    p2.hand = [gySlash];
+    const p5HpBefore = p5.hp;
+    const scripted = makeScriptedProvider(() => undefined); // 代出窗 Auto fallback=无杀拒
+    game.setResponseProvider(scripted.provider);
+    game.getPhaseMachine().jumpTo('play');
+
+    const played = await game.activateFactionPlayManual('p1', 'jijiang', ['p5']);
+    expect(played).toBe(false);
+    expect(p2.hand).toHaveLength(1);
+    expect(p5.hp).toBe(p5HpBefore);
+    expect(getSlashUsed(game, 'p1')).toBe(0);
+    // 发起即发动:零 confirm 窗;扇出窗问过(有界拒绝)
+    expect(scripted.prompts.some((r) => r.prompt.type === 'optionalConfirm')).toBe(false);
+    expect(scripted.prompts.some((r) => r.prompt.title === '激将')).toBe(true);
+  });
+
+  it('AC-8③ 零双窗:拦截代出成功后同相位手动入口被限一次门拒(结构互斥+计数守护)', async () => {
+    const game = makeFactionGame();
+    const lbSlash = makeCard('lb_slash', '杀', 'basic', 'heart', 5);
+    const gySlash = makeCard('gy_slash', '杀', 'basic', 'spade', 7);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p5 = game.getPlayer('p5')!;
+    p1.hand = [lbSlash];
+    p2.hand = [gySlash];
+    p5.hand = [];
+    const p5HpAfterFirst = p5.hp;
+    const scripted = makeScriptedProvider(jijiangScript(gySlash));
+    game.setResponseProvider(scripted.provider);
+    game.getPhaseMachine().jumpTo('play');
+
+    // 第一路:声明拦截代出成功(虚拟杀落 p5)
+    await game.useCard('p1', lbSlash.id, ['p5']);
+    expect(p5.hp).toBe(p5HpAfterFirst - 1);
+    expect(getSlashUsed(game, 'p1')).toBe(1);
+    const fanoutCount = scripted.prompts.filter((r) => r.prompt.title === '激将').length;
+
+    // 第二路(同一次声明的手动入口不可达):限一次门(slashUsed=1)fail-closed
+    const playedAgain = await game.activateFactionPlayManual('p1', 'jijiang', ['p5']);
+    expect(playedAgain).toBe(false);
+    // 零第二窗链:扇出窗数不增(同一次声明单窗链,定案8)
+    expect(scripted.prompts.filter((r) => r.prompt.title === '激将')).toHaveLength(fanoutCount);
+  });
+});

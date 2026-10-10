@@ -597,6 +597,192 @@ export class Game {
     return true;
   }
 
+  // ═══ F046 批1:激将/护驾 势力代出窗链编排(Game 级) ═══
+  // spec: docs/features/F046-jijiang-hujia-faction-play.md 定案1-8 + 批1 红相前置实勘注记。
+  // 编排形状(spec 实勘定案):窗链走 Game 级编排、不进 SkillResolver effect——扇出窗链
+  // 返回牌响应,与 resolve 的 executed/事件语义不匹配。三入口:
+  //   ① 响应面 tryFactionPlayForResponse:决斗/南蛮/借刀三 ask 点问持技者自身前调用
+  //     (发动窗 optionalConfirm→扇出窗 respondCard title:'激将');
+  //   ② 主动面手动入口 activateFactionPlayManual:无杀招牌场景 useSkill{jijiang,targetIds},
+  //     发起即发动(无 confirm 窗,v2 定案7),V2-A 验证集全过才进扇出;
+  //   ③ 主动面声明拦截 tryFactionPlayDeclaration:useCard 杀声明点前置 confirm,
+  //     代出成功=拦截替代(原声明不落),拒绝/未出=原路径零变化(两路汇一窗零双发,定案8)。
+  // 虚拟消费纪律:代出牌真牌单源(takeResponseCard 离手落堆)后经 resolveVirtualSlash
+  // 结算归持有者,不伪造牌(gainDamageCard 弃牌堆同 id 状态分裂教训在案)。
+
+  /** 扇出窗 cardFilter token 映射(批1 杀;批2 护驾闪同构复用) */
+  private static readonly FACTION_PLAY_TOKEN: Record<string, string> = {
+    杀: 'slash',
+    闪: 'dodge',
+  };
+
+  /**
+   * 持技者可激活的势力代出技查找(manual 轴+交互形状+canTrigger 激活谓词单源)。
+   * 激活谓词复用 canTrigger(合成 phaseStart 事件带真实相位):zhu 身份门(F042 谓词,
+   * identity 局仅主公)+trigger 相位匹配(play)一次收口,f042 钉族守护同一谓词。
+   * 候选活体在场检查=窗有界前置(OQ-D 裁定:身份局主公+蜀活体在场,防 confirm 空窗)。
+   */
+  private findActivatableFactionPlay(holder: Player): SkillDefinition | null {
+    if (this.status !== 'running' || holder.isDead) return null;
+    const hero = getHeroById(holder.heroId) ?? this.heroRegistry?.getHero(holder.heroId);
+    if (!hero) return null;
+    const phase = this.phaseMachine.getCurrentPhase();
+    const synthetic: import('../events/EventBus.js').GameEvent = {
+      type: 'phaseStart',
+      data: { phase },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    for (const skill of hero.skills) {
+      if (skill.interaction?.type !== 'factionPlay' || skill.manual !== true) continue;
+      if (!this.skillResolver.canTrigger(skill.id, synthetic, holder.id, this)) continue;
+      const effect = skill.effect?.[0] as Record<string, unknown> | undefined;
+      const faction = effect?.faction as string | undefined;
+      if (!faction) continue; // DSL 数据源缺失 fail-closed
+      const candidates = this.getAlivePlayers().filter((p) => {
+        if (p.id === holder.id) return false;
+        if (p.faction === faction) return true;
+        const h = getHeroById(p.heroId) ?? this.heroRegistry?.getHero(p.heroId);
+        return h?.faction === faction;
+      });
+      if (candidates.length === 0) continue; // 无代出候选=不询问(触发有界)
+      return skill;
+    }
+    return null;
+  }
+
+  /**
+   * 扇出窗链:代出候选按行动顺序(自持有者下家起)依次询问,首家打出即止(官方
+   * 「依次选择是否打出,若有角色打出此杀,视为你使用/打出」)。代出窗=respondCard+
+   * title 结构化分流(F027 拼点先例;AI provider 批1 对该 title 一律拒绝=保守纪律,
+   * 策略批3 OQ-C)。真牌单源:应答牌经 takeResponseCard 离手落堆后返回牌对象,
+   * 伪造 id/错名=未出继续问下家(V2-A provider 不可信)。
+   */
+  private async runFactionPlayFanout(
+    def: SkillDefinition,
+    holder: Player,
+  ): Promise<{ card: Card; actorId: string } | null> {
+    const effect = def.effect?.[0] as Record<string, unknown> | undefined;
+    const faction = effect?.faction as string | undefined;
+    const cardName = (effect?.cardName as string | undefined) ?? '杀';
+    if (!faction) return null;
+    const token = Game.FACTION_PLAY_TOKEN[cardName];
+    if (!token) return null; // 未映射代出牌名 fail-closed(批2 护驾扩表)
+
+    // 候选序=行动顺序:自持有者下一位存活座次起顺时针环绕(官方「按行动顺序依次」)
+    const ordered: Player[] = [];
+    const alive = this.getAlivePlayers();
+    const startIdx = alive.findIndex((p) => p.id === holder.id);
+    for (let i = 1; i <= alive.length; i++) {
+      const p = alive[(startIdx + i) % alive.length];
+      if (p.id === holder.id) break; // 环绕一周
+      if (p.faction === faction) { ordered.push(p); continue; }
+      const h = getHeroById(p.heroId) ?? this.heroRegistry?.getHero(p.heroId);
+      if (h?.faction === faction) ordered.push(p);
+    }
+
+    for (const actor of ordered) {
+      const prompt: GamePrompt = {
+        type: 'respondCard',
+        title: def.name,
+        message: `${holder.name} 发动【${def.name}】，${actor.name} 是否打出一张【${cardName}】？`,
+        cardFilter: { types: [token] },
+        timeout: 30,
+      };
+      const response = await this.responseManager.getProvider().askForResponse(prompt, actor, this);
+      if (!response.card) continue; // 拒绝/超时=问下家
+      const taken = this.takeResponseCard(actor.id, response.card.id, { types: [token] });
+      if (!taken) continue; // 伪造/错名=未出,继续问下家(V2-A)
+      this.eventBus.emit('skillTriggered', {
+        skillId: def.id,
+        skillName: def.name,
+        player: holder.id, // holder 轴=发动者(F043 giveCard 双轴先例)
+        actor: actor.id, // actor 轴=代出者
+        cardPlayed: taken.id,
+        faction,
+        cardName,
+      });
+      return { card: taken, actorId: actor.id };
+    }
+    return null; // 全员未出=未发动(官方「全员未出杀=未发动」)
+  }
+
+  /**
+   * 响应面入口(三 ask 点调用):持技者被问杀/闪时,先走发动窗+扇出。
+   * 返回代出真牌(已离手落堆,调用方继续既有结算流),null=未发动→调用方回退
+   * 自身询问窗(AC-4 回退轴:全员未出=未发动,自身路径零变化)。
+   */
+  async tryFactionPlayForResponse(askedPlayerId: string): Promise<Card | null> {
+    const holder = this.getPlayer(askedPlayerId);
+    if (!holder) return null;
+    const def = this.findActivatableFactionPlay(holder);
+    if (!def) return null;
+    // 发动决策窗(F034「你可以」纪律,optionalConfirm 独立窗型;三 AI provider
+    // default 不发动=保守天然,与双雄/涅槃同族)
+    const resp = await this.responseManager.askForSkillConfirm(holder, this, {
+      skillId: def.id,
+      skillName: def.name,
+    });
+    if (this.status !== 'running' || resp.skillId !== def.id) return null;
+    const fan = await this.runFactionPlayFanout(def, holder);
+    return fan?.card ?? null;
+  }
+
+  /**
+   * 主动面手动入口(无杀招牌场景):useSkill{jijiang,targetIds} 发起即发动(无
+   * confirm 窗,v2 定案7——官方「你可以发动」的决策即发起动作本身)。V2-A 验证集
+   * (spec 修单①显式):manual 轴+interaction 形状+相位轴/身份门(canTrigger 单源)+
+   * holder 活体+目标合法(canUseCard 虚拟杀轴单源:自指/距离/每回合限一次/空城)。
+   * 任意一轴不过= silent false(零副作用,fail-closed)。
+   */
+  async activateFactionPlayManual(holderId: string, skillId: string, targetIds: string[]): Promise<boolean> {
+    if (this.status !== 'running') return false;
+    const holder = this.getPlayer(holderId);
+    if (!holder || holder.isDead) return false;
+    const def = this.skillResolver.getSkill(skillId);
+    if (!def) return false;
+    if (def.manual !== true || def.interaction?.type !== 'factionPlay') return false;
+    const phase = this.phaseMachine.getCurrentPhase();
+    const synthetic: import('../events/EventBus.js').GameEvent = {
+      type: 'phaseStart',
+      data: { phase },
+      timestamp: Date.now(),
+      cancelled: false,
+    };
+    if (!this.skillResolver.canTrigger(skillId, synthetic, holder.id, this)) return false;
+    const targets = targetIds
+      .map((id) => this.getPlayer(id))
+      .filter((p): p is Player => p !== undefined && !p.isDead);
+    // 目标合法性单源 canUseCard(虚拟杀判据载体,只读不改牌面):
+    // 限一次(slashUsed)/自指禁令/射程/空城 全走既有杀轴,零新机械
+    const virtualProbe: Card = { id: `faction_play_probe_${skillId}`, name: '杀', type: 'basic', suit: 'spade', number: 0 };
+    if (!this.cardEffectResolver.canUseCard(holder, virtualProbe, targets)) return false;
+    const fan = await this.runFactionPlayFanout(def, holder);
+    if (!fan) return false; // 全员未出=未发动,零状态变化(AC-4)
+    await this.cardEffectResolver.resolveVirtualSlash(holder, fan.card, targets);
+    await this.drainPendingChains();
+    return true;
+  }
+
+  /**
+   * 主动面声明拦截(有杀):useCard 杀声明点前置调用。代出成功=拦截替代
+   * (原声明不落,自己的杀留手,两路汇一窗零双发——定案8,AC-8③);拒绝发动或
+   * 扇出全员未出=false→调用方走原路径零变化(AC-4)。
+   */
+  private async tryFactionPlayDeclaration(holder: Player, targets: Player[]): Promise<boolean> {
+    const def = this.findActivatableFactionPlay(holder);
+    if (!def) return false;
+    const resp = await this.responseManager.askForSkillConfirm(holder, this, {
+      skillId: def.id,
+      skillName: def.name,
+    });
+    if (this.status !== 'running' || resp.skillId !== def.id) return false;
+    const fan = await this.runFactionPlayFanout(def, holder);
+    if (!fan) return false;
+    await this.cardEffectResolver.resolveVirtualSlash(holder, fan.card, targets);
+    return true;
+  }
+
   /**
    * F039 批5a-1 据守(界曹仁):结束阶段显式驱动窗(endDiscardPhase 内 discard→end
    * 移交后、回合移交前)。官方口径(operator 000475 一手贴文,spec 官方口径定案#1):
@@ -1652,6 +1838,19 @@ export class Game {
 
     if (!this.cardEffectResolver.canUseCard(player, card, targets, opts)) {
       return { success: false };
+    }
+
+    // F046 批1:主动面声明拦截(有杀)——杀声明先过激将发动窗,代出成功=拦截替代
+    // (原声明不落:自己的杀留手、使用计数记虚拟杀),拒绝/全员未出=原路径零变化
+    // (AC-4;两路汇一窗零双发——拦截发生时手动入口不可达,定案8/AC-8③)。
+    // canUseCard 已过=目标轴与限一次对虚拟杀同判(同持有者同目标同名)。
+    const effectiveName = opts?.asName ?? card.name;
+    if (effectiveName === '杀') {
+      const intercepted = await this.tryFactionPlayDeclaration(player, targets);
+      if (intercepted) {
+        await this.drainPendingChains();
+        return { success: true, result: { factionPlayed: true } };
+      }
     }
 
     const cardIdx = player.hand.findIndex((c) => c.id === cardId);

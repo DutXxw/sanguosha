@@ -40,6 +40,13 @@ function makeGame(mode: 'identity-5' | 'identity-8' | '1v1' | 'kof', heroIds: st
   return game;
 }
 
+const cardUsed = (source: string, cardName: string) => ({
+  type: 'cardUsed' as const,
+  data: { source, cardName },
+  timestamp: Date.now(),
+  cancelled: false,
+});
+
 const playPhaseStart = () => ({
   type: 'phaseStart' as const,
   data: { phase: 'play' },
@@ -75,12 +82,12 @@ describe('F042 批1 AC-1:非主公五 zhu 技全禁(identity-5)', () => {
     expect(resolver.canTrigger('jijiang', playPhaseStart(), p1.id, game)).toBe(false);
   });
 
-  it('护驾:非主公曹操(loyalist) phaseStart:play 路由禁触发(F046 载具换相)', () => {
+  it('护驾:非主公曹操(loyalist) cardUsed(闪) 事件路由禁触发(批1 载具不变:护驾 trigger 随批2 同构泛化)', () => {
     const game = makeGame('identity-5', ['liubei', 'caocao', 'sunquan', 'zhangjiao', 'huatuo']);
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord');
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('hujia', playPhaseStart(), p1.id, game)).toBe(false);
+    expect(resolver.canTrigger('hujia', cardUsed('p2', '闪'), p1.id, game)).toBe(false);
   });
 
   it('救援:非主公孙权(loyalist) healAfter 事件路由禁触发', () => {
@@ -203,7 +210,7 @@ describe('F042 批1 缺省零扰动红线:canTrigger 无 game 参时谓词不生
     const p1 = game.getPlayer('p1')!;
     expect(p1.identity).not.toBe('lord');
     const resolver = game.getSkillResolver();
-    expect(resolver.canTrigger('hujia', playPhaseStart())).toBe(true);
+    expect(resolver.canTrigger('hujia', cardUsed('p2', '闪'))).toBe(true);
   });
 });
 

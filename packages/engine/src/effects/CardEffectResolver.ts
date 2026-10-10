@@ -994,11 +994,9 @@ export class CardEffectResolver {
         continue;
       }
 
-      const response = await this.responseManager.askForSlashForBarbarian(player, this.game);
-      // V2-F: 单点权威校验——伪造/错名杀 = 未出杀 → 吃 1 伤
-      const slashCard = response.card
-        ? this.game.takeResponseCard(player.id, response.card.id, { types: ['slash'] })
-        : undefined;
+      // F046 批1:持技主公先走势力代出窗链(打出轴),未发动回退自身窗(AC-4)
+      const slashCard = await this.askSlashWithFactionPlay(player, () =>
+        this.responseManager.askForSlashForBarbarian(player, this.game));
       if (slashCard === undefined) {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal', cardId: card.id, cardName: card.name };
         await this.game.damage(dmg);
@@ -1278,11 +1276,10 @@ export class CardEffectResolver {
       cardName: card.name,
     });
 
-    const slashResponse = await this.responseManager.askForSlashForBorrowSword(target, this.game);
-    // V2-F: 单点权威校验——伪造/错名杀 = 未出杀 → 武器被收走
-    const slashCard = slashResponse.card
-      ? this.game.takeResponseCard(target.id, slashResponse.card.id, { types: ['slash'] })
-      : undefined;
+    // F046 批1:持技主公先走势力代出窗链(使用轴:代出杀视为刘备使用,打借刀指定
+    // 目标),未发动回退自身窗(AC-4)
+    const slashCard = await this.askSlashWithFactionPlay(target, () =>
+      this.responseManager.askForSlashForBorrowSword(target, this.game));
     if (slashCard === undefined) {
       const weapon = target.equipment.weapon;
       target.equipment.weapon = undefined as never;
@@ -1581,24 +1578,57 @@ export class CardEffectResolver {
     return 1;
   }
 
+  /**
+   * F046 批1 响应面接入(决斗/南蛮/借刀三 ask 点共用):被问杀者先走势力代出窗链
+   * (Game.tryFactionPlayForResponse:发动窗+扇出,title '激将'),代出成功=视为其打出
+   * (返回代出真牌,已真牌离手落堆);未发动/全员未出=回退自身询问窗(AC-4 回退轴)。
+   * 返回 undefined=无杀(既有 V2-F 后果轴不变)。
+   */
+  private async askSlashWithFactionPlay(
+    asked: Player,
+    ownAsk: () => Promise<CardResponse>,
+  ): Promise<Card | undefined> {
+    const contributed = await this.game.tryFactionPlayForResponse(asked.id);
+    if (contributed) return contributed;
+    const response = await ownAsk();
+    // V2-F: 单点权威校验——伪造/错名杀 = 无杀(旧守卫语义原样)
+    return response.card
+      ? this.game.takeResponseCard(asked.id, response.card.id, { types: ['slash'] })
+      : undefined;
+  }
+
+  /**
+   * F046 批1:势力代出虚拟消费(主动面:声明拦截/手动入口共用收口)——代出牌视为
+   * 持有者使用。牌已真牌离手落堆(takeResponseCard 单源),此处 emit cardUsed(视为
+   * 使用可观测面)后走 resolveSlash 既有结算(闪响应/防具/无双/流离全链生效,使用
+   * 计数记持有者名下)。严禁再 discardToPile——双入堆=弃牌堆同 id 状态分裂
+   * (gainDamageCard 教训在案)。
+   */
+  async resolveVirtualSlash(source: Player, card: Card, targets: Player[]): Promise<UseCardResult> {
+    this.game.getEventBus().emit('cardUsed', {
+      source: source.id,
+      cardId: card.id,
+      cardName: card.name,
+      cardType: card.type,
+      subType: card.subType,
+      targetIds: targets.map((t) => t.id),
+    });
+    return await this.resolveSlash({ source, card, targets, responses: [] });
+  }
+
   private async duelLoop(source: Player, target: Player): Promise<Player | null> {
     let attacker: Player = target;
     let defender: Player = source;
 
     for (let i = 0; i < 100; i++) {
-      const attackResponse = await this.responseManager.askForSlashInDuel(attacker, this.game);
-      // V2-F: 单点权威校验——伪造/错名杀 = 无杀认输(旧守卫只认 response 形状,不认牌真伪)
-      const attackCard = attackResponse.card
-        ? this.game.takeResponseCard(attacker.id, attackResponse.card.id, { types: ['slash'] })
-        : undefined;
+      const attackCard = await this.askSlashWithFactionPlay(attacker, () =>
+        this.responseManager.askForSlashInDuel(attacker, this.game));
       if (attackCard === undefined) {
         return attacker;
       }
 
-      const defendResponse = await this.responseManager.askForSlashInDuel(defender, this.game);
-      const defendCard = defendResponse.card
-        ? this.game.takeResponseCard(defender.id, defendResponse.card.id, { types: ['slash'] })
-        : undefined;
+      const defendCard = await this.askSlashWithFactionPlay(defender, () =>
+        this.responseManager.askForSlashInDuel(defender, this.game));
       if (defendCard === undefined) {
         return defender;
       }

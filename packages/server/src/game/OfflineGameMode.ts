@@ -290,8 +290,10 @@ export class OfflineGameMode {
         // F044 定案2(修单③,与 GameRoom 同构):useSkill 可手动发动集合
         // fail-closed——active ∪ zhu∧actor='others'(黄天先例)之外一律拒
         // (英姿/闭月面+咆哮/克己存量面一类收口)。拒=归属门同款 silent false。
+        // F046 批1(修单①兑现,F044 OQ-③ 预留轴):判据扩 manual 轴——显式声明制
+        // 哲学不变,未声明技判据等价(存量零破坏,f044 钉族+AC-8② 等价性钉守护)。
         const manualInvokable =
-          def.type === 'active' || (def.type === 'zhu' && def.actor === 'others');
+          def.type === 'active' || def.manual === true || (def.type === 'zhu' && def.actor === 'others');
         if (!manualInvokable) return false;
         let holderId = playerObj.id;
         let resolvePlayer = playerObj;
@@ -315,6 +317,28 @@ export class OfflineGameMode {
           eventData.source = playerObj.id;
           eventData.sourceFaction = playerObj.faction;
           eventData.target = owner!.id;
+        }
+        // F046 批1:势力代出交互技(factionPlay)手动通道分诊→Game 级窗链编排
+        // (与 GameRoom 同构:扇出返回牌响应,与 resolve 语义不匹配,不进 effect)。
+        // V2-A 验证集(manual 轴/相位 play/身份门/holder 活体/目标合法)引擎单点
+        // 权威,拒=actionResult success:false 如实上报。
+        if (def.interaction?.type === 'factionPlay') {
+          Promise.resolve(this.game.activateFactionPlayManual(holderId, action.skillId, action.targetIds ?? []))
+            .then(async (played) => {
+              this.emitToHuman('game:actionResult', { action, success: played });
+              if (played) {
+                if (this.game.isTurnTerminationPending()) {
+                  await this.game.nextTurn();
+                  this.checkAITurn();
+                }
+                this.broadcastGameState();
+              }
+            })
+            .catch((err) => {
+              console.error(`[OfflineGameMode] factionPlay activation failed:`, err);
+              this.emitToHuman('game:error', { action, error: 'unknown', message: err instanceof Error ? err.message : 'error' });
+            });
+          return true; // action 受理,结果异步如实上报(离间 async 链同款契约)
         }
         const triggerType = def.trigger?.split(':')[0] || 'phaseStart';
         const event = {
