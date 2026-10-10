@@ -147,6 +147,7 @@ created: 2026-10-08
 - **批2 测试账本(兑现)**: f046-hujia **6 钉全绿**——真红3 转绿(R1 杀闪窗链/R2 万箭窗/R5 AI 资敌拒绝)+绿钉2 保持(R4 token 失配门/R6 身份门)+**R3 无双次闪钉随绿相落**(实勘收窄:吕布标准池自带 requireMultipleDodge,零 mutation);R2 装配 flaky 根除(他目 p3/p4 手牌显式清空——绿相首跑实锤初始随机闪翻红,红相期被「真红」掩盖);**突变复验**:砍次闪窗接线→R3 精确翻红,还原后复绿(钉有守护力)
 - **census**: hujia `cardUsed→phaseStart:play`+`interaction: factionPlay`,分布 `zhu|cardUsed` 1→0/`zhu|phaseStart:play` 2→3,diff 与意图逐位一致零意外变更
 - **批2 终门禁**: engine **860/860**(859 红相基线+R3 新钉)/server **266/266**/client **348/348** 全绿+四包 typecheck Done+build 4 包 Done
+- **批2 终审落账(2026-10-10,reviewer @宪宪_review 000801)**: **放行**——OQ①勘误④亲证采纳(reviewer 自认修单①字面过宽:`canUseCard` case '闪' return false=闪结构性不可主动出牌,收窄正确)/OQ②雷击归因亲读代码(两路径合流后 noteDodgePlayed,无双次闪独立记账)/OQ③R3 突变复验认可(接受型脚本非 R4 式拒绝盲区)。**突变抽验两发现(合为一枚收官补钉,test-only)**: R4 护门钉咬不住门(砍 token 门 6 钉全绿——「错误激活但被拒」与「未激活」可观测同形)+AutoResponseProvider 双分流分支零直接钉(激将仅 AC-4 间接咬住,护驾零守护)。**补钉已兑现(0c3347b)**: R4 增 optionalConfirm 零窗断言+R5 扩 Auto 直测+R7 激将三 provider 直测;突变双刀复验全接住(砍门→R4 红/砍分流→R5+R7 红);reviewer 附加建议=批3 开工时「响应面资格=token 轴、manual=通道资格轴」两轴语义落 ARCHITECTURE.md 技能交互节(随批3)。批3 动笔前三 provider 分流基线已全守护
 
 ## Open Questions
 
