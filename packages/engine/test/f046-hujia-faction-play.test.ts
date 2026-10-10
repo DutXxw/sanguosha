@@ -210,7 +210,7 @@ describe('F046 批2 护驾响应面(闪轴):token 感知入口+窗链', () => {
 });
 
 describe('F046 批2 AI 保守分流扩表(红相=provider 单元直测资敌面)', () => {
-  it('R5 AI 资敌拒绝钉:两引擎 provider 对 title 护驾窗手有闪必须零贡献', async () => {
+  it('R5 AI 资敌拒绝钉:三 provider 对 title 护驾窗手有闪必须零贡献(Auto 分支直测补钉)', async () => {
     const game = makeHujiaGame();
     const p5 = game.getPlayer('p5')!;
     p5.hand = [makeCard('wd5', '闪', 'dodge', 'heart', 5)];
@@ -222,11 +222,37 @@ describe('F046 批2 AI 保守分流扩表(红相=provider 单元直测资敌面)
       timeout: 30,
     };
     // 批1 激将同款资敌面:generic 分支(cardFilter dodge+手有闪=无条件应答)——
-    // 分流扩表前两 provider 都会把闪打出去;扩表后=一律 'none'(F034 保守,批3 OQ-C)
+    // 分流扩表前三 provider 都会把闪打出去;扩表后=一律 'none'(F034 保守,批3 OQ-C)
     const aiResp = await new AIResponseProvider().askForResponse(hujiaPrompt, p5, game);
     expect(aiResp.type).toBe('none');
     const offlineResp = await new OfflineAIProvider(game).askForResponse(hujiaPrompt, p5, game);
     expect(offlineResp.type).toBe('none');
+    // review 批2 突变②补钉:Auto 分支直测——此前零守护(突变砍 Auto 分流 6 钉全绿;
+    // f036/f039/f032 三 provider 全直测同款惯例)
+    const autoResp = await new AutoResponseProvider().askForResponse(hujiaPrompt, p5, game);
+    expect(autoResp.type).toBe('none');
+  });
+
+  it('R7 激将资敌拒绝直测钉:三 provider 对 title 激将窗手有杀必须零贡献(批1 间接保护转直测)', async () => {
+    // review 批2 突变②附带补钉:批1 激将 Auto 分流仅被 AC-4 回退轴**间接**咬住
+    // (无直接断言)——直测补齐,f036/f039/f032 三 provider 全直测惯例
+    const game = makeHujiaGame();
+    const p2 = game.getPlayer('p2')!; // 刘备(代出候选语境载体,直测不读 faction)
+    p2.hand = [makeCard('sd7', '杀', 'basic', 'spade', 7)];
+    const jijiangPrompt: GamePrompt = {
+      type: 'respondCard',
+      title: '激将',
+      message: '刘备 发动【激将】，蜀关羽 是否打出一张【杀】？',
+      cardFilter: { types: ['slash'] },
+      timeout: 30,
+    };
+    const aiResp = await new AIResponseProvider().askForResponse(jijiangPrompt, p2, game);
+    expect(aiResp.type).toBe('none');
+    const offlineResp = await new OfflineAIProvider(game).askForResponse(jijiangPrompt, p2, game);
+    expect(offlineResp.type).toBe('none');
+    const autoResp = await new AutoResponseProvider().askForResponse(jijiangPrompt, p2, game);
+    expect(autoResp.type).toBe('none');
+    expect(p2.hand).toHaveLength(1); // 直测零副作用:杀留手
   });
 });
 
@@ -262,6 +288,12 @@ describe('F046 批2 绿钉(实现前后不得翻红):token 失配门+身份门�
       recorded.prompts.filter(
         (r) => r.prompt.type === 'respondCard' && (r.prompt.title === '激将' || r.prompt.title === '护驾'),
       ),
+    ).toHaveLength(0);
+    // 护门钉咬合力(review 批2 突变①修法):失配=连**发动窗**都不出现——
+    // 「错误激活但被拒」与「未激活」在可观测层不同形(R4 原断言只滤 respondCard,
+    // 砍 token 门后伪发动窗被 Auto 保守拒绝,两态同形零报警);本断言突变下必红
+    expect(
+      recorded.prompts.filter((r) => r.prompt.type === 'optionalConfirm' && r.player.id === 'p1'),
     ).toHaveLength(0);
   });
 
