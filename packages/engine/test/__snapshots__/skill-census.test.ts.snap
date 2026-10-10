@@ -21,9 +21,8 @@ exports[`F044 技能普查(object 边界配对 ground truth) > type×trigger 分
   "passive|judgeBefore": 2,
   "passive|phaseStart:end": 1,
   "zhu|(none)": 1,
-  "zhu|cardUsed": 1,
   "zhu|healAfter": 1,
-  "zhu|phaseStart:play": 2,
+  "zhu|phaseStart:play": 3,
 }
 `;
 
@@ -52,9 +51,9 @@ exports[`F044 技能普查(object 边界配对 ground truth) > 全量配对表 s
   },
   {
     "hero": "caocao",
-    "interaction": "(none)",
+    "interaction": "factionPlay",
     "skill": "hujia",
-    "trigger": "cardUsed",
+    "trigger": "phaseStart:play",
     "type": "zhu",
   },
   {

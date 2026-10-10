@@ -731,11 +731,10 @@ export class CardEffectResolver {
       // F001 Phase 1: 烈弓（黄忠）— forceHit 修改器，条件满足时杀强制命中（跳过闪响应）
       const forceHit = this.hasForceHitModifier(source, target);
       if (!forceHit) {
-        const response = await this.responseManager.askForDodge(target, this.game);
-        // V2-F: 单点权威校验——伪造 id/错名牌 = 未出闪(不误耗真牌)
-        const dodgeCard = response.card
-          ? this.game.takeResponseCard(target.id, response.card.id, { types: ['dodge'] })
-          : undefined;
+        // F046 批2:闪窗先走势力代出(护驾),回退自身询问(AC-4)——张角②打出闪
+        // 事实两条路径同归 noteDodgePlayed(代出=视为曹操打出,雷击事实归曹操)
+        const dodgeCard = await this.askDodgeWithFactionPlay(target, () =>
+          this.responseManager.askForDodge(target, this.game));
         // 张角②:官方「当你使用或打出闪时」——打出闪是雷击(cardResolved+闪)的
         // 触发事实,此前此路径只发 cardEffect,cardResolved 仅有杀的结算事件
         // (cardName:'杀'),雷击永不匹配 → 永不触发。每次真实打出闪即发一次
@@ -747,10 +746,8 @@ export class CardEffectResolver {
 
         // F001 Phase 1: 无双（吕布）— requireMultipleDodge，第一张闪后需第二张闪才完全抵消
         if (dodged && this.hasRequireMultipleDodgeModifier(source)) {
-          const secondResponse = await this.responseManager.askForDodge(target, this.game);
-          const secondCard = secondResponse.card
-            ? this.game.takeResponseCard(target.id, secondResponse.card.id, { types: ['dodge'] })
-            : undefined;
+          const secondCard = await this.askDodgeWithFactionPlay(target, () =>
+            this.responseManager.askForDodge(target, this.game));
           if (secondCard === undefined) {
             // 第二张未出(含伪造/错名)，杀仍命中
             dodged = false;
@@ -1033,11 +1030,9 @@ export class CardEffectResolver {
         continue;
       }
 
-      const response = await this.responseManager.askForDodgeForArrowRain(player, this.game);
-      // V2-F: 单点权威校验——伪造/错名闪 = 未出闪 → 吃 1 伤
-      const dodgeCard = response.card
-        ? this.game.takeResponseCard(player.id, response.card.id, { types: ['dodge'] })
-        : undefined;
+      // F046 批2:万箭闪窗同走势力代出(护驾)+自身回退,三窗单一入口(F014 纪律)
+      const dodgeCard = await this.askDodgeWithFactionPlay(player, () =>
+        this.responseManager.askForDodgeForArrowRain(player, this.game));
       if (dodgeCard === undefined) {
         const dmg: DamageInfo = { source: source.id, target: player.id, amount: 1, element: 'normal', cardId: card.id, cardName: card.name };
         await this.game.damage(dmg);
@@ -1580,20 +1575,41 @@ export class CardEffectResolver {
 
   /**
    * F046 批1 响应面接入(决斗/南蛮/借刀三 ask 点共用):被问杀者先走势力代出窗链
-   * (Game.tryFactionPlayForResponse:发动窗+扇出,title '激将'),代出成功=视为其打出
-   * (返回代出真牌,已真牌离手落堆);未发动/全员未出=回退自身询问窗(AC-4 回退轴)。
-   * 返回 undefined=无杀(既有 V2-F 后果轴不变)。
+   * (Game.tryFactionPlayForResponse:发动窗+扇出,杀轴 title '激将'),代出成功=视为
+   * 其打出(返回代出真牌,已真牌离手落堆);未发动/全员未出=回退自身询问窗(AC-4
+   * 回退轴)。返回 undefined=无杀(既有 V2-F 后果轴不变)。
    */
   private async askSlashWithFactionPlay(
     asked: Player,
     ownAsk: () => Promise<CardResponse>,
   ): Promise<Card | undefined> {
-    const contributed = await this.game.tryFactionPlayForResponse(asked.id);
+    const contributed = await this.game.tryFactionPlayForResponse(asked.id, 'slash');
     if (contributed) return contributed;
     const response = await ownAsk();
     // V2-F: 单点权威校验——伪造/错名杀 = 无杀(旧守卫语义原样)
     return response.card
       ? this.game.takeResponseCard(asked.id, response.card.id, { types: ['slash'] })
+      : undefined;
+  }
+
+  /**
+   * F046 批2 响应面接入(闪轴,批1 杀轴同构):被问闪者先走势力代出窗链
+   * (Game.tryFactionPlayForResponse 闪轴:发动窗+扇出,title '护驾'),代出成功=视为
+   * 其打出闪(官方「视为你使用/打出」——张角②雷击事实归被问者,调用点
+   * noteDodgePlayed 收口);未发动/全员未出=回退自身询问窗(AC-4 回退轴)。
+   * 返回 undefined=无闪(既有 V2-F 后果轴不变)。三挂点=杀首闪/无双次闪/万箭
+   * (F014 教训:闪路径单一入口,侦察漏计无双次闪不再重演)。
+   */
+  private async askDodgeWithFactionPlay(
+    asked: Player,
+    ownAsk: () => Promise<CardResponse>,
+  ): Promise<Card | undefined> {
+    const contributed = await this.game.tryFactionPlayForResponse(asked.id, 'dodge');
+    if (contributed) return contributed;
+    const response = await ownAsk();
+    // V2-F: 单点权威校验——伪造/错名闪 = 未出闪(旧守卫语义原样)
+    return response.card
+      ? this.game.takeResponseCard(asked.id, response.card.id, { types: ['dodge'] })
       : undefined;
   }
 

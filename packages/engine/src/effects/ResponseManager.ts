@@ -69,6 +69,11 @@ export class AutoResponseProvider implements ResponseProvider {
       if (prompt.title === '激将') {
         return { playerId: player.id, type: 'none' };
       }
+      // F046 批2:护驾代出窗扩表(批1 同构)——下方 generic dodge 分支会无条件应答
+      // 任何闪窗,魏 AI 无条件代出=资敌面(R5 钉:F034 保守,批3 OQ-C 策略)。
+      if (prompt.title === '护驾') {
+        return { playerId: player.id, type: 'none' };
+      }
         // F010 批2:火攻弃牌窗(types:['all']+suits 同花色轴)——AI 使用者有同花色
         // 手牌即弃(1点火焰伤害换1牌,进攻面对敌方纯赚;现存窗中唯火攻带 suits 轴,
         // 贯石斧/鬼才的 ['all'] 窗不带,天然不误触)。

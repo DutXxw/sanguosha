@@ -141,6 +141,13 @@ created: 2026-10-08
 - **批2 红相账本(计划)**: 真红=①杀闪窗链(曹操主公无闪被杀→confirm 护驾→魏活体出闪→免伤+代出者离手+skillTriggered 双轴+雷击事实曹操名下+扇出唯一性)②万箭窗同构③AI 资敌拒绝钉(wei AI 手有闪对护驾窗必须零贡献);绿钉=token 失配门(刘备被问闪激将零窗照吃伤)+身份门回归(非主公曹操零护驾窗);随绿相落=无双次闪钉(需自定义吕布 modifier 装配,实勘后补)+f042 换相翻红(绿相 DSL 落地时随批换相)
 - **批3 指针**: OQ-C 策略(蜀 AI 代出/刘备 AI 发动),批1 三 provider title:'激将' 一律拒绝在位(资敌面封死)
 
+## 批2 收官落账(2026-10-10,绿相兑现)
+
+- **绿相兑现面**: hujia DSL 换相+filter 删除+interaction 声明(**勘误④兑现:不开 manual**);`findActivatableFactionPlay(holder, neededToken)` token 感知入口(泛化缝①修复:闪窗只认代出闪技/杀窗只认代出杀技,**manual 过滤摘除**——manual 轴语义收窄=useSkill 通道资格轴,响应面资格与 manual 解耦,jijiang 有 manual 行为零变化);`tryFactionPlayForResponse` 加 neededToken 轴;`askDodgeWithFactionPlay` 三窗接线(杀首闪/无双次闪/万箭,F014 单点纪律——noteDodgePlayed 两路径同归,雷击事实归曹操);AI 三 provider(AIResponseProvider/OfflineAIProvider/AutoResponseProvider)title '护驾' 分流扩表;f042 护驾钉族 2 处换相+cardUsed 死助手清理;在线负钉哨兵注释按勘误④转**永久边界钉**(批1 预期「批2 开闸翻红」随实勘收窄,manual 轴不回流守护)
+- **批2 测试账本(兑现)**: f046-hujia **6 钉全绿**——真红3 转绿(R1 杀闪窗链/R2 万箭窗/R5 AI 资敌拒绝)+绿钉2 保持(R4 token 失配门/R6 身份门)+**R3 无双次闪钉随绿相落**(实勘收窄:吕布标准池自带 requireMultipleDodge,零 mutation);R2 装配 flaky 根除(他目 p3/p4 手牌显式清空——绿相首跑实锤初始随机闪翻红,红相期被「真红」掩盖);**突变复验**:砍次闪窗接线→R3 精确翻红,还原后复绿(钉有守护力)
+- **census**: hujia `cardUsed→phaseStart:play`+`interaction: factionPlay`,分布 `zhu|cardUsed` 1→0/`zhu|phaseStart:play` 2→3,diff 与意图逐位一致零意外变更
+- **批2 终门禁**: engine **860/860**(859 红相基线+R3 新钉)/server **266/266**/client **348/348** 全绿+四包 typecheck Done+build 4 包 Done
+
 ## Open Questions
 
 - ~~OQ-A~~ **已有条件确认→开闸**(v1 review): 五轴独立对照零分歧;seal 随 v2 落定(修单①已落)视同开闸

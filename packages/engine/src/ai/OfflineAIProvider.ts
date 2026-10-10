@@ -23,6 +23,11 @@ export class OfflineAIProvider implements ResponseProvider {
       if (prompt.title === '激将') {
         return { playerId: player.id, type: 'none' };
       }
+      // F046 批2:护驾代出窗扩表(批1 同构)——魏 AI 手有闪无条件代出=资敌面
+      // (R5 钉:generic dodge 分支在分流前会无条件应答)
+      if (prompt.title === '护驾') {
+        return { playerId: player.id, type: 'none' };
+      }
     const { cardFilter } = prompt;
     if (!cardFilter?.types?.length) {
       return { playerId: player.id, type: 'none' };

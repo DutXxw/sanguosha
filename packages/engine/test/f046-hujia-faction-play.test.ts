@@ -4,7 +4,8 @@
 // 红相预期(实现前):真红3 = R1 杀闪窗护驾链 / R2 万箭窗同构 / R5 AI 资敌拒绝钉
 //   (provider 单元直测:generic 分支手有闪无条件代出=资敌面)→ 全红;
 // 绿钉(实现前后都不得翻红):R4 token 失配门(刘备被问闪激将零窗)+R6 身份门回归(非主公曹操零窗)。
-// 随绿相落:无双次闪钉(自定义吕布 modifier 装配)+f042 护驾钉族换相(DSL 落地时随批)。
+// 随绿相落:R3 无双次闪钉(实勘:吕布标准池自带 requireMultipleDodge,零 mutation)
+// +f042 护驾钉族换相(DSL 落地随批,门语义不变)。
 //
 // 泛化缝(spec 实勘注记):findActivatableFactionPlay 加 neededToken 过滤——闪窗只认
 // cardName:'闪' 技(hujia),杀窗只认 '杀'(jijiang);manual 轴=useSkill 通道资格轴,
@@ -124,6 +125,56 @@ describe('F046 批2 护驾响应面(闪轴):token 感知入口+窗链', () => {
     expect(dodgeFacts).toContain('p1');
   });
 
+  it('R3 无双次闪窗护驾同构:吕布杀曹操,首闪+次闪两窗都走护驾代出(F014 漏计教训全钉)', async () => {
+    // 实勘:吕布在标准池(lvbu,无双锁定技 requireMultipleDodge cardName:'杀'),
+    // 无需测试级 mutation——直接装配攻击者。红相账本「自定义吕布装配」候选在此收窄。
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: '吕布', heroId: 'lvbu', faction: 'qun' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '魏关羽', heroId: 'guanyu', faction: 'wei' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    game.start();
+    game.getPhaseMachine().jumpTo('play');
+    const dodge1 = makeCard('wd3a', '闪', 'dodge', 'heart', 7);
+    const dodge2 = makeCard('wd3b', '闪', 'dodge', 'heart', 8);
+    const p1 = game.getPlayer('p1')!;
+    const p5 = game.getPlayer('p5')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = []; // 无闪——两窗全走护驾
+    p5.hand = [dodge1, dodge2]; // 魏活体双闪:首闪+次闪都代出
+    p2.hand = [makeCard('wushuangslash', '杀', 'basic')];
+    const p1HpBefore = p1.hp;
+
+    const recorded = makeScriptedProvider((prompt, player) => {
+      if (prompt.type === 'optionalConfirm' && player.id === 'p1') {
+        return { type: 'none', skillId: 'hujia' };
+      }
+      if (prompt.type === 'respondCard' && prompt.title === '护驾' && player.id === 'p5') {
+        return { type: 'dodge', card: p5.hand[0] }; // 每窗代出手头首张
+      }
+      return undefined;
+    });
+    game.setResponseProvider(recorded.provider as never);
+    const dodgeFacts: string[] = [];
+    game.getEventBus().on('cardResolved', (e) => {
+      if ((e.data as Record<string, unknown>).cardName === '闪') dodgeFacts.push(e.data.source as string);
+    });
+
+    const result = await game.useCard('p2', 'wushuangslash', ['p1']);
+    expect(result.success).toBe(true);
+
+    // 无双双闪抵消:曹操零伤,两张闪都代出离手
+    expect(p1.hp).toBe(p1HpBefore);
+    expect(p5.hand).toHaveLength(0);
+    // 核心钉:代出窗恰 2——次闪窗也走了护驾(F014 教训:侦察漏计无双次闪,三窗全接线)
+    expect(recorded.prompts.filter((r) => r.prompt.type === 'respondCard' && r.prompt.title === '护驾')).toHaveLength(2);
+    // 张角②:每打出一张闪=一次独立触发事实,两次都归曹操(视为曹操打出)
+    expect(dodgeFacts.filter((s) => s === 'p1')).toHaveLength(2);
+  });
+
   it('R2 万箭窗护驾同构:万箭指定全场,曹操护驾代出闪免伤,他目照吃', async () => {
     const game = makeHujiaGame();
     const dodge = makeCard('wd2', '闪', 'dodge', 'heart', 4);
@@ -133,6 +184,10 @@ describe('F046 批2 护驾响应面(闪轴):token 感知入口+窗链', () => {
     p1.hand = [];
     p5.hand = [dodge];
     p2.hand = [makeCard('arrowrain', '万箭齐发', 'trick', 'spade', 1)];
+    // 万箭全场问闪:他目(p3/p4)手牌显式清空——初始手牌随机含闪时 Auto fallback
+    // 会替其出闪翻红 p3 断言(绿相首跑实锤的装配 flaky,红相期被「真红」掩盖)
+    game.getPlayer('p3')!.hand = [];
+    game.getPlayer('p4')!.hand = [];
     const p1HpBefore = p1.hp;
     const p2HpBefore = p2.hp;
     const p3HpBefore = game.getPlayer('p3')!.hp;

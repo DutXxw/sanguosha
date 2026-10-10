@@ -205,10 +205,12 @@ describe('F046 批1 在线轴补钉:GameRoom 主通道 manual 轴+factionPlay �
     expect(lord.hand).toHaveLength(0);
   });
 
-  it('在线负钉:manual 轴外技 owner 提交仍拒(passive 奸雄+zhu 护驾批1 未开 manual)', async () => {
+  it('在线负钉:manual 轴外技 owner 提交仍拒(passive 奸雄+zhu 护驾勘误④不开 manual)', async () => {
     // lord=曹操:两负钉技的 owner=提交者=当值玩家——拒因唯一落在 manual 门
-    // (奸雄=passive 类型拒;护驾=zhu 未声明 manual——批1 边界,批2 开闸时本钉
-    // 翻红=泛化被强制显式化,fail-closed 回归面)
+    // (奸雄=passive 类型拒;护驾=勘误④永不开 manual——批1 哨兵预期「批2 开闸翻红」
+    // 按实勘收窄为**永久边界钉**:护驾官方时机轴纯响应,play 相位无闪消费面,手动
+    // 入口无官方锚点;响应面资格走 token 感知入口与 manual 解耦,本钉守护 manual
+    // 轴不回流,fail-closed 回归面)
     const { room, toPlayer } = makeOnlineFactionRoom('caocao');
     await startOnlineGame(room);
     toPlayer.length = 0;

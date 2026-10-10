@@ -73,8 +73,15 @@ const caocao: HeroDefinition = {
       name: '护驾',
       description: '主公技，当你需要使用或打出闪时，你可以令其他魏势力角色打出一张闪',
       type: 'zhu',
-      trigger: 'cardUsed',
-      filter: { cardName: '闪', needPlay: true },
+      // F046 批2(同构泛化,批1 jijiang 方案 i 手法):trigger 载具换相 phaseStart:play
+      // +filter{cardName,needPlay} 删除(定案5 收尾)+interaction 声明 factionPlay——
+      // f042 护驾钉族载具已随批换相(门语义不变)。
+      // 勘误④(spec 批2 实勘注记,送审显式申报):不开 manual——护驾官方时机轴纯响应
+      // (「当你需要使用或打出闪时」),play 相位无闪消费面(闪不可主动声明),手动入口
+      // 无官方锚点;响应面资格走 token 感知入口(Game.findActivatableFactionPlay
+      // neededToken 过滤,与 manual 轴解耦)。
+      trigger: 'phaseStart:play',
+      interaction: { type: 'factionPlay' },
       effect: [{ type: 'askFactionPlay', faction: 'wei', cardName: '闪' }],
     },
   ],

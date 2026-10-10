@@ -617,12 +617,16 @@ export class Game {
   };
 
   /**
-   * 持技者可激活的势力代出技查找(manual 轴+交互形状+canTrigger 激活谓词单源)。
+   * 持技者可激活的势力代出技查找(token 感知+交互形状+canTrigger 激活谓词单源)。
+   * 批2 泛化缝①修复(spec 批2 实勘注记):neededToken 过滤——闪窗只认代出闪的技
+   * (hujia),杀窗只认代出杀的技(jijiang),防激将在闪窗误激活(蜀代出杀被当闪消费)。
    * 激活谓词复用 canTrigger(合成 phaseStart 事件带真实相位):zhu 身份门(F042 谓词,
    * identity 局仅主公)+trigger 相位匹配(play)一次收口,f042 钉族守护同一谓词。
+   * manual 轴不在本查找(manual=useSkill 通道资格轴,F044 门+activateFactionPlayManual
+   * 双检职责归通道;响应/拦截面资格=token 匹配与 manual 无关——hujia 勘误④不开 manual)。
    * 候选活体在场检查=窗有界前置(OQ-D 裁定:身份局主公+蜀活体在场,防 confirm 空窗)。
    */
-  private findActivatableFactionPlay(holder: Player): SkillDefinition | null {
+  private findActivatableFactionPlay(holder: Player, neededToken: string): SkillDefinition | null {
     if (this.status !== 'running' || holder.isDead) return null;
     const hero = getHeroById(holder.heroId) ?? this.heroRegistry?.getHero(holder.heroId);
     if (!hero) return null;
@@ -634,11 +638,13 @@ export class Game {
       cancelled: false,
     };
     for (const skill of hero.skills) {
-      if (skill.interaction?.type !== 'factionPlay' || skill.manual !== true) continue;
-      if (!this.skillResolver.canTrigger(skill.id, synthetic, holder.id, this)) continue;
+      if (skill.interaction?.type !== 'factionPlay') continue;
       const effect = skill.effect?.[0] as Record<string, unknown> | undefined;
       const faction = effect?.faction as string | undefined;
       if (!faction) continue; // DSL 数据源缺失 fail-closed
+      const cardName = (effect?.cardName as string | undefined) ?? '杀';
+      if (Game.FACTION_PLAY_TOKEN[cardName] !== neededToken) continue; // token 失配门(泛化缝①)
+      if (!this.skillResolver.canTrigger(skill.id, synthetic, holder.id, this)) continue;
       const candidates = this.getAlivePlayers().filter((p) => {
         if (p.id === holder.id) return false;
         if (p.faction === faction) return true;
@@ -708,14 +714,15 @@ export class Game {
   }
 
   /**
-   * 响应面入口(三 ask 点调用):持技者被问杀/闪时,先走发动窗+扇出。
-   * 返回代出真牌(已离手落堆,调用方继续既有结算流),null=未发动→调用方回退
-   * 自身询问窗(AC-4 回退轴:全员未出=未发动,自身路径零变化)。
+   * 响应面入口(杀/闪 ask 点调用):持技者被问杀/闪时,先走发动窗+扇出。
+   * neededToken 声明本次询问的牌轴('slash'/'dodge'),token 感知入口据此筛技
+   * (泛化缝①)。返回代出真牌(已离手落堆,调用方继续既有结算流),null=未发动
+   * →调用方回退自身询问窗(AC-4 回退轴:全员未出=未发动,自身路径零变化)。
    */
-  async tryFactionPlayForResponse(askedPlayerId: string): Promise<Card | null> {
+  async tryFactionPlayForResponse(askedPlayerId: string, neededToken: string): Promise<Card | null> {
     const holder = this.getPlayer(askedPlayerId);
     if (!holder) return null;
-    const def = this.findActivatableFactionPlay(holder);
+    const def = this.findActivatableFactionPlay(holder, neededToken);
     if (!def) return null;
     // 发动决策窗(F034「你可以」纪律,optionalConfirm 独立窗型;三 AI provider
     // default 不发动=保守天然,与双雄/涅槃同族)
@@ -770,7 +777,8 @@ export class Game {
    * 扇出全员未出=false→调用方走原路径零变化(AC-4)。
    */
   private async tryFactionPlayDeclaration(holder: Player, targets: Player[]): Promise<boolean> {
-    const def = this.findActivatableFactionPlay(holder);
+    // 杀声明拦截固定杀轴(token 感知:hujia 代出闪在此天然失配排除,泛化缝①)
+    const def = this.findActivatableFactionPlay(holder, 'slash');
     if (!def) return false;
     const resp = await this.responseManager.askForSkillConfirm(holder, this, {
       skillId: def.id,
