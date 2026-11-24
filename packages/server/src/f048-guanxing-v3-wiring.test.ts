@@ -55,15 +55,16 @@ describe('F048 观星 AI v3 接线(game/mode 上下文注入)', () => {
       cards: [
         { id: 'v1', name: '桃', suit: 'heart', number: 2, type: 'basic' },
         { id: 'v2', name: '桃', suit: 'diamond', number: 3, type: 'basic' },
-        { id: 'v3', name: '无懈可击', suit: 'heart', number: 3, type: 'trick' },
-        { id: 'v4', name: '杀', suit: 'spade', number: 7, type: 'basic' },
-        { id: 'v5', name: '闪', suit: 'club', number: 4, type: 'basic' },
+        { id: 'v3', name: '无懈可击', suit: 'club', number: 3, type: 'trick' },
+        { id: 'v4', name: '桃', suit: 'spade', number: 5, type: 'basic' },
+        { id: 'v5', name: '杀', suit: 'heart', number: 6, type: 'basic' },
       ],
     };
     const r = aiGuanxingResponse(prompt, ai1, game, 'identity-5')!;
-    // 敌轴:ai_2 判定位喂非红桃最低 v4(命中=反贼跳出牌);敌摸牌槽升序 [v5(2),v3(2.5)]
-    // (v2 行为把 v3 红桃无懈放位2=资敌救反贼)
-    expect(r.topIds).toEqual(['v1', 'v2', 'v4', 'v5', 'v3']);
+    // 敌轴:ai_2 判定位喂非红桃最低 v3(无懈♣4,命中=反贼跳出牌);
+    // 敌摸牌槽升序 [v5(2),v4(5)]
+    // (v2 行为降序 [v1,v2,v4,v3,v5]——位2=桃♠喂反贼摸牌;哨兵突变喂 v5 红桃=资敌救反贼)
+    expect(r.topIds).toEqual(['v1', 'v2', 'v3', 'v5', 'v4']);
   });
 
   it('W3 无 game/mode 调用保持 v2 形状(向后兼容绿钉)', () => {
