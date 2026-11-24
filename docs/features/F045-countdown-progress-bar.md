@@ -7,7 +7,7 @@ created: 2026-11-24
 
 # F045: 限时操作倒计时进度条
 
-> **Status**: **红绿落盘·待管家终审**(spec v2 放行=管家复审 000067,2026-11-24;红相 `9c079b8`+绿相 `6ceb4ec`,§4 计划+管家红相补钉三钉全落——突变三刀 3/1/3 红逐位命中,门禁 server 271+client 379+engine 881+四包 typecheck+根 build;终审段待放行后落档;v1→v2 修订映射:B1 时钟偏移→deadline 改 remainingMs/B2 双条→所有者单源矩阵/B3 基建→纯函数/hook 退薄/B4 假倒计时→gate=仅 remainingMs 在场;N1-N3 顺手收)
+> **Status**: **终审放行·全链闭环**(管家终审 2026-11-24 独立放行零修单,终审段见 §八;全链=spec v1 送审退回 B1-B4→v2 修单放行(000067)→红相 `9c079b8`+绿相 `6ceb4ec`(§4 计划+管家红相补钉三钉全落)→落账→终审放行;终审独立复跑门禁 server 271+client 379+engine 881(`7963fe5..HEAD` engine 零 diff)+四包 typecheck+根 build,突变三刀独立复现 3/2、1/26、3/24 红;AC-1~6 证据齐,AC-7 operator 实机目验待回执;v1→v2 修订映射:B1 时钟偏移→deadline 改 remainingMs/B2 双条→所有者单源矩阵/B3 基建→纯函数/hook 退薄/B4 假倒计时→gate=仅 remainingMs 在场;N1-N3 顺手收)
 > **v1→v2 修订映射**:B1 时钟偏移→`deadline`(server epoch)改 **`remainingMs`**(emit 时剩余毫秒,client 锚定本地接收时刻,偏移消除);B2 双条→新增**窗型→bar 所有者单源矩阵**(3 挂点,恰一条);B3 基建不匹配→倒数数学抽**纯函数**,hook 退薄壳(仓内零 jsdom/renderHook 先例形状);B4 假倒计时→bar gate=**仅 `remainingMs` 在场才渲染**(不可执法窗零 bar);N1 锚点修正/N2 九窗型口径/N3 双镜像同步+pending 纯净断言
 
 ## 一、背景与动机
@@ -98,10 +98,26 @@ GameBoard 默认条 + GuanxingPanel + ChooseCardPanel 各挂一处,同一矩阵�
 
 ## 七、验收标准
 
-- AC-1 全部**在用 9 窗型**(联合 10 型,useSkill 未发射注记),可执法窗人类座位可见倒计时 bar(在线+离线),**每窗型恰一条**(B2)
-- AC-2 不可执法窗零 bar:离线弃牌提示等裸 emit 窗无 remainingMs→无 bar(B4)
-- AC-3 时钟偏移免疫:client/server 钟差 N 分钟,bar 按真实剩余呈现(B1)
-- AC-4 server 独占执法不变:client 断网/后台节流下,窗关闭时机与现状逐位一致
-- AC-5 协议 additive:engine 零 diff,pending.prompt 纯净,旧字段语义零变化
-- AC-6 红先绿后全链 + 突变刀咬合
-- AC-7 operator 实机目验:任意对局中 bar 随窗出现/倒数/紧迫态/随超时或应答消失
+- ✅ AC-1 全部**在用 9 窗型**(联合 10 型,useSkill 未发射注记),可执法窗人类座位可见倒计时 bar(在线+离线),**每窗型恰一条**(B2)——证据:矩阵单源钉(联合 10 型逐一归位)+三挂点 mount 钉;管家核「恰一条」全仓结构性成立(仅 3 组件 import CountdownBar,无第四挂点)
+- ✅ AC-2 不可执法窗零 bar:离线弃牌提示等裸 emit 窗无 remainingMs→无 bar(B4)——证据:gate 契约钉(裸 emit 形状→矩阵恒 null/组件零渲染)+strip 直钉反向面
+- ✅ AC-3 时钟偏移免疫:client/server 钟差 N 分钟,bar 按真实剩余呈现(B1)——证据:偏移 N 分钟不变钉+clamp 两界钉;管家突变刀②(砍 clamp 上界)独立复现 1 红
+- ✅ AC-4 server 独占执法不变:client 断网/后台节流下,窗关闭时机与现状逐位一致——证据:server 侧执法代码零改动(engine 零 diff),仅 additive 注入 wire 副本;旧契约钉换新钉(toHaveBeenCalledWith 全对象等值,系收紧)
+- ✅ AC-5 协议 additive:engine 零 diff,pending.prompt 纯净,旧字段语义零变化——证据:注入钉真红 3(缺省/显式换算/纯净双钉)+管家独立核验(`toBe` 原对象+`'remainingMs' in` false+wire `not.toBe`)
+- ✅ AC-6 红先绿后全链 + 突变刀咬合——证据:红相 `9c079b8`(server 真红 3+绿钉 2/client 模块级红 15+真红 3+绿钉 4)→绿相 `6ceb4ec`;突变三刀申报 3/1/3 红,**管家独立复现 3/2、1/26、3/24 逐位命中**
+- ⏳ AC-7 operator 实机目验:任意对局中 bar 随窗出现/倒数走秒/≤5s 紧迫态/随超时或应答消失(离线 poll 1s 锚定延迟观察项≤1s 留目验)
+
+## 八、终审段(管家独立实证,2026-11-24,零修单放行)
+
+**独立验证矩阵**(管家本程实跑,不采信申报):server **271/271**(39 文件)+ client **379/379**(49 文件,含新增 27 钉)+ engine **881/881** 且 `7963fe5..HEAD` engine **零 diff** + 四包 typecheck + 根 build 全过。
+
+**突变三刀独立复现**(每刀 mutate→跑→`git checkout` 还原,树净):
+
+| 刀 | 申报 | 管家实跑 |
+|---|---|---|
+| ① 砍 server 注入 | 3 红 | ✅ 3 failed / 2 passed 逐位命中 |
+| ② 砍 clamp 上界 | 1 红 | ✅ 1 failed / 26 passed |
+| ③ 砍 B4 gate | 3 红 | ✅ 3 failed / 24 passed |
+
+**关键面核验**:副本纯净双钉(`pending.prompt` `toBe` 原对象 + `'remainingMs' in` false;wire 面 `not.toBe` 独立副本);恰一条由全仓结构性保证(仅 GameBoard strip/GuanxingPanel/ChooseCardPanel 三组件 import CountdownBar,无第四挂点);红相补钉三钉全落位(①GameBoard strip 直钉 3 用例 ②gate 契约写死在矩阵函数,裸 emit 行与未知窗型同 null 路径 ③零/负 remainingMs 双面零 NaN);旧 emit 契约钉更新系收紧非削弱(`toHaveBeenCalledWith` 精确 wire 形状含 `remainingMs:30000`);f022 replay flake 终审全量复跑未重现(第 3 次历史观测 port 竞态,记录接受)。
+
+**非阻塞观察两条**(知悉级,无需改动):①AI 兜底通道(GameRoom:655/OfflineGameMode:152 无 socket 分支)拿到的是增广副本(多 remainingMs 字段,AI 零消费)——与「pending.prompt 零触碰」不矛盾,措辞可更精确;②`usePromptCountdown` render 期写 ref——StrictMode(main.tsx 开启)双渲染幂等已核,receivedAt 偏差亚毫秒,stale `nowMs` 被 clamp 上界兜住(首帧满值,500ms 内校正),当前无风险。
