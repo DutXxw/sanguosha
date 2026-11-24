@@ -1009,9 +1009,10 @@
    pointer-events 恒 none AC-3;aria-hidden 装饰层)。单槽覆盖后到优先
    (判定低频,独立于出牌队列防互挤);z-index 55 略高出牌层 50——叠影
    (技能判定×出牌同瞬)时判定结果优先可见(OQ3)。翻牌 400ms rotateY+
-   驻留由 App 计时 1000ms 控制(OQ1:400 翻牌+600 结果阅读);花色符号
-   JUDGE_SUIT_ICONS 单源(logPresentation 导出,O-1);reduced-motion 降级
-   见下方同族块。 */
+   驻留至回合推进清槽(⑰ operator 点名:F011 OQ1 预留口子兑现,1000ms 瞬闪
+   目验不可读→中央驻留;清槽=下一玩家回合开始,App phaseStart 双通道接线);
+   花色符号 JUDGE_SUIT_ICONS 单源(logPresentation 导出,O-1);reduced-motion
+   降级见下方同族块。 */
 .sg-judge-anim {
   position: fixed;
   left: calc(50% - 150px);

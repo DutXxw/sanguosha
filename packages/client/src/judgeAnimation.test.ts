@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  JUDGE_ANIM_DURATION_MS,
   emptyJudgeAnimState,
   enqueueJudge,
   judgeAnimExpiredOnTurnAdvance,
@@ -76,8 +75,10 @@ describe('F011 批1:judgeAnimation 单槽纯函数', () => {
     expect(s.current?.number).toBe(9);
   });
 
-  it('OQ1:驻留时长常量 ~1000ms(翻牌400+结果阅读600,CSS 变量单点可调)', () => {
-    expect(JUDGE_ANIM_DURATION_MS).toBe(1000);
+  it('OQ1 驻留语义已由 ⑰ 升级:常量废除(瞬闪不可读→中央驻留至回合推进),旧钉退役', () => {
+    // 原 OQ1 钉 JUDGE_ANIM_DURATION_MS === 1000 随常量废除退役(红相 commit 留痕);
+    // 驻留新契约由 ⑰ describe 块 judgeAnimExpiredOnTurnAdvance 四钉承接
+    expect(judgeAnimExpiredOnTurnAdvance('p1', 'p2')).toBe(true);
   });
 });
 

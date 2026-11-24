@@ -56,7 +56,7 @@ import {
   measureArrowTargets,
   measureSeatCenterOffset,
 } from './cardAnimation';
-import { JudgeAnimPayload, JudgeAnimState, emptyJudgeAnimState, enqueueJudge, JUDGE_ANIM_DURATION_MS } from './judgeAnimation';
+import { JudgeAnimPayload, JudgeAnimState, emptyJudgeAnimState, enqueueJudge, judgeAnimExpiredOnTurnAdvance } from './judgeAnimation';
 import { DrawAnimPayload, DrawAnimState, emptyDrawAnimState, enqueueDraw, DRAW_ANIM_DURATION_MS } from './drawAnimation';
 import { DamageAnimPayload, DamageAnimState, emptyDamageAnimState, enqueueDamage, DAMAGE_ANIM_DURATION_MS } from './damageAnimation';
 import {
@@ -108,7 +108,10 @@ function App() {
   // F009 批2:C3 箭头终点几何(与 origin 同 effect 实测,未解析座位已剔除)
   const [cardAnimTargets, setCardAnimTargets] = useState<CardAnimArrowTarget[]>([]);
   // F011 批1:判定动画单槽(与出牌动画队列独立——后到优先,spec 方案决策)
+  // ⑰:驻留语义升级(1000ms 瞬闪→中央驻留至回合推进)——ref 记录上一回合主语,
+  // 清槽时机在双通道 phaseStart 接线(judgeAnimExpiredOnTurnAdvance)
   const [judgeAnim, setJudgeAnim] = useState<JudgeAnimState>(emptyJudgeAnimState);
+  const lastJudgeTurnRef = useRef<string | null>(null);
   // F013 批B:摸牌动画单槽(三动画层互相独立——牌背中央→座位单向飞行)
   const [drawAnim, setDrawAnim] = useState<DrawAnimState>(emptyDrawAnimState);
   // F020:掉血受击动画(单槽,PlayerSeat 内联受击层——无独立 Layer,同族异构)
@@ -296,6 +299,12 @@ function App() {
               enqueuePrompt(ev.data as GamePrompt);
             } else if (ev.event === 'game:phaseStart') {
               const d = ev.data as { phase?: string; player?: string };
+              // ⑰:判定牌中央驻留清槽时机(离线 poll 通道,与在线 handlePhaseStart
+              // 各自接线调同一纯函数,F009/F011 双点先例)
+              if (judgeAnimExpiredOnTurnAdvance(lastJudgeTurnRef.current, d.player)) {
+                setJudgeAnim(emptyJudgeAnimState());
+              }
+              if (d.player) lastJudgeTurnRef.current = d.player;
               // F036 批4b 修单:双雄授权态生命周期(prepare 清零),在线通道同构
               if (d.phase === 'prepare') setShuangxiongJudgeColor(null);
               // 体验优化②(BACKLOG): 阶段名中文化;批3:主语武将名化(formatter 单源)
@@ -394,15 +403,11 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curAnim?.seq]);
 
-  // F011 批1:判定动画驻留计时——单槽驻留 OQ1 1000ms 后清空(覆盖由入队时
-  // 直接替换承接,无队列无紧缩);依赖 curJudge.seq 仅指令更替时重设计时器。
-  const curJudge = judgeAnim.current;
-  useEffect(() => {
-    if (!curJudge) return;
-    const timer = setTimeout(() => setJudgeAnim(emptyJudgeAnimState), JUDGE_ANIM_DURATION_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [curJudge?.seq]);
+  // F011 批1:判定动画单槽——⑰(operator 点名)驻留语义升级:F011 OQ1 预留口子
+  // (operator 目验后单点调)兑现,目验结论=1000ms 瞬闪不可读(「判定牌看不到
+  // 具体的点数和花色」),改为中央驻留至回合推进。清槽时机在双通道 phaseStart
+  // 接线(judgeAnimExpiredOnTurnAdvance 纯函数);下一次判定覆盖仍由入队单槽
+  // 直接替换承接,无队列无紧缩。
 
   // F013 批B:摸牌动画驻留计时——单槽驻留(飞行 500+错峰+缓冲,常量契约
   // drawAnimation.test 钉死)后整层清空;覆盖由入队时直接替换承接(F011 同款)。
@@ -442,6 +447,11 @@ function App() {
 
     const handlePhaseStart = (data: { phase: string; player?: string }) => {
       if (data.phase) setPhase(data.phase);
+      // ⑰:判定牌中央驻留清槽时机——回合主语变更=上一回合判定语境过期
+      if (judgeAnimExpiredOnTurnAdvance(lastJudgeTurnRef.current, data.player)) {
+        setJudgeAnim(emptyJudgeAnimState());
+      }
+      if (data.player) lastJudgeTurnRef.current = data.player;
       // F036 批4b 修单:双雄授权态生命周期——下一回合装配开始(prepare)清零,
       // 与引擎 nextTurn 边界清零同轨(授权只在本回合内有效)
       if (data.phase === 'prepare') setShuangxiongJudgeColor(null);
@@ -559,6 +569,10 @@ function App() {
     socket.on('game:start', (data: { players: any[]; mode: string }) => {
       addLogEntry(`🎮 游戏开始！模式: ${data.mode}`);
       resetGame();
+      // ⑰:新局不继承上局残留判定牌(驻留语义下泄漏窗口为真——首回合
+      // lastTurnPlayer=null 不触发回合推进清槽,须显式复位)
+      setJudgeAnim(emptyJudgeAnimState());
+      lastJudgeTurnRef.current = null;
       if (data.players) {
         const players: PlayerState[] = data.players.map((p) => ({
           id: p.id || p.playerId,
@@ -1289,6 +1303,7 @@ function App() {
     setCardAnimOrigin(null);
     setCardAnimTargets([]);
     setJudgeAnim(emptyJudgeAnimState()); // F011:判定动画同复位(F009 O1 同款惯例)
+    lastJudgeTurnRef.current = null; // ⑰:驻留清槽 ref 同复位(新局零残留)
     setDrawAnim(emptyDrawAnimState()); // F013:摸牌动画同复位(三动画层惯例齐)
     setDamageAnim(emptyDamageAnimState()); // F020:掉血受击层同复位(四动画层惯例齐)
   }, [socketClient, resetGame]);

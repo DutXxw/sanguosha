@@ -35,12 +35,31 @@ export interface JudgeAnimState {
   current: JudgeAnimInstruction | null;
 }
 
-/** OQ1 定案 ~1000ms(翻牌 400 + 结果阅读 600——判定含命中/未中+主语语义,
- *  较出牌 600ms 长);operator 目验后 CSS/此常量单点调 */
-export const JUDGE_ANIM_DURATION_MS = 1000;
-
 export function emptyJudgeAnimState(): JudgeAnimState {
   return { nextSeq: 1, current: null };
+}
+
+/**
+ * ⑰(operator 点名)驻留退役判定:回合主语变更=上一回合判定语境过期。
+ *
+ * F011 OQ1 预留口子(operator 目验后单点调)在此兑现——原驻留常量
+ * JUDGE_ANIM_DURATION_MS(1000ms 瞬闪)废除:operator 目验结论=瞬闪不可读
+ * (「判定牌看不到具体的点数和花色」),升级为中央驻留至回合推进。
+ *
+ * 判定牌(官方术语=判定时翻出的牌)中央驻留的解释面是「本回合」——如乐不思蜀
+ * 判定未命中→该玩家本回合跳过出牌,驻留牌就是「为什么跳过」的可见解释;同回合
+ * 相位迁移(判定→摸牌→出牌)不清。下一次判定覆盖由单槽入队既有承接(后到优先),
+ * 本函数只负责回合推进的清槽时机。
+ *
+ * 防御双面:turnPlayer 缺失(wire 异常)不清不推进;首回合 lastTurnPlayer=null
+ * (开局/复位后)无可清语境。调用点=App 双通道 phaseStart 接线(在线
+ * handlePhaseStart+离线 poll 分支,F009/F011 双点先例),ref 记录上一回合主语。
+ */
+export function judgeAnimExpiredOnTurnAdvance(
+  lastTurnPlayer: string | null,
+  turnPlayer: string | undefined,
+): boolean {
+  return turnPlayer !== undefined && lastTurnPlayer !== null && turnPlayer !== lastTurnPlayer;
 }
 
 /**
