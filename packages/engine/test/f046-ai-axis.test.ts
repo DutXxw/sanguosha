@@ -145,6 +145,17 @@ describe('F046 批3 B:发动窗开闸(confirm 可达性缝——cardFilter 空�
     const resp = await auto.askForResponse(confirmPrompt, p1, game);
     expect(resp.type).toBe('none');
     expect(resp.skillId).toBe('jijiang');
+    // 轻注兑现(reviewer 批3 终审):hujia confirm 正向独立直测——发动白名单(jijiang/hujia)两面都钉住
+    const p3 = game.getPlayer('p3')!; // 曹操(护驾持有者语境)
+    const hujiaConfirm: GamePrompt = {
+      type: 'optionalConfirm',
+      message: '曹操 是否发动【护驾】？',
+      skillOptions: [{ skillId: 'hujia', skillName: '护驾' }],
+      timeout: 30,
+    };
+    const respHujia = await auto.askForResponse(hujiaConfirm, p3, game);
+    expect(respHujia.type).toBe('none');
+    expect(respHujia.skillId).toBe('hujia');
   });
 
   it('A5c 两引擎 provider 发动:confirm(jijiang)→发动——cardFilter 空门前分流(批1 保守天然翻新)', async () => {
