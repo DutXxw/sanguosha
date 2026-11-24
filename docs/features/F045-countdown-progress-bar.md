@@ -7,7 +7,7 @@ created: 2026-11-24
 
 # F045: 限时操作倒计时进度条
 
-> **Status**: **spec v2 重审**(v1 送审管家退回 B1-B4 修单+N1-N3,本版逐条闭环;修单来源=管家复审 000062,2026-11-24)
+> **Status**: **红绿落盘·待管家终审**(spec v2 放行=管家复审 000067,2026-11-24;红相 `9c079b8`+绿相 `6ceb4ec`,§4 计划+管家红相补钉三钉全落——突变三刀 3/1/3 红逐位命中,门禁 server 271+client 379+engine 881+四包 typecheck+根 build;终审段待放行后落档;v1→v2 修订映射:B1 时钟偏移→deadline 改 remainingMs/B2 双条→所有者单源矩阵/B3 基建→纯函数/hook 退薄/B4 假倒计时→gate=仅 remainingMs 在场;N1-N3 顺手收)
 > **v1→v2 修订映射**:B1 时钟偏移→`deadline`(server epoch)改 **`remainingMs`**(emit 时剩余毫秒,client 锚定本地接收时刻,偏移消除);B2 双条→新增**窗型→bar 所有者单源矩阵**(3 挂点,恰一条);B3 基建不匹配→倒数数学抽**纯函数**,hook 退薄壳(仓内零 jsdom/renderHook 先例形状);B4 假倒计时→bar gate=**仅 `remainingMs` 在场才渲染**(不可执法窗零 bar);N1 锚点修正/N2 九窗型口径/N3 双镜像同步+pending 纯净断言
 
 ## 一、背景与动机
