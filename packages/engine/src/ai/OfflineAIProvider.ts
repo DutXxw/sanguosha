@@ -22,6 +22,15 @@ export class OfflineAIProvider implements ResponseProvider {
       // 同构):代出窗只发 faction 匹配候选,AI 收窗=帮 holder(己方主公),
       // 「有首张匹配牌即出」无跨阵营资敌;无匹配牌=none(扇出问下家)。
       if (prompt.title === '激将' || prompt.title === '护驾') {
+        // F047 反贼不资敌(AIResponseProvider 同构):identity 模式中 factionPlay
+        // holder 恒=主公(F042 zhu 门保证),反贼候选代出=资敌;忠臣/内奸帮(F043
+        // 先例);非 identity 模式零扰动(v1 行为)。拒绝=窗内 none,扇出问下家。
+        if (
+          (game.getMode() === 'identity-5' || game.getMode() === 'identity-8') &&
+          player.identity === 'rebel'
+        ) {
+          return { playerId: player.id, type: 'none' };
+        }
         const wanted = prompt.title === '激将' ? '杀' : '闪';
         const card = player.hand.find((c) => c.name === wanted);
         if (card) {

@@ -54,7 +54,7 @@ export interface ResponseProvider {
 }
 
 export class AutoResponseProvider implements ResponseProvider {
-  async askForResponse(prompt: GamePrompt, player: Player, _game: Game): Promise<CardResponse> {
+  async askForResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
     switch (prompt.type) {
       case 'respondCard': {
       // F027:拼点窗(title 结构化标识)——选最大点数手牌(官方关键卡「点数大的牌」,
@@ -69,6 +69,15 @@ export class AutoResponseProvider implements ResponseProvider {
       // 此前拒绝理由(generic 分支资敌面)随 OQ-C 解除——窗本身已是 faction 过滤后的
       // 己方窗,generic 分支语义与本分流一致。
       if (prompt.title === '激将' || prompt.title === '护驾') {
+        // F047 反贼不资敌(两引擎 provider 同构):identity 模式中 factionPlay
+        // holder 恒=主公(F042 zhu 门保证),反贼候选代出=资敌;忠臣/内奸帮(F043
+        // 先例);非 identity 模式零扰动(v1 行为)。拒绝=窗内 none,扇出问下家。
+        if (
+          (game.getMode() === 'identity-5' || game.getMode() === 'identity-8') &&
+          player.identity === 'rebel'
+        ) {
+          return { playerId: player.id, type: 'none' };
+        }
         const wanted = prompt.title === '激将' ? '杀' : '闪';
         const card = player.hand.find((c) => c.name === wanted);
         if (card) {
@@ -218,7 +227,7 @@ export class AutoResponseProvider implements ResponseProvider {
         const slashIdx = hand.findIndex((c) => c.name === '杀');
         if (slashIdx !== -1) {
           const slash = hand[slashIdx];
-          const aliveOpponents = _game.getAlivePlayers().filter((p) => p.id !== player.id);
+          const aliveOpponents = game.getAlivePlayers().filter((p) => p.id !== player.id);
           if (aliveOpponents.length > 0) {
             return { playerId: player.id, type: 'slash', card: slash, targetId: aliveOpponents[0].id };
           }

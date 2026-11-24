@@ -33,6 +33,20 @@ function makeAiFactionGame(): Game {
   ];
   const game = new Game({ players, mode: 'identity-5' });
   game.start();
+  // F047 立场轴落域翻新:identity 自 F047 起是 provider 代出窗可读轴(默认按
+  // IDENTITY_5 表序确定性铺座,Game.ts :183-193,p3 座默认=rebel 会正确触发
+  // 反贼门)——本文件专钉代出窗开闸轴,立场轴归 f047-faction-play-stance
+  // 专钉文件,全座显式钉非反贼身份与表序解耦(p5 由 A4 按需显式覆盖 rebel)。
+  const stances: Record<string, 'lord' | 'loyalist' | 'rebel' | 'spy'> = {
+    p1: 'lord',
+    p2: 'loyalist',
+    p3: 'loyalist',
+    p4: 'rebel',
+    p5: 'spy',
+  };
+  for (const [id, identity] of Object.entries(stances)) {
+    game.getPlayer(id)!.identity = identity;
+  }
   game.getPhaseMachine().jumpTo('play');
   return game;
 }

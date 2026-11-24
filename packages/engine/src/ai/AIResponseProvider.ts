@@ -4,10 +4,10 @@ import type { GamePrompt } from '@sanguosha/shared';
 import type { Game } from '../core/Game.js';
 
 export class AIResponseProvider implements ResponseProvider {
-  async askForResponse(prompt: GamePrompt, player: Player, _game: Game): Promise<CardResponse> {
+  async askForResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
     switch (prompt.type) {
       case 'respondCard':
-        return this.chooseResponse(prompt, player);
+        return this.chooseResponse(prompt, player, game);
       case 'optionalConfirm': {
         // F046 批3(OQ-C 发动窗开闸):factionPlay 发动窗显式开闸——批1「保守天然」
         // 真正机制=switch 只有 respondCard 进 chooseResponse,confirm 窗掉 default
@@ -25,7 +25,7 @@ export class AIResponseProvider implements ResponseProvider {
     }
   }
 
-  private async chooseResponse(prompt: GamePrompt, player: Player): Promise<CardResponse> {
+  private async chooseResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
       // F027:拼点窗(title 结构化标识)——选最大点数手牌(官方关键卡「点数大的牌」,
       // 三 provider 一致性,AC-5)
       if (prompt.title === '拼点') {
@@ -38,6 +38,16 @@ export class AIResponseProvider implements ResponseProvider {
       // 非最优」家风 F004/F043——首张确定性可测;身份局反贼帮主公立场偏差 v1
       // 接受留观 v2 身份轴)。无匹配牌=none(扇出问下家,官方「依次选择」)
       if (prompt.title === '激将' || prompt.title === '护驾') {
+        // F047 反贼不资敌:identity 模式中 factionPlay holder 恒=主公(F042 zhu 门
+        // 保证),反贼候选代出=资敌(帮敌方主公杀同伙/保敌方主公命);忠臣/内奸帮
+        // (F043 黄天 :320 先例+filterEnemies spy 帮主公语义);非 identity 模式
+        // 零扰动(v1 行为)。拒绝=窗内 none,fanout 问下家(F046 批1 扇出语义)。
+        if (
+          (game.getMode() === 'identity-5' || game.getMode() === 'identity-8') &&
+          player.identity === 'rebel'
+        ) {
+          return { playerId: player.id, type: 'none' };
+        }
         const wanted = prompt.title === '激将' ? '杀' : '闪';
         const card = player.hand.find((c) => c.name === wanted);
         if (card) {

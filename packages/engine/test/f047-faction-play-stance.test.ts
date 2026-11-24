@@ -6,8 +6,10 @@
 //   R7b 集成 全员未出=未发动(AC-4 第二子句,账本+1 申报);
 // 绿钉(实现前后都绿):R3 内奸帮(F043 黄天 :320 先例同族) / R4 忠臣帮 /
 //   R5 1v1 mode 门零扰动(砍 mode 门=恒闸则翻红) / R6 主公发动窗不受立场门影响。
-// 装配纪律:identity 默认分配随机=flaky 雷(批2 R2 教训)——全座显式覆盖;
-//   seat0=lord 确定性(Game 构造前提,F042 先例同源),仍显式设置自证。
+// 装配纪律:identity 默认按 IDENTITY_5 表序确定性铺座(Game.ts :183-193 实勘,
+// 非 shuffleIdentities 路径),全座显式覆盖=与表序解耦(批2 R2 教训同款纪律,
+// 不依赖「哪座默认是什么」的记忆);seat0=lord 确定性(Game 构造前提,F042 先例
+// 同源),仍显式设置自证。
 import { describe, it, expect } from 'vitest';
 import { Game } from '../src/index.js';
 import { AutoResponseProvider } from '../src/effects/ResponseManager.js';
@@ -29,7 +31,7 @@ interface SeatSpec {
 }
 
 /**
- * F047 标准装配:五座 identity 全显式(随机分配面归零),seat0=lord 双保险。
+ * F047 标准装配:五座 identity 全显式(与 IDENTITY_5 表序解耦),seat0=lord 双保险。
  * 红相 provider 直测用候选座当语境载体(直测不读 faction,读 identity+mode)。
  */
 function makeF047IdentityGame(seats: SeatSpec[]): Game {
