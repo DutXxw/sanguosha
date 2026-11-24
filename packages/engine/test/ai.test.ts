@@ -982,3 +982,163 @@ describe('F004 观星 AI v2 智能留顶策略', () => {
     expect([...r1.topIds, ...r1.bottomIds]).toEqual(['only']);
   });
 });
+
+// ===== F048 观星 AI v3:阵营感知留顶(next 轴——反资敌+判定喂牌) =====
+// 红先绿后:红相打在 v2 行为(忽略 next 轴,溢出恒价值降序资敌)上。
+// 消费序模型:[own 判定|self 摸牌(2)|next 判定|next 摸牌(2)|未知第三方];
+// 溢出=X(selfJudges+2) 才启用 next 轴;enemy 残余沉底/ally 残余留顶降序。
+describe('F048 观星 AI v3 阵营感知留顶', () => {
+  const view = (id: string, name: string, suit: string, number: number, type = 'basic', subType?: string): PromptCardView => ({
+    id, name, suit, number, type, ...(subType ? { subType } : {}),
+  });
+
+  it('绿钉 零回归——无 next 字段输出与 v2 逐位一致(红c 输入复刻)', () => {
+    const viewed = [
+      view('v1', '乐不思蜀', 'spade', 6, 'trick', 'delay'),
+      view('v2', '杀', 'spade', 7),
+      view('v3', '桃', 'heart', 2),
+      view('v4', '无懈可击', 'club', 3, 'trick'),
+      view('v5', '八卦阵', 'spade', 2, 'equip'),
+    ];
+    const r = decideGuanxingRearrange({ viewed, judgeCards: [] });
+    expect(r.bottomIds).toContain('v1');
+    expect(r.topIds).toEqual(['v3', 'v4', 'v5', 'v2']);
+  });
+
+  it('绿钉 小池无溢出——next 轴惰性,输出=v2 形状', () => {
+    const viewed = [view('v1', '桃', 'heart', 2), view('v2', '杀', 'spade', 7)];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [],
+      next: { judgeCards: [{ name: '乐不思蜀' }], relation: 'enemy' },
+    });
+    expect(r.topIds).toEqual(['v1', 'v2']);
+    expect(r.bottomIds).toEqual([]);
+  });
+
+  it('红f enemy 无判定——self 槽最优,溢出升序喂敌(最差先),残余沉底', () => {
+    const viewed = [
+      view('v1', '杀', 'spade', 7),
+      view('v2', '闪', 'heart', 3),
+      view('v3', '桃', 'heart', 2),
+      view('v4', '无懈可击', 'club', 3, 'trick'),
+      view('v5', '八卦阵', 'spade', 2, 'equip'),
+    ];
+    const r = decideGuanxingRearrange({ viewed, judgeCards: [], next: { judgeCards: [], relation: 'enemy' } });
+    // self 槽 [v3(5),v4(4)];对手摸牌槽升序 [v1(2),v2(2)];v5(3) 残余沉底
+    expect(r.topIds).toEqual(['v3', 'v4', 'v1', 'v2']);
+    expect(r.bottomIds).toEqual(['v5']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红g enemy 下家乐不——非红桃最低值垫其判定位(v2 会把红桃无懈放该位=资敌救人)', () => {
+    const viewed = [
+      view('v1', '桃', 'heart', 2),
+      view('v2', '杀', 'spade', 7),
+      view('v3', '闪', 'club', 4),
+      view('v4', '无中生有', 'heart', 9, 'trick'),
+      view('v5', '桃', 'diamond', 3),
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [],
+      next: { judgeCards: [{ name: '乐不思蜀' }], relation: 'enemy' },
+    });
+    // self 槽 [v1,v5];敌判定位=非红桃最低 v2(命中=跳出牌);敌摸牌槽升序 [v3(2),v4(2.5)]
+    expect(r.topIds).toEqual(['v1', 'v5', 'v2', 'v3', 'v4']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红h enemy 下家闪电——♠2-9 垫其判定位(喂雷3伤),残余沉底', () => {
+    const viewed = [
+      view('v1', '桃', 'spade', 5), // 唯一 ♠2-9,高价值也强制喂雷
+      view('v2', '杀', 'heart', 6),
+      view('v3', '闪', 'club', 4),
+      view('v4', '八卦阵', 'heart', 2, 'equip'),
+      view('v5', '无懈可击', 'club', 3, 'trick'),
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [],
+      next: { judgeCards: [{ name: '闪电' }], relation: 'enemy' },
+    });
+    // self 槽 [v1(5),v5(4)];敌判定位=v1(♠5 喂雷);敌摸牌槽升序 [v2(2),v3(2)];v4(3) 沉底
+    expect(r.topIds).toEqual(['v1', 'v5', 'v2', 'v3']);
+    expect(r.bottomIds).toEqual(['v4']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红i enemy 下家乐不但池全红桃——回落最低值垫判定位(哨兵卡消耗其判定)', () => {
+    const viewed = [
+      view('v1', '桃', 'heart', 2),
+      view('v2', '闪', 'heart', 3),
+      view('v3', '杀', 'heart', 6),
+      view('v4', '桃', 'heart', 4),
+      view('v5', '八卦阵', 'heart', 2, 'equip'),
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [],
+      next: { judgeCards: [{ name: '乐不思蜀' }], relation: 'enemy' },
+    });
+    // 无非红桃→判定位喂最低值 v2;敌摸牌槽升序 [v3(2),v5(3)];self 槽 [v1,v4]
+    expect(r.topIds).toEqual(['v1', 'v4', 'v2', 'v3', 'v5']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红j ally 下家乐不——红桃垫其判定位(保队友)', () => {
+    const viewed = [
+      view('v1', '桃', 'heart', 2),
+      view('v2', '桃', 'diamond', 3),
+      view('v3', '杀', 'spade', 7),
+      view('v4', '闪', 'club', 4),
+      view('v5', '闪', 'heart', 3),
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [],
+      next: { judgeCards: [{ name: '乐不思蜀' }], relation: 'ally' },
+    });
+    // self 槽 [v1,v2];队友判定位=唯一红桃 v5(救);摸牌槽降序(v2 泛化) [v3,v4]
+    expect(r.topIds).toEqual(['v1', 'v2', 'v5', 'v3', 'v4']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红k own 兵粮♣保命轴——♣垫顶解兵粮(v2 缺口:judgeSafety 未知名恒 0)', () => {
+    const viewed = [
+      view('v1', '杀', 'club', 9),
+      view('v2', '桃', 'heart', 2),
+      view('v3', '杀', 'spade', 7),
+      view('v4', '闪', 'heart', 3),
+      view('v5', '八卦阵', 'spade', 2, 'equip'),
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [{ name: '兵粮寸断' }],
+      next: { judgeCards: [], relation: 'enemy' },
+    });
+    // L1 ♣ v1 垫顶解兵粮(摸牌不被跳);selfConsume=1+2=3→self 槽 [v2(5),v5(3)];敌摸牌槽升序 [v3,v4]
+    expect(r.topIds).toEqual(['v1', 'v2', 'v5', 'v3', 'v4']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红l own 兵粮且池无♣——skipDraw 精确建模(self 槽 2→0)', () => {
+    const viewed = [
+      view('v1', '桃', 'heart', 2),
+      view('v2', '杀', 'spade', 7),
+      view('v3', '闪', 'heart', 3),
+      view('v4', '无懈可击', 'club', 3, 'trick'),
+      view('v5', '桃', 'diamond', 3),
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [{ name: '兵粮寸断' }],
+      next: { judgeCards: [], relation: 'enemy' },
+    });
+    // 池无♣→兵粮必中→skipDraw→selfConsume=1+0=1;self 剩余槽 0;
+    // 敌摸牌槽升序 [v2(2),v3(2)];残余 {v1(5),v5(5),v4(4)} 沉底降序稳定 [v1,v5,v4]
+    expect(r.topIds).toEqual(['v2', 'v3']);
+    expect(r.bottomIds).toEqual(['v1', 'v5', 'v4']);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+});
