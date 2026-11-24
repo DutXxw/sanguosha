@@ -25,10 +25,7 @@ export function isEnemyOf(self: Player, other: Player, aliveOthers: Player[]): b
   }
   if (myIdentity === 'spy') {
     const lordAlive = aliveOthers.some((p) => p.identity === 'lord');
-    const rebelsOrLoyalistsAlive = aliveOthers.some(
-      (p) => p.identity === 'rebel' || p.identity === 'loyalist'
-    );
-    if (lordAlive && rebelsOrLoyalistsAlive) {
+    if (isSpyClearingPhase(self, aliveOthers)) {
       // 清场期:帮主公清反贼/忠臣
       return other.identity === 'rebel' || other.identity === 'loyalist';
     }
@@ -41,4 +38,16 @@ export function isEnemyOf(self: Player, other: Player, aliveOthers: Player[]): b
   }
   // 未知身份防御缺省(镜像 filterEnemies 末尾 return others)
   return true;
+}
+
+/**
+ * F048 修单(P2,管家终审):spy 清场期窗口判定单源——谓词分支(isEnemyOf)与数组序恢复
+ * (AIDecisionEngine.filterEnemies)共用,防两处条件镜像漂移。
+ * 清场期 = 主公存活且反/忠仍有存活(帮主公清场的窗口)。
+ */
+export function isSpyClearingPhase(self: Player, aliveOthers: Player[]): boolean {
+  return (
+    aliveOthers.some((p) => p.identity === 'lord') &&
+    aliveOthers.some((p) => p.identity === 'rebel' || p.identity === 'loyalist')
+  );
 }

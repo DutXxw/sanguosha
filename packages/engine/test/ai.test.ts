@@ -1124,7 +1124,7 @@ describe('F048 观星 AI v3 阵营感知留顶', () => {
     expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
   });
 
-  it('红l own 兵粮且池无♣——skipDraw 精确建模(self 槽 2→0)', () => {
+  it('红l own 兵粮且池无♣——skipDraw 精确建模(self 槽 2→0)+未命中槽占位(F048 修单)', () => {
     const viewed = [
       view('v1', '桃', 'heart', 2),
       view('v2', '杀', 'spade', 7),
@@ -1137,10 +1137,110 @@ describe('F048 观星 AI v3 阵营感知留顶', () => {
       judgeCards: [{ name: '兵粮寸断' }],
       next: { judgeCards: [], relation: 'enemy' },
     });
-    // 池无♣→兵粮必中→skipDraw→selfConsume=1+0=1;self 剩余槽 0;
-    // 敌摸牌槽升序 [v2(2),v3(2)];残余 {v1(5),v5(5),v4(4)} 沉底降序稳定 [v1,v5,v4]
-    expect(r.topIds).toEqual(['v2', 'v3']);
-    expect(r.bottomIds).toEqual(['v1', 'v5', 'v4']);
+    // 池无♣→兵粮必中→skipDraw→draws=0;L1 未命中占位牺牲牌 v1(池最高值,v2 盲降序判定首张同语义);
+    // 消费序:兵粮吃 v1(♥非♣→命中→跳摸牌,模型一致)→敌摸牌槽 [v2(2),v3(2)] 对齐;
+    // (F048 修单前错位:无占位时判定吃 [v2,v3] 敌槽首牌 v2——[v2,v3] 原标注「敌摸牌槽」,
+    //  实际 v2 是兵粮判定吃掉的槽,draws=0 时首卡天然被判定吃,同源记账偏差已校正)
+    expect(r.topIds).toEqual(['v1', 'v2', 'v3']);
+    expect(r.bottomIds).toEqual(['v5', 'v4']);
     expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  // ===== F048 修单(管家终审退回 P1):own 判定未命中槽位对齐 =====
+  // 根因:L1 仅 safety>0 才占位,未命中判定槽不进 topIds——但引擎判定结算必吃顶牌
+  // (Game.ts 判定→摸牌序),L2 splice 从未减位的池取牌 → self/next 槽位整体前移错位。
+  // 修法:未命中槽占位牺牲牌,口径=池最高值(严格>保查看序稳定)=v2 盲降序判定吃首张
+  // 同语义,未命中场景对 v2 逐位持平(恒不劣于 v2 底线);最低值口径需重算 next 喂牌
+  // 暴露面且 net 效果 input-dependent,留痕不取(见 spec §八修单段)。
+
+  it('红m own 乐不未命中(池无红桃)——判定槽占位牺牲牌,self 两摸不劣于 v2(管家复现输入)', () => {
+    const viewed = [
+      view('v1', '桃', 'spade', 6), // (5) 牺牲牌=最高值(v2 盲序判定首张同选,严格>保查看序)
+      view('v2', '桃', 'spade', 7), // (5) self 摸1
+      view('v3', '无懈可击', 'club', 3, 'trick'), // (4) self 摸2
+      view('v4', '八卦阵', 'spade', 2, 'equip'), // (3) enemy 摸2
+      view('v5', '杀', 'spade', 8), // (2) enemy 摸1
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [{ name: '乐不思蜀' }],
+      next: { judgeCards: [], relation: 'enemy' },
+    });
+    // 消费序模拟:乐不吃 v1(牺牲,♠无红桃必命中——v2 同浪费)→self 摸 v2+v3(5+4=v2 持平)
+    // →enemy 摸 v5+v4(2+3 低值区)。修前错位形态:top=[v1,v2,v5,v4]/bottom=[v3],
+    // 判定吃 v1、self 摸 v2+v5(净损 2.0,违反恒不劣于 v2)
+    expect(r.topIds).toEqual(['v1', 'v2', 'v3', 'v5', 'v4']);
+    expect(r.bottomIds).toEqual([]);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红n own 双判定部分命中(乐不未命中+兵粮命中)——牺牲占位保住后位保命牌不被前位判定吃', () => {
+    const viewed = [
+      view('v1', '桃', 'spade', 6), // (5) 牺牲牌(乐不未命中,池无红桃)
+      view('v2', '桃', 'spade', 7), // (5) self 摸1
+      view('v3', '无懈可击', 'diamond', 3, 'trick'), // (4) self 摸2
+      view('v4', '八卦阵', 'club', 4, 'equip'), // (3) 唯一♣=兵粮解
+      view('v5', '杀', 'spade', 8), // (2) enemy 摸
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [{ name: '乐不思蜀' }, { name: '兵粮寸断' }], // 结算序:乐不先判
+      next: { judgeCards: [], relation: 'enemy' },
+    });
+    // 消费序:乐不吃 v1(牺牲)→兵粮吃 v4(♣,解)→self 摸 v2+v3(9>v2 的 7:♣ 花在兵粮轴)
+    // →enemy 摸 v5(2)+自然堆。修前错位形态:top=[v4,v1,v2,v5]/bottom=[v3]——
+    // 乐不判定吃掉兵粮解♣,兵粮翻转 self 槽首牌(♠)必中→摸牌跳过→enemy 吃 v2(桃5)=资敌
+    expect(r.topIds).toEqual(['v1', 'v4', 'v2', 'v3', 'v5']);
+    expect(r.bottomIds).toEqual([]);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+
+  it('红o ally 同红n 输入——槽位对齐不受 relation 轴影响(ally 留顶收尾同序)', () => {
+    const viewed = [
+      view('v1', '桃', 'spade', 6),
+      view('v2', '桃', 'spade', 7),
+      view('v3', '无懈可击', 'diamond', 3, 'trick'),
+      view('v4', '八卦阵', 'club', 4, 'equip'),
+      view('v5', '杀', 'spade', 8),
+    ];
+    const r = decideGuanxingRearrange({
+      viewed,
+      judgeCards: [{ name: '乐不思蜀' }, { name: '兵粮寸断' }],
+      next: { judgeCards: [], relation: 'ally' },
+    });
+    // ally 轴:L4 摸牌槽降序取余+残余留顶,槽位对齐(L1 占位)与 relation 正交;
+    // 修前错位形态:top=[v4,v1,v2,v5,v3]——♣ 被乐不吃、兵粮吃 self 槽首牌
+    expect(r.topIds).toEqual(['v1', 'v4', 'v2', 'v3', 'v5']);
+    expect(r.bottomIds).toEqual([]);
+    expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
+  });
+});
+
+// ===== F048 修单(管家终审退回 P2):spy 清场期 filterEnemies 数组序恢复 =====
+// 旧实现 [...rebelsAlive, ...loyalistsAlive] 反贼在前;F048 委托重构改为座次序——
+// 集合等价但顺序敏感消费点(借刀 armedEnemies 迭代/铁索 slice(0,2)/findWeakest 等
+// sort 稳定 tie-break)行为漂移,违反 AC-3「零行为漂移」字面。修法:恢复反贼优先。
+describe('F048 修单 P2:spy 清场期 filterEnemies 数组序=反贼在前', () => {
+  it('铁索 slice(0,2) 顺序敏感消费点——killValue 全同分时稳定排序暴露 filterEnemies 原序', () => {
+    const players: PlayerConfig[] = [
+      { id: 'p0', name: 'spy', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p1', name: 'loyalist', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: 'rebel1', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: 'rebel2', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: 'lord', heroId: 'guanyu', faction: 'shu' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' });
+    const engine = new AIDecisionEngine(game);
+    const spy = game.getPlayer('p0')!;
+    spy.identity = 'spy';
+    game.getPlayer('p1')!.identity = 'loyalist'; // 座次故意让忠臣在反贼之前(座次序≠旧返回序)
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.getPlayer('p3')!.identity = 'rebel';
+    game.getPlayer('p4')!.identity = 'lord';
+    // killValue 全同分(hp=maxHp=4,hand=[]→0)→排序稳定保留 filterEnemies 原序→slice(0,2)
+    const targets = engine.decideIronChainTargets(spy);
+    // 旧实现镜像:反贼优先 [p2,p3],忠臣 p1 垫后
+    // (委托座次序漂移形态:[p1,p2]——忠臣被铁索横置,反贼漏挂)
+    expect(targets.map((t) => t.id)).toEqual(['p2', 'p3']);
   });
 });

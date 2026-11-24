@@ -3,7 +3,7 @@ import type { Player, Card } from '../core/types.js';
 import type { CardEffectResolver } from '../effects/CardEffectResolver.js';
 import { getHeroById } from '../heroes/standardHeroes.js';
 import { findSkillOwner, checkActorAxisGate, ONCE_PER_TURN_KEY } from '../skills/SkillResolver.js';
-import { isEnemyOf } from './relation.js';
+import { isEnemyOf, isSpyClearingPhase } from './relation.js';
 
 export interface AIAction {
   type: 'playCard' | 'endPhase' | 'discard' | 'useSkill';
@@ -684,8 +684,19 @@ export class AIDecisionEngine {
 
   private filterEnemies(player: Player, others: Player[]): Player[] {
     // F048:敌我判定单源委托 ai/relation.isEnemyOf(观星 v3 同源,防双轴镜像漂移);
-    // 语义逐分支同构(清场期/终局期/主公已死),既有 AI 行为测试守卫零漂移
-    return others.filter((o) => isEnemyOf(player, o, others));
+    // 语义逐分支同构(清场期/终局期/主公已死),既有 AI 行为测试守卫零漂移。
+    // F048 修单(P2,管家终审):spy 清场期恢复旧实现「反贼在前」数组序
+    // ([...rebelsAlive, ...loyalistsAlive] 镜像)——集合语义单源在 isEnemyOf,
+    // 顺序语义也是行为面:借刀 armedEnemies 迭代/铁索 slice(0,2)/findWeakest 等
+    // sort 稳定 tie-break 消费点顺序敏感,座次序漂移=AC-3「零行为漂移」违例。
+    const enemies = others.filter((o) => isEnemyOf(player, o, others));
+    if (player.identity === 'spy' && isSpyClearingPhase(player, others)) {
+      return [
+        ...enemies.filter((e) => e.identity === 'rebel'),
+        ...enemies.filter((e) => e.identity === 'loyalist'),
+      ];
+    }
+    return enemies;
   }
 
   private cardValue(card: Card): number {

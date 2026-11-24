@@ -57,6 +57,11 @@ export function decideGuanxingRearrange(input: GuanxingStrategyInput): GuanxingR
 
   // L1 own 判定保命(按判定区结算序):每张延时锦囊从池中找安全度最高的牌垫顶。
   //    判定牌可为任意牌——必要时牺牲本方延时锦囊(如闪电♥解乐不思蜀)是正期望交换。
+  //    F048 修单(P1,管家终审):未命中判定槽同样占位——判定结算必吃顶牌(Game 判定→
+  //    摸牌序),不占位会让后续槽位整体前移(self 摸牌被判定吃、next 喂牌错位)。
+  //    牺牲牌口径=池最高值(严格>保查看序稳定)=v2 盲降序判定吃首张同语义,未命中
+  //    场景对 v2 逐位持平(恒不劣于 v2 底线);最低值口径需重算 next 喂牌暴露面且
+  //    net 效果 input-dependent(见 spec §八修单段留痕)。
   for (const judgeCard of judgeCards) {
     let bestIdx = -1;
     let bestSafety = 0;
@@ -70,6 +75,9 @@ export function decideGuanxingRearrange(input: GuanxingStrategyInput): GuanxingR
     if (bestIdx !== -1) {
       topIds.push(pool[bestIdx].id);
       pool.splice(bestIdx, 1);
+    } else {
+      const sacr = pickHighestValue(pool);
+      if (sacr) topIds.push(sacr.id);
     }
   }
 
@@ -79,7 +87,10 @@ export function decideGuanxingRearrange(input: GuanxingStrategyInput): GuanxingR
   const bottomIds: string[] = [];
 
   // F048 own skipDraw 精确建模(OQ-3):own 含兵粮且被查看牌全无 ♣ → 兵粮必中 → 摸牌 2→0。
-  // 用 viewed 全集判定(L1 若取走 ♣ = 兵粮被解,draws 恒 2,与 viewedHasClub=true 一致)。
+  // 用 viewed 全集判定。已知边界(观察项,管家终审留痕):「viewedHasClub=true ⇒ 兵粮被解」
+  // 在多延时技下不严谨——own 判定区闪电在兵粮前、无红桃、恰一张 ♣ 时,♣ 会被闪电槽 L1
+  // 取走(非♠=安全),兵粮实际必中(摸牌 0)但本模型 draws=2 高估自摸 2 张,顶组多排 2 张
+  // 给 next 轴。概率低(需同回合双延时+特定花色组合),下批跨判定技建模,不阻断。
   const hasOwnBingliang = judgeCards.some((c) => c.name === '兵粮寸断');
   const viewedHasClub = viewed.some((c) => c.suit === 'club');
   const draws = hasOwnBingliang && !viewedHasClub ? 0 : 2;
@@ -193,6 +204,17 @@ function pickLowestValue(pool: PromptCardView[]): PromptCardView | null {
   let idx = 0;
   for (let i = 1; i < pool.length; i++) {
     if (cardValue(pool[i]) < cardValue(pool[idx])) idx = i;
+  }
+  return pool.splice(idx, 1)[0];
+}
+
+/** F048 修单(P1):最高值哨兵(严格 > 保查看序稳定),选中即从 pool splice 移除;空池返回 null。
+ * L1 未命中判定槽占位用——口径=池最高值,与 v2 盲降序「判定吃首张」同语义(未命中场景对 v2 持平) */
+function pickHighestValue(pool: PromptCardView[]): PromptCardView | null {
+  if (pool.length === 0) return null;
+  let idx = 0;
+  for (let i = 1; i < pool.length; i++) {
+    if (cardValue(pool[i]) > cardValue(pool[idx])) idx = i;
   }
   return pool.splice(idx, 1)[0];
 }
