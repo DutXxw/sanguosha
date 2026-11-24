@@ -22,6 +22,10 @@ import {
  * ④零/负 remainingMs 防御(管家红相补钉③)——零值态而非 NaN 样式。
  */
 
+/** 公共输入常量(倒数数学与零/负防御两组共用) */
+const R = 30000;
+const T0 = 1_000_000;
+
 describe('F045:countdownBarSite 窗型→bar 所有者单源矩阵(联合 10 型逐一钉)', () => {
   const stripTypes = [
     'playCard',
@@ -80,9 +84,6 @@ describe('F045:B4 gate 契约(管家钉②)——remainingMs 缺席=不可执法
 });
 
 describe('F045:computeCountdown 倒数数学(本地接收锚定,偏移免疫)', () => {
-  const R = 30000;
-  const T0 = 1_000_000;
-
   it('正常倒数:now 递进 → leftMs 递减、fraction 同比、leftSec ceil', () => {
     const s0 = computeCountdown({ remainingMs: R, receivedAtMs: T0, nowMs: T0 });
     const s5 = computeCountdown({ remainingMs: R, receivedAtMs: T0, nowMs: T0 + 5000 });

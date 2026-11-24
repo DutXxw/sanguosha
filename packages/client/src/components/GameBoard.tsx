@@ -4,6 +4,9 @@ import { useGameStore, PlayerState, maskOpponentHand } from '../gameStore';
 import { GamePrompt } from '../socketClient';
 import { resolveSeatSlots, RingSlot } from '../seatLayout';
 import { DamageAnimInstruction } from '../damageAnimation';
+import { countdownBarSite } from '../countdown';
+import { usePromptCountdown } from '../hooks/usePromptCountdown';
+import { CountdownBar } from './CountdownBar';
 
 interface GameBoardProps {
   onCardClick?: (cardId: string) => void;
@@ -64,6 +67,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   );
 
   const currentPrompt: GamePrompt | null = promptQueue[0] || null;
+  // F045:队首窗倒计时(薄壳捕获接收时刻+interval,数学单源 computeCountdown;
+  // B4 gate=remainingMs 缺席恒 null)
+  const countdown = usePromptCountdown(currentPrompt);
   const needsTarget = currentPrompt?.type === 'chooseTarget' ||
     (currentPrompt?.minTargets && currentPrompt.minTargets > 0);
   // F001 #9:观星窗由 GuanxingPanel 专用渲染(App 层挂载),此处隐藏默认 prompt 条避免重复
@@ -99,6 +105,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               <span> | 需要选择 {currentPrompt.minTargets}-{currentPrompt.maxTargets} 个目标</span>
             )}
           </div>
+          {/* F045 strip 位 bar(B2 矩阵:仅本站点所有者窗型渲染,双条结构性不可表达) */}
+          {countdownBarSite(currentPrompt) === 'strip' && countdown && (
+            <CountdownBar leftMs={countdown.leftMs} totalMs={currentPrompt.remainingMs ?? 0} />
+          )}
           {(needsTarget || selectedPlayerIds.length > 0) && (
             <div className="sg-prompt__meta-hint">
               {selectedPlayerIds.length > 0 ? `已选目标: ${selectedPlayerIds.join(', ')}` : '点击玩家头像选择目标'}

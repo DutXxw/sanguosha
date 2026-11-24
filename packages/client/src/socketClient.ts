@@ -50,6 +50,12 @@ export interface GamePrompt {
   minCards?: number;
   maxCards?: number;
   timeout?: number;
+  /**
+   * F045:server provider 注入的剩余毫秒(B1 相对量,双镜像 N3:本类型系手抄副本,
+   * shared 侧新增字段须两处同步)。字段在场性=可执法窗标记(B4 gate),缺席=无 bar,
+   * client 不做时长模式猜测。
+   */
+  remainingMs?: number;
   /** F001 #9 观星:viewTopRearrange 专用——本次观看张数 X */
   count?: number;
   /** F001 #9 观星:被查看牌面(UI 渲染用),最顶在前 */

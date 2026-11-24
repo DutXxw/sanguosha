@@ -135,6 +135,51 @@
   margin-left: var(--sg-space-2);
 }
 
+/* ── F045 限时操作倒计时进度条(bar 随窗挂点,三挂点单源矩阵 countdownBarSite;
+      颜色全走 tokens,OQ-3 视觉参数 v1 常量预留 operator 目验调) ── */
+.sg-countdown {
+  display: flex;
+  align-items: center;
+  gap: var(--sg-space-2);
+  margin-top: var(--sg-space-2);
+}
+
+.sg-countdown__track {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--sg-radius-sm);
+  background: var(--sg-gray-2);
+  overflow: hidden;
+}
+
+.sg-countdown__fill {
+  height: 100%;
+  border-radius: var(--sg-radius-sm);
+  background: var(--sg-color-info);
+  transition: width 0.5s linear;
+}
+
+.sg-countdown__sec {
+  font-size: 12px;
+  color: var(--sg-gray-3);
+  min-width: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-countdown--urgent .sg-countdown__fill {
+  background: var(--sg-color-danger);
+}
+
+.sg-countdown--urgent .sg-countdown__sec {
+  color: var(--sg-color-danger);
+  font-weight: 600;
+}
+
+.sg-countdown--zero .sg-countdown__sec {
+  color: var(--sg-color-danger);
+}
+
 /* ── 座位(PlayerSeat) ─────────────────────────────────── */
 .sg-seat {
   border: 1px solid var(--sg-gray-2);

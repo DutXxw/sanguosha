@@ -75,6 +75,15 @@ export interface GamePrompt {
   minCards?: number;
   maxCards?: number;
   timeout?: number;
+  /**
+   * F045 限时操作倒计时进度条:SocketResponseProvider wire 副本注入(emit 时剩余
+   * 毫秒 ≡ (timeout ?? 30)*1000,B1 定案=相对量——client 锚定本地接收时刻,时钟
+   * 偏移在数学上不可表达,弃绝对 epoch)。字段在场性兼作可执法性标记(B4):
+   * provider 驱动窗(可执法)才有注入,裸 emit 窗(离线弃牌提示等假生命周期)
+   * 永不带它——client 缺字段=无 bar,不做时长模式猜测。只增广 wire 副本,
+   * pending.prompt 原对象零触碰(进程内 AI 应答与引擎校验不感知)。
+   */
+  remainingMs?: number;
   /** F001 #9 观星:viewTopRearrange 专用——本次观看张数 X(引擎按存活数 cap 5 + 牌堆余量收缩后的定值) */
   count?: number;
   /** F001 #9 观星:被查看牌面(UI 渲染用),最顶在前(队首=最先被判定/摸牌吃) */

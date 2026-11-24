@@ -428,11 +428,13 @@ describe('SocketResponseProvider', () => {
       mockGame,
     );
 
+    // F045:wire 副本增广 remainingMs(additive)——旧「emit 原对象」契约钉随扩展退役换新钉
     expect(emitSpy).toHaveBeenCalledWith('player_0', {
       type: 'respondCard',
       message: 'Test prompt',
       cardFilter: { types: ['dodge'] },
       timeout: 30,
+      remainingMs: 30000,
     });
 
     provider.handleResponse('player_0', { type: 'pass' });

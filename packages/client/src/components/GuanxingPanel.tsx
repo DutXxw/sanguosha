@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import type { GamePrompt } from '../socketClient';
+import { countdownBarSite } from '../countdown';
+import { usePromptCountdown } from '../hooks/usePromptCountdown';
+import { CountdownBar } from './CountdownBar';
 
 /**
  * F001 #9 观星(viewTopRearrange)交互面板。
@@ -56,6 +59,8 @@ export const GuanxingPanel: React.FC<GuanxingPanelProps> = ({ prompt, onSubmit, 
   const [topOrder, setTopOrder] = useState<string[]>([]);
   // F037:底组由"派生原序"升级为"独立序状态"(回底组落末尾,◀▶ 对称可调)
   const [bottomOrder, setBottomOrder] = useState<string[]>(() => cards.map((c) => c.id));
+  // F045 guanxing 位 bar(规则 of hooks:须在早退前调用;B4 gate 缺 remainingMs 恒 null)
+  const countdown = usePromptCountdown(prompt);
 
   if (cards.length === 0) return null;
 
@@ -136,6 +141,10 @@ export const GuanxingPanel: React.FC<GuanxingPanelProps> = ({ prompt, onSubmit, 
       <div className="sg-panel__hint">
         点击牌在 顶部/底部 间切换;◀▶ 组内调序(顶组先被判定/摸到);绿框=放回牌堆顶。
       </div>
+      {/* F045 guanxing 位 bar(B2 矩阵单源:仅本站点所有者窗型渲染) */}
+      {countdownBarSite(prompt) === 'guanxing' && countdown && (
+        <CountdownBar leftMs={countdown.leftMs} totalMs={prompt.remainingMs ?? 0} />
+      )}
       <div className="sg-panel__row sg-panel__row--gap-md">
         {cards.map((c) => renderCard(c.id))}
       </div>

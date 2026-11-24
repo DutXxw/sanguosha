@@ -1,6 +1,9 @@
 import React from 'react';
 import type { GamePrompt } from '../socketClient';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
+import { countdownBarSite } from '../countdown';
+import { usePromptCountdown } from '../hooks/usePromptCountdown';
+import { CountdownBar } from './CountdownBar';
 
 /**
  * operator 6连 选牌窗:
@@ -28,6 +31,8 @@ const isRedSuit = (suit: string) => suit === 'heart' || suit === 'diamond';
 
 export const ChooseCardPanel: React.FC<ChooseCardPanelProps> = ({ prompt, onChoose }) => {
   const cards = prompt.cards ?? [];
+  // F045 choose-card 位 bar(规则 of hooks:须在早退前调用;B4 gate 缺 remainingMs 恒 null)
+  const countdown = usePromptCountdown(prompt);
   // P1(review 7d49f7e): 空 visible + allowHandPick(目标只有手牌,前期主路径)不可整体早退——
   // 早退会把"随机手牌"按钮一起吞掉 → 用户无 UI 可点 → 恒 30s 超时引擎随机兜底。
   // 仅"空且无哨兵选项"(无任何可应答动作)才不渲染。
@@ -44,6 +49,10 @@ export const ChooseCardPanel: React.FC<ChooseCardPanelProps> = ({ prompt, onChoo
       <div className="sg-panel__hint">
         {prompt.message}
       </div>
+      {/* F045 choose-card 位 bar(B2 矩阵单源:仅本站点所有者窗型渲染) */}
+      {countdownBarSite(prompt) === 'choose-card' && countdown && (
+        <CountdownBar leftMs={countdown.leftMs} totalMs={prompt.remainingMs ?? 0} />
+      )}
       <div className={`sg-panel__row${isZone && prompt.allowHandPick ? ' sg-panel__row--gap-sm' : ''}`}>
         {cards.map((card) => (
           <div

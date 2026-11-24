@@ -43,7 +43,11 @@ export class SocketResponseProvider implements ResponseProvider {
         timeout: timeoutHandle,
       });
 
-      this.emitPrompt(player.id, prompt);
+      // F045:wire 副本注入 remainingMs(B1 定案相对量,与上方 timeoutMs 同 tick
+      // 同源,精确相等)。字段在场性=「server 真在为此窗计时」的一手声明(B4 gate):
+      // 裸 emit 窗不经本单点、永不带此字段,client 缺字段=无 bar。只增广 wire 副本,
+      // pending.prompt 保持原对象(进程内 AI 应答与引擎校验零触碰)。
+      this.emitPrompt(player.id, { ...prompt, remainingMs: timeoutMs });
     });
   }
 
