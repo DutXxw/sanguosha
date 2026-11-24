@@ -3,6 +3,7 @@ import type { Player, Card } from '../core/types.js';
 import type { CardEffectResolver } from '../effects/CardEffectResolver.js';
 import { getHeroById } from '../heroes/standardHeroes.js';
 import { findSkillOwner, checkActorAxisGate, ONCE_PER_TURN_KEY } from '../skills/SkillResolver.js';
+import { isEnemyOf } from './relation.js';
 
 export interface AIAction {
   type: 'playCard' | 'endPhase' | 'discard' | 'useSkill';
@@ -682,30 +683,9 @@ export class AIDecisionEngine {
   }
 
   private filterEnemies(player: Player, others: Player[]): Player[] {
-    const myIdentity = player.identity;
-    if (myIdentity === 'lord' || myIdentity === 'loyalist') {
-      return others.filter((p) => p.identity === 'rebel' || p.identity === 'spy');
-    }
-    if (myIdentity === 'rebel') {
-      return others.filter((p) => p.identity === 'lord' || p.identity === 'loyalist');
-    }
-    if (myIdentity === 'spy') {
-      // 内奸策略：先帮主公杀反贼和忠臣，最后再单挑主公
-      const lordAlive = others.some((p) => p.identity === 'lord');
-      const rebelsAlive = others.filter((p) => p.identity === 'rebel');
-      const loyalistsAlive = others.filter((p) => p.identity === 'loyalist');
-
-      if (lordAlive && (rebelsAlive.length > 0 || loyalistsAlive.length > 0)) {
-        // 还有反贼/忠臣活着时，先打他们（帮主公清理战场）
-        return [...rebelsAlive, ...loyalistsAlive];
-      }
-      // 反贼和忠臣都死了，开始单挑主公
-      if (lordAlive) {
-        return others.filter((p) => p.identity === 'lord');
-      }
-      return others;
-    }
-    return others;
+    // F048:敌我判定单源委托 ai/relation.isEnemyOf(观星 v3 同源,防双轴镜像漂移);
+    // 语义逐分支同构(清场期/终局期/主公已死),既有 AI 行为测试守卫零漂移
+    return others.filter((o) => isEnemyOf(player, o, others));
   }
 
   private cardValue(card: Card): number {

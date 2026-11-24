@@ -1049,12 +1049,12 @@ describe('F048 观星 AI v3 阵营感知留顶', () => {
     expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
   });
 
-  it('红h enemy 下家闪电——♠2-9 垫其判定位(喂雷3伤),残余沉底', () => {
+  it('红h enemy 下家闪电——♠2-9 垫其判定位(喂雷3伤),自槽先取高价值♠后余♠喂雷', () => {
     const viewed = [
-      view('v1', '桃', 'spade', 5), // 唯一 ♠2-9,高价值也强制喂雷
-      view('v2', '杀', 'heart', 6),
-      view('v3', '闪', 'club', 4),
-      view('v4', '八卦阵', 'heart', 2, 'equip'),
+      view('v1', '桃', 'spade', 5), // ♠2-9 高价值,被 self 槽先取
+      view('v2', '桃', 'diamond', 3),
+      view('v3', '杀', 'spade', 6), // 唯一余留 ♠2-9,最低值命中约束→喂雷
+      view('v4', '闪', 'heart', 3),
       view('v5', '无懈可击', 'club', 3, 'trick'),
     ];
     const r = decideGuanxingRearrange({
@@ -1062,9 +1062,11 @@ describe('F048 观星 AI v3 阵营感知留顶', () => {
       judgeCards: [],
       next: { judgeCards: [{ name: '闪电' }], relation: 'enemy' },
     });
-    // self 槽 [v1(5),v5(4)];敌判定位=v1(♠5 喂雷);敌摸牌槽升序 [v2(2),v3(2)];v4(3) 沉底
-    expect(r.topIds).toEqual(['v1', 'v5', 'v2', 'v3']);
-    expect(r.bottomIds).toEqual(['v4']);
+    // self 槽 [v1(5),v2(5)];敌判定位=v3(♠6 喂雷3伤,满足约束中最低值);
+    // 敌摸牌槽升序 [v4(2),v5(4)];残余零
+    // (v2 行为降序 [v1,v2,v5,v3,v4]——位2 喂无懈♣给敌摸牌而非喂雷)
+    expect(r.topIds).toEqual(['v1', 'v2', 'v3', 'v4', 'v5']);
+    expect(r.bottomIds).toEqual([]);
     expect([...r.topIds, ...r.bottomIds].sort()).toEqual(viewed.map((c) => c.id).sort());
   });
 
@@ -1127,7 +1129,7 @@ describe('F048 观星 AI v3 阵营感知留顶', () => {
       view('v1', '桃', 'heart', 2),
       view('v2', '杀', 'spade', 7),
       view('v3', '闪', 'heart', 3),
-      view('v4', '无懈可击', 'club', 3, 'trick'),
+      view('v4', '无懈可击', 'heart', 3, 'trick'),
       view('v5', '桃', 'diamond', 3),
     ];
     const r = decideGuanxingRearrange({

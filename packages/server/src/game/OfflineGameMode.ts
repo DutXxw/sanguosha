@@ -2,7 +2,8 @@ import { Game } from '@sanguosha/engine';
 import type { PlayerConfig, Player } from '@sanguosha/engine';
 import { AutoResponseProvider, playerOwnsSkill, findSkillOwner, checkActorAxisGate } from '@sanguosha/engine';
 import { HeroRegistry } from '@sanguosha/engine';
-import { decideGuanxingRearrange } from '@sanguosha/engine';
+import { decideGuanxingRearrange, isEnemyOf } from '@sanguosha/engine';
+import type { GuanxingNextContext } from '@sanguosha/engine';
 import type { HeroDefinition } from '@sanguosha/shared';
 import type { GameAction, GamePrompt, RoomConfig } from '@sanguosha/shared';
 import { SocketResponseProvider } from '../SocketResponseProvider.js';
@@ -11,17 +12,49 @@ import { attachGameLogRecorder } from './GameLogRecorder.js';
 import { getLineupPool, validateLineup, synthLineup, pickAILineup } from './lineup.js';
 
 /**
- * F004 观星 AI v2:AI 观星窗响应决策(可测薄接线)。
- * 观星 prompt → 引擎智能留顶策略划分(判定保命优先,好牌留顶喂自己摸牌,延时锦囊沉底);
+ * F004 观星 AI v2 + F048 v3:AI 观星窗响应决策(可测薄接线)。
+ * 观星 prompt → 引擎智能留顶策略划分(判定保命优先,好牌留顶喂自己摸牌,延时锦囊沉底;
+ * F048:game/mode 上下文注入 → next 轴生效——enemy 摸牌槽升序+残余沉底反资敌,
+ * enemy 判定喂牌(乐不非红桃/闪电♠2-9/兵粮非♣),ally 保命喂牌);
  * 其余 prompt → null(回落 AutoResponseProvider 既有通道,杀/闪/桃响应行为不变)。
+ * 无 game/mode 调用保持 v2 形状(向后兼容)。
  * 划分合法性由引擎权威校验(V2-A provider 不可信原则),策略输出非法也只是零副作用回落。
  */
 export function aiGuanxingResponse(
   prompt: GamePrompt,
-  aiPlayer: Player
+  aiPlayer: Player,
+  game?: Game,
+  mode?: OfflineGameMode['mode']
 ): { topIds: string[]; bottomIds: string[] } | null {
   if (prompt.type !== 'viewTopRearrange') return null;
-  return decideGuanxingRearrange({ viewed: prompt.cards ?? [], judgeCards: aiPlayer.judgeCards });
+  const next = game && mode ? resolveGuanxingNextContext(game, aiPlayer, mode) : undefined;
+  return decideGuanxingRearrange({ viewed: prompt.cards ?? [], judgeCards: aiPlayer.judgeCards, next });
+}
+
+/**
+ * F048:下家轴解析(座序下一存活玩家 + 相对阵营)。
+ * 1v1/kof 双人零和局下家恒对手;identity-5/8 关系单源 isEnemyOf
+ * (与 AIDecisionEngine.filterEnemies 委托同源,零镜像漂移)。
+ */
+function resolveGuanxingNextContext(
+  game: Game,
+  self: Player,
+  mode: OfflineGameMode['mode']
+): GuanxingNextContext | undefined {
+  const alive = game.getAlivePlayers();
+  if (alive.length < 2) return undefined;
+  const idx = alive.findIndex((p) => p.id === self.id);
+  if (idx === -1) return undefined;
+  const nextPlayer = alive[(idx + 1) % alive.length];
+  if (!nextPlayer || nextPlayer.id === self.id) return undefined;
+  let relation: 'enemy' | 'ally';
+  if (mode === '1v1' || mode === 'kof') {
+    relation = 'enemy'; // 双人零和局,下家恒对手(不读 identity)
+  } else {
+    const aliveOthers = alive.filter((p) => p.id !== self.id);
+    relation = isEnemyOf(self, nextPlayer, aliveOthers) ? 'enemy' : 'ally';
+  }
+  return { judgeCards: nextPlayer.judgeCards, relation };
 }
 
 interface OfflineGameConfig {
@@ -139,8 +172,8 @@ export class OfflineGameMode {
         const aiPlayer = this.game.getPlayer(playerId);
         if (aiPlayer) {
           setTimeout(async () => {
-            // F004 观星 AI v2:观星窗走智能留顶策略,其余 prompt 走既有 autoProvider 通道
-            const rearrange = aiGuanxingResponse(prompt, aiPlayer);
+            // F004 观星 AI v2 + F048 v3:观星窗走智能留顶策略(含阵营轴),其余 prompt 走既有 autoProvider 通道
+            const rearrange = aiGuanxingResponse(prompt, aiPlayer, this.game, this.mode);
             if (rearrange) {
               this.responseProvider.handleResponse(playerId, {
                 type: 'playCard',
