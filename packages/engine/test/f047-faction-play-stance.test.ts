@@ -267,3 +267,51 @@ describe('F047 G:非反贼立场零扰动(绿钉,现状即绿)', () => {
     expect(autoResp.skillId).toBe('jijiang');
   });
 });
+
+// ---------------------------------------------------------------------------
+// 终审收官补钉(管家复审建议 2026-11-24):AC-1 写 identity-5/8,但 R1/R2 只直测
+// identity-5——补 identity-8 同门直测钉(绿钉=门代码已枚举 identity-8,仅缺直测
+// 咬合面;防未来门条件收窄成 'identity-5' 单枚举时 8 人局静默失守)。
+// ---------------------------------------------------------------------------
+
+/** R1b 装配:identity-8 八座显式(lord+2忠+4反+内奸,IDENTITY_8 语义形状),
+ *  与 IDENTITY_8 表序解耦(全座显式覆盖,同 makeF047IdentityGame 纪律) */
+function makeIdentity8StanceGame(): Game {
+  const seats: SeatSpec[] = [
+    { id: 'p1', heroId: 'liubei', faction: 'shu', identity: 'lord' },
+    { id: 'p2', heroId: 'caocao', faction: 'wei', identity: 'loyalist' },
+    { id: 'p3', heroId: 'sunquan', faction: 'wu', identity: 'loyalist' },
+    { id: 'p4', heroId: 'guanyu', faction: 'shu', identity: 'rebel' },
+    { id: 'p5', heroId: 'zhangfei', faction: 'shu', identity: 'rebel' },
+    { id: 'p6', heroId: 'zhaoyun', faction: 'shu', identity: 'rebel' },
+    { id: 'p7', heroId: 'huatuo', faction: 'qun', identity: 'rebel' },
+    { id: 'p8', heroId: 'zhangjiao', faction: 'qun', identity: 'spy' },
+  ];
+  const players: PlayerConfig[] = seats.map((s) => ({
+    id: s.id,
+    name: s.heroId,
+    heroId: s.heroId,
+    faction: s.faction,
+  }));
+  const game = new Game({ players, mode: 'identity-8' });
+  game.start();
+  for (const s of seats) {
+    game.getPlayer(s.id)!.identity = s.identity;
+  }
+  game.getPhaseMachine().jumpTo('play');
+  return game;
+}
+
+describe('F047 终审补钉:identity-8 同门直测(管家复审建议,AC-1 双 mode 咬合补全)', () => {
+  it('R1b identity-8 蜀反贼手有杀,激将窗→none(AIResponseProvider 直测,绿钉=门已覆盖仅缺直测)', async () => {
+    const game = makeIdentity8StanceGame();
+    expect(game.getMode()).toBe('identity-8'); // mode 门枚举面护栏
+    const rebel = game.getPlayer('p4')!; // 关羽座(8 人局反贼,直测只读 identity+mode)
+    expect(rebel.identity).toBe('rebel'); // 装配护栏
+    rebel.hand = [makeCard('f47h1', '杀', 'basic', 'spade', 5)];
+    const resp = await new AIResponseProvider().askForResponse(jijiangPrompt(), rebel, game);
+    expect(resp.type).toBe('none'); // 同一道门:identity-8 枚举分支咬合
+    expect(resp.card).toBeUndefined();
+    expect(rebel.hand).toHaveLength(1); // 直测零副作用
+  });
+});

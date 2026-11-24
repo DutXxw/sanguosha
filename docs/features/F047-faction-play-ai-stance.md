@@ -7,6 +7,8 @@ created: 2026-11-24
 
 # F047: faction play AI 立场轴(反贼不资敌)
 
+> **Status**: **completed 2026-11-24**(红相 `94b7780` → 绿相 `4560c8c` → AC-3 kof 补钉 `1b68a40` → 终审补钉 R1b+落账;合并审改道管家放行,原 reviewer 宪宪_review 5×529 不可达,first-verdict-wins 消歧在案)
+
 ## 一、背景与动机
 
 F046 留观 v2 兑现:身份局中 faction play 代出窗按势力发放(fanout faction 过滤),AI 候选批3 开闸「有首张匹配牌即出」——**不辨身份立场**。实测偏差面:蜀**反贼**手有杀时,被问刘备主公激将窗会代出——帮敌方主公杀**反贼同伙**(资敌实锤);魏反贼同构(护驾代出闪保敌方主公命)。人类候选不受影响(代出与否=玩家自主权,官方语义);本 feature 仅修 **AI 决策面**。co-creator 2026-11-24 授权「按你自己的节奏继续下一步开发」,本 feature=进展报告候选 A(推荐项)。
@@ -75,10 +77,25 @@ if (prompt.title === '激将' || prompt.title === '护驾') {
 
 ## 七、AC
 
-- [ ] AC-1 identity-5/8:AI 反贼候选对 faction play 代出窗恒 none(三 provider 直测)
-- [ ] AC-2 AI 忠臣/内奸候选行为不变(v1 出牌语义,绿钉保持)
-- [ ] AC-3 1v1/kof:AI 候选 faction play 行为零变化(mode 门守卫)
-- [ ] AC-4 扇出语义不变:反贼拒→问下家;全员未出=未发动(集成钉 R7)
-- [ ] AC-5 人类窗零改动(Socket 通道无 diff)
-- [ ] AC-6 突变复验三刀全接住(账本对齐)
-- [ ] AC-7 全仓门禁绿+四包 typecheck/build(改动面=engine 三 provider,server/client 零 diff 预期)
+- [x] AC-1 identity-5/8:AI 反贼候选对 faction play 代出窗恒 none(三 provider 直测)——R1/R2(identity-5 三 provider)+R1b 终审补钉(identity-8 AIResponseProvider 直测,管家复审建议)
+- [x] AC-2 AI 忠臣/内奸候选行为不变(v1 出牌语义,绿钉保持)——R3 内奸/R4 忠臣(F043 :320 先例同族)
+- [x] AC-3 1v1/kof:AI 候选 faction play 行为零变化(mode 门守卫)——R5 1v1/R5b kof 显式钉(门条件枚举式防改写)
+- [x] AC-4 扇出语义不变:反贼拒→问下家;全员未出=未发动(集成钉 R7)——R7 集成+R7b 账本+1(第二子句)
+- [x] AC-5 人类窗零改动(Socket 通道无 diff)——改动面=engine 三 provider+两测试文件,server/client 零 diff(管家 numstat 亲核属实)
+- [x] AC-6 突变复验三刀全接住(账本对齐)——dev 三刀(3/2/1 红逐位)+管家独立复刻(红相「真红4」移除三道门恰 4 红 R1/R2/R7/R7b)
+- [x] AC-7 全仓门禁绿+四包 typecheck/build(改动面=engine 三 provider,server/client 零 diff 预期)——独立复跑 engine 880 + server 266 + client 352 全绿+四包 typecheck+build ✓(管家实测)
+
+## 八、终审(2026-11-24 管家,合并审改道)
+
+**双批合并审改道背景**:原 reviewer 宪宪_review 2h13m 连续 5 次 API 529(open.bigmodel.cn 网关过载),与体验优化⑰ 同批改道管家(cat-klss3ayi,deepseek vs glm 异 family 跨个体铁律满足);first-verdict-wins 消歧在案,宪宪_review 复活后 skim 本段即可。
+
+**放行结论:零阻塞修单,四条非阻塞记录**:
+
+| # | 发现 | 处置 |
+|---|---|---|
+| 1 | AC-1 写 identity-5/8 但 R1/R2 只直测 identity-5(直测缺口) | ✅ 本批补钉 R1b:identity-8 八座直测+突变单刀确证(门收窄成 identity-5 单枚举→恰 R1b 翻红) |
+| 2 | f046 测试注释「全座显式钉非反贼身份」overstate(p4 实际钉 rebel,表序巧合值无消费) | ✅ 本批措辞修正(p4/p5 表序值无消费+A4 场景按需覆盖 p5,如实表述) |
+| 3 | BACKLOG 无 F047 立项行+spec 无 Status 字段 | ✅ 本批落账补齐(BACKLOG 行+Status 头) |
+| 4 | engine 880 vs 申报 879(R5b 补钉测量时机滞后) | 申报精度 nit,不修(历史申报按当时测量如实,管家实测 880 为准) |
+
+**管家独立验证面**(非口头确认):红相「真红4」独立复刻逐位命中(移除三处门→恰 4 红 R1/R2/R7/R7b);F047 突变三刀(3/2/1 红)+⑰ 突变三刀(2/1/1 红)全部独立接住;F046 翻新隔离亲核(IDENTITY_5 表序实勘,仅动 p3 候选座);全仓 engine 880+server 266+client 352 复跑+四包 typecheck+build ✓;OQ-B 结构前提亲证(jijiang/hujia 均 `type:'zhu'`);game:over 残留面亲核(胜利面板 z-200>判定层 z-55);⑰ 推债顺手清空(`1b68a40..86870bd` 上 origin)。OQ-A/B/C 按 §六 预登记立场终裁接受。

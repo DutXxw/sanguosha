@@ -36,7 +36,9 @@ function makeAiFactionGame(): Game {
   // F047 立场轴落域翻新:identity 自 F047 起是 provider 代出窗可读轴(默认按
   // IDENTITY_5 表序确定性铺座,Game.ts :183-193,p3 座默认=rebel 会正确触发
   // 反贼门)——本文件专钉代出窗开闸轴,立场轴归 f047-faction-play-stance
-  // 专钉文件,全座显式钉非反贼身份与表序解耦(p5 由 A4 按需显式覆盖 rebel)。
+  // 专钉文件,全座显式钉身份与表序解耦——候选座 p2/p3 显式钉 loyalist(开闸轴
+  // 纯净,立场轴归 f047 专钉);p4 钉 rebel/p5 钉 spy 为表序巧合值无测试消费
+  // (A4 场景按需显式覆盖 p5)。措辞修正:管家复审 nit(原「全座非反贼」overstate)。
   const stances: Record<string, 'lord' | 'loyalist' | 'rebel' | 'spy'> = {
     p1: 'lord',
     p2: 'loyalist',
