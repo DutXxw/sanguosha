@@ -231,6 +231,26 @@ describe('F047 G:非反贼立场零扰动(绿钉,现状即绿)', () => {
     expect(resp.card?.id).toBe('f47g3');
   });
 
+  it('R5b kof 零扰动:同装配(候选显式反贼)→v1 出杀(AC-3 kof 子句显式钉,门条件枚举式防改写)', async () => {
+    // 门条件是 identity-5/8 显式枚举,kof 结构性排除;本钉防未来改写成
+    // 「mode !== '1v1'」类否定式时 kof 面被误卷入(kof 与 1v1 同用两方身份表,
+    // Game.ts :186-189 同待遇)
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: 'liubei', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: 'guanyu', heroId: 'guanyu', faction: 'shu' },
+    ];
+    const game = new Game({ players, mode: 'kof' });
+    game.start();
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.getPhaseMachine().jumpTo('play');
+    const p2 = game.getPlayer('p2')!;
+    expect(game.getMode()).toBe('kof');
+    p2.hand = [makeCard('f47g4', '杀', 'basic', 'club', 8)];
+    const resp = await new AIResponseProvider().askForResponse(jijiangPrompt(), p2, game);
+    expect(resp.type).toBe('slash');
+    expect(resp.card?.id).toBe('f47g4');
+  });
+
   it('R6 主公发动窗不受立场门影响:lord confirm→发动(门只驻代出窗分支)', async () => {
     const game = makeStanceGame();
     const p1 = game.getPlayer('p1')!;
