@@ -3,6 +3,7 @@ import {
   JUDGE_ANIM_DURATION_MS,
   emptyJudgeAnimState,
   enqueueJudge,
+  judgeAnimExpiredOnTurnAdvance,
 } from './judgeAnimation';
 
 /**
@@ -77,5 +78,30 @@ describe('F011 批1:judgeAnimation 单槽纯函数', () => {
 
   it('OQ1:驻留时长常量 ~1000ms(翻牌400+结果阅读600,CSS 变量单点可调)', () => {
     expect(JUDGE_ANIM_DURATION_MS).toBe(1000);
+  });
+});
+
+/**
+ * ⑰(operator 点名「判定牌看不到具体的点数和花色,把判定牌展示在页面中间吧」)
+ * 驻留退役判定——F011 OQ1 预留口子(operator 目验后单点调)兑现:目验结论=
+ * 1000ms 瞬闪不可读,升级为中央驻留至回合推进。驻留的解释面是「本回合」判定
+ * 语境(如乐不思蜀未命中→该玩家本回合跳过出牌,驻留牌就是「为什么跳过」的
+ * 可见解释);下一次判定覆盖由单槽入队既有承接,本函数只钉回合推进的清槽时机。
+ */
+describe('⑰:判定牌驻留退役判定(回合推进清槽)', () => {
+  it('同回合相位迁移不清:judge→draw→play 同主语,判定语境覆盖整回合', () => {
+    expect(judgeAnimExpiredOnTurnAdvance('p1', 'p1')).toBe(false);
+  });
+
+  it('回合推进清槽:主语变更=上一回合判定语境过期', () => {
+    expect(judgeAnimExpiredOnTurnAdvance('p1', 'p2')).toBe(true);
+  });
+
+  it('首回合不清:上回合主语 null(开局/复位后)无可清语境', () => {
+    expect(judgeAnimExpiredOnTurnAdvance(null, 'p1')).toBe(false);
+  });
+
+  it('防御面:turnPlayer 缺失(wire 异常)不清不推进', () => {
+    expect(judgeAnimExpiredOnTurnAdvance('p1', undefined)).toBe(false);
   });
 });
