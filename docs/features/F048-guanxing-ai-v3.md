@@ -7,7 +7,7 @@ created: 2026-11-24
 
 # F048: 观星 AI v3 — 阵营感知留顶(反资敌 + 判定喂牌)
 
-> **Status**: **completed·全链闭环**(2026-11-24:当日立项→红绿全链 `b195586`/`79a0edb`/`53fcac6`/`274907e` 送审→管家终审退回修单 P1+P2+观察 1→修单 `58409a4`+落账 `411701f`→复审**终审放行零阻断**(独立验证 engine 899+server 274+client 379 零 diff+四包 typecheck+根 build+突变四刀逐位命中+临时探针 3 枚未覆盖组合全过);收官落账本笔;非阻断观察 2 条:①「逐位持平」措辞已随收官收紧(§八) ②`isSpyClearingPhase` self 参数未使用留下批)
+> **Status**: **completed·全链闭环+在线轴收尾**(2026-11-24 主批当日全链:红绿全链→管家终审退回修单 P1+P2→修单复审**放行零阻断**→收官;2026-11-29 在线轴收尾批:断线 AI 兜底观星接入 v3 划分[§五.1 留痕工作块兑现,`e362f86`,§十];非阻断观察 2 条:①「逐位持平」措辞已收紧(§八) ②`isSpyClearingPhase` self 参数未使用留下批)
 
 ## 一、背景与动机
 
@@ -74,7 +74,7 @@ Input 增 optional 轴:**`next?: { judgeCards: {name}[]; relation: 'enemy'|'ally
 
 ## 五、非目标
 
-1. **在线 AI 观星策略**:三 provider 回落原序维持(独立工作块,协议/prompt 路由面另批)
+1. **在线 AI 观星策略**:~~三 provider 回落原序维持(独立工作块,协议/prompt 路由面另批)~~ → **已兑现**(2026-11-29 收尾批 §十:GameRoom 断线兜底接入 aiGuanxingResponse;在线人类观星窗=SocketResponseProvider 透传完整交互面,本无需策略)
 2. **第三方玩家关系建模**:残区保守沉底(enemy)/v2 留顶(ally),不做三人关系推理
 3. **回合内扰动精确预测**:喂牌定位启发式,边界留痕 §二.8
 4. **人类观星交互**:人类玩家观星窗零改动
@@ -139,3 +139,29 @@ engine **899**(895+4 新钉)+ server **274** + client **379**(零 diff)+ 四包 
 - **临时探针 3 枚**(未覆盖组合,跑完即删、树净):A=L1 未命中×L3 next 喂牌——槽位逐位对齐(own 乐不吃 v1→self 摸 v2+v3→next 乐不吃 v5→next 摸 v6+v4);B=双 own 判定全未命中——逐判定占位、兵粮命中跳摸牌模型一致;C=延时锦囊占位边界——引出观察 1 措辞精化。
 - **非阻断观察 2 条**(知悉级):①「未命中场景与 v2 逐位持平」表述过强——§八已随收官收紧措辞(池最高值为延时锦囊且 normal≤2 时输出形有差但方向不劣于 v2);②`isSpyClearingPhase` 的 `self` 参数当前未使用(tsconfig 未开 noUnusedParameters),接口对称性可接受,留下批。
 - **AC-1~AC-8 全部兑现**(§七已勾选);收官落账=Status→completed+本段+AC 勾选+BACKLOG 行推进。
+
+## 十、在线轴收尾批(2026-11-29,§五.1 留痕工作块兑现)
+
+### 背景与改动面
+
+- **缺口实勘**:在线局断线玩家兜底链(GameRoom.startGame provider 回调)观星窗走 `AutoResponseProvider` 观星 case=`type:'none'`(ResponseManager 显式钉死「AI 不发动观星…留待 v2」)→ GameRoom 映射 pass → 观星不发动原序——在线断线 AI 代打观星技能价值白瞎。
+- **改动**(server 单包,engine/shared/client 零改动):
+  1. GameRoom 兜底闭包先走 `aiGuanxingResponse(prompt, player, game, gameMode)`(与 OfflineGameMode AI 分支逐字同构),有划分回灌 `handleResponse({type:'playCard', topIds, bottomIds})`;无划分(null=非观星窗/无上下文)回落 autoProvider 既有通道零扰动
+  2. `gameMode` mode 映射前置到 provider 创建前(兜底闭包引用,消除 TDZ 依赖)
+  3. import `aiGuanxingResponse`(server 内部跨文件,无新依赖)
+
+### 红先绿后
+
+- **红相主钉**(`f048-guanxing-online-fallback.test.ts`):5 人房 zhugeliang=player_4 断线(removePlayer 标记 disconnected+socketId=''→兜底分支可达,不 cancelAll 已有 pending)→ 构造观星窗直接 `provider.askForResponse` → 修前红=`{cancelled:true}`(兜底白瞎实证);修后绿=v3 划分回灌,topIds∪bottomIds 恰为被查看集(形状自证,划分语义由 W1-W3 纯函数钉保证)
+- **零扰动钉**:在线人类观星窗照旧 emit socket(`game:prompt` 路由形状),人类交互面不动
+
+### 门禁与突变刀(全部实跑)
+
+- server **276**(274+2 新钉)+ engine **899**(零改动)+ client **379**(零改动)+ 四包 typecheck + 根 build 全绿
+- **突变刀**:砍 GameRoom 兜底分流(rearrange 恒 null)→ **恰主钉 1 红**(零扰动钉不受扰),还原净复绿
+
+### 边界与留痕
+
+- 在线人类观星窗(SocketResponseProvider 透传 topIds/bottomIds)本就是完整交互面,不属本批
+- AutoResponseProvider 观星 case 的 `type:'none'` 显式钉**保留不动**——两处兜底(OfflineGameMode/GameRoom)均在 provider 上游分流后该 case 成为不可达守卫+语义文档,防未来新调用点误用
+- 划分合法性由引擎权威校验兜底(恰为被查看集/无重复/无外来 ID,非法零副作用回落原序)——策略输出再激进也只是合法划分
