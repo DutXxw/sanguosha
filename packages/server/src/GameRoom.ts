@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { Game } from '@sanguosha/engine';
 import type { PlayerConfig } from '@sanguosha/engine';
 import { getHeroById, STANDARD_HEROES, AutoResponseProvider, HeroRegistry, playerOwnsSkill, findSkillOwner, checkActorAxisGate } from '@sanguosha/engine';
+import { aiGuanxingResponse } from './game/OfflineGameMode.js';
 import type { GameAction, GameEvent, RoomConfig } from '@sanguosha/shared';
 import type { HeroDefinition } from '@sanguosha/shared';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
@@ -640,6 +641,17 @@ export class GameRoom {
       ...(this.config.mode === 'kof' ? { lineup: p.lineup } : {}),
     }));
 
+    // F048 在线轴:mode 映射前置(provider 兜底闭包需引用;原声明在 provider 之后,
+    // 闭包运行时虽已初始化,前置消除 TDZ 依赖可读性更佳)
+    const gameMode =
+      this.config.mode === 'kof'
+        ? 'kof'
+        : this.config.mode === '1v1'
+          ? '1v1'
+          : this.config.mode === 'identity-8'
+            ? 'identity-8'
+            : 'identity-5';
+
     const autoProvider = new AutoResponseProvider();
     const provider = new SocketResponseProvider((playerId, prompt) => {
       const socketId = this.getSocketId(playerId);
@@ -652,6 +664,19 @@ export class GameRoom {
           setTimeout(async () => {
             // 500ms 延迟窗内房间可能已 destroy(全员断线),静默跳过防 null 解引用
             if (!this.game) return;
+            // F048 在线轴:断线兜底观星走 v3 阵营感知划分(spec §五.1 留痕工作块兑现;
+            // 与 OfflineGameMode AI 分支逐字同构)。兜底修前走 autoProvider 观星 case=
+            // type:'none'(ResponseManager 显式钉死「AI 不发动观星」)=pass 原序观星白瞎。
+            // 划分合法性(恰为被查看集/无重复/无外来 ID)由引擎权威校验兜底。
+            const rearrange = aiGuanxingResponse(prompt, player, this.game, gameMode);
+            if (rearrange) {
+              provider.handleResponse(playerId, {
+                type: 'playCard',
+                topIds: rearrange.topIds,
+                bottomIds: rearrange.bottomIds,
+              });
+              return;
+            }
             const response = await autoProvider.askForResponse(prompt, player, this.game!);
             // operator 6连:chooseFromRevealed/chooseFromZone 的 AI 应答携带 chosenCardId
             //(无 card 对象)——透传 cardId 供 SocketResponseProvider 选牌窗分支解析
@@ -678,14 +703,6 @@ export class GameRoom {
     });
     this.responseProvider = provider;
 
-    const gameMode =
-      this.config.mode === 'kof'
-        ? 'kof'
-        : this.config.mode === '1v1'
-          ? '1v1'
-          : this.config.mode === 'identity-8'
-            ? 'identity-8'
-            : 'identity-5';
     // F003 AC-12: 传 heroRegistry 给 Game，支持自定义武将
     this.game = new Game({ players: playerConfigs, mode: gameMode }, this.heroRegistry);
     this.game.setResponseProvider(this.responseProvider);
