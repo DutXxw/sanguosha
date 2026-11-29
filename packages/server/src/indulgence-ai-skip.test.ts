@@ -123,12 +123,18 @@ describe('乐不思蜀命中跳过出牌阶段:引擎相位守卫 + AI 驱动层
     const ok = await okP;
     expect(ok.success).toBe(true);
 
-    // endPlayPhase → discard 相位:主动出牌被引擎单点拒绝
-    game.endPlayPhase();
-    human.hand = [makeCard('h_slash2', '杀', 'basic', 'club', 8)];
-    const rejectedP = game.useCard('human_1', 'h_slash2', ['ai_1']);
-    await vi.advanceTimersByTimeAsync(1000);
-    const rejected = await rejectedP;
+    // 造非 play 相位:jumpTo('draw')(回退式,不触发 discard 相位的 autoEnd 自动推进
+    // 链——endPlayPhase/jumpTo('discard') 的 phaseStart(discard) 同步 emit 会触发
+    // autoEnd(req=0 自动过)同步启动 endDiscardPhase,断言窗被推走,调试实录两次踩坑)
+    (game as unknown as { getPhaseMachine(): { jumpTo(p: string): void } })
+      .getPhaseMachine()
+      .jumpTo('draw');
+    // 第二段用无中生有而非杀:杀有 slashUsedThisTurn 每回合计数面(第一张已置位),
+    // 会遮蔽相位守卫的独立性(突变刀实录:砍守卫后杀计数仍拦→假阴性);无中生有
+    // canUseCard 恒 true 且零计数/零目标窗,相位守卫=唯一拦截者
+    human.hand = [makeCard('h_wszy2', '无中生有', 'trick', 'club', 8)];
+    // 守卫在 useCard 同步段(async 体首个 await 前)零 timers 即拒绝,零挂死面
+    const rejected = await game.useCard('human_1', 'h_wszy2', []);
     expect(rejected.success).toBe(false);
     // 零部分执行(V2-A 纪律):拒绝路径手牌不动
     expect(human.hand.length).toBe(1);

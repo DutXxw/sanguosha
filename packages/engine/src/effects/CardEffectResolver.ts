@@ -26,6 +26,14 @@ export interface UseCardResult {
 export interface UseAsOptions {
   asName?: string;
   extraMaterialIds?: string[];
+  /**
+   * operator 实测(2026-11-30)乐不思蜀命中修单:useCard 相位守卫(play 相位外拒绝)
+   * 的显式豁免轴——仅限引擎内部窗链的官方例外使用,当前唯一合法面=据守
+   * 「弃牌阶段弃装备牌改为使用之」(doJushouWindow,结束阶段后段官方语义)。
+   * 公共通道(人类/在线/AI 主动出牌)默认拒绝零豁免;新增官方例外必须显式传轴
+   * 并注释官方出处,防滥用回退成无守卫。
+   */
+  allowOutsidePlayPhase?: boolean;
 }
 
 /** operator bug⑤:单目标进攻/控制类牌——官方口径"其他角色",目标不得含使用者自己。

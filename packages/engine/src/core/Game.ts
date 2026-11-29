@@ -840,8 +840,9 @@ export class Game {
     const { discardCard } = await this.responseManager.askForJushouDiscard(player, this);
     if (!discardCard) return; // 防御(手牌空理论不可达)
     if (discardCard.type === 'equip') {
-      // 「若为装备牌，你改为使用之」——useCard 装备链(同槽替换旧装入弃牌堆)
-      await this.useCard(player.id, discardCard.id, []);
+      // 「若为装备牌，你改为使用之」——useCard 装备链(同槽替换旧装入弃牌堆);
+      // useCard 相位守卫(2026-11-30 修单)的显式豁免点:官方例外语义见 UseAsOptions
+      await this.useCard(player.id, discardCard.id, [], { allowOutsidePlayPhase: true });
     } else {
       this.discardCards(player.id, [discardCard.id]);
     }
@@ -1836,6 +1837,16 @@ export class Game {
     // 对齐 playerDiscard 既有 `status !== 'running'` 门禁;client 胜利面板是体验面,
     // 面板可绕过,引擎不可)
     if (this.status === 'finished') return { success: false };
+    // operator 实测(2026-11-30):乐不思蜀判定命中后 AI 仍出牌——skipPlay 信号引擎侧
+    // 正确(handleDelayedTricks → jumpTo('discard')),断点=useCard 无相位守卫,驱动层
+    // decidePlayPhase 生成的动作被照常执行。主动出牌官方仅出牌阶段(闪/无懈/激将代出
+    // 走 respondCard 独立通道,濒死桃走 askForPeach 独立轴,useSkill 有 phase_gate);
+    // 唯一官方例外=据守「弃装备牌改为使用之」(doJushouWindow 走 opts.allowOutsidePlayPhase
+    // 显式豁免轴,官方语义出处见 UseAsOptions 注释)。引擎单点权威(对齐上方 status
+    // 守卫先例:client UI 相位门是体验面可绕过,引擎不可)。
+    if (this.phaseMachine.getCurrentPhase() !== 'play' && !opts?.allowOutsidePlayPhase) {
+      return { success: false };
+    }
     const player = this.getPlayer(playerId);
     if (!player || player.isDead) return { success: false };
 

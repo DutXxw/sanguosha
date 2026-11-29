@@ -82,6 +82,11 @@ export class OfflineAIPlayer {
 
     let maxIterations = 20;
     while (maxIterations-- > 0) {
+      // operator 实测(2026-11-30)乐不思蜀命中修单②:skipPlay 命中时引擎已
+      // jumpTo('discard'),驱动层不消费相位=decidePlayPhase 白跑+useCard 拒绝后
+      // 20 轮无效迭代。循环顶相位守卫:非 play 相位直接移交(takeTurn 尾部既有
+      // phase==='discard' 分支承接弃牌)。
+      if (this.game.getPhaseMachine().getCurrentPhase() !== 'play') return;
       // F007 批3(官方三-4 后半):己方回合出牌阶段自炸换将(决斗反噬/刚烈反伤等)
       // → 引擎已置回合终止信号,驱动层在此消费:直接进对方回合,新将不吃本回合
       // 剩余阶段(摸4即全部补偿)。引擎 nextTurn 开头自清信号(批1防泄漏面)。
