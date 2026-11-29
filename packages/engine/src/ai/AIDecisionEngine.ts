@@ -690,7 +690,7 @@ export class AIDecisionEngine {
     // 顺序语义也是行为面:借刀 armedEnemies 迭代/铁索 slice(0,2)/findWeakest 等
     // sort 稳定 tie-break 消费点顺序敏感,座次序漂移=AC-3「零行为漂移」违例。
     const enemies = others.filter((o) => isEnemyOf(player, o, others));
-    if (player.identity === 'spy' && isSpyClearingPhase(player, others)) {
+    if (player.identity === 'spy' && isSpyClearingPhase(others)) {
       return [
         ...enemies.filter((e) => e.identity === 'rebel'),
         ...enemies.filter((e) => e.identity === 'loyalist'),

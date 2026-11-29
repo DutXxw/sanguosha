@@ -25,7 +25,7 @@ export function isEnemyOf(self: Player, other: Player, aliveOthers: Player[]): b
   }
   if (myIdentity === 'spy') {
     const lordAlive = aliveOthers.some((p) => p.identity === 'lord');
-    if (isSpyClearingPhase(self, aliveOthers)) {
+    if (isSpyClearingPhase(aliveOthers)) {
       // 清场期:帮主公清反贼/忠臣
       return other.identity === 'rebel' || other.identity === 'loyalist';
     }
@@ -44,8 +44,10 @@ export function isEnemyOf(self: Player, other: Player, aliveOthers: Player[]): b
  * F048 修单(P2,管家终审):spy 清场期窗口判定单源——谓词分支(isEnemyOf)与数组序恢复
  * (AIDecisionEngine.filterEnemies)共用,防两处条件镜像漂移。
  * 清场期 = 主公存活且反/忠仍有存活(帮主公清场的窗口)。
+ * F048 观察②收口:窗口判定与观察者无关(任意 spy 看到的清场期条件相同),
+ * 无 self 参数——调用方自带身份分支(spy 分支内),无需此处重复校验。
  */
-export function isSpyClearingPhase(self: Player, aliveOthers: Player[]): boolean {
+export function isSpyClearingPhase(aliveOthers: Player[]): boolean {
   return (
     aliveOthers.some((p) => p.identity === 'lord') &&
     aliveOthers.some((p) => p.identity === 'rebel' || p.identity === 'loyalist')
