@@ -3,6 +3,7 @@ import type { Player, Card } from '../core/types.js';
 import type { GamePrompt } from '@sanguosha/shared';
 import type { Game } from '../core/Game.js';
 import { AIDecisionEngine } from './AIDecisionEngine.js';
+import { shouldNullify } from './NullifyStrategy.js';
 
 export class OfflineAIProvider implements ResponseProvider {
   private engine: AIDecisionEngine;
@@ -48,6 +49,12 @@ export class OfflineAIProvider implements ResponseProvider {
         }
       }
     const { cardFilter } = prompt;
+    // F049:无懈窗决策分流(阵营感知开闸)——与 AIResponseProvider/AutoResponseProvider
+    // 逐字同构(三通道一致性);置于 cardFilter 空门前拦截(typeToCardName('nullify')
+    // 永不匹配真牌名=立项根基缺陷点)。
+    if (cardFilter?.types?.includes('nullify')) {
+      return this.decideNullify(prompt, player, game);
+    }
     if (!cardFilter?.types?.length) {
       return { playerId: player.id, type: 'none' };
     }
@@ -105,6 +112,24 @@ export class OfflineAIProvider implements ResponseProvider {
     }
 
     return { playerId: player.id, type: 'none' };
+  }
+
+  /**
+   * F049:无懈窗决策(三通道逐字同构,AIResponseProvider.decideNullify 同款)——
+   * nullifyCtx 缺失保守 none;决策核 shouldNullify 单源;首张真无懈;转化素材不烧。
+   */
+  private decideNullify(prompt: GamePrompt, player: Player, game: Game): CardResponse {
+    const ctx = prompt.nullifyCtx;
+    if (!ctx) return { playerId: player.id, type: 'none' };
+    const should = shouldNullify(
+      player,
+      ctx,
+      game.getAlivePlayers().filter((p) => p.id !== player.id),
+    );
+    if (!should) return { playerId: player.id, type: 'none' };
+    const wx = player.hand.find((c) => c.name === '无懈可击');
+    if (!wx) return { playerId: player.id, type: 'none' }; // 转化素材不烧(AC-5)
+    return { playerId: player.id, type: 'nullify', card: wx };
   }
 
   decidePlayPhase(player: Player) {

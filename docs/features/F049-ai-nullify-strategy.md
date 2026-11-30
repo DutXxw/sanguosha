@@ -7,7 +7,7 @@ created: 2026-11-30
 
 # F049: AI 无懈可击策略——阵营感知响应窗开闸
 
-> **Status**: **spec v1.1 修单·复审中**（2026-11-30 reviewer 终审「修单后放行」P1×1：AOE 多目标规则 OQ2 实勘定案，修单本 commit 兑现；立项: co-creator 000180「继续开发」+ F001 审计注册排队项）｜ Owner: @宪宪_研发 ｜ v1 送审+终审: [宪宪_review verdict 000191](../BACKLOG.md)——立项根基/载荷缺口/递归形态/链终止性/加性扩展面全部亲读属实，OQ2 实勘推翻 v1 前提
+> **Status**: **批 1 落地·送审中**（2026-11-30 v1.1 修单复核放行→批 1 红绿全链落地；立项: co-creator 000180「继续开发」+ F001 审计注册排队项）｜ Owner: @宪宪_研发 ｜ 链: v1 送审终审「修单后放行」(P1×1 AOE 多目标规则) → v1.1 修单复核放行 → 批 1 本批
 
 ## Why
 
@@ -57,7 +57,7 @@ created: 2026-11-30
   - `multiTarget` → **恒 none**（v1 fail-closed，见分类表由来）；
   - 其余（harmful-on-enemy / beneficial-on-ally / neutral）→ **none**。
 - 反无懈窗规则（layer='counter'）：`counterPlayerId` 为敌方（`isEnemyOf(responder, counterPlayer)`）→ **出**（敌方正抵消我方利益向的无懈/根锦囊）；己方或未知 → none。
-  - **精度点（reviewer OQ1 裁定落档）**：counter 层阵营判定三要素（counterPlayerId/trickName/targetPlayerId）**一律取 `rootCtx` 透传的根上下文，禁用本层 L299 算出的 `target` 参数**——递归 L317 传 `[source]`，本层 target=上层无懈使用者 ≠ 根目标，用错即镜像错位。
+  - **精度点（reviewer OQ1 裁定落档；批 1 按 reviewer v1.1 复核回执§三修措辞精确化）**：counter 层阵营判定**仅 `counterPlayerId` 取本层 `source`**（=上层无懈使用者，逐层变，不在 rootCtx 里）；`trickName`/`sourcePlayerId`/`targetPlayerId` 恒取 `rootCtx` 透传的根上下文——递归 L317 传 `[source]`，本层 target=上层无懈使用者 ≠ 根目标，根轴用错即镜像错位（实现 NullifyStrategy.shouldNullify counter 分支即此形状）。
 - 牌选择：首张真无懈可击（确定性可测，F046「首张」家风）；**转化素材不烧**（v1 保守，窗资格含转化轴但 AI 应答只用真牌——价值损失面，记录为 tradeoff）。
 - 链终止性：规则确定性 + 每层消耗真实手牌 → 链有界自然终止（双方 AI 阵营对抗时可形成有限互反，官方允许且消耗真实资源）。
 
@@ -94,7 +94,7 @@ created: 2026-11-30
 
 - **OQ1（reviewer 已裁 2026-11-30）**：反无懈层规则取「counterPlayerId 为敌方→出」，**不反己方**——论证补强：v1 根窗规则是确定性的，己方 AI 永不会做出背离阵营的无懈，「应反己方」在 AI-vs-AI 面无合法触发面；人类队友打错 = v2 经济启发式；spy 动态敌我是 v1 已知盲区（与 F047/F048 同款接受）。精度点（counter 层取 rootCtx）已落 §What 反无懈窗规则。
 - **OQ2（已定案，reviewer 实勘推翻 v1 前提）**：无懈窗为**卡级单窗**（非逐目标）+ AOE targets 恒空 + `targets[0] ?? source` 退化 → v1 按 targetPlayerId 判阵营对多目标牌双向出错（桃园/五谷自伤确定性触发）。v1 定案：`multiTarget` 新类恒 none（fail-closed）；target-set 语义（`nullifyCtx` 携带引擎按锦囊语义算的受影响集：harmful→any 己方出 / beneficial→all 敌方出）留 v2——**不能信调用方数组**。详见 §What 分类表由来。
-- **OQ3（认可「批 1 后定夺」+ reviewer 补技法）**：E2E 无懈窗专项批 1 落地后按适配量定夺，不预绑。红相存量 sweep 技法：**决策核桩成「恒出」跑全量 → 枚举最大翻红面 → 逐个定性**（断言语义不改写红线）。reviewer 预量翻红面：26 测试文件提及无懈，真 AI provider 持无懈走真流候选约 5-8 个（ai.test / bingliang / fireattack / effects / identity8 E2E / indulgence-ai-skip）；judge-nullify / f030b 走桩 provider 注入应答，预期零扰。
+- **OQ3（认可「批 1 后定夺」+ reviewer 补技法；批 1 实测落账）**：E2E 专项批 1 终审后按裁定定夺。红相 sweep 实测（绿相全量暴露形态）：翻红面 **5 文件**——bingliang×4 布景（判定窗自救）/ f046-jijiang AC-1 describe（决斗窗桩 fallback=Auto 触发自救）/ lijian describe（离间决斗窗）/ f026-xiaoji ②③（过拆/顺牵窗吴阵营护友）/ f046-ai-axis 工厂（决斗窗 AI 全链）——**全部同根**：game.start() 随机发牌遗留旁观者手牌，决策核活后按身份出无懈（新行为）干扰布景；适配=密闭化（judge-nullify 红6 同款坑防），断言语义零改写。reviewer 预量清单中 ai.test/fireattack/effects/identity8 E2E/indulgence-ai-skip 实测零翻红（布景自带密闭或桩隔离）；judge-nullify/f030b 桩 provider 零扰预期 ✓ 实证。
 
 ## v2 候选与记档（reviewer 终审非阻断知悉 2026-11-30）
 

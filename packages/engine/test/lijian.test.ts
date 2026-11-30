@@ -54,6 +54,10 @@ describe('甲·离间——强制视为使用【决斗】(review P1 修单 红�
 
   beforeEach(() => {
     game = makeGame();
+    // F049 密闭化:决斗窗带 nullifyCtx 后,随机手牌含无懈的旁观 AI 按决策核出无懈
+    // (新行为)会抵消离间强制决斗,干扰伤害断言——judge-nullify 红6 同款坑防
+    // (输入面适配,断言语义不改写)
+    for (const p of game.getAlivePlayers()) p.hand = [];
   });
 
   it('红a 主效果=决斗:双方无杀→决斗目标先出杀不出,受出决斗者 1 伤;虚拟决斗不入堆;不增杀次数', async () => {

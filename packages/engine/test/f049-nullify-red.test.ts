@@ -70,36 +70,39 @@ describe('F049 批1 红相:AI 恒 never-nullify(修前行为实证,真 OfflineAI
     const wx = makeCard('wx_r1', '无懈可击', 'trick', 'immediate');
     p0.hand = [zss];
     p2.hand = [wx];
-    const handBefore = p0.hand.length; // 1(出牌后主卡入弃牌堆,摸牌是增量)
     game.setResponseProvider(new OfflineAIProvider(game));
 
     await game.useCard('p0', 'zss_r1', []);
 
     // 修后:p2 决策核 beneficial-on-敌方(p0=lord 是 rebel 的敌)→ 出无懈 →
-    // 无中生有抵消,p0 零摸牌;现状(修前):AI 恒 none → 摸 2 张 → 本断言红
-    expect(p0.hand.length).toBe(handBefore);
+    // 无中生有抵消,p0 零摸牌(zss 出手后手牌 0);现状(修前):AI 恒 none →
+    // 摸 2 张 = 手牌 2 → 本断言红
+    expect(p0.hand.length).toBe(0);
     expect(p2.hand.some((c) => c.id === 'wx_r1')).toBe(false); // 无懈被消耗
     expect(pileHas('wx_r1')).toBe(true);
     expect(pileHas('zss_r1')).toBe(true); // 主卡打出即消耗(F001 #7/O1)
   });
 
-  it('红2 自救钉:AI 受害者判定窗自救乐不思蜀(harmful-on-己方,官方口径5)', async () => {
-    const p2 = game.getPlayer('p2')!;
-    p2.judgeCards = [makeCard('lb_r2', '乐不思蜀', 'trick', 'delay')];
+  it('红2 自救钉:受害者本人判定窗自救乐不思蜀(harmful-on-己方,官方口径5)', async () => {
+    // 布景约束:handleDelayedTricks 处理 getCurrentPlayer()(seat0=p0=lord)的判定区
+    // (judge-nullify 全轴同款先例)——受害者=p0 本人持无懈,自救轴与红3 护主轴
+    // (同 target 不同应答者)正交区分。
+    const p0 = game.getPlayer('p0')!;
+    p0.judgeCards = [makeCard('lb_r2', '乐不思蜀', 'trick', 'delay')];
     const wx = makeCard('wx_r2', '无懈可击', 'trick', 'immediate');
-    p2.hand = [wx];
+    p0.hand = [wx];
     // 若误判定:♠7 对乐=非红桃命中 → skipPlay=true——红2 用它证明「判定根本不该发生」
     seedJudge(makeCard('jc_r2', '杀', 'basic', undefined, 'spade', 7));
     game.setResponseProvider(new OfflineAIProvider(game));
 
     const r = await runDelayed();
 
-    // 修后:rootCtx.trickName='乐不思蜀' harmful,targetPlayerId=p2 自己=己方 →
+    // 修后:rootCtx.trickName='乐不思蜀' harmful,targetPlayerId=p0 自己=己方 →
     // 自救出无懈 skipPlay=false;现状:none → 判定发生命中 → skipPlay=true → 红
     expect(r.skipPlay).toBe(false);
-    expect(p2.judgeCards.length).toBe(0);
+    expect(p0.judgeCards.length).toBe(0);
     expect(pileHas('lb_r2')).toBe(true); // 抵消即弃置
-    expect(p2.hand.some((c) => c.id === 'wx_r2')).toBe(false); // 无懈消耗
+    expect(p0.hand.some((c) => c.id === 'wx_r2')).toBe(false); // 无懈消耗
   });
 
   it('红3 护主钉:loyalist AI 反制 rebel 挂 lord 的乐不思蜀(harmful-on-己方队友)', async () => {

@@ -99,6 +99,10 @@ describe('F046 批1 AC-1:决斗响应面窗链', () => {
   beforeEach(() => {
     game = makeFactionGame();
     gySlash = makeCard('gy_slash', '杀', 'basic', 'spade', 7);
+    // F049 密闭化:桩 fallback=Auto,决策核上线后 p3/p4/p5 随机手牌含无懈会在决斗窗
+    // 触发 AI 无懈(新行为)→ 决斗被抵消窗链断流——judge-nullify 红6 同款坑防
+    // (输入面适配,断言语义不改写)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     game.getPlayer('p2')!.hand = [gySlash];
     game.getPlayer('p1')!.hand = []; // 刘备无杀——窗链必须覆盖(招牌场景)
     hooked = [];

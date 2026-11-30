@@ -93,6 +93,9 @@ describe('丁·兵粮寸断(军争第三延时锦囊)', () => {
 
   it('判定非♣命中:skipDraw=true;判定后入弃牌堆(不轮转)', async () => {
     const p1 = game.getPlayer('p1')!;
+    // F049 密闭化:Auto provider 决策核上线后随机手牌含无懈即触发 AI 自救(新行为),
+    // 干扰 skip 标记断言——judge-nullify 红6 同款坑防(输入面适配,断言语义不改写)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     p1.judgeCards = [makeCard('bl_j', '兵粮寸断', 'trick', 'delay', 'club', 4)];
     seedJudge(makeCard('jc1', '杀', 'basic', undefined, 'spade', 7)); // 非♣ → 命中
 
@@ -106,6 +109,8 @@ describe('丁·兵粮寸断(军争第三延时锦囊)', () => {
 
   it('判定♣无效:skipDraw=false(不跳摸牌)', async () => {
     const p1 = game.getPlayer('p1')!;
+    // F049 密闭化(同上:防随机手牌触发 AI 自救干扰 skip 断言)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     p1.judgeCards = [makeCard('bl_j', '兵粮寸断', 'trick', 'delay', 'club', 4)];
     seedJudge(makeCard('jc2', '杀', 'basic', undefined, 'club', 7)); // ♣ → 无效
 
@@ -118,6 +123,8 @@ describe('丁·兵粮寸断(军争第三延时锦囊)', () => {
 
   it('回合装配全链:命中跳摸牌(手牌不增)且进入出牌阶段', async () => {
     const p1 = game.getPlayer('p1')!;
+    // F049 密闭化(同上:防随机手牌触发 AI 自救干扰 skip 断言)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     p1.judgeCards = [makeCard('bl_f', '兵粮寸断', 'trick', 'delay')];
     seedJudge(makeCard('jc3', '杀', 'basic', undefined, 'heart', 7)); // 非♣ → 命中
     const handBefore = p1.hand.length;
@@ -130,6 +137,9 @@ describe('丁·兵粮寸断(军争第三延时锦囊)', () => {
 
   it('双延时命中:兵粮(跳摸牌)+乐不思蜀(跳出牌)→ 不摸牌且跳弃牌阶段', async () => {
     const p1 = game.getPlayer('p1')!;
+    // F049 密闭化(同上:防随机手牌触发 AI 自救干扰 skip 断言——本测试即修前
+    // 隐式依赖「AI 恒 none」的翻红面,随机手牌含无懈时 p1 自救兵粮→skipDraw 解除)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     // 判定倒序结算:judgeCards 尾(乐)先判 → 播种时乐的判定牌放堆顶
     p1.judgeCards = [
       makeCard('bl_d', '兵粮寸断', 'trick', 'delay'),

@@ -3,7 +3,7 @@ import type { Game } from '../core/Game.js';
 import { ResponseManager, AutoResponseProvider } from './ResponseManager.js';
 import type { CardResponse } from './ResponseManager.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
-import type { GamePrompt } from '@sanguosha/shared';
+import type { GamePrompt, NullifyCtx } from '@sanguosha/shared';
 import { getHeroById } from '../heroes/standardHeroes.js';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
@@ -185,7 +185,16 @@ export class CardEffectResolver {
     // 路径不开窗,旧实现统一开窗=双窗偏差。immediate 锦囊窗不受扰。
     // 检测器:f030b-delay-nullify.test.ts(红1/红2+无中生有回归钉)。
     if (card.type === 'trick' && card.name !== '无懈可击' && card.subType !== 'delay') {
-      const nullified = await this.checkNullify(source, targets);
+      // F049:根上下文显式构造(AI 阵营感知决策核权威来源)——targetPlayerId 取
+      // targets[0](单目标语义);AOE/多目标牌 targets 恒空退化=source,由分类表
+      // multiTarget 类兜住(v1.1 P1 修单,不依赖退化轴判阵营)
+      const nullified = await this.checkNullify(source, targets, {
+        rootCtx: {
+          trickName: card.name,
+          sourcePlayerId: source.id,
+          targetPlayerId: targets[0]?.id ?? source.id,
+        },
+      });
       if (nullified) {
         this.game.getEventBus().emit('cardResolved', {
           source: source.id,
@@ -274,14 +283,49 @@ export class CardEffectResolver {
    *   受害者自救权(§7.3坑③,旧 skip-source 会把最大利益相关者排除在窗外)。
    * @param opts.judgeTrickName 判定阶段窗话术语境(「X 判定阶段【Y】生效前」),
    *   反无懈递归层透传保持同一窗叙事。
+   * @param opts.rootCtx F049:根上下文(根调用方按锦囊语义显式构造——trickName/
+   *   sourcePlayerId/targetPlayerId);缺省兜底与既有 target=targets[0]??source
+   *   同构(保守,不比退化语义更糟)。递归层原样透传。
+   * @param opts.nullifyLayer F049:窗层标记(缺省 'root';反无懈递归层='counter',
+   *   counterPlayerId=本层 source=上层无懈使用者,逐层变)。
    */
   async checkNullify(
     source: Player,
     targets: Player[],
-    opts?: { skipPlayerId?: string | null; judgeTrickName?: string },
+    opts?: {
+      skipPlayerId?: string | null;
+      judgeTrickName?: string;
+      rootCtx?: { trickName: string; sourcePlayerId: string; targetPlayerId: string };
+      nullifyLayer?: 'root' | 'counter';
+    },
   ): Promise<boolean> {
     const skipId = opts && opts.skipPlayerId !== undefined ? opts.skipPlayerId : source.id;
-    const judgeCtx = opts?.judgeTrickName ? { judgeTrickName: opts.judgeTrickName } : undefined;
+    // F049:根上下文——显式传入=引擎按锦囊语义标注的权威来源;缺省兜底与既有
+    // target=targets[0]??source 同构。
+    const rootCtx: { trickName: string; sourcePlayerId: string; targetPlayerId: string } =
+      opts?.rootCtx ?? {
+        trickName: opts?.judgeTrickName ?? '',
+        sourcePlayerId: source.id,
+        targetPlayerId: (targets.length > 0 ? targets[0] : source).id,
+      };
+    // F049:每层 nullifyCtx 组装——counter 层 counterPlayerId=本层 source(上层无懈
+    // 使用者,逐层变);trickName/sourcePlayerId/targetPlayerId 恒取根上下文
+    // (防递归镜像错位,reviewer OQ1 精度裁定:counter 层禁用本层 target)。
+    const nullifyCtx: NullifyCtx =
+      opts?.nullifyLayer === 'counter'
+        ? {
+            layer: 'counter',
+            trickName: rootCtx.trickName,
+            sourcePlayerId: rootCtx.sourcePlayerId,
+            targetPlayerId: rootCtx.targetPlayerId,
+            counterPlayerId: source.id,
+          }
+        : {
+            layer: 'root',
+            trickName: rootCtx.trickName,
+            sourcePlayerId: rootCtx.sourcePlayerId,
+            targetPlayerId: rootCtx.targetPlayerId,
+          };
     const alivePlayers = this.game.getAlivePlayers();
 
     for (const player of alivePlayers) {
@@ -297,7 +341,10 @@ export class CardEffectResolver {
       if (!canByHand && !canByTransform) continue;
 
       const target = targets.length > 0 ? targets[0] : source;
-      const response = await this.responseManager.askForNullify(player, this.game, target, source, judgeCtx);
+      const response = await this.responseManager.askForNullify(player, this.game, target, source, {
+        judgeTrickName: opts?.judgeTrickName,
+        nullifyCtx,
+      });
 
       if (response.type === 'nullify' && response.card) {
         // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
@@ -313,8 +360,15 @@ export class CardEffectResolver {
           nullifyTarget: source.id,
         });
 
-        // 反无懈递归:skip 回本层无懈使用者(牌不能无懈自己),judgeCtx 透传
-        const counterNullified = await this.checkNullify(player, [source], judgeCtx);
+        // 反无懈递归:skip 回本层无懈使用者(牌不能无懈自己,靠缺省 skipId=第一参
+        // source.id=player);F049 显式对象重构(原 judgeCtx 整个当 opts 传=隐式形状
+        // 耦合,reviewer 重点核② nit)——judgeTrickName/rootCtx 透传 + nullifyLayer
+        // ='counter' 标记反无懈层(counterPlayerId=player)。
+        const counterNullified = await this.checkNullify(player, [source], {
+          judgeTrickName: opts?.judgeTrickName,
+          rootCtx,
+          nullifyLayer: 'counter',
+        });
         return !counterNullified;
       }
     }
@@ -538,7 +592,9 @@ export class CardEffectResolver {
       number: 0,
       type: 'trick',
     };
-    const nullified = await this.checkNullify(source, [target]);
+    const nullified = await this.checkNullify(source, [target], {
+      rootCtx: { trickName: virtualDuel.name, sourcePlayerId: source.id, targetPlayerId: target.id },
+    });
     if (nullified) {
       this.game.getEventBus().emit('cardResolved', {
         source: source.id,

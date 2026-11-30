@@ -49,6 +49,10 @@ function makeAiFactionGame(): Game {
   for (const [id, identity] of Object.entries(stances)) {
     game.getPlayer(id)!.identity = identity;
   }
+  // F049 密闭化:决斗窗带 nullifyCtx 后,随机手牌含无懈的旁观 AI(p4 rebel/p5 spy
+  // 视决斗目标 p1 lord 为敌=不救,但 p4 看 p3 loyalist…身份混合下总会有人救)按决策核
+  // 出无懈(新行为)会抵消决斗,干扰窗链断言——judge-nullify 红6 同款坑防
+  for (const p of game.getAlivePlayers()) p.hand = [];
   game.getPhaseMachine().jumpTo('play');
   return game;
 }

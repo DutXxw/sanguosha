@@ -2,6 +2,7 @@ import type { ResponseProvider, CardResponse } from '../effects/ResponseManager.
 import type { Player, Card } from '../core/types.js';
 import type { GamePrompt } from '@sanguosha/shared';
 import type { Game } from '../core/Game.js';
+import { shouldNullify } from './NullifyStrategy.js';
 
 export class AIResponseProvider implements ResponseProvider {
   async askForResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
@@ -57,6 +58,13 @@ export class AIResponseProvider implements ResponseProvider {
       }
       // F046 批3 注:factionPlay 发动窗分流在 askForResponse switch 的
       // optionalConfirm case(confirm 窗不进 chooseResponse,此处不可达)
+      // F049:无懈窗决策分流(阵营感知开闸,F001 审计 L152「AI v1 维持 pass」兑现)——
+      // 置于 cardFilter types 循环前拦截(typeToCardName('nullify') 永不匹配真牌名
+      // 「无懈可击」=立项根基的恒 none 缺陷点)。与 OfflineAIProvider/AutoResponseProvider
+      // 逐字同构(F046/F047 三通道一致性家风)。
+      if (prompt.cardFilter?.types?.includes('nullify')) {
+        return this.decideNullify(prompt, player, game);
+      }
     const { cardFilter } = prompt;
 
     if (!cardFilter?.types?.length) {
@@ -109,6 +117,26 @@ export class AIResponseProvider implements ResponseProvider {
     }
 
     return { playerId: player.id, type: 'none' };
+  }
+
+  /**
+   * F049:无懈窗决策(三通道逐字同构)——nullifyCtx 引擎下行才裁决,缺失保守
+   * none 回落(防未标记窗误触发);决策核 NullifyStrategy.shouldNullify 纯函数
+   * 单源(分类表+敌我轴,relation.isEnemyOf);牌选择=首张真无懈(确定性可测,
+   * 「首张」家风);转化素材不烧(v1 保守,窗资格含转化轴但应答只用真牌,AC-5)。
+   */
+  private decideNullify(prompt: GamePrompt, player: Player, game: Game): CardResponse {
+    const ctx = prompt.nullifyCtx;
+    if (!ctx) return { playerId: player.id, type: 'none' };
+    const should = shouldNullify(
+      player,
+      ctx,
+      game.getAlivePlayers().filter((p) => p.id !== player.id),
+    );
+    if (!should) return { playerId: player.id, type: 'none' };
+    const wx = player.hand.find((c) => c.name === '无懈可击');
+    if (!wx) return { playerId: player.id, type: 'none' }; // 转化素材不烧(AC-5)
+    return { playerId: player.id, type: 'nullify', card: wx };
   }
 
   private typeToCardName(type: string): string {

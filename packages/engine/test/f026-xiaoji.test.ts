@@ -79,6 +79,9 @@ describe('F026 AC-1:枭姬失去装备分立路径', () => {
 
   it('②过河拆桥拆装备触发:目标孙尚香摸2', async () => {
     const game = makeGame();
+    // F049 密闭化:过拆窗带 nullifyCtx 后,随机手牌含无懈的旁观 AI(吴阵营视 p1 为
+    // 友=harmful-on-己方)会出无懈抵消过拆(新行为),干扰摸2断言(坑防同 judge-nullify 红6)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     equipTo(game, 'p1', makeEquipCard('eq-1', '青釭剑'));
     setHand(game, 'p1', []);
     setHand(game, 'p2', [{ id: 'guocai', name: '过河拆桥', suit: 'spade', number: 3, type: 'trick' } as Card]);
@@ -91,6 +94,8 @@ describe('F026 AC-1:枭姬失去装备分立路径', () => {
 
   it('③顺手牵羊牵走装备触发:目标孙尚香摸2', async () => {
     const game = makeGame();
+    // F049 密闭化(同②:顺牵窗同族,防旁观 AI 无懈干扰)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     equipTo(game, 'p1', makeEquipCard('eq-2', '青釭剑'));
     setHand(game, 'p1', []);
     setHand(game, 'p2', [{ id: 'shunqian', name: '顺手牵羊', suit: 'spade', number: 3, type: 'trick' } as Card]);

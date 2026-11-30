@@ -2344,7 +2344,13 @@ export class Game {
       // 既有快路径跳过,零 prompt(红6护栏)。
       const nullified = await this
         .getCardEffectResolver()
-        .checkNullify(player, [player], { skipPlayerId: null, judgeTrickName: card.name });
+        .checkNullify(player, [player], {
+          skipPlayerId: null,
+          judgeTrickName: card.name,
+          // F049:判定窗根上下文(source=target=受害者;引擎不跟踪置入者,知悉级
+          // 记档防误读——v1 规则不用 source 轴)
+          rootCtx: { trickName: card.name, sourcePlayerId: player.id, targetPlayerId: player.id },
+        });
       if (nullified) {
         player.judgeCards.splice(i, 1);
         if (isLightning) {

@@ -1,7 +1,8 @@
 import type { Game } from '../core/Game.js';
 import type { Player, Card } from '../core/types.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
-import type { GamePrompt } from '@sanguosha/shared';
+import type { GamePrompt, NullifyCtx } from '@sanguosha/shared';
+import { shouldNullify } from '../ai/NullifyStrategy.js';
 
 // F027:'respondCard'=拼点选牌窗应答(title='拼点' 结构化窗标识,Game.pindian 权威校验
 // 同值;通用选牌窗不误触——各窗按 title/cardFilter 分流映射)
@@ -54,6 +55,27 @@ export interface ResponseProvider {
 }
 
 export class AutoResponseProvider implements ResponseProvider {
+  /**
+   * F049:无懈窗决策(三通道逐字同构,两引擎 provider decideNullify 同款)——
+   * nullifyCtx 缺失保守 none;决策核 shouldNullify 单源;首张真无懈;转化素材不烧。
+   * 本类位于 effects/,对 ai/ 的 import 为仓内首条跨层引用(relation/NullifyStrategy
+   * 零运行时反依赖,无环——reviewer 终审知悉①判可接受;批 1 commit body 留痕落点
+   * 三选一裁定:接受跨层)。
+   */
+  private decideNullify(prompt: GamePrompt, player: Player, game: Game): CardResponse {
+    const ctx = prompt.nullifyCtx;
+    if (!ctx) return { playerId: player.id, type: 'none' };
+    const should = shouldNullify(
+      player,
+      ctx,
+      game.getAlivePlayers().filter((p) => p.id !== player.id),
+    );
+    if (!should) return { playerId: player.id, type: 'none' };
+    const wx = player.hand.find((c) => c.name === '无懈可击');
+    if (!wx) return { playerId: player.id, type: 'none' }; // 转化素材不烧(AC-5)
+    return { playerId: player.id, type: 'nullify', card: wx };
+  }
+
   async askForResponse(prompt: GamePrompt, player: Player, game: Game): Promise<CardResponse> {
     switch (prompt.type) {
       case 'respondCard': {
@@ -95,7 +117,11 @@ export class AutoResponseProvider implements ResponseProvider {
           }
         }
         if (prompt.cardFilter?.types?.includes('nullify')) {
-          return { playerId: player.id, type: 'none' };
+          // F049:决策分流(阵营感知开闸,F001 审计 L152「AutoResponseProvider 对
+          // nullify 恒答 none——AI v1 维持 pass」兑现)——与两引擎 provider 逐字同构
+          // (decideNullify 同款;在线断线兜底 + 离线通道统一)。v1 恒 none 基线翻新,
+          // nullifyCtx 缺失保守 none 回落语义不变。
+          return this.decideNullify(prompt, player, game);
         }
         if (prompt.cardFilter?.types?.includes('dodge')) {
           const dodgeIdx = player.hand.findIndex((c) => c.name === '闪');
@@ -344,10 +370,12 @@ export class ResponseManager {
     game: Game,
     targetPlayer: Player,
     sourcePlayer: Player,
-    opts?: { judgeTrickName?: string }
+    opts?: { judgeTrickName?: string; nullifyCtx?: NullifyCtx }
   ): Promise<CardResponse> {
     // F001 §七:判定阶段延时锦囊窗话术语境化——「X 判定阶段【Y】生效前」替代
     // 主动锦囊的「对 X 使用了锦囊」模板(官方口径1:判定牌翻开前为唯一合法窗)。
+    // F049:窗 message 文案零改动(F001 主语漂移 nit 维持留观不混批);
+    // nullifyCtx 有则挂(AI 阵营感知决策核消费,加性扩展零污染)。
     const message = opts?.judgeTrickName
       ? `${targetPlayer.name} 判定阶段【${opts.judgeTrickName}】生效前，${player.name} 是否使用无懈可击？`
       : `${sourcePlayer.name} 对 ${targetPlayer.name} 使用了锦囊牌，${player.name} 是否使用无懈可击？`;
@@ -355,6 +383,7 @@ export class ResponseManager {
       type: 'respondCard',
       message,
       cardFilter: { types: ['nullify'] },
+      ...(opts?.nullifyCtx ? { nullifyCtx: opts.nullifyCtx } : {}),
       timeout: 30,
     };
     // F039 批5a-2 解围:入 withTransformOptions 单点——「当无懈」技(解围)自动获得

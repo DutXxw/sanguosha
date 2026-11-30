@@ -104,6 +104,29 @@ export interface GamePrompt {
    * {cardId, asName};合法性引擎权威校验,伪造 asName 无效应答。
    */
   transformOptions?: TransformOption[];
+  /**
+   * F049:无懈窗结构化上下文(AI 阵营感知决策核 NullifyStrategy 消费)——引擎
+   * checkNullify 每层组装下发。layer='root'=根锦囊窗(trickName/sourcePlayerId/
+   * targetPlayerId=根上下文);layer='counter'=反无懈窗(trickName/sourcePlayerId/
+   * targetPlayerId 恒取根上下文,counterPlayerId=本层 checkNullify 的 source=上层
+   * 无懈使用者逐层变——阵营判定轴上 counter 层仅 counterPlayerId 来自本层,
+   * 防递归镜像错位)。加性扩展:人类通道忽略未知字段零扰(SocketResponseProvider
+   * 只看 cardFilter);nullifyCtx 缺失=AI 保守 none 回落(防未标记窗误触发)。
+   */
+  nullifyCtx?: NullifyCtx;
+}
+
+/** F049:无懈窗结构化上下文(GamePrompt.nullifyCtx 载荷,见上注) */
+export interface NullifyCtx {
+  layer: 'root' | 'counter';
+  /** 根锦囊名(分类表 NULLIFY_TRICK_CLASS 键) */
+  trickName: string;
+  /** 根锦囊使用者 */
+  sourcePlayerId: string;
+  /** 根锦囊效果承受者(AOE/多目标牌 targets 恒空时退化为 source——v1.1 multiTarget 类以分类表兜住,不依赖此轴) */
+  targetPlayerId: string;
+  /** counter 层专用:上层无懈使用者(=本层 checkNullify 的 source,逐层变) */
+  counterPlayerId?: string;
 }
 
 /** F032 批2:响应窗转化素材选项(引擎推导下行,client/AI 消费同源) */
