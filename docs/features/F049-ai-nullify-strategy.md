@@ -7,7 +7,7 @@ created: 2026-11-30
 
 # F049: AI 无懈可击策略——阵营感知响应窗开闸
 
-> **Status**: **spec v1 立项·送审中**（2026-11-30，co-creator「继续开发」排期 signal + F001 审计注册排队项）｜ Owner: @宪宪_研发 ｜ 立项: co-creator 000180「继续开发」+ [F001 审计 §排队项「AI 无懈策略（智能自救/反制）」](F001-rules-audit.md) + L152「AI v1 维持 pass」留痕
+> **Status**: **spec v1.1 修单·复审中**（2026-11-30 reviewer 终审「修单后放行」P1×1：AOE 多目标规则 OQ2 实勘定案，修单本 commit 兑现；立项: co-creator 000180「继续开发」+ F001 审计注册排队项）｜ Owner: @宪宪_研发 ｜ v1 送审+终审: [宪宪_review verdict 000191](../BACKLOG.md)——立项根基/载荷缺口/递归形态/链终止性/加性扩展面全部亲读属实，OQ2 实勘推翻 v1 前提
 
 ## Why
 
@@ -22,6 +22,8 @@ created: 2026-11-30
 ## 机制面盘点（侦察实证 2026-11-30）
 
 - **无懈窗单点**：`checkNullify(source, targets, opts?)`（CardEffectResolver L278-323）是全引擎唯一无懈询问循环——主动锦囊窗（skipPlayerId 缺省=source.id，使用者不能无懈自己）与延时判定窗（`skipPlayerId: null`，官方口径 5 全员可表态含受害者自救）复用同一原语；反无懈递归 = `checkNullify(player, [source], judgeCtx)`（skip 回本层无懈使用者）。
+- **窗形态：卡级单窗（reviewer 实勘 2026-11-30）**：整张锦囊一次 `checkNullify(source, targets)` 询问（L187-198），任一人出无懈 → 整张 `cancelled: true`——**非逐目标窗**。这推翻了 v1 spec「若为逐目标窗则按单目标规则自然覆盖」的 OQ2 前提。
+- **AOE/多目标牌 targets 恒空（reviewer 实勘）**：`Game.useCard` L1856 `targets = targetIds.map(...)` 原样透传调用方数组，**引擎零 AOE 自动展开**（src 零 isAoe/expandTargets）；AI `findBestTargets` 对南蛮入侵/万箭齐发/桃园结义/五谷丰登/无中生有全走 `default: return []`（L657-658）→ `checkNullify` L299 `target = targets[0] ?? source` 对 AOE **退化为 source**。**调用方数组不可信**——受影响集语义（target-set）留 v2。
 - **窗载荷缺口**：`askForNullify` 的 prompt 仅含 `message`（人类可读文本）+ `cardFilter:{types:['nullify']}` + transformOptions——**无 source/target/trickName 结构化信息**，provider 端 `(prompt, player, game)` 无法判阵营。加性扩展 `nullifyCtx`（家族先例：拼点/激将/护驾用 title 结构化标识窗类型；F007 mode 字段加性扩展，老 client 忽略未知字段）。
 - **递归层语义**：layer N 的无懈抵消的是 layer N-1 的牌（根层=根锦囊，反无懈层=上层的无懈）。AI 每层决策需要**根上下文**（root trick / root target / 上层无懈使用者），逐层透传。
 - **0a8fc28 不动区**：出牌期无懈窗的闪电判定区同名牌校验门禁面本批不动。
@@ -41,16 +43,21 @@ created: 2026-11-30
   - `layer:'root'`：根锦囊窗（trickName=根锦囊名，target=效果承受者）；
   - `layer:'counter'`：反无懈窗（counterPlayerId=上层无懈使用者，trickName/target 沿用根上下文）。
 - `checkNullify` 增 `opts.rootCtx`（根调用构造，递归原样透传）+ 每层 prompt 嵌 `nullifyCtx`（counter 层补 counterPlayerId=本层 source）。
+- **实现注意（reviewer 重点核② nit）**：checkNullify L317 反无懈递归现把 `judgeCtx` 整个当 `opts` 传——加 `rootCtx` 时重构成显式对象 `{ judgeTrickName, rootCtx }`，防隐式形状耦合。
 - `askForNullify` 调用点（全引擎恰 1 处 L300）与 `checkNullify` 调用点全量适配，trickName 由各锦囊 resolve 分支传入（延时判定窗已有 judgeTrickName 通道同源）。
 
 ### 2. 决策核（新模块 `engine/src/ai/NullifyStrategy.ts`，纯函数）
 
-- 锦囊分类单源表 `NULLIFY_TRICK_CLASS`：`harmful`（乐不思蜀/兵粮寸断/闪电/过河拆桥/顺手牵羊/决斗/南蛮入侵/万箭齐发/火攻/借刀杀人）/ `beneficial`（无中生有/五谷丰登/桃园结义）/ `neutral`（铁索连环/缔盟——v1 永不接）。表外新锦囊默认 neutral（fail-closed，扩卡显式入表）。
+- 锦囊分类单源表 `NULLIFY_TRICK_CLASS`：`harmful`（乐不思蜀/兵粮寸断/闪电/过河拆桥/顺手牵羊/决斗/火攻/借刀杀人）/ `beneficial`（无中生有）/ `multiTarget`（南蛮入侵/万箭齐发/桃园结义/五谷丰登——v1 恒 none）/ `neutral`（铁索连环/缔盟——v1 永不接）。表外新锦囊默认 neutral（fail-closed，扩卡显式入表）。
+  - **multiTarget 类由来（P1 修单，OQ2 实勘定案）**：卡级单窗 + AOE targets 恒空 → 按 `targetPlayerId` 判阵营对四张真多目标牌**双向出错**：敌方打桃园/五谷（beneficial，target 退化=敌方 source）→ AI 出无懈反掉己方回血/摸牌 = **确定性自伤**（−1 无懈净差 0）；敌方打南蛮/万箭 AI 是受害者（harmful，target 退化=敌方 source）→ AI 不自保。v1 fail-closed 恒 none——零行为优于确定性行为错误。
+  - **无中生有留 beneficial**：targets=[] → target 退化为 source **恰好正确语义**（beneficial-on-source：敌方无中生有 → AI 反制）——AC-4 主钉不受影响。
 - 根窗规则（layer='root'）：
   - `harmful` 且 target 为己方（`!isEnemyOf(responder, target)`，relation.ts 单源；target=自己恒己方）→ **出**；
   - `beneficial` 且 target 为敌方（`isEnemyOf`）→ **出**；
+  - `multiTarget` → **恒 none**（v1 fail-closed，见分类表由来）；
   - 其余（harmful-on-enemy / beneficial-on-ally / neutral）→ **none**。
 - 反无懈窗规则（layer='counter'）：`counterPlayerId` 为敌方（`isEnemyOf(responder, counterPlayer)`）→ **出**（敌方正抵消我方利益向的无懈/根锦囊）；己方或未知 → none。
+  - **精度点（reviewer OQ1 裁定落档）**：counter 层阵营判定三要素（counterPlayerId/trickName/targetPlayerId）**一律取 `rootCtx` 透传的根上下文，禁用本层 L299 算出的 `target` 参数**——递归 L317 传 `[source]`，本层 target=上层无懈使用者 ≠ 根目标，用错即镜像错位。
 - 牌选择：首张真无懈可击（确定性可测，F046「首张」家风）；**转化素材不烧**（v1 保守，窗资格含转化轴但 AI 应答只用真牌——价值损失面，记录为 tradeoff）。
 - 链终止性：规则确定性 + 每层消耗真实手牌 → 链有界自然终止（双方 AI 阵营对抗时可形成有限互反，官方允许且消耗真实资源）。
 
@@ -58,17 +65,18 @@ created: 2026-11-30
 
 - `AIResponseProvider.chooseResponse`：`cardFilter.types.includes('nullify')` 且 `prompt.nullifyCtx` 存在 → 决策核裁决；`nullifyCtx` 缺失 → none（保守回落，防未标记窗误触发）。
 - `OfflineAIProvider`：同构分支。
-- `AutoResponseProvider`（server 兜底通道 L97-98）：同构分支（在线断线兜底 + 离线通道统一）。
+- `AutoResponseProvider`（engine/src/effects/ResponseManager.ts L97-99 内嵌兜底通道；v1 原措辞「server 兜底通道」系偏差，本修单修正）：同构分支（在线断线兜底 + 离线通道统一）。
+  - **接线落点留痕（reviewer 非阻断知悉①，批 1 commit body 兑现）**：本批将出现首条 `effects/`→`ai/` 跨层 import（effects/ 目前对 ../ai/ 零 import；relation/NullifyStrategy 零运行时反依赖无环，reviewer 判可接受）——批 1 时自觉三选一并留痕：接受跨层 / relation 晋升中性层 / 注入策略。
 
 ## Acceptance Criteria（草案）
 
-- **AC-1** 决策核纯函数阵营矩阵：identity-5 五轴（护己方延时锦囊/护己方决斗/拒敌方收益锦囊/harmful-on-enemy 不浪费/neutral 恒 none）+ KOF 轴（敌收益必反/自保延时）+ spy 清场期轴（relation 单源翻转）。
+- **AC-1** 决策核纯函数阵营矩阵：identity-5 五轴（护己方延时锦囊/护己方决斗/拒敌方收益锦囊/harmful-on-enemy 不浪费/neutral 恒 none）+ KOF 轴（敌收益必反/自保延时）+ spy 清场期轴（relation 单源翻转）+ **AOE 修单两钉**（P1 兑现）：敌方桃园/五谷 + AI 持无懈 → none（**anti-self-harm 守卫**，防确定性自伤）；敌方南蛮 + AI 受害 + 持无懈 → none（**v1 miss 守卫**，钉住防日后被误读为 bug）。
 - **AC-2** 反无懈层：counter 敌方无懈→出；counter 己方无懈→none；递归链真流收敛（双方手牌耗尽或一方放弃）。
 - **AC-3** 三通道接线对称：三 provider 同输入同裁决（拼点窗 AC-5 三 provider 一致性先例）；`nullifyCtx` 缺失窗保守 none 回落钉。
 - **AC-4** 引擎真流：AI 出无中生有被敌方 AI 反制（红→绿主钉）；AI 自救判定阶段延时锦囊；身份局 AI 忠臣护主（乐不思蜀挂主公被反制）。
 - **AC-5** 转化轴不烧：仅持转化素材无真无懈 → none（守卫钉）。
 - **AC-6** 0a8fc28 门禁面不动的回归钉不破（既有闪电判定区同名牌校验测试零改动通过）。
-- **AC-7** 红先绿后 + 突变刀 ≥1（候选：砍根窗 harmful 己方轴→护主钉红；砍 counter 敌方轴→互反钉红）。
+- **AC-7** 红先绿后 + 突变刀 ≥1（候选：砍根窗 harmful 己方轴→护主钉红；砍 counter 敌方轴→互反钉红；砍 multiTarget 恒 none 轴→anti-self-harm 钉红）。
 - **AC-8** 全仓绿 + 四包 typecheck + 文档落账（spec/BACKLOG）。
 
 ## Dependencies
@@ -84,9 +92,16 @@ created: 2026-11-30
 
 ## Open Questions
 
-- **OQ1（裁决向 reviewer）**：反无懈层规则取「counterPlayerId 为敌方→出」——是否存在应反己方的场景（如己方无懈方向错误：队友无懈了主公想吃的五谷）？v1 裁：不反己方（不背刺己方决策，简单可测；「队友打错」场景 v2 经济启发式一并考虑）。
-- **OQ2**：桃园结义（beneficial 全体）多目标窗的逐目标 nullify 语义待实勘 checkNullify 调用点形态后落 AC-1 细则；v1 若为逐目标窗则按单目标规则自然覆盖。
-- **OQ3**：E2E 无懈窗专项（F001 排队项括注「视批后适配量追加」）——批 1 落地后按存量 E2E 适配量定夺，不预绑。
+- **OQ1（reviewer 已裁 2026-11-30）**：反无懈层规则取「counterPlayerId 为敌方→出」，**不反己方**——论证补强：v1 根窗规则是确定性的，己方 AI 永不会做出背离阵营的无懈，「应反己方」在 AI-vs-AI 面无合法触发面；人类队友打错 = v2 经济启发式；spy 动态敌我是 v1 已知盲区（与 F047/F048 同款接受）。精度点（counter 层取 rootCtx）已落 §What 反无懈窗规则。
+- **OQ2（已定案，reviewer 实勘推翻 v1 前提）**：无懈窗为**卡级单窗**（非逐目标）+ AOE targets 恒空 + `targets[0] ?? source` 退化 → v1 按 targetPlayerId 判阵营对多目标牌双向出错（桃园/五谷自伤确定性触发）。v1 定案：`multiTarget` 新类恒 none（fail-closed）；target-set 语义（`nullifyCtx` 携带引擎按锦囊语义算的受影响集：harmful→any 己方出 / beneficial→all 敌方出）留 v2——**不能信调用方数组**。详见 §What 分类表由来。
+- **OQ3（认可「批 1 后定夺」+ reviewer 补技法）**：E2E 无懈窗专项批 1 落地后按适配量定夺，不预绑。红相存量 sweep 技法：**决策核桩成「恒出」跑全量 → 枚举最大翻红面 → 逐个定性**（断言语义不改写红线）。reviewer 预量翻红面：26 测试文件提及无懈，真 AI provider 持无懈走真流候选约 5-8 个（ai.test / bingliang / fireattack / effects / identity8 E2E / indulgence-ai-skip）；judge-nullify / f030b 走桩 provider 注入应答，预期零扰。
+
+## v2 候选与记档（reviewer 终审非阻断知悉 2026-11-30）
+
+- **闪电 judge 窗经济性**：♠2-9 命中率约 15%，v1 会为它烧无懈——v2 经济启发式候选。
+- **judge 窗 sourcePlayerId 语义**：judge 窗 source=受害者 ≠ 原置入者（引擎不跟踪置入者）——v1 规则不用 source 轴，记档防误读。
+- **借刀杀人 targets 轴**：`targets[0]`=持械者，受害者 `[1]` 不入 v1 判定轴——edge miss，v1 接受（target-set v2 同批考虑）。
+- **target-set 语义**：`nullifyCtx` 携带引擎按锦囊语义算的受影响集（harmful→any 己方出 / beneficial→all 敌方出），替代「调用方数组不可信」的退化 target——多目标牌 v1 miss 的正解。
 
 ## 批切分
 
