@@ -79,6 +79,16 @@ describe('F049 AC-1:决策核纯函数阵营矩阵', () => {
     expect(shouldNullify(spy, rootCtx('乐不思蜀', 'p2', 'p0'), others)).toBe(true);
   });
 
+  it('spy 自救轴无条件(harmful 硬化:isEnemyOf(spy,spy) 非自反,reviewer 终审知悉1)', () => {
+    const spy = mk('p4', 'spy');
+    // 主公已死形态(aliveOthers 无 lord):isEnemyOf(spy,spy) 落 relation 终局分支
+    // return true → 修前 harmful 自救 !isEnemyOf=false 误判「自己被乐不护」;
+    // 硬化后 target=自己 → 自救无条件(其余形态零行为变化:非 spy 身份
+    // isEnemyOf(self,self) 恒 false,硬化短路项与原表达式真值相同)
+    // 运行时该形态不可达(identity 模式主公死即 endGame,1v1/KOF 无 spy)——防御性硬化
+    expect(shouldNullify(spy, rootCtx('乐不思蜀', 'p0', 'p4'), [mk('p1', 'loyalist'), mk('p2', 'rebel')])).toBe(true);
+  });
+
   it('AOE 修单两钉(P1:multiTarget 恒 none fail-closed)', () => {
     const lord = mk('p0', 'lord');
     const rebel = mk('p2', 'rebel');

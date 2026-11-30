@@ -81,7 +81,8 @@ export function shouldNullify(responder: Player, ctx: NullifyCtx, aliveOthers: P
   if (!target) return false;
 
   if (trickClass === 'multiTarget') return false; // v1.1 P1:恒 none fail-closed
-  if (trickClass === 'harmful') return !isEnemyOf(responder, target, aliveOthers); // 护己方(含自救)
+  if (trickClass === 'harmful')
+    return target.id === responder.id || !isEnemyOf(responder, target, aliveOthers); // 护己方(含自救);自救无条件——isEnemyOf(spy,spy) 非自反(relation 终局分支 return true,reviewer 终审知悉1硬化)
   if (trickClass === 'beneficial') return isEnemyOf(responder, target, aliveOthers); // 反敌方收益
   return false; // neutral
 }

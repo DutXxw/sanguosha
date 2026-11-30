@@ -144,6 +144,9 @@ describe('F047 R:反贼代出窗恒拒(立场门,identity 模式)', () => {
     p2.hand = [makeCard('f47r1', '杀', 'basic', 'spade', 10)]; // 反贼候选:应拒
     p4.hand = [makeCard('f47r2', '杀', 'basic', 'club', 11)]; // 忠臣候选:应出
     p3.hand = [makeCard('f47duel', '决斗', 'trick')];
+    // F049 收官密闭化:决斗窗带 nullifyCtx 后,随机手牌遗留的 p5(spy,清场期视 lord
+    // 己方=harmful-on-己方)会无懈抵消决斗(新行为)→ 激将链不发生(同 f046 扇出密闭化先例)
+    game.getPlayer('p5')!.hand = [];
     const p3HpBefore = p3.hp;
     const p1HpBefore = p1.hp;
 
@@ -174,6 +177,11 @@ describe('F047 R:反贼代出窗恒拒(立场门,identity 模式)', () => {
     p1.hand = [];
     p2.hand = [makeCard('f47s1', '杀', 'basic', 'spade', 10)];
     p3.hand = [makeCard('f47sduel', '决斗', 'trick')];
+    // F049 收官密闭化:决斗窗带 nullifyCtx 后,随机手牌遗留的 p4(loyalist)/p5(spy)
+    // (清场期均视 lord 己方=harmful-on-己方)会无懈抵消决斗(新行为)→ 刘备不吃伤
+    // (同 R7/f046 扇出密闭化先例)
+    game.getPlayer('p4')!.hand = [];
+    game.getPlayer('p5')!.hand = [];
     const p1HpBefore = p1.hp;
 
     game.setResponseProvider(new AIResponseProvider() as never);

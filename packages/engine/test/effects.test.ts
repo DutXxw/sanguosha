@@ -103,6 +103,9 @@ describe('CardEffectResolver - trick cards', () => {
 
   it('ex nihilo draws 2 cards', async () => {
     const p1 = game.getPlayer('p1')!;
+    // F049 收官密闭化:无中生有窗带 nullifyCtx 后,随机手牌含无懈的旁观 AI(identity
+    // 轴视 p1 为敌=beneficial-on-敌方)会反制抵消(新行为),干扰摸2断言(同 f026-xiaoji ②)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     const exNihilo = makeCard('test_exnihilo', '无中生有', 'trick', 'immediate');
     p1.hand.push(exNihilo);
     const before = p1.hand.length;
