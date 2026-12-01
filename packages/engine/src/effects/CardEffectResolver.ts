@@ -48,6 +48,40 @@ export const SELF_TARGET_FORBIDDEN: ReadonlySet<string> = new Set([
   '火攻', // F010 批2:官方"对一名有手牌的其他角色",同名单收编(client targeting 跨包单源自动生效)
 ]);
 
+/**
+ * F050:multiTarget 类锦囊受影响集计算(纯函数,无懈窗根上下文下发源)。
+ *
+ * 与 resolve 分支权威逐锚(spec 机制面盘点,全部亲读)——集合=「真正获得效果/
+ * 承担后果者」:
+ * - 南蛮入侵/万箭齐发 → 存活 − source − 藤甲佩戴者(resolveBarbarianInvasion
+ *   L1047 / resolveArrowRain L1086 免疫 continue:不进杀/闪窗不吃伤);
+ * - 桃园结义 → 存活 ∩ hp<maxHp(resolvePeachGarden L1116 门禁:满血者零收益);
+ * - 五谷丰登 → 存活全员含 source(resolveBountifulHarvest 全员亮牌座序拣牌);
+ * - 表外/单目标牌 → undefined(不下发,策略走 targetPlayerId 轴,表驱动 fail-closed)。
+ *
+ * 窗开时点 vs resolve 时点稳定性:无懈窗期间零伤害零死亡(窗只收应答),
+ * alive/wounded/藤甲佩戴面不变——窗开时点计算与 resolve 分支实际效果面一致。
+ */
+export function computeNullifyAffectedSet(
+  cardName: string,
+  sourceId: string,
+  alivePlayers: Player[],
+): string[] | undefined {
+  switch (cardName) {
+    case '南蛮入侵':
+    case '万箭齐发':
+      return alivePlayers
+        .filter((p) => p.id !== sourceId && p.equipment.armor?.name !== '藤甲')
+        .map((p) => p.id);
+    case '桃园结义':
+      return alivePlayers.filter((p) => p.hp < p.maxHp).map((p) => p.id);
+    case '五谷丰登':
+      return alivePlayers.map((p) => p.id);
+    default:
+      return undefined;
+  }
+}
+
 export class CardEffectResolver {
   private game: Game;
   private responseManager: ResponseManager;
@@ -186,13 +220,26 @@ export class CardEffectResolver {
     // 检测器:f030b-delay-nullify.test.ts(红1/红2+无中生有回归钉)。
     if (card.type === 'trick' && card.name !== '无懈可击' && card.subType !== 'delay') {
       // F049:根上下文显式构造(AI 阵营感知决策核权威来源)——targetPlayerId 取
-      // targets[0](单目标语义);AOE/多目标牌 targets 恒空退化=source,由分类表
-      // multiTarget 类兜住(v1.1 P1 修单,不依赖退化轴判阵营)
+      // targets[0](单目标语义)。
+      // F050 B 轴:借刀杀人官方双目标 targets=[持械者,被杀者]——承受者优先
+      // targets[1](修前错取[0]=持械者,受害者不入判定轴,F049 §v2 记档
+      // 「target-set v2 同批考虑」收编;缺被杀者形态回落 targets[0] 同既有行为)。
+      // F050 A 轴:multiTarget 四张下发受影响集(computeNullifyAffectedSet
+      // 纯函数,窗开时点计算与 resolve 分支效果面一致——窗期间零伤害零死亡);
+      // 其余牌 undefined 不下发,策略缺失回落 none 保守纪律。
       const nullified = await this.checkNullify(source, targets, {
         rootCtx: {
           trickName: card.name,
           sourcePlayerId: source.id,
-          targetPlayerId: targets[0]?.id ?? source.id,
+          targetPlayerId:
+            card.name === '借刀杀人'
+              ? (targets[1]?.id ?? targets[0]?.id ?? source.id)
+              : (targets[0]?.id ?? source.id),
+          affectedPlayerIds: computeNullifyAffectedSet(
+            card.name,
+            source.id,
+            this.game.getAlivePlayers(),
+          ),
         },
       });
       if (nullified) {
@@ -295,14 +342,25 @@ export class CardEffectResolver {
     opts?: {
       skipPlayerId?: string | null;
       judgeTrickName?: string;
-      rootCtx?: { trickName: string; sourcePlayerId: string; targetPlayerId: string };
+      // F050:affectedPlayerIds 加性扩展(multiTarget 受影响集,缺省不下发)
+      rootCtx?: {
+        trickName: string;
+        sourcePlayerId: string;
+        targetPlayerId: string;
+        affectedPlayerIds?: string[];
+      };
       nullifyLayer?: 'root' | 'counter';
     },
   ): Promise<boolean> {
     const skipId = opts && opts.skipPlayerId !== undefined ? opts.skipPlayerId : source.id;
     // F049:根上下文——显式传入=引擎按锦囊语义标注的权威来源;缺省兜底与既有
     // target=targets[0]??source 同构。
-    const rootCtx: { trickName: string; sourcePlayerId: string; targetPlayerId: string } =
+    const rootCtx: {
+      trickName: string;
+      sourcePlayerId: string;
+      targetPlayerId: string;
+      affectedPlayerIds?: string[];
+    } =
       opts?.rootCtx ?? {
         trickName: opts?.judgeTrickName ?? '',
         sourcePlayerId: source.id,
@@ -311,6 +369,7 @@ export class CardEffectResolver {
     // F049:每层 nullifyCtx 组装——counter 层 counterPlayerId=本层 source(上层无懈
     // 使用者,逐层变);trickName/sourcePlayerId/targetPlayerId 恒取根上下文
     // (防递归镜像错位,reviewer OQ1 精度裁定:counter 层禁用本层 target)。
+    // F050:affectedPlayerIds 两支透传(counter 层自动继承;策略 counter 分支不消费)。
     const nullifyCtx: NullifyCtx =
       opts?.nullifyLayer === 'counter'
         ? {
@@ -318,6 +377,7 @@ export class CardEffectResolver {
             trickName: rootCtx.trickName,
             sourcePlayerId: rootCtx.sourcePlayerId,
             targetPlayerId: rootCtx.targetPlayerId,
+            affectedPlayerIds: rootCtx.affectedPlayerIds,
             counterPlayerId: source.id,
           }
         : {
@@ -325,6 +385,7 @@ export class CardEffectResolver {
             trickName: rootCtx.trickName,
             sourcePlayerId: rootCtx.sourcePlayerId,
             targetPlayerId: rootCtx.targetPlayerId,
+            affectedPlayerIds: rootCtx.affectedPlayerIds,
           };
     const alivePlayers = this.game.getAlivePlayers();
 

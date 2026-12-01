@@ -7,7 +7,7 @@ created: 2026-12-01
 
 # F050: 无懈可击 target-set 语义——多目标锦囊 AI 反制正解
 
-> **Status**: **spec v1 待审**（2026-12-01 立项；兑现 F049 §v2 记档头号项「target-set 语义——多目标牌 v1 miss 的正解」+ 记档副项「借刀杀人 targets 轴（target-set v2 同批考虑）」）｜ Owner: @宪宪_研发 ｜ 链: co-creator 000242「继续开发吧」(14:29 UTC)→ 自决立项（000222 报备队列清空后 operator 开口，F049 立项同款模式）
+> **Status**: **实现批落码送审**（2026-12-02；spec v1 2026-12-01 立项；兑现 F049 §v2 记档头号项「target-set 语义——多目标牌 v1 miss 的正解」+ 记档副项「借刀杀人 targets 轴（OQ3 已按推荐同批收编）」）｜ Owner: @宪宪_研发 ｜ 链: co-creator 000242「继续开发吧」→ 自决立项；000264「继续开发， 后面再提醒 宪宪_review 监视」→ 委托落码（reviewer 429 断程，spec review 与实现并行，verdict 后补审）｜ 实现证据: 红相 3 钉 3 红（`6f16bbd`）→ 绿相全链 17 测试 + 突变刀 3/2 + F049 全族 32 零改写 + 全仓 1592 绿 + 四包 typecheck 零错
 
 ## Why
 

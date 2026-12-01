@@ -29,6 +29,11 @@ function makeFactionGame(): Game {
   ];
   const game = new Game({ players, mode: 'identity-5' });
   game.start();
+  // F050 密闭化(修复 flaky):清全场手牌——game.start() 随机发牌可能给某家带入
+  // 无懈可击,F050 target-set 开闸后 multiTarget 类(南蛮)会被持牌 AI 反制整卡
+  // cancelled,代出链路不发生 → 测试偶发红(F049 红相同款坑防;用例手牌全部
+  // 显式布景,密闭化零布景破坏)。
+  for (const p of game.getAlivePlayers()) p.hand = [];
   return game;
 }
 

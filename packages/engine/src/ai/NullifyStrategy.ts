@@ -11,12 +11,13 @@ import type { NullifyCtx } from '@sanguosha/shared';
  * 家风(同 F004/F047/F048):「简单可测非最优」——确定性规则、首张真无懈、
  * 转化素材不烧、经济启发式留 v2;无外部双源 gate(本家启发式非官方规则解释)。
  *
- * 设计要点(spec v1.1,reviewer 终审修单后放行):
+ * 设计要点(spec v1.1,reviewer 终审修单后放行;F050 target-set 语义升级):
  * - 锦囊分类单源表:表外新锦囊默认 neutral(fail-closed,扩卡显式入表);
- * - multiTarget 类(P1 修单):卡级单窗 + AOE targets 恒空(useCard 原样透传 +
- *   findBestTargets default [])→ targets[0]??source 对 AOE 退化为 source,
- *   按 targetPlayerId 判阵营双向出错(敌方桃园/五谷→AI 确定性自伤;敌方南蛮/
- *   万箭→AI 不自保)——v1 恒 none(零行为优于确定性行为错误),target-set 语义留 v2;
+ * - multiTarget 类(F050 v2 正解,替代 v1.1 P1 恒 none):卡级单窗 + 引擎按
+ *   resolve 分支语义下发受影响集(NullifyCtx.affectedPlayerIds)——南蛮/万箭
+ *   harmful 极性在集有己方(含自保)则反;桃园/五谷 beneficial 极性全敌才反
+ *   (anti-self-harm;五谷 set=全员恒含己方 → 恒不反,公式推出记档,OQ2);
+ *   集缺失/极性表外 → none 保守回落(F049 旧钉保持绿零改写);
  * - 无中生有留 beneficial:targets=[] 退化 target=source 恰好正确语义
  *   (beneficial-on-敌方 source=反制敌方摸牌);
  * - counter 层:仅 counterPlayerId 来自本层(逐层变),trickName/sourcePlayerId/
@@ -40,7 +41,8 @@ export const NULLIFY_TRICK_CLASS: Record<string, NullifyTrickClass> = {
   借刀杀人: 'harmful',
   // beneficial:无中生有(targets=[] 退化 target=source,退化语义恰好正确——P1 修单裁定)
   无中生有: 'beneficial',
-  // multiTarget(P1 修单):真多目标牌,v1 恒 none fail-closed(target-set 留 v2)
+  // multiTarget(F050):真多目标牌,受影响集语义(极性表 MULTI_TARGET_POLARITY
+  // 同步扩展——键集须与本类全等,结构钉防漂移)
   南蛮入侵: 'multiTarget',
   万箭齐发: 'multiTarget',
   桃园结义: 'multiTarget',
@@ -48,6 +50,22 @@ export const NULLIFY_TRICK_CLASS: Record<string, NullifyTrickClass> = {
   // neutral:收益中立/立场无关,v1 永不接
   铁索连环: 'neutral',
   缔盟: 'neutral',
+};
+
+/**
+ * F050:multiTarget 极性表(与 NULLIFY_TRICK_CLASS 平行,键集须与其 multiTarget
+ * 类全等——扩卡同步纪律,测试结构钉钉住)。极性=锦囊效果方向:
+ * - 'harmful'(南蛮/万箭):伤害面,受影响集内己方(含自己)→ 反=自保/护友;
+ * - 'beneficial'(桃园/五谷):收益面,受影响集全敌才反(有任何己方受益即不反
+ *   =anti-self-harm,F049 守卫语义在集表达下的延续)。
+ * 表外键 fail-closed:multiTarget 类但查无极性 → none(与分类表同源扩展纪律,
+ * 结构钉防漂移)。
+ */
+export const MULTI_TARGET_POLARITY: Record<string, 'harmful' | 'beneficial'> = {
+  南蛮入侵: 'harmful',
+  万箭齐发: 'harmful',
+  桃园结义: 'beneficial',
+  五谷丰登: 'beneficial',
 };
 
 /**
@@ -72,6 +90,26 @@ export function shouldNullify(responder: Player, ctx: NullifyCtx, aliveOthers: P
     return isEnemyOf(responder, counter, aliveOthers);
   }
 
+  if (trickClass === 'multiTarget') {
+    // F050 target-set 语义(v2 正解兑现,F049 §v2 记档头号项):
+    // 受影响集缺失 → none(保守回落,同 nullifyCtx 缺失纪律——F049 旧钉全靠
+    // 此轴保持绿零改写);极性表外 → none(fail-closed)。
+    if (!ctx.affectedPlayerIds) return false;
+    const polarity = MULTI_TARGET_POLARITY[ctx.trickName];
+    if (!polarity) return false;
+    // hasFriendly=集含 responder 或集含任一己方(relation 单源,spy 清场期
+    // 动态翻转继承 F049;集外/不可辨 id 不算友——保守)。
+    const hasFriendly = ctx.affectedPlayerIds.some((id) => {
+      if (id === responder.id) return true;
+      const member = aliveOthers.find((p) => p.id === id);
+      return member ? !isEnemyOf(responder, member, aliveOthers) : false;
+    });
+    // harmful 极性:在集有己方 → 反(卡级窗抵消护全场己方,含自保);
+    // beneficial 极性:集全敌才反(卡级窗连己方收益一起 deny,有任何己方
+    // 受益即不反=anti-self-harm;五谷 set=全员恒含己方 → 恒不反,公式推出记档)。
+    return polarity === 'harmful' ? hasFriendly : !hasFriendly;
+  }
+
   // 根窗:targetPlayerId 精确定位承受者(target=自己时不在 aliveOthers,单独回落;
   // id 不可辨=保守 none)
   const target =
@@ -80,7 +118,6 @@ export function shouldNullify(responder: Player, ctx: NullifyCtx, aliveOthers: P
       : aliveOthers.find((p) => p.id === ctx.targetPlayerId);
   if (!target) return false;
 
-  if (trickClass === 'multiTarget') return false; // v1.1 P1:恒 none fail-closed
   if (trickClass === 'harmful')
     return target.id === responder.id || !isEnemyOf(responder, target, aliveOthers); // 护己方(含自救);自救无条件——isEnemyOf(spy,spy) 非自反(relation 终局分支 return true,reviewer 终审知悉1硬化)
   if (trickClass === 'beneficial') return isEnemyOf(responder, target, aliveOthers); // 反敌方收益

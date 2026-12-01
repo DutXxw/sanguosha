@@ -123,8 +123,16 @@ export interface NullifyCtx {
   trickName: string;
   /** 根锦囊使用者 */
   sourcePlayerId: string;
-  /** 根锦囊效果承受者(AOE/多目标牌 targets 恒空时退化为 source——v1.1 multiTarget 类以分类表兜住,不依赖此轴) */
+  /** 根锦囊效果承受者(AOE/多目标牌 targets 恒空时退化为 source;F050 B 轴:借刀杀人=承受者 targets[1] 优先) */
   targetPlayerId: string;
+  /**
+   * F050:multiTarget 类根窗下发——引擎按锦囊语义计算的受影响集(「真正获得效果/
+   * 承担后果者」,与 resolve 分支权威逐锚:南蛮/万箭=存活−source−藤甲、桃园=存活∩
+   * 受伤、五谷=存活全员)。仅 multiTarget 四张根窗下发,单目标/表外不下发
+   * (undefined,策略走 targetPlayerId 轴);缺失 → 策略保守回落 none(同 nullifyCtx
+   * 缺失纪律)。counter 层 rootCtx 整对象透传自动继承(策略 counter 分支不消费)。
+   */
+  affectedPlayerIds?: string[];
   /** counter 层专用:上层无懈使用者(=本层 checkNullify 的 source,逐层变) */
   counterPlayerId?: string;
 }
