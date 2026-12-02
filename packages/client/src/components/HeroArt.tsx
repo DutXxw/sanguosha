@@ -200,6 +200,16 @@ const ImperialCrownGlyph: React.FC = () => (
   </>
 );
 
+/** F051 修单:界赵云——龙胆鳞枪(斜枪缠龙鳞弧,龙胆进阶+涯角翻顶;与标准赵云
+ *  SpearGlyph 直枪同族 differentiated;主题化纪律 fill=currentColor) */
+const JieLongdanGlyph: React.FC = () => (
+  <>
+    <path d="M17 43 L33 13 L36.5 15 L20.5 45 Z" />
+    <path d="M33 13 L38 3 L43 8 L36.5 15 Z" />
+    <path d="M6 24 C10 15 18 10 26 10 C21 14 16 19 13 27 C11 26 8 25 6 24 Z" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -208,6 +218,7 @@ export const HERO_ART: Record<string, React.FC> = {
   guanyu: PoleBladeGlyph, // 青龙偃月刀
   zhangfei: SnakeSpearGlyph, // 丈八蛇矛
   zhaoyun: SpearGlyph, // 亮银枪
+  jiezhaoyun: JieLongdanGlyph, // 龙胆鳞枪(F051 修单补配:交付漏配,完整性护栏接住=dist 陈旧假绿暴露)
   zhugeliang: FanGlyph, // 羽扇
   huangzhong: BowGlyph, // 百步穿杨之弓
   // === 魏 ===

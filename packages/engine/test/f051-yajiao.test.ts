@@ -10,6 +10,9 @@
 //   AC-4 类别比对:同类不弃/异类强制弃一张(义务弃,chosenCardId 权威+兜底首张
 //        =据守/反间纪律)/手牌空豁免
 //   AC-5 使用面挂点:askForPeach 手牌分支(濒死窗真桃离手=「使用手牌」)
+//   修单钉(2026-12-02 reviewer 复审):目标窗 allowSelfTarget:true 显式下发
+//        (P1:client 缺省排除自己,桩 provider 盲区)+手牌空豁免异类实证+
+//        confirm 拒绝堆顶不变断言
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game } from '../src/index.js';
 import { getHeroById, STANDARD_HEROES } from '../src/heroes/standardHeroes.js';
@@ -180,6 +183,52 @@ describe('F051 AC-2/3/4:涯角打出面真流(takeResponseCard 挂点,布景A)',
     expect(game.getPlayer('p2')!.hand.length).toBe(0);
   });
 
+  it('目标窗 prompt 携带 allowSelfTarget:true(P1 修单钉:client 缺省排除自己,窗面漏字段=OQ1 定案落空)', async () => {
+    // 复审 P1 实锤链:client skillTargeting allowSelf = prompt.allowSelfTarget === true
+    // → 缺省排除自己;桩 provider 钉(L139 targetIds:['p1'])绕过 client 门=绿但盲区,
+    // 人类 UI 点不了自己。修前窗面照抄雷击/流离排除自己形态 → 本钉红;修后显式放行。
+    const p1 = game.getPlayer('p1')!;
+    p1.hand = [makeCard('dp1', '闪', 'basic')];
+    seedTop(game, makeCard('flipt1', '杀', 'basic'));
+    const prompts: GamePrompt[] = [];
+    scripted(game, [
+      (p) => {
+        prompts.push(p);
+        return { type: 'useSkill', skillId: 'yajiao' };
+      },
+      (p) => {
+        prompts.push(p);
+        return { type: 'respond', targetIds: ['p1'] }; // 交给自己(OQ1 定案路径)
+      },
+    ]);
+    await game.takeResponseCard('p1', 'dp1', { types: ['dodge'] });
+    const targetWin = prompts.find((x) => x.type === 'chooseTarget');
+    expect(targetWin?.allowSelfTarget).toBe(true); // 窗面必须显式(节命/解围先例同款)
+    expect(p1.hand.map((c) => c.id)).toContain('flipt1'); // 含自己链真通
+  });
+
+  it('AC-4 手牌空豁免:异类但触发后手牌空→义务弃窗豁免(零 chooseFromRevealed 下发)', async () => {
+    // 复审知悉①落档:既有钉只有同类不弃路径,actor.hand.length>0 守卫未经
+    // 异类场景实证——本钉补盲区(异类+空手=守卫唯一生效形态)。
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('de1', '闪', 'basic')]; // 仅触发牌,离手后手牌空
+    seedTop(game, makeCard('flipe1', '无懈可击', 'trick')); // trick≠basic 异类
+    const prompts: string[] = [];
+    scripted(game, [
+      { type: 'useSkill', skillId: 'yajiao' },
+      { type: 'respond', targetIds: ['p2'] },
+      (p) => {
+        prompts.push(p.type); // 不应到达(豁免短路)
+        return { type: 'respond', chosenCardId: undefined };
+      },
+    ]);
+    await game.takeResponseCard('p1', 'de1', { types: ['dodge'] });
+    expect(prompts).toEqual([]); // 手牌空→弃置窗不下发
+    expect(p1.hand.length).toBe(0); // 触发牌离手,零额外弃置
+    expect(p2.hand.map((c) => c.id)).toContain('flipe1'); // 给牌照常
+  });
+
   it('回合内门:current=界赵云(布景B)打闪→零窗(outOfTurn 门)', async () => {
     const g2 = new Game({ players: PLAYERS_SELF_TURN, mode: 'identity-5' });
     g2.start();
@@ -225,6 +274,8 @@ describe('F051 AC-2/3/4:涯角打出面真流(takeResponseCard 挂点,布景A)',
     game.setResponseProvider(new OfflineAIProvider(game));
     await game.takeResponseCard('p1', 'd8', { types: ['dodge'] });
     expect(game.getPlayer('p2')!.hand.length).toBe(0); // 零移交(AI 不发动=F034 保守纪律)
+    // 知悉④落档:confirm 拒绝路径断言堆顶不变(resp.skillId 判定先于 removeTop)
+    expect((game.getState().cardPile as unknown as Card[]).at(-1)?.id).toBe('flip8');
   });
 });
 

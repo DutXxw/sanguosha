@@ -328,6 +328,14 @@ describe('chooseTargetPromptEligibleIds chooseTarget 询问窗可点集', () => 
     expect(ids).toEqual(['me', 'p2']);
   });
 
+  it('allowSelfTarget 字段缺省(涯角修单反面钉,F051 P1):排除自己——引擎「含自己」窗必须显式下发', () => {
+    // F051 P1 谱系:涯角 OQ1 定案「含自己」,引擎放行但窗面漏字段 → 本函数
+    // `=== true` 判式排除自己=人类 UI 点不了自己(引擎桩 provider 钉的盲区)。
+    // 修单后引擎 askForYajiaoTarget 显式下发 true;本钉守缺省语义不漂移。
+    const ids = chooseTargetPromptEligibleIds({ allowSelfTarget: undefined }, players, 'me');
+    expect(ids).toEqual(['p2']);
+  });
+
   it('钉:全灭/空桌 → 空集', () => {
     expect(chooseTargetPromptEligibleIds({ allowSelfTarget: true }, [{ id: 'me', isDead: true }], 'me')).toEqual([]);
     expect(chooseTargetPromptEligibleIds({}, [], 'me')).toEqual([]);

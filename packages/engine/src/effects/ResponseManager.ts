@@ -491,12 +491,17 @@ export class ResponseManager {
   // F051 涯角给牌目标窗:chooseTarget 通道(askForSkillTarget 同族)——目标含自己
   // (BWIKI 缺省语义「一名角色」OQ1 定案,message 显式「可含自己」);选中合法性
   // (恰1/活体)调用方引擎权威校验,此处只编组透传。
+  // P1 修单(2026-12-02 reviewer 复审):allowSelfTarget 必须显式下发——client
+  // `allowSelf = prompt.allowSelfTarget === true` 缺省排除自己,窗面漏字段=
+  // 引擎 OQ1 定案对人类 UI 落空(节命 F034/解围显式 true 先例同款;雷击/流离
+  // 排除自己形态勿照抄)。
   async askForYajiaoTarget(player: Player, game: Game, flippedName: string): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'chooseTarget',
       message: `【涯角】将翻出的【${flippedName}】交给一名角色（可含自己）`,
       minTargets: 1,
       maxTargets: 1,
+      allowSelfTarget: true,
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, player, game);
