@@ -82,6 +82,16 @@ describe('F050 AC-1:target-set 决策核纯函数矩阵', () => {
     expect(shouldNullify(lord, noSetB, othersOf('p0'))).toBe(false);
   });
 
+  it('空集两极性 → none(P2 销账修单:零效果面不浪费无懈)', () => {
+    // 空 affectedPlayerIds=[](非缺失)两形态:harmful=全场藤甲(南蛮无可伤)/
+    // beneficial=无人受伤(桃园零效果)。修前 beneficial 空集落 !hasFriendly=true
+    // → AI 烧无懈反一张零效果桃园(reviewer 空集边界探针实证,AI-vs-AI 可达:
+    // 桃园 canUseCard 恒真+AI 打桃园无受伤门禁);修后 ? .length 守卫两极性均 none。
+    const lord = mk('p0', 'lord');
+    expect(shouldNullify(lord, mtCtx('南蛮入侵', 'p2', 'p2', []), othersOf('p0'))).toBe(false);
+    expect(shouldNullify(lord, mtCtx('桃园结义', 'p2', 'p2', []), othersOf('p0'))).toBe(false);
+  });
+
   it('极性表结构钉:键集与分类表 multiTarget 类全等(扩卡同步纪律)', () => {
     const classMt = Object.entries(NULLIFY_TRICK_CLASS)
       .filter(([, c]) => c === 'multiTarget')
@@ -206,6 +216,11 @@ describe('F050 AC-6:三通道接线对称(affectedPlayerIds 下发窗)', () => {
 });
 
 describe('F050 AC-5:B 轴回落真流钉(缺被杀者形态同修前)', () => {
+  // 定性注(复审知悉①落档):本钉为回归守卫——借刀 canUseCard 要求恰双目标
+  // (CardEffectResolver canUseCard 借刀 case `targets.length !== 2 → false` L552),
+  // 真实 useCard 流无单目标形态,
+  // 「target 轴回落 targets[0]」分支本身不可达;断言(无懈留存+武器不动)在
+  // canUseCard 前置拒卡路径下恒成立,守未来 resolveBorrowSword 形状漂移。
   const PLAYERS: PlayerConfig[] = [
     { id: 'p0', name: '主公', heroId: 'liubei', faction: 'shu' },
     { id: 'p1', name: '忠臣', heroId: 'caocao', faction: 'wei' },

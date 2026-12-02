@@ -16,6 +16,9 @@
 //     → 现状 rootCtx.targetPlayerId=targets[0]=持械者(harmful-on-enemy 对
 //     loyalist responder 不触发)→ 不反,武器被夺;修后承受者轴 targets[1]
 //     =harmful-on-己方 → 自保反制 → 红。
+//   红4 空集钉(P2 销账修单,reviewer 空集边界探针):全员满血出桃园=受影响集空
+//     → 修前 beneficial 落 !hasFriendly=true 烧无懈反零效果牌;修后 ?.length
+//     守卫空集两极性均 none(诚实集纪律)。
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game } from '../src/index.js';
 import { OfflineAIProvider } from '../src/ai/OfflineAIProvider.js';
@@ -119,5 +122,24 @@ describe('F050 批1 红相:multiTarget 恒 none + 借刀错轴(修前行为实�
     expect(p2.equipment.weapon?.id).toBe('wp_r3'); // 武器未被夺
     expect(p1.hand.some((c) => c.id === 'wx_r3')).toBe(false); // 无懈被消耗
     expect(pileHas('jd_r3')).toBe(true);
+  });
+
+  it('红4 空集钉(P2 销账修单,reviewer 空集边界探针实证):全员满血出桃园=受影响集空,beneficial 落 none 不烧无懈', async () => {
+    // 空集可达性双轴:桃园 canUseCard 恒真(无人受伤可打出)+ AI 打桃园无受伤门禁
+    // (AIDecisionEngine 静态估值直出)——AI-vs-AI 早期全员满血即触发,非仅人类误触。
+    // 修前:beneficial 空集 !hasFriendly=true → loyalist 烧无懈反一张零效果桃园;
+    // 修后:?.length 守卫 → 空集两极性均 none(诚实集:零效果面不浪费)。
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const ty = makeCard('ty_r4', '桃园结义', 'trick', 'immediate');
+    const wx = makeCard('wx_r4', '无懈可击', 'trick', 'immediate');
+    p0.hand = [ty];
+    p1.hand = [wx]; // 全员满血(beforeEach 只清手牌不动 hp)→ 受影响集=[]
+    game.setResponseProvider(new OfflineAIProvider(game));
+
+    await game.useCard('p0', 'ty_r4', []);
+
+    expect(p1.hand.some((c) => c.id === 'wx_r4')).toBe(true); // 无懈留存不烧
+    expect(pileHas('ty_r4')).toBe(true); // 桃园结算完成(零效果:全员满血无人回血)
   });
 });

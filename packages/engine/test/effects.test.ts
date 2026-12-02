@@ -118,6 +118,9 @@ describe('CardEffectResolver - trick cards', () => {
   it('barbarian invasion damages players without slash', async () => {
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
+    // F050 销账密闭化(同族坑④:随机手牌含无懈+target-set 反制开闸=敌 AI 抵消整卡,
+    // ex-nihilo F049 注释原话同款):AOE 真流三测试统一清全场手牌,断言面零改写。
+    for (const p of game.getAlivePlayers()) p.hand = [];
     const barbarian = makeCard('test_barb', '南蛮入侵', 'trick', 'immediate');
     p1.hand.push(barbarian);
 
@@ -127,6 +130,7 @@ describe('CardEffectResolver - trick cards', () => {
 
   it('arrow rain damages players without dodge', async () => {
     const p1 = game.getPlayer('p1')!;
+    for (const p of game.getAlivePlayers()) p.hand = []; // 同上密闭化(坑④家族)
     const arrow = makeCard('test_arrow', '万箭齐发', 'trick', 'immediate');
     p1.hand.push(arrow);
 
@@ -139,6 +143,7 @@ describe('CardEffectResolver - trick cards', () => {
     const p2 = game.getPlayer('p2')!;
     const p3 = game.getPlayer('p3')!;
     p1.hp = 2; p2.hp = 1; p3.hp = 4;
+    for (const p of game.getAlivePlayers()) p.hand = []; // 同上密闭化(坑④家族)
 
     const peachGarden = makeCard('test_pg', '桃园结义', 'trick', 'immediate');
     p1.hand.push(peachGarden);

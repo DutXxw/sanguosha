@@ -94,7 +94,12 @@ export function shouldNullify(responder: Player, ctx: NullifyCtx, aliveOthers: P
     // F050 target-set 语义(v2 正解兑现,F049 §v2 记档头号项):
     // 受影响集缺失 → none(保守回落,同 nullifyCtx 缺失纪律——F049 旧钉全靠
     // 此轴保持绿零改写);极性表外 → none(fail-closed)。
-    if (!ctx.affectedPlayerIds) return false;
+    // P2 销账修单(2026-12-02 reviewer 空集边界探针实证):空集([])与缺失同归
+    // none——?.length 守卫。空集两形态:harmful=全场藤甲(南蛮无可伤)/beneficial=
+    // 无人受伤(桃园零效果);修前 beneficial 空集落 !hasFriendly=true → AI 烧无懈
+    // 反一张零效果桃园(违背「诚实集:无可护不浪费」;AI-vs-AI 可达:桃园 canUseCard
+    // 恒真+AI 出牌无受伤门禁)。零效果面不浪费=矩阵「不反」原则的空集推论。
+    if (!ctx.affectedPlayerIds?.length) return false;
     const polarity = MULTI_TARGET_POLARITY[ctx.trickName];
     if (!polarity) return false;
     // hasFriendly=集含 responder 或集含任一己方(relation 单源,spy 清场期
