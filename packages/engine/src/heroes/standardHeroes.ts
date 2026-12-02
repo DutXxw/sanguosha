@@ -313,6 +313,37 @@ const jiezhaoyun: HeroDefinition = {
   ],
 };
 
+// F052 界限武将批2(2026-12-02):界关羽——BWIKI 一手口径(spec §官方口径,修改
+// 记录页正式版文本为准):武圣①与标准版逐字同(零改动复制),②新增距离豁免轴
+// (「你使用♦️【杀】无距离限制」);义绝批2 落批(F052 OQ 拆批,reviewer 000347 认可)。
+// 界/标准并存入库(F036/F039 名册先例=新增不移除)。技能 id 同键先例(jie 版
+// longdan 同款):武圣沿用 id 'wusheng',修饰器只在界版——标准关羽武圣零漂移。
+const jieguanyu: HeroDefinition = {
+  id: 'jieguanyu',
+  name: '界关羽',
+  faction: 'shu',
+  maxHp: 4,
+  gender: 'male',
+  skills: [
+    {
+      id: 'wusheng',
+      name: '武圣',
+      description: '你可以将一张红色牌当杀使用或打出；你使用方片杀无距离限制',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'playCard', filter: { color: 'red' } }],
+      // F032 批2 asNames 单轴声明逐字继承(响应窗授权推导读 asNames,与标准关羽
+      // 同判——authorizeTransform/deriveTransformOptions 零改动复用)
+      effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀'] }],
+      // F052 武圣②加性段:同技承载 modify+effect 并存(首例,类型全 optional/
+      // validate 宽松)——getActiveModifiers 只读 modify 字段,type 'active' 不参与
+      // 修饰器推导(咆哮同机制新键),花色条件在消费点判(canUseCard 杀分支)。
+      // 距离权威单点豁免,仅使用面(②文本「使用」不含打出,响应窗零触碰)。
+      modify: { type: 'diamondSlashUnlimitedRange' },
+    },
+  ],
+};
+
 const zhugeLiang: HeroDefinition = {
   id: 'zhugeliang',
   name: '诸葛亮',
@@ -874,6 +905,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   zhangfei,
   zhaoyun,
   jiezhaoyun,
+  jieguanyu,
   zhugeLiang,
   huangzhong,
   simayi,

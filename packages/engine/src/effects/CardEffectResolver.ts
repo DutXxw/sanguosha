@@ -497,6 +497,12 @@ export class CardEffectResolver {
           if (this.hasCannotBeTargetModifier(t, '杀')) return false;
         }
         // 所有目标都必须在攻击范围内
+        // F052 武圣②(界关羽):♦️【杀】无距离限制——modifier 新键,花色条件在消费点
+        // 判(咆哮 getActiveModifiers 同机制);authorizeTransform 虚拟卡 suit 随素材
+        // (C5 spread),真♦️杀同轴,♦️素材转化杀同轴(①×②组合面);仅使用面(②文本
+        // 「使用」不含打出,响应窗零触碰)。判定单点 hasDiamondSlashUnlimitedRange,
+        // AI 目标偏好同源消费(申报④ 批1 定案)。
+        if (this.hasDiamondSlashUnlimitedRange(player, effective.suit)) return true;
         return targets.every((t) => this.isInRange(player, t));
       }
       case '闪':
@@ -1664,6 +1670,20 @@ export class CardEffectResolver {
       return true;
     }
     return false;
+  }
+
+  /**
+   * F052 武圣②(界关羽):♦️杀距离豁免判定单点——canUseCard 杀分支消费+AI 目标偏好
+   * 同源(AIDecisionEngine.findBestTargets 杀 case),防双轴镜像漂移(relation.ts 同
+   * 哲学)。花色条件在消费点判(modifier 只声明轴不带花色语义);suit 非 diamond 恒
+   * false;修饰器读持有者 hero 的 skill.modify(界版专属,标准关羽零漂移)。
+   */
+  hasDiamondSlashUnlimitedRange(player: Player, suit: Card['suit'] | undefined): boolean {
+    if (suit !== 'diamond') return false;
+    const resolver = this.game.getSkillResolver();
+    return (
+      resolver.getActiveModifiers(this.game, player, 'diamondSlashUnlimitedRange').length > 0
+    );
   }
 
   isInRange(source: Player, target: Player): boolean {

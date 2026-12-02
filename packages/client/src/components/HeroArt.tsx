@@ -210,12 +210,24 @@ const JieLongdanGlyph: React.FC = () => (
   </>
 );
 
+/** F052 批1:界关羽——青龙偃月刀+♦️锋(武圣①红牌当杀+②♦️杀无距离;与标准关羽
+ *  PoleBladeGlyph 立刀同族 differentiated:斜刀+方片锋钉;主题化纪律 fill=currentColor) */
+const JieWushengGlyph: React.FC = () => (
+  <>
+    <path d="M16 44 L30 10" fill="none" stroke="currentColor" strokeWidth="3" />
+    <path d="M30 10 C31 3 38 0 45 3 C41 5 39 9 40 14 C36 11 33 11 30 10 Z" />
+    <path d="M30 10 L25 4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M23 34 L29 40 L23 46 L17 40 Z" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
   // === 蜀 ===
   liubei: CrossedSwordsGlyph, // 雌雄双股剑(批1 样本)
   guanyu: PoleBladeGlyph, // 青龙偃月刀
+  jieguanyu: JieWushengGlyph, // 偃月刀+♦️锋(F052 批1:武圣②方片杀无距离)
   zhangfei: SnakeSpearGlyph, // 丈八蛇矛
   zhaoyun: SpearGlyph, // 亮银枪
   jiezhaoyun: JieLongdanGlyph, // 龙胆鳞枪(F051 修单补配:交付漏配,完整性护栏接住=dist 陈旧假绿暴露)

@@ -190,6 +190,12 @@ describe('CardEffectResolver - trick cards', () => {
     p2.equipment.weapon = weapon;
     p2.hand = []; // 无杀 → 武器被收(operator 6连:双目标协议夹具,[持械者,被杀者])
 
+    // F052 批1 密闭化(F051 gotcha② 同族根治):本文件用缺省随机 AI provider
+    // (ResponseManager 内置均匀四选一)——随机发牌摸到无懈+随机反制开闸=借刀
+    // cancelled 偶发红(main 基线 10 连跑 3 红)。清空全场手牌(仅留夹具牌)=
+    // 无懈无源,窗可开但恒空过。
+    for (const p of game.getAlivePlayers()) p.hand = [];
+
     const borrowSword = makeCard('test_bs', '借刀杀人', 'trick', 'immediate');
     p1.hand.push(borrowSword);
 

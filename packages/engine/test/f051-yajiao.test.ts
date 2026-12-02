@@ -73,7 +73,7 @@ describe('F051 AC-1:界赵云名册注册', () => {
     expect(hero!.faction).toBe('shu');
     expect(hero!.maxHp).toBe(4);
     expect(STANDARD_HEROES.some((h) => h.id === 'zhaoyun')).toBe(true); // 界/标准并存不移除
-    expect(STANDARD_HEROES.length).toBe(28); // 27→28
+    expect(STANDARD_HEROES.length).toBe(29); // F052 界关羽入池 28→29
     const longdan = hero!.skills.find((s) => s.id === 'longdan')!;
     expect(longdan.effect?.[0]).toMatchObject({ type: 'playAs', cardName: '杀', asNames: ['杀', '闪'] });
     const yajiao = hero!.skills.find((s) => s.id === 'yajiao')!;

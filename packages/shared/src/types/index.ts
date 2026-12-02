@@ -97,7 +97,8 @@ export interface SkillModifier {
     | 'cannotBeTarget'        // 空城（诸葛亮）：无手牌时不能成为指定卡牌的目标
     | 'requireMultipleDodge'  // 无双（吕布）：杀需目标出两张闪抵消
     | 'forceHit'              // 烈弓（黄忠）：条件满足时杀强制命中（闪无效）
-    | 'skipDiscardIfNoSlash'; // 克己（吕蒙）：本回合未使用/打出过杀则弃牌阶段跳过
+    | 'skipDiscardIfNoSlash'  // 克己（吕蒙）：本回合未使用/打出过杀则弃牌阶段跳过
+    | 'diamondSlashUnlimitedRange'; // 武圣②（界关羽 F052）：♦️【杀】无距离限制（花色条件在消费点判）
   /** 限定卡牌名（如 cannotBeTarget 限杀/决斗） */
   cardName?: string;
   /**

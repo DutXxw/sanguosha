@@ -594,8 +594,17 @@ export class AIDecisionEngine {
         // 评分逻辑：综合 HP（低=易击杀）和手牌数（少=难出闪）
         // killValue = (maxHp - hp) * 2 - hand.length
         const enemies = this.filterEnemies(player, alive);
-        // 优先射程内敌人（避免选射程外目标导致杀被 canUseCard 拒绝、浪费出牌）
-        const inRange = enemies.filter((e) => this.cardEffectResolver.isInRange(player, e));
+        // F052 武圣②(申报④ 批1 定案=偏好认豁免):♦️杀距离豁免同构消费(引擎
+        // hasDiamondSlashUnlimitedRange 单点同判)——豁免成立时偏好过滤不按射程
+        // 收窄(超距♦️杀不再被偏好静默排除;canUseCard 权威面放行,AI 决策面同构;
+        // 超距击杀频率形态变化 v1 接受,spec 风险面记档)
+        const rangeExempt = this.cardEffectResolver.hasDiamondSlashUnlimitedRange(
+          player,
+          card.suit,
+        );
+        const inRange = rangeExempt
+          ? enemies
+          : enemies.filter((e) => this.cardEffectResolver.isInRange(player, e));
         const candidates = inRange.length > 0 ? inRange : enemies;
         candidates.sort((a, b) => {
           const scoreA = (a.maxHp - a.hp) * 2 - a.hand.length;
