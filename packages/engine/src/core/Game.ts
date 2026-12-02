@@ -697,7 +697,7 @@ export class Game {
       };
       const response = await this.responseManager.getProvider().askForResponse(prompt, actor, this);
       if (!response.card) continue; // 拒绝/超时=问下家
-      const taken = this.takeResponseCard(actor.id, response.card.id, { types: [token] });
+      const taken = await this.takeResponseCard(actor.id, response.card.id, { types: [token] });
       if (!taken) continue; // 伪造/错名=未出,继续问下家(V2-A)
       this.eventBus.emit('skillTriggered', {
         skillId: def.id,
@@ -1183,7 +1183,7 @@ export class Game {
    * 克己记账保持在函数内单点:转化打出杀与真名打出杀同单点计数(F021 官方
    * 「打出一张杀」含转化牌),禁调用方分散补记账(R1)。
    */
-  takeResponseCard(playerId: string, cardId: string, filter: { types?: string[]; suits?: string[] } | undefined, asName?: string): Card | undefined {
+  async takeResponseCard(playerId: string, cardId: string, filter: { types?: string[]; suits?: string[] } | undefined, asName?: string): Promise<Card | undefined> {
     if (!cardId) return undefined;
     const player = this.getPlayer(playerId);
     if (!player) return undefined;
@@ -1236,7 +1236,73 @@ export class Game {
         ((this.getExtraState(`slashPlayedThisTurn_${playerId}`) as number) || 0) + 1,
       );
     }
+    // F051 涯角打出面挂点(显式驱动,流离家族):六窗单源——闪/杀(决斗/南蛮)/
+    // 无懈/过拆弃牌/faction 代出真牌离手皆「打出手牌」;装备素材轴(materialZone
+    // ='equip')不触发(官方「手牌」语义)。awaited 后返回=嵌套窗(无懈窗既有形态)。
+    if (consumed && materialZone === 'hand') {
+      await this.tryYajiao(player, consumed);
+    }
     return consumed;
+  }
+
+  /**
+   * F051 涯角:界赵云于回合外使用/打出手牌时(可选)展示牌堆顶一张并交给一名
+   * 角色(含自己——BWIKI 缺省语义「一名角色」OQ1 定案);该牌与触发手牌类别
+   * 不同→涯角主弃置一张手牌(官方义务弃:强制窗兜底首张=据守/反间纪律;手牌空
+   * 自然豁免)。双挂点:①takeResponseCard 尾部(打出面,六窗单源);②askForPeach
+   * 手牌分支(使用面:濒死窗真桃/酒/急救转化素材离手;装备素材轴不触发)。
+   * 非界赵云局首行短路零开销;嵌套窗=无懈窗既有形态。AI 轴:optionalConfirm
+   * 三 provider default 不发动=保守天然(F034 同族),智能策略留档(spec OQ2)。
+   */
+  async tryYajiao(actor: Player, playedCard: Card): Promise<void> {
+    const hero = getHeroById(actor.heroId) ?? this.heroRegistry?.getHero(actor.heroId);
+    if (!hero?.skills.some((s) => s.id === 'yajiao')) return;
+    if (this.status !== 'running' || actor.isDead) return;
+    if (this.getCurrentPlayer()?.id === actor.id) return; // 回合外门(outOfTurn)
+    const resp = await this.responseManager.askForSkillConfirm(actor, this, {
+      skillId: 'yajiao',
+      skillName: '涯角',
+      hint: `（触发牌【${playedCard.name}】：展示牌堆顶一张并交给一名角色）`,
+    });
+    if (this.status !== 'running' || resp.skillId !== 'yajiao') return;
+    const flipped = this.cardPile.removeTop(1)[0];
+    if (!flipped) return; // 堆空链终止(fail-closed v1 边界)
+    const targetResp = await this.responseManager.askForYajiaoTarget(actor, this, flipped.name);
+    const submitted = targetResp.targetIds;
+    const target =
+      Array.isArray(submitted) && submitted.length === 1 ? this.getPlayer(submitted[0]) : undefined;
+    if (!target || target.isDead) return; // 目标权威校验 fail-closed(伪造/超时零副作用)
+    target.hand.push(flipped); // 翻出的牌自堆顶移交目标手牌(展示已公开)
+    this.eventBus.emit('skillTriggered', {
+      skillId: 'yajiao',
+      skillName: '涯角',
+      player: actor.id,
+      target: target.id,
+      data: {
+        playedCardId: playedCard.id,
+        flippedCardId: flipped.id,
+        flippedCardName: flipped.name,
+      },
+    });
+    // 类别比对(CardType 三枚举):异→强制弃一张(官方「你弃置一张牌」义务弃;
+    // 手牌空豁免短路=窗不下发)
+    if (flipped.type !== playedCard.type && actor.hand.length > 0) {
+      const discardResp = await this.responseManager.askForYajiaoDiscard(
+        actor,
+        this,
+        flipped.name,
+        playedCard.name,
+      );
+      const chosen = discardResp.chosenCardId
+        ? actor.hand.find((c) => c.id === discardResp.chosenCardId)
+        : undefined;
+      const toDiscard = chosen ?? actor.hand[0];
+      const idx = actor.hand.findIndex((c) => c.id === toDiscard.id);
+      if (idx >= 0) {
+        actor.hand.splice(idx, 1);
+        this.cardPile.discardOne(toDiscard);
+      }
+    }
   }
 
   /**
@@ -2159,6 +2225,9 @@ export class Game {
       if (handIdx >= 0) {
         responder.hand.splice(handIdx, 1);
         this.cardPile.discardOne(response.card);
+        // F051 涯角使用面挂点:濒死窗手牌真桃/酒/急救转化素材离手=「使用手牌」;
+        // 装备素材分支(下方 unequipCard)不触发(官方「手牌」语义)
+        await this.tryYajiao(responder, response.card);
         this.heal({ source: responderId, target: dyingId, amount: 1 });
         return true;
       }

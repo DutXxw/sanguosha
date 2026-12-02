@@ -58,6 +58,7 @@ export const AI_LINEUP_VALUES: Record<string, number> = {
   guanyu: 6, // 武圣:杀转化,输出稳定
   zhangfei: 7, // 咆哮:无限杀,单挑压制
   zhaoyun: 6, // 龙胆:杀闪双向转化,攻守均衡
+  jiezhaoyun: 6, // F051:龙胆同构(F032 双向零改动)+涯角回合外翻牌给角色(AI optionalConfirm 保守不发动 F034 同族);血量同标准 4,档位取同值
   zhugeliang: 6, // 观星控判定+空城,3 血但控制力强
   huangzhong: 5, // 烈弓:距离内强化,中规中矩
   simayi: 5, // 反馈/鬼才:反制型,3 血

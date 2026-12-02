@@ -53,29 +53,29 @@ describe('F032 批2a 热修:响应窗素材名轴(authorizeTransform 逆轴)', (
     clearHandsExcept(game, ['p1']);
   });
 
-  it('红:龙胆闪窗素材名轴——桃当闪拒绝(素材名∉逆轴[杀]),真牌不误耗——旧码授权成立', () => {
+  it('红:龙胆闪窗素材名轴——桃当闪拒绝(素材名∉逆轴[杀]),真牌不误耗——旧码授权成立', async () => {
     const peach = makeCard('pe1', '桃', 'basic', undefined, 'heart', 7);
     game.getPlayer('p1')!.hand = [peach];
 
-    const consumed = game.takeResponseCard('p1', 'pe1', { types: ['dodge'] }, '闪');
+    const consumed = await game.takeResponseCard('p1', 'pe1', { types: ['dodge'] }, '闪');
 
     expect(consumed).toBeUndefined(); // 旧码:authorizeTransform 只查颜色轴(龙胆无)→ 桃被授权当闪
     expect(game.getPlayer('p1')!.hand).toHaveLength(1);
   });
 
-  it('红:龙胆闪窗素材名轴——无懈当闪同样拒绝(逆轴外一概 fail-closed)', () => {
+  it('红:龙胆闪窗素材名轴——无懈当闪同样拒绝(逆轴外一概 fail-closed)', async () => {
     const nullify = makeCard('nu1', '无懈可击', 'trick', undefined, 'spade', 3);
     game.getPlayer('p1')!.hand = [nullify];
 
-    expect(game.takeResponseCard('p1', 'nu1', { types: ['dodge'] }, '闪')).toBeUndefined();
+    expect(await game.takeResponseCard('p1', 'nu1', { types: ['dodge'] }, '闪')).toBeUndefined();
     expect(game.getPlayer('p1')!.hand).toHaveLength(1);
   });
 
-  it('钉(正路保持):闪当杀(slash 请求窗)逆轴[闪]命中仍有效——双向语义不受热修收窄', () => {
+  it('钉(正路保持):闪当杀(slash 请求窗)逆轴[闪]命中仍有效——双向语义不受热修收窄', async () => {
     const dodge = makeCard('d9', '闪', 'basic', undefined, 'heart', 2);
     game.getPlayer('p1')!.hand = [dodge];
 
-    const consumed = game.takeResponseCard('p1', 'd9', { types: ['slash'] }, '杀');
+    const consumed = await game.takeResponseCard('p1', 'd9', { types: ['slash'] }, '杀');
 
     expect(consumed).toBeDefined();
     expect(consumed!.name).toBe('杀');

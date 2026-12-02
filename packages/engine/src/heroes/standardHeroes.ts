@@ -279,6 +279,40 @@ const zhaoyun: HeroDefinition = {
   ],
 };
 
+// F051 界限武将批1(2026-12-02):界赵云——BWIKI 一手口径(spec §官方口径):
+// 龙胆与标准版逐字同(asNames 双向 DSL 零改动复制),升级全在二技涯角(显式驱动
+// 触发技,流离家族形态:type 声明+零 trigger 零 effect,引擎链在 Game.tryYajiao)。
+// 界/标准并存入库(F036/F039 名册先例=新增不移除)。
+const jiezhaoyun: HeroDefinition = {
+  id: 'jiezhaoyun',
+  name: '界赵云',
+  faction: 'shu',
+  maxHp: 4,
+  gender: 'male',
+  skills: [
+    {
+      id: 'longdan',
+      name: '龙胆',
+      description: '你可以将杀当闪，或闪当杀使用或打出',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'playCard' }],
+      // F032 批2 asNames 双向声明逐字继承(响应窗授权推导读 asNames,与标准
+      // 赵云同判——authorizeTransform/deriveTransformOptions 零改动复用)
+      effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀', '闪'] }],
+    },
+    {
+      id: 'yajiao',
+      name: '涯角',
+      description: '当你于回合外使用或打出手牌时，你可以展示牌堆顶的一张牌并将之交给一名角色，然后若这两张牌类别不同，你弃置一张牌',
+      // 显式驱动触发技(F039 流离同款形态):type 声明供选将/registry,引擎链
+      // 在 Game.tryYajiao(takeResponseCard 打出面 + askForPeach 手牌使用面双挂点)。
+      // 零 trigger 零 effect=自动链/useSkill 通道零误触(F044 门判据下 silent 拒)。
+      type: 'active',
+    },
+  ],
+};
+
 const zhugeLiang: HeroDefinition = {
   id: 'zhugeliang',
   name: '诸葛亮',
@@ -839,6 +873,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   guanyu,
   zhangfei,
   zhaoyun,
+  jiezhaoyun,
   zhugeLiang,
   huangzhong,
   simayi,

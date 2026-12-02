@@ -412,7 +412,7 @@ export class CardEffectResolver {
         // (拿闪冒充无懈)不再通过;失败=没出无懈,继续询问下家。
         // F039 批5a-2:asName 透传(转化应答 {cardId, asName})——授权校验收口在
         // takeResponseCard(authorizeTransform zones 轴),伪造无效应答=没出无懈
-        const removed = this.game.takeResponseCard(player.id, response.card!.id, { types: ['nullify'] }, response.asName);
+        const removed = await this.game.takeResponseCard(player.id, response.card!.id, { types: ['nullify'] }, response.asName);
         if (removed === undefined) continue;
 
         this.game.getEventBus().emit('cardResolved', {
@@ -1029,7 +1029,7 @@ export class CardEffectResolver {
     );
     // V2-F 单点权威校验:异花色/伪造 id = 未弃牌(不误耗真牌,官方"不弃→无事发生")
     const discarded = discardResponse.card
-      ? this.game.takeResponseCard(source.id, discardResponse.card.id, {
+      ? await this.game.takeResponseCard(source.id, discardResponse.card.id, {
           types: ['all'],
           suits: [shownCard.suit],
         })
@@ -1555,7 +1555,7 @@ export class CardEffectResolver {
 
     // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
     // (拿闪冒充追加杀)不再通过;失败=没追加杀
-    const removed = this.game.takeResponseCard(source.id, response.card.id, { types: ['slash'] });
+    const removed = await this.game.takeResponseCard(source.id, response.card.id, { types: ['slash'] });
     return removed !== undefined;
   }
 
@@ -1713,7 +1713,7 @@ export class CardEffectResolver {
     const response = await ownAsk();
     // V2-F: 单点权威校验——伪造/错名杀 = 无杀(旧守卫语义原样)
     return response.card
-      ? this.game.takeResponseCard(asked.id, response.card.id, { types: ['slash'] })
+      ? await this.game.takeResponseCard(asked.id, response.card.id, { types: ['slash'] })
       : undefined;
   }
 
@@ -1734,7 +1734,7 @@ export class CardEffectResolver {
     const response = await ownAsk();
     // V2-F: 单点权威校验——伪造/错名闪 = 未出闪(旧守卫语义原样)
     return response.card
-      ? this.game.takeResponseCard(asked.id, response.card.id, { types: ['dodge'] })
+      ? await this.game.takeResponseCard(asked.id, response.card.id, { types: ['dodge'] })
       : undefined;
   }
 

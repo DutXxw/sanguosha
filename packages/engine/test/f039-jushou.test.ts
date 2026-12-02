@@ -91,8 +91,8 @@ describe('F039 批5a-1 AC-1:注册+护栏', async () => {
   });
 
   it('护栏:标准池 24→25 转正(F027 AC-4 同构)', async () => {
-    expect(STANDARD_HEROES.length).toBe(27); // F039 批5c 曹丕入池 26→27
-    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(27); // F039 批5c 曹丕入池 26→27
+    expect(STANDARD_HEROES.length).toBe(28); // F051 界赵云入池 27→28
+    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(28); // F039 批5c 曹丕入池 26→27
   });
 
   it('护栏钉:全池 interaction 技 ≤1 不回退(新增曹仁后仍成立)', async () => {

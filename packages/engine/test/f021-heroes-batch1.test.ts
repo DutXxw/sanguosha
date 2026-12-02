@@ -58,9 +58,9 @@ async function castSkill(
 
 describe('F021 AC-1:三将注册面', () => {
   it('标准池 18→21,新将 id 全局唯一(F026 批2 庞统入池后 22,护栏按自注转正)', () => {
-    expect(STANDARD_HEROES.length).toBe(27); // F039 批5c 曹丕入池 26→27
+    expect(STANDARD_HEROES.length).toBe(28); // F051 界赵云入池 27→28
     const ids = STANDARD_HEROES.map((h) => h.id);
-    expect(new Set(ids).size).toBe(27); // F039 批5c 曹丕入池 26→27
+    expect(new Set(ids).size).toBe(28); // F039 批5c 曹丕入池 26→27
   });
 
   it('黄盖:吴 4血 男,苦肉技能', () => {
@@ -263,7 +263,7 @@ describe('F021 AC-4:克己(锁定技,未使用或打出杀则跳过弃牌阶段)
     expect(game.getDiscardRequirement('p3')).toBe(p3.hand.length - p3.hp);
   });
 
-  it('归属轴(review P1-2 红测试):吕蒙回合内决斗对方打出杀,克己仍跳弃牌', () => {
+  it('归属轴(review P1-2 红测试):吕蒙回合内决斗对方打出杀,克己仍跳弃牌', async () => {
     // 退回实锤场景:旧全局键下,p4 在吕蒙(p3)回合发起的决斗中打出杀 → 全局
     // slashPlayedThisTurn=1 → 吕蒙克己被误阻断被迫弃牌。per-player 化后
     // takeResponseCard 按响应者(p4)记账,吕蒙(p3)计数不受污染。
@@ -272,7 +272,7 @@ describe('F021 AC-4:克己(锁定技,未使用或打出杀则跳过弃牌阶段)
     setHand(game, 'p3', Array.from({ length: 6 }, (_, i) => makeCard(`ke_c${i}`, '闪')));
     setHand(game, 'p4', [makeCard('at_slash', '杀')]);
 
-    const played = game.takeResponseCard('p4', 'at_slash', { types: ['slash'] });
+    const played = await game.takeResponseCard('p4', 'at_slash', { types: ['slash'] });
     expect(played).toBeDefined(); // p4 真打出(权威消费通过)
     expect(game.getExtraState('slashPlayedThisTurn_p4')).toBe(1); // 记在打出者名下
     expect(game.getDiscardRequirement('p3')).toBe(0); // 吕蒙克己不受污染,仍跳弃牌

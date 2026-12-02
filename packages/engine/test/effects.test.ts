@@ -2466,12 +2466,12 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
 
   // ===== V2-F 残留收口(Commit A):suits-only 缺口 + 无懈/青龙存在性 gate 升两轴 =====
 
-  it('V2-F残留①:suits-only filter 不跳过花色校验——花色不符拒绝且零副作用', () => {
+  it('V2-F残留①:suits-only filter 不跳过花色校验——花色不符拒绝且零副作用', async () => {
     const p1 = game.getPlayer('p1')!;
     const spadeSlash = makeCard('sr1', '杀', 'basic', undefined, 'spade', 7);
     p1.hand = [spadeSlash];
 
-    const result = game.takeResponseCard('p1', 'sr1', { suits: ['heart'] });
+    const result = await game.takeResponseCard('p1', 'sr1', { suits: ['heart'] });
 
     expect(result).toBeUndefined(); // 旧码:types 为空 early return true 跳过 suits 校验 → 卡被交出 → 红
     expect(p1.hand.some((c) => c.id === 'sr1')).toBe(true); // 校验先行零副作用守卫(双绿)

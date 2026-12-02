@@ -93,11 +93,11 @@ describe('F032 批2:AC-1 转化响应合法性(引擎单点权威,fail-closed)',
     clearHandsExcept(game, ['p1']);
   });
 
-  it('红:赵云手牌仅杀,闪窗应答 {cardId, asName:闪} → 有效(虚拟闪返回+杀离手入堆)——旧码轴2真名不符返回 undefined', () => {
+  it('红:赵云手牌仅杀,闪窗应答 {cardId, asName:闪} → 有效(虚拟闪返回+杀离手入堆)——旧码轴2真名不符返回 undefined', async () => {
     const slash = makeCard('s1', '杀', 'basic', undefined, 'club', 5);
     game.getPlayer('p1')!.hand = [slash];
 
-    const consumed = game.takeResponseCard('p1', 's1', { types: ['dodge'] }, '闪');
+    const consumed = await game.takeResponseCard('p1', 's1', { types: ['dodge'] }, '闪');
 
     expect(consumed).toBeDefined(); // 旧码 undefined(红因:响应被拒=按放弃)
     expect(consumed!.name).toBe('闪'); // 按闪结算(C5 虚拟牌)
@@ -105,31 +105,31 @@ describe('F032 批2:AC-1 转化响应合法性(引擎单点权威,fail-closed)',
     expect(discardHas(game, 's1')).toBe(true); // 入弃牌堆
   });
 
-  it('钉(负面 baseline 绿):无转化技玩家伪造 asName → fail-closed 无效(C3 禁泛化;实现若开全局白名单此条红)', () => {
+  it('钉(负面 baseline 绿):无转化技玩家伪造 asName → fail-closed 无效(C3 禁泛化;实现若开全局白名单此条红)', async () => {
     const slash = makeCard('s2', '杀', 'basic', undefined, 'club', 5);
     game.getPlayer('p2')!.hand = [slash];
 
-    const consumed = game.takeResponseCard('p2', 's2', { types: ['dodge'] }, '闪');
+    const consumed = await game.takeResponseCard('p2', 's2', { types: ['dodge'] }, '闪');
 
     expect(consumed).toBeUndefined();
     expect(game.getPlayer('p2')!.hand).toHaveLength(1); // 真牌不误耗
   });
 
-  it('钉(负面 baseline 绿):赵云伪造无授权轴 asName:桃 → 无效(龙胆无当桃轴)', () => {
+  it('钉(负面 baseline 绿):赵云伪造无授权轴 asName:桃 → 无效(龙胆无当桃轴)', async () => {
     const slash = makeCard('s3', '杀', 'basic', undefined, 'club', 5);
     game.getPlayer('p1')!.hand = [slash];
 
-    const consumed = game.takeResponseCard('p1', 's3', { types: ['peach'] }, '桃');
+    const consumed = await game.takeResponseCard('p1', 's3', { types: ['peach'] }, '桃');
 
     expect(consumed).toBeUndefined();
     expect(game.getPlayer('p1')!.hand).toHaveLength(1);
   });
 
-  it('回归钉:真名牌应答走原路(asName 缺省)——真闪消耗返回真闪,零扰动', () => {
+  it('回归钉:真名牌应答走原路(asName 缺省)——真闪消耗返回真闪,零扰动', async () => {
     const dodge = makeCard('d1', '闪', 'basic', undefined, 'heart', 2);
     game.getPlayer('p1')!.hand = [dodge];
 
-    const consumed = game.takeResponseCard('p1', 'd1', { types: ['dodge'] });
+    const consumed = await game.takeResponseCard('p1', 'd1', { types: ['dodge'] });
 
     expect(consumed).toBeDefined();
     expect(consumed!.name).toBe('闪');
@@ -153,21 +153,21 @@ describe('F032 批2:AC-2 颜色轴(武圣 cost.filter color=red,C3 逐技能授�
     clearHandsExcept(game, ['p1']);
   });
 
-  it('红:关羽红闪当杀(决斗窗)→ 有效——旧码轴2真名不符 undefined', () => {
+  it('红:关羽红闪当杀(决斗窗)→ 有效——旧码轴2真名不符 undefined', async () => {
     const redDodge = makeCard('rd1', '闪', 'basic', undefined, 'heart', 3);
     game.getPlayer('p1')!.hand = [redDodge];
 
-    const consumed = game.takeResponseCard('p1', 'rd1', { types: ['slash'] }, '杀');
+    const consumed = await game.takeResponseCard('p1', 'rd1', { types: ['slash'] }, '杀');
 
     expect(consumed).toBeDefined();
     expect(consumed!.name).toBe('杀');
   });
 
-  it('钉(负面,bug 藏处):关羽黑牌当杀 → 拒(cost.filter color=red 不满足;旧码绿 baseline,实现漏颜色轴此条红)', () => {
+  it('钉(负面,bug 藏处):关羽黑牌当杀 → 拒(cost.filter color=red 不满足;旧码绿 baseline,实现漏颜色轴此条红)', async () => {
     const blackDodge = makeCard('bd1', '闪', 'basic', undefined, 'spade', 3);
     game.getPlayer('p1')!.hand = [blackDodge];
 
-    const consumed = game.takeResponseCard('p1', 'bd1', { types: ['slash'] }, '杀');
+    const consumed = await game.takeResponseCard('p1', 'bd1', { types: ['slash'] }, '杀');
 
     expect(consumed).toBeUndefined();
     expect(game.getPlayer('p1')!.hand).toHaveLength(1);
@@ -190,34 +190,34 @@ describe('F032 批2:AC-3 打出轴+克己记账单点(F021 打出一张杀含转
     clearHandsExcept(game, ['p1']);
   });
 
-  it('红:转化打出杀 → slashPlayedThisTurn_p1 计 +1(旧码:响应被拒且计数 0,双红)', () => {
+  it('红:转化打出杀 → slashPlayedThisTurn_p1 计 +1(旧码:响应被拒且计数 0,双红)', async () => {
     const redDodge = makeCard('rd2', '闪', 'basic', undefined, 'diamond', 3);
     game.getPlayer('p1')!.hand = [redDodge];
 
-    const consumed = game.takeResponseCard('p1', 'rd2', { types: ['slash'] }, '杀');
+    const consumed = await game.takeResponseCard('p1', 'rd2', { types: ['slash'] }, '杀');
 
     expect(consumed).toBeDefined();
     expect(game.getExtraState('slashPlayedThisTurn_p1')).toBe(1); // 漏转化记账即红
   });
 
-  it('钉:记账单点不双记——转化一次恰 +1;真名路径与转化路径同单点', () => {
+  it('钉:记账单点不双记——转化一次恰 +1;真名路径与转化路径同单点', async () => {
     const redDodge = makeCard('rd3', '闪', 'basic', undefined, 'heart', 3);
     game.getPlayer('p1')!.hand = [redDodge];
 
-    game.takeResponseCard('p1', 'rd3', { types: ['slash'] }, '杀');
+    await game.takeResponseCard('p1', 'rd3', { types: ['slash'] }, '杀');
     expect(game.getExtraState('slashPlayedThisTurn_p1')).toBe(1); // 不双记
 
     const realSlash = makeCard('rs1', '杀', 'basic', undefined, 'club', 5);
     game.getPlayer('p1')!.hand = [realSlash];
-    game.takeResponseCard('p1', 'rs1', { types: ['slash'] });
+    await game.takeResponseCard('p1', 'rs1', { types: ['slash'] });
     expect(game.getExtraState('slashPlayedThisTurn_p1')).toBe(2); // 真名同单点累计
   });
 
-  it('钉:闪窗转化不触发杀记账(dodge 窗无 slash 轴)', () => {
+  it('钉:闪窗转化不触发杀记账(dodge 窗无 slash 轴)', async () => {
     const slash = makeCard('s4', '杀', 'basic', undefined, 'club', 5);
     game.getPlayer('p1')!.hand = [slash];
 
-    game.takeResponseCard('p1', 's4', { types: ['dodge'] }, '闪');
+    await game.takeResponseCard('p1', 's4', { types: ['dodge'] }, '闪');
 
     expect(game.getExtraState('slashPlayedThisTurn_p1')).toBeUndefined();
   });
@@ -239,11 +239,11 @@ describe('F032 批2:AC-4 虚拟牌语义(C5:subType 置空+suit/number 继承素
     clearHandsExcept(game, ['p1']);
   });
 
-  it('红:火杀当闪 → 虚拟牌 subType 置空+suit/number 继承(官方:元素不随素材转移)', () => {
+  it('红:火杀当闪 → 虚拟牌 subType 置空+suit/number 继承(官方:元素不随素材转移)', async () => {
     const fireSlash = makeCard('fs1', '杀', 'basic', 'fire', 'heart', 7);
     game.getPlayer('p1')!.hand = [fireSlash];
 
-    const consumed = game.takeResponseCard('p1', 'fs1', { types: ['dodge'] }, '闪');
+    const consumed = await game.takeResponseCard('p1', 'fs1', { types: ['dodge'] }, '闪');
 
     expect(consumed).toBeDefined();
     expect(consumed!.name).toBe('闪');

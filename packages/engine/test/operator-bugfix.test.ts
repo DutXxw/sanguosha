@@ -332,6 +332,10 @@ describe('operator 6连: 五谷选牌窗/借刀双目标/拆牵选区窗/制衡�
   });
 
   it('红③ 借刀: 端到端——持械者无杀则武器被使用者收走', async () => {
+    // F051 夹具密闭化(F046/F050 gotcha② 同款纪律):随机发牌给任一 AI 带入无懈
+    // +F049/F050 反制开闸会把借刀整卡 cancelled(武器不转移,偶发红)——清全场
+    // 手牌归零随机依赖,断言面零改写
+    for (const p of game.getAlivePlayers()) p.hand = [];
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     const p3 = game.getPlayer('p3')!;
@@ -348,6 +352,8 @@ describe('operator 6连: 五谷选牌窗/借刀双目标/拆牵选区窗/制衡�
   });
 
   it('红③ 借刀: 端到端——持械者出杀,被杀者掉血', async () => {
+    // F051 同款密闭化(无懈反制随机依赖归零)
+    for (const p of game.getAlivePlayers()) p.hand = [];
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     const p3 = game.getPlayer('p3')!;

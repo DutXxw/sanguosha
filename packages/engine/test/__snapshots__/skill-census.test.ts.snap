@@ -2,9 +2,9 @@
 
 exports[`F044 技能普查(object 边界配对 ground truth) > type×trigger 分布 snapshot 1`] = `
 {
-  "active|(none)": 2,
+  "active|(none)": 3,
   "active|phaseStart:draw": 2,
-  "active|phaseStart:play": 14,
+  "active|phaseStart:play": 15,
   "active|roundStart": 1,
   "locked|(none)": 1,
   "locked|cardTargeted": 1,
@@ -124,6 +124,20 @@ exports[`F044 技能普查(object 边界配对 ground truth) > 全量配对表 s
     "interaction": "(none)",
     "skill": "longdan",
     "trigger": "phaseStart:play",
+    "type": "active",
+  },
+  {
+    "hero": "jiezhaoyun",
+    "interaction": "(none)",
+    "skill": "longdan",
+    "trigger": "phaseStart:play",
+    "type": "active",
+  },
+  {
+    "hero": "jiezhaoyun",
+    "interaction": "(none)",
+    "skill": "yajiao",
+    "trigger": "(none)",
     "type": "active",
   },
   {

@@ -488,6 +488,41 @@ export class ResponseManager {
     return this.provider.askForResponse(prompt, player, game);
   }
 
+  // F051 涯角给牌目标窗:chooseTarget 通道(askForSkillTarget 同族)——目标含自己
+  // (BWIKI 缺省语义「一名角色」OQ1 定案,message 显式「可含自己」);选中合法性
+  // (恰1/活体)调用方引擎权威校验,此处只编组透传。
+  async askForYajiaoTarget(player: Player, game: Game, flippedName: string): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseTarget',
+      message: `【涯角】将翻出的【${flippedName}】交给一名角色（可含自己）`,
+      minTargets: 1,
+      maxTargets: 1,
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
+  // F051 涯角义务弃牌窗:chooseFromRevealed 通道(据守/解围弃牌窗同款)——官方
+  // 「你弃置一张牌」义务弃;选中合法性(∈手牌)调用方权威校验;缺省/非法兜底首张
+  // (强制结算纪律);手牌空豁免在调用方短路(窗不下发)。
+  async askForYajiaoDiscard(player: Player, game: Game, flippedName: string, playedName: string): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '【涯角】请弃置一张手牌',
+      message: `【涯角】翻出的【${flippedName}】与触发牌【${playedName}】类别不同，请弃置一张手牌`,
+      cards: player.hand.map((c) => ({
+        id: c.id,
+        name: c.name,
+        suit: c.suit,
+        number: c.number,
+        type: c.type,
+        subType: c.subType,
+      })),
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
   // F039 批5a-1 据守·强制弃牌窗:发动后必弃一张手牌(「若为装备牌改用之」分诊在
   // 引擎调用方 Game.doJushouWindow)。chooseFromRevealed 通道复用(火攻展示/反间给牌
   // 同款)——候选=曹仁手牌视图,title 语义供 client ChooseCardPanel 渲染;选中合法性
