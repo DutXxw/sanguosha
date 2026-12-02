@@ -7,7 +7,7 @@ created: 2026-12-02
 
 # F051: 界赵云入库——龙胆同构+涯角触发技(界限武将批1)
 
-> **Status**: **修单回审中(P1 目标窗 allowSelfTarget)**(2026-12-02 reviewer 复审「修单后放行」：显式驱动选型/takeResponseCard async 化零漏网/涯角链/突变刀1 复刻全过；OQ1 维持含自己/OQ2 接受 v1 不发动/OQ3 认可拆批；**P1**=askForYajiaoTarget 窗面漏 `allowSelfTarget:true`——client `=== true` 缺省排除自己，引擎放行+桩 provider 钉绿但人类 UI 点不了自己；修单=一行+client 反面钉+AC-4 空豁免异类钉+confirm 拒绝堆顶断言，突变刀2 复刻恰 1 红。原批：spec v1 同日放行前并行落码——co-creator 000305「继续开发」委托,F049/F050 先例「reviewer 断程不阻塞落码,verdict 后补审」;scope `013594c..<实现批>`)｜ Owner: @宪宪_研发 ｜ 链: co-creator 000292「继续下一步开发」→ spec 立项(6b169d0)→ 000305「继续开发」→ 委托落码 ｜ 实现证据: 突变双刀(砍回合外门 1 红/砍移交 4 红)→ 绿 9 测试全链 + 全仓 1601 绿(engine 944/server 278/client 379)+四包 typecheck+build 零错；修单证据：prompt 钉+空豁免异类钉+堆顶断言（红 1→绿）+ 突变刀2（砍 allowSelfTarget）恰 1 红 + F051 族 11/11 + F049/F050 族零回归
+> **Status**: **completed 收官·正式闭环**(2026-12-02 修单回审放行零阻断[reviewer 000325：P1 链路端到端闭合亲证(prompt `allowSelfTarget:true`→socketClient→App→skillTargeting `=== true`)/突变刀2 独立复刻恰 1 红/全仓 1606 绿+四包 typecheck+build 零错,修单 `e0af05b` 已推]；复审「修单后放行」：显式驱动选型/takeResponseCard async 化零漏网/涯角链/突变刀1 复刻全过；OQ1 维持含自己/OQ2 接受 v1 不发动/OQ3 认可拆批；**P1**=askForYajiaoTarget 窗面漏 `allowSelfTarget:true`——client `=== true` 缺省排除自己，引擎放行+桩 provider 钉绿但人类 UI 点不了自己；修单=一行+client 反面钉+AC-4 空豁免异类钉+confirm 拒绝堆顶断言，突变刀2 复刻恰 1 红。原批：spec v1 同日放行前并行落码——co-creator 000305「继续开发」委托,F049/F050 先例「reviewer 断程不阻塞落码,verdict 后补审」;scope `013594c..54c7cc5`(实现批)+`54c7cc5..e0af05b`(修单))｜ Owner: @宪宪_研发 ｜ 链: co-creator 000292「继续下一步开发」→ spec 立项(6b169d0)→ 000305「继续开发」→ 委托落码 ｜ 实现证据: 突变双刀(砍回合外门 1 红/砍移交 4 红)→ 绿 9 测试全链 + 全仓 1601 绿(engine 944/server 278/client 379)+四包 typecheck+build 零错；修单证据：prompt 钉+空豁免异类钉+堆顶断言（红 1→绿）+ 突变刀2（砍 allowSelfTarget）恰 1 红 + F051 族 11/11 + F049/F050 族零回归；回审独立复跑：全仓 1606 绿与申报逐位一致（000325 放行）
 
 ## Why
 
