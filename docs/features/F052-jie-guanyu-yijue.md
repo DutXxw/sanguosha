@@ -1,0 +1,85 @@
+---
+feature_ids: [F052]
+topics: [hero-expansion, jie-heroes, distance-exemption, skill-invalidation, hand-lockout]
+doc_kind: spec
+created: 2026-12-02
+---
+
+# F052: 界关羽入库——武圣同构+方片杀无距离+义绝多轴(界限武将批2)
+
+> **Status**: **spec v1 送审中**(2026-12-02 立项,operator 000342「继续开发」→ F051 OQ3 拆批定案兑现[F032 双留档「界限武将转化族」第二将])｜ Owner: @宪宪_研发 ｜ 链: co-creator 000342「继续开发」→ 自决立项(F049/F050/F051 先例) ｜ 侦察证据: BWIKI 一手亲读(2026-12-02,api.php parse 渲染 text)+引擎锚点 12 处亲读实锤(见机制面盘点) ｜ 界关羽=F051 OQ3 显式拆批项(义绝依赖面深不混批,reviewer 裁定认可)
+
+## Why
+
+- **F032 双留档 + F051 OQ3 定案**:「界限武将转化族」第二将,F051 OQ3 显式拆批(义绝四轴依赖深,不混批)——本批是拆批定案的兑现。
+- **operator 可感**:武将池 28 将→29 将(F051 刚落 27→28,验收队列自然增补)。
+- **轴深度新档**:义绝黑牌=本仓首个「**他技失效**」轴(非锁定技禁用)+首个「**封手牌**」轴(不能使用或打出手牌)——交互惩罚面从「数值/资源」扩展到「能力剥夺」,引擎技能系统的权威链路首次被跨玩家技能改写。
+
+## 官方口径(F218 provenance: BWIKI api.php?action=parse&page=界关羽 渲染 text 一手亲读 2026-12-02)
+
+- **界关羽·武圣**:①「你可以将一张红色牌当【杀】使用或打出」——**与标准版武圣逐字同**(标准 DSL 描述「你可以将一张红色牌当杀使用或打出」,仅排版括号差);②「你使用♦️【杀】无距离限制」——新增距离豁免轴。
+- **界关羽·义绝**:「出牌阶段限一次，你可以弃置一张牌，令一名其他角色展示一张手牌。若此牌为红色，你获得此牌且你可以令其回复1点体力；若此牌为黑色，本回合：其所有非锁定技失效且不能使用或打出手牌、你使用♥️【杀】对其造成的伤害+1。」
+- **体力/势力**:4 血、蜀、男性(BWIKI 面板;与标准关羽同面板),并存入库(独立 id `jieguanyu`,F036/F039/F051 名册先例=新增不移除)。
+
+## 机制面盘点(侦察实证 2026-12-02,锚点全亲读)
+
+| 前提 | 现状锚 |
+|---|---|
+| 武圣① DSL(零改动复用) | standardHeroes.ts `guanyu` L226-235:`cost:[{type:'playCard',filter:{color:'red'}}]` + `effect:[{type:'playAs',cardName:'杀',asNames:['杀']}]`——界版逐字复制(F051 龙胆同款先例,**界版技能 id 可与标准同键**:jiezhaoyun 的龙胆=`id:'longdan'` L294) |
+| 界版技能 id 注册 | jiezhaoyun L286-295 先例:hero id 独立+技能 id 可同键复用(逐字同语义无害);义绝=新 id `yijue` |
+| 距离权威单点 | CardEffectResolver.isInRange L1669;canUseCard 杀分支 L500 `targets.every(isInRange)` 单点校验 |
+| modifier 轴先例 | 咆哮 L489 `getActiveModifiers(game,player,'unlimitedSlash')`(F001 Phase 1)——武圣②同机制新键,花色条件在消费点判 |
+| **转化花色保持(承重)** | useCard L1896 **不构造虚拟卡**:ctx.card=素材牌原 suit 直通 resolve 全链;SkillResolver 虚拟卡构造 L672-676 `{...sourceCard,name,type}` 花色点数随素材;V2-F suits 权威校验同源(火攻 takeResponseCard `suits:[shownCard.suit]`)——♦️/♥️ 判定对「红色牌当杀」的转化杀**天然成立**(官方转化规则同构) |
+| 义绝展示窗 | askForFireAttackShow ResponseManager L707-727:`chooseFromRevealed` 窗(target 自选手牌→权威校验∈目标手牌→缺省兜底首张)——F051 涯角翻顶同窗型,**零新窗** |
+| 红牌获得 | 真牌单源通道:fanjian(展示=skillTriggered 全载荷广播 L70 先例)/F043 黄天 giveCards/gainDamageCard 真牌单源教训——splice+push+事件广播 |
+| 回复1体力 | Game.heal L683 `{source,target,amount:1}` 先例+optionalConfirm 可选窗(颂威/据守/涯角先例)——「你可以令其」=确认窗拒则只获得不回复 |
+| 出牌阶段限一次 | limitOncePerTurn 通用轴(F021 声明式收口,SkillResolver L212 resolve 入口统一门+成功路径自动占用) |
+| **非锁定技失效轴(新)** | 全仓零先例(grep 失效/disableSkill 零命中)——hook=canTrigger 单点(SkillResolver L148,`(skillId,event,holderId?,game?)`,F042 身份门/F044 相位门同挂点权威):holder 本回合被禁→return false,`def.type==='locked'` 豁免(咆哮/克己 locked 先例 DSL 已有 type 轴) |
+| **封手牌轴(新)** | 无现成先例(乐不思蜀=整相位跳过 jumpTo('discard'),语义不同)——三钩点:①canUseCard 入口(手牌源使用含装备上装)②takeResponseCard hand 分支(打出响应)③askForPeach hand 分支(濒死自救桃);弃牌阶段/装备区效果/判定不受扰 |
+| ♥️杀伤害+1 | 酒 F010 M1 同构:wineBonusPending extra-state+resolveSlash L693 消费单点(方天画戟多目标同享/被闪抵消同耗)——义绝+1 同点消费,turn-scoped 态 |
+| 回合域状态清理 | slashUsedThisTurn_${id}/wineUsedThisTurn nextTurn 清理单点 Game.ts L368-373——义绝黑牌三态(yijue 前缀)同点清理 |
+| 名册/纹章/client | F051 全链同款 checklist:jieguanyu 注册+export 表 L876 同位+server lineup 白名单+HeroArt glyph(F019 完整性护栏)+名册断言面(F039 批5c 口径:7 length+4 Set,F051 后 28→29) |
+
+### 实现前置实勘申报(送审显式,非 spec 前提缺口)
+
+1. **resolve 层 asName 消费面**:useCard 层已亲读(素材 suit 直通);resolve() 对 `opts.asName` 的有效名消费链与 resolveSlash 的 suit 读取批1 实勘(预期=素材花色权威,与 V2-F 同源)。
+2. **义绝弃置区域轴**:官方「弃置一张牌」无区域限定(含装备区)——cost 轴 zones 声明支持实勘(急救 playCard zones:['equip'] 先例,F032 批2a);若 discardCard cost 无 zones 轴则批内最小扩展。
+3. **canTrigger 失效门对手动通道覆盖序**:F044 手动门(type 门+phase_gate)与失效门的先后序——失效技手动提交走哪个拒面批2 实勘(canTrigger 合成相位先例提示单点即可覆盖,需证)。
+4. **AI 消费面**:AIDecisionEngine L533/L598 用 isInRange 做目标偏好过滤——♦️杀超距目标会否被偏好过滤提前排除(AI 永不超距出♦️杀=功能对 AI 静默),批1 实勘同构消费。
+
+## What(设计)
+
+- **jieguanyu 入库**:hero def(4血蜀男)+武圣①逐字复制(同键 id 先例)+武圣②独立加性段+义绝新技;标准关羽零改动并存;名册/选将/白名单/纹章 F051 checklist 全走。
+- **武圣②距离轴**:canUseCard 杀分支 L500 前加豁免——`suit==='diamond' && getActiveModifiers(game,player,'diamondSlashUnlimitedRange')非空 → 跳过距离校验`(咆哮同机制新键,花色条件在消费点);仅使用面(②文本「使用」不含打出,响应窗零触碰)。
+- **义绝 handler 链**(显式驱动,F051 涯角同哲学——不补 emit 防响应窗语义污染):limitOncePerTurn 声明 → cost 弃置(zones 实勘申报②) → chooseTarget(一名其他角色) → chooseFromRevealed 展示窗(目标自选,火攻同款) → skillTriggered 全载荷广播 → 分支:红=真牌获得(splice+push+事件)+optionalConfirm 回复窗(拒=只获得);黑=三 extra-state(`yijueSkillDisabled_${t.id}`/`yijueHandLocked_${t.id}`/`yijueSlashBonus_${t.id}`)本回合生效,nextTurn L368 清理点同挂。
+- **失效轴**:canTrigger 单点 gate(holder 本回合被禁→false,locked 豁免)——自动链/手动/AI 三路同源消费(F042/F044 权威先例);client affordance v1 不做(F042 先例:引擎拒+`❌ 操作失败` 通用面)。
+- **封手牌轴**:三钩点 gate(canUseCard 入口/takeResponseCard hand 分支/askForPeach hand 分支),只锁手牌源;弃牌/装备效果/判定零扰动。
+- **♥️杀+1**:resolveSlash 酒消费点同构(conditions:source=界关羽&&target=黑牌目标&&card.suit==='hearts');与酒 wineBonus **叠加**(OQ2)。
+- **测试**:红先绿后+突变刀 ≥3(候选:砍②距离豁免→超距♦️杀红;砍失效 gate→禁技仍触发红;砍封手 gate→封手牌仍可出红;砍♥️条件→任意杀+1 红)+名册断言面 28→29。
+
+## Dependencies
+
+- F032 asNames 双向/zones 素材轴(零改动复用);F021 limitOncePerTurn 通用轴;F010 extra-state+nextTurn 清理+resolveSlash 消费单点(酒同构);F044 canTrigger 权威+手动门;F051 名册链(名册 28→29+HeroArt 护栏)。
+- 全部既有通道挂点,零新窗型(chooseTarget/chooseFromRevealed/optionalConfirm 三窗组合,F051 同款)。
+
+## Risk
+
+- **失效轴宽面(最大风险)**:canTrigger 是全技链咽喉(F042/F044 已实证)——失效 gate 缺陷=全技能系统回归风险;缓解=gate 白名单式最小面(仅查 disabled 态)+存量钉族全绿+突变刀专钉。
+- **封手牌三钩点漏面**:响应窗打出/濒死自救任何一处漏钩=封手语义破洞;AC-6 逐点钉。
+- **转化花色组合面**:武圣①红桃素材→♥️杀→触发义绝+1(同回合自连招)——官方转化规则下合法,测试专钉防误修。
+- **AI ♦️超距杀改变对局形态**:AI 若同构消费②,超距击杀频率上升(v1 接受,记档观察)。
+- **名册断言面**:7 length+4 Set 共 11 处 28→29(F039 批5c 口径),漏一处=假绿(F051 纹章陈旧 dist 同族教训:client 前置 dist 重建)。
+
+## Open Questions
+
+- **OQ1** 义绝展示选择权:文本「令其展示」未写谁选——推荐**目标自选**(火攻 askForFireAttackShow 同款形态,展示窗既有语义;若裁定技能主选则窗权反转,改动面同构)。reviewer 可裁。
+- **OQ2** 酒+义绝伤害叠加:同一杀两者皆中=+2?推荐**叠加**(官方伤害加成叠加原则,文本无互斥声明)。
+- **OQ3** 黑牌目标出牌阶段形态:阶段照常走(可摸牌/弃牌/用装备区已装效果/触发锁定技)vs 整相位跳过(乐不思蜀语义)——推荐**照常**(文本字面=「不能使用或打出手牌」非「跳过出牌」)。
+- **OQ4** 转化杀花色判定:♦️判定含武圣①转化♦️素材杀、♥️+1 含转化红桃素材杀——推荐**花色随素材**(引擎已有形态+官方转化规则一致)。
+- **OQ5** 义绝弃置区域:含装备区(官方「弃置一张牌」无限定)——推荐 `zones:['hand','equip']`(实勘申报②,急救先例);若裁定仅手牌则删 equip 轴。
+- **OQ6** AI v1 策略:义绝主动技——推荐 v1 简单保守(对敌方目标发动:目标有手牌且为敌方时发动,弃最低值牌;无合适目标不发动)vs F051 OQ2「不发动留痕」先例(界赵云涯角是触发技,义绝是主动技,不发动=功能对 AI 零存在感)。倾向前者,reviewer 可裁保守。
+
+## 批切分
+
+- **推荐两批**:批1=入库+武圣(①逐字复制+②距离轴+名册/纹章/client——薄,F051 全链同构);批2=义绝(展示窗+三新轴+伤害+1——厚,本 feature 风险面集中地)。理据=F051 OQ3「义绝依赖面深」同款逻辑+F046 三批先例;可合可拆,reviewer/operator 裁。
+- 两批均红先绿后+突变刀+全仓绿;批1 先行(名册链独立可验)。
