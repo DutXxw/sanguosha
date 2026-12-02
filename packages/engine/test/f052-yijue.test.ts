@@ -75,7 +75,9 @@ function makeStub(
         if (opts.confirmHeal) return { playerId: player.id, type: 'none', skillId: prompt.skillOptions?.[0]?.skillId };
         return { playerId: player.id, type: 'none' };
       }
-      if (prompt.type === 'peach') {
+      if (prompt.type === 'respondCard' && prompt.cardFilter?.types?.includes('peach')) {
+        // 濒死求桃窗(askForPeachInDying:respondCard+types['peach'(+'wine')]);
+        // 杀/闪响应窗 types 不同不误中
         const offer = opts.peachFor?.[player.id];
         if (offer) {
           return { playerId: player.id, type: 'peach', card: offer.card, asName: offer.asName } as CardResponse;
@@ -357,7 +359,7 @@ describe('F052 批2 AC-3:义绝黑分支三态(失效+封手)', () => {
     p4.hand = [];
     p2.hp = 1;
     game.setResponseProvider(makeStub({ peachFor: { p4: { card: redArmor, asName: '桃' } }, records: [] }));
-    await game.damage({ source: 'p0', target: 'p2', amount: 2, element: 'normal' });
+    await game.damage({ source: 'p0', target: 'p2', amount: 1, element: 'normal' }); // hp1→0→桃回1(一桃脱险)
     expect(p2.isDead).toBe(false); // 装备轴急救成立(封手不波及装备素材)
     expect(p2.hp).toBe(1);
     expect(p4.equipment.armor).toBeUndefined();

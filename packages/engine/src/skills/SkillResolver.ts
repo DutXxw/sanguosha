@@ -4,6 +4,7 @@ import type { Player, Card } from '../core/types.js';
 import type { GameEvent, TimingEvent } from '../events/EventBus.js';
 import type { CardSuit } from '@sanguosha/shared';
 import { getHeroById } from '../heroes/standardHeroes.js';
+import { yijueSkillDisabledKey, isYijueHandLocked } from './yijue.js';
 
 /** 甲·离间起 handler 可为 async(强制视为使用的闪响应链必须 await,V2-K await 闭环
  *  同族)——resolve() 相应升级 Promise,事件分发侧经 trackPendingChain 跟踪 */
@@ -150,6 +151,17 @@ export class SkillResolver {
     if (!skill) return false;
 
     const def = skill.definition;
+
+    // F052 义绝失效轴(界关羽):holder 本回合被禁非锁定技 → false(locked 豁免)
+    // ——canTrigger 单点 gate,自动链(Game.triggerSkills)/手动(OfflineGameMode/
+    // GameRoom useSkill 前置)/AI(OfflineAIPlayer 同构)三路同源消费(F042/F044
+    // 权威先例)。实勘(a) fail-open:game/holderId 缺参时 gate 跳过(legacy 直调
+    // `canTrigger(skillId, event)` 红线,缺参不误杀全技链);显式驱动窗(涯角/双雄/
+    // 观星/涅槃)不经 canTrigger=v1 已知边界(F042 同款,spec 记档)。
+    if (game && holderId !== undefined && def.type !== 'locked') {
+      if (game.getExtraState(yijueSkillDisabledKey(holderId))) return false;
+    }
+
     if (!def.trigger) return false;
 
     if (game && def.type === 'zhu') {
@@ -663,6 +675,13 @@ export class SkillResolver {
         }
 
         const sourceCard = candidates[0];
+        // F052 实勘(b)封手 gate 补口:声明式 playAs 通道的 playCard cost 不经
+        // canUseCard——手牌素材「使用」语义在此补锁(装备素材轴不受扰,zones 轴
+        // 同源判定)。命中返回 false → resolveFromDefinition 零副作用拒
+        // (F032 playAsOnlyAll fail-close 同族;cost 校验只验池非空,不在消费面)。
+        if (sourceCard && isYijueHandLocked(game, player.id) && player.hand.includes(sourceCard)) {
+          return false;
+        }
         // 桃型代救只在确有濒死目标时才消耗素材(原实现无目标仍扣=白损)。
         // F032 批2a:仅「桃+濒死」自足语义可自动结算——非桃目标名(杀/闪/过河拆桥…)
         // 无目标校验即烧素材=伪使用,一律零烧牌 no-op(fail-close,前置门已拦 playAs-only 技;

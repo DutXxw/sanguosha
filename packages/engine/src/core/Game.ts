@@ -12,6 +12,13 @@ import { registerFanjianHandler } from '../skills/fanjian.js';
 import { registerLianhuanHandler, nirvanaAvailable, NIRVANA_SKILL_ID } from '../skills/lianhuan.js';
 import { registerXunyuHandlers } from '../skills/xunyu.js';
 import { registerCaopiHandlers } from '../skills/caopi.js';
+import {
+  registerYijueHandler,
+  isYijueHandLocked,
+  yijueSkillDisabledKey,
+  yijueHandLockedKey,
+  YIJUE_BONUS_PAIRS_KEY,
+} from '../skills/yijue.js';
 import { ONCE_PER_TURN_KEY, markOncePerGame } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
@@ -137,6 +144,11 @@ export class Game {
 
     // F039 批5c:曹丕放逐——damageAfter 标准被动路由(节命同构,handler 注册面)
     registerCaopiHandlers(this.skillResolver);
+
+    // F052 批2:义绝——「弃置→展示→红/黑双分支」交错交互流非声明式 effect 可表达
+    // (fanjian 同款骨架注册;黑牌三态消费点见 canTrigger/useCard/takeResponseCard/
+    // askForPeach/resolveSlashSingleTarget 五处钩注)
+    registerYijueHandler(this.skillResolver);
 
     this.eventBus.on('damageAfter', (event) => {
       this.triggerSkills(event);
@@ -385,6 +397,13 @@ export class Game {
     for (const p of this.players) {
       this.setExtraState(`shuangxiongJudgeColor_${p.id}`, 0);
     }
+    // F052 义绝黑牌三态随回合边界清理(官方「本回合」持续时间,勘正1 修改记录页
+    // 正式版口径;per-player 双态+pair 加成集合三键同位复位)
+    for (const p of this.players) {
+      this.setExtraState(yijueSkillDisabledKey(p.id), false);
+      this.setExtraState(yijueHandLockedKey(p.id), false);
+    }
+    this.setExtraState(YIJUE_BONUS_PAIRS_KEY, undefined);
 
     const nextIndex = this.findNextAlivePlayer(this.currentTurnIndex);
     if (nextIndex === this.currentTurnIndex) {
@@ -1202,6 +1221,10 @@ export class Game {
       }
       if (!material) return undefined; // 轴1:伪造 id / 手牌装备区皆无
     }
+    // F052 义绝封手牌轴(钩点②):手牌源打出/响应拒(「不能使用或打出手牌」的
+    // 打出面;装备素材轴不受扰—— Zones 精确轴授权装备素材照常,F051 涯角
+    // hand 分支同位语义)。轴1 伪造 id 校验序不变,本 gate 在素材定位后。
+    if (materialZone === 'hand' && isYijueHandLocked(this, playerId)) return undefined;
     let consumed: Card | undefined;
     if (cardMatchesResponseFilter(material, filter)) {
       // 轴2 真名通过 → 原路零扰动(asName 存在也被忽略,真名优先)
@@ -1919,6 +1942,11 @@ export class Game {
     const card = player.hand.find((c) => c.id === cardId);
     if (!card) return { success: false };
 
+    // F052 义绝封手牌轴(钩点①):手牌源使用一律拒——本入口素材恒∈手牌(L1919
+    // hand.find 单点),含 asName 转化(武圣/龙胆族=「使用手牌」语义);装备区效果/
+    // 弃牌面/判定不受扰(spec 三钩点设计)。势力代出虚拟探针不经济入口不受扰。
+    if (isYijueHandLocked(this, playerId)) return { success: false };
+
     const targets = targetIds.map((id) => this.getPlayer(id)).filter((p): p is Player => p !== undefined);
 
     if (!this.cardEffectResolver.canUseCard(player, card, targets, opts)) {
@@ -2222,7 +2250,7 @@ export class Game {
             handIdx >= 0 ? 'hand' : 'equip',
           ) !== undefined));
     if (response.type === 'peach' && response.card && peachLike) {
-      if (handIdx >= 0) {
+      if (handIdx >= 0 && !isYijueHandLocked(this, responderId)) {
         responder.hand.splice(handIdx, 1);
         this.cardPile.discardOne(response.card);
         // F051 涯角使用面挂点:濒死窗手牌真桃/酒/急救转化素材离手=「使用手牌」;
@@ -2231,6 +2259,9 @@ export class Game {
         this.heal({ source: responderId, target: dyingId, amount: 1 });
         return true;
       }
+      // F052 义绝封手牌轴(钩点③):封手者手牌源桃/酒/转化自救拒——按无效应答
+      // 走原死亡流(V2-A fail-closed);装备素材分支(下方 unequipCard)不受扰,
+      // 封手语义只锁手牌(spec 三钩点设计)
       // F032 批3 子块B:装备素材消耗路径(急救红装当桃,zones 精确轴授权已过)——
       // 卸槽入堆(槽位置空+cardPile 落账,恰离区一次不双耗 R1);hand 有牌必然命中
       // 上分支,真名桃/酒路径零扰动

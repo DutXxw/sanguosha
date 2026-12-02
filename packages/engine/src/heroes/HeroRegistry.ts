@@ -42,6 +42,13 @@ export class HeroRegistry {
   }
 }
 
+/**
+ * 校验规则从宽(允许性注释,reviewer 000354 批1 复审 nit② 兑现):modify+effect
+ * 同技承载是**合法 DSL 形态非漏检**——F052 界关羽武圣①转化(effect)+②距离豁免
+ * (modify)同技声明为全仓首例;getActiveModifiers 只读 modify 存在性+type 匹配,
+ * 不看 skill.type(恒常语义),effect/trigger 走各自通道,互不参与对方推导。
+ * 后人勿在此加「modify 与 effect/trigger 互斥」类收紧(会合法技能误拒)。
+ */
 export function validateHeroDefinition(hero: HeroDefinition): string[] {
   const errors: string[] = [];
 

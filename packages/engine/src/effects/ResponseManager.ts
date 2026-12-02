@@ -726,6 +726,32 @@ export class ResponseManager {
     return { shownCard: shown ?? target.hand[0] };
   }
 
+  // F052 义绝·展示窗:目标自选一张手牌展示(官方「令一名其他角色展示一张手牌」,
+  // 窗权=目标,OQ1 定案——火攻 askForFireAttackShow 同构窗型,零新窗)。必须展示
+  // (官方无弃权语义),缺省/非法兜底首张(据守/流离强制结算纪律);选中合法性
+  // (∈目标手牌)由调用方引擎权威校验,此处只编组透传(通道不含规则)。
+  async askForYijueShow(target: Player, game: Game): Promise<{ shownCard?: Card }> {
+    const prompt: GamePrompt = {
+      type: 'chooseFromRevealed',
+      title: '【义绝】请展示一张手牌',
+      message: `【义绝】${target.name} 被指定：请选择一张手牌展示（红色：对方获得此牌且可选择令你回复1点体力；黑色：本回合你非锁定技失效且不能使用或打出手牌）`,
+      cards: target.hand.map((c) => ({
+        id: c.id,
+        name: c.name,
+        suit: c.suit,
+        number: c.number,
+        type: c.type,
+        subType: c.subType,
+      })),
+      timeout: 30,
+    };
+    const response = await this.provider.askForResponse(prompt, target, game);
+    const shown = response.chosenCardId
+      ? target.hand.find((c) => c.id === response.chosenCardId)
+      : undefined;
+    return { shownCard: shown ?? target.hand[0] };
+  }
+
   /**
    * F010 M2 火攻·窗2:使用者可弃置一张与展示牌同花色的手牌(官方"可以"=可选)。
    * respondCard types:['all'] + suits 轴——SocketResponseProvider 通用路径天然受理

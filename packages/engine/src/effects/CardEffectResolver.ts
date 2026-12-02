@@ -5,6 +5,7 @@ import type { CardResponse } from './ResponseManager.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt, NullifyCtx } from '@sanguosha/shared';
 import { getHeroById } from '../heroes/standardHeroes.js';
+import { hasYijueBonusPair } from '../skills/yijue.js';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
 
@@ -918,7 +919,19 @@ export class CardEffectResolver {
     const damageDealt: DamageInfo[] = [];
     if (!dodged) {
       const element = card.subType === 'fire' ? 'fire' as const : card.subType === 'thunder' ? 'thunder' as const : 'normal' as const;
-      const dmg: DamageInfo = { source: source.id, target: target.id, amount: wineBonus ? 2 : 1, element, cardId: card.id, cardName: card.name };
+      // F052 义绝♥️杀+1(实勘c 加性展开):酒三元改 1+酒+义绝——义绝黑牌目标
+      // (yijueSlashBonusPairs pair 键控,加成只归锁定发起者)吃发起者♥️杀时+1;
+      // OQ2 定案与酒叠加(三者同中=3,突变刀专钉);花色条件在消费点判(转化杀
+      // 素材花色随素材,C5 同源),响应窗打出面零触碰(官方「使用」语义)。
+      const yijueBonus = card.suit === 'heart' && hasYijueBonusPair(this.game, source.id, target.id);
+      const dmg: DamageInfo = {
+        source: source.id,
+        target: target.id,
+        amount: 1 + (wineBonus ? 1 : 0) + (yijueBonus ? 1 : 0),
+        element,
+        cardId: card.id,
+        cardName: card.name,
+      };
       // F001 #5 E2E 首跑发现(V2-D 同族断点):damage() 是 async(濒死链跨微任务),
       // 不 await 则 useCard 在濒死结算中途提前 settle——server 端 .then 广播的是
       // hp<=0 中间态,救活/死亡终态永不下发(socket 真实流实证)。与 V2-D 闪电

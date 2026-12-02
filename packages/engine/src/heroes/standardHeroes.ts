@@ -341,6 +341,19 @@ const jieguanyu: HeroDefinition = {
       // 距离权威单点豁免,仅使用面(②文本「使用」不含打出,响应窗零触碰)。
       modify: { type: 'diamondSlashUnlimitedRange' },
     },
+    {
+      id: 'yijue',
+      name: '义绝',
+      description:
+        '出牌阶段限一次，你可以弃置一张牌，令一名其他角色展示一张手牌。若此牌为红色，你获得此牌且你可以令其回复1点体力；若此牌为黑色，本回合：其所有非锁定技失效且不能使用或打出手牌、你使用♥️【杀】对其造成的伤害+1',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      limitOncePerTurn: true,
+      // OQ5(勘正2):弃置区域含装备区,轴值 'equipment'(discardCards cost L105
+      // 实锚;≠playCard cost 的 'equip')。自定义 handler 消费 cardIds 载荷,
+      // cost 声明面=DSL 文档+AI canUseSkill 资格判读(双通道统一形态)。
+      cost: [{ type: 'discardCards', min: 1, max: 1, zones: ['hand', 'equipment'] }],
+    },
   ],
 };
 

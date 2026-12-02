@@ -3,6 +3,7 @@ import type { Player, Card } from '../core/types.js';
 import type { CardEffectResolver } from '../effects/CardEffectResolver.js';
 import { getHeroById } from '../heroes/standardHeroes.js';
 import { findSkillOwner, checkActorAxisGate, ONCE_PER_TURN_KEY } from '../skills/SkillResolver.js';
+import { isYijueHandLocked } from '../skills/yijue.js';
 import { isEnemyOf, isSpyClearingPhase } from './relation.js';
 
 export interface AIAction {
@@ -90,6 +91,20 @@ export class AIDecisionEngine {
           .filter((p) => p.id !== player.id && p.hp > player.hp && p.hand.length > 0);
         if (quihuTargets.length === 0) continue;
         return { type: 'useSkill', skillId: 'quihu', targetIds: [quihuTargets[0].id] };
+      }
+      // F052 义绝(OQ6 AI v1 简单保守):敌方有手牌才发动,弃最低值手牌,不指队友
+      // ——双分支对敌向均不亏(红=获牌/黑=压制),无合适目标不发动(主动技零存在感
+      // 反面,reviewer 000347 裁定 vs F051 OQ2 触发技不发动先例分叉);限一次态已
+      // 占用则跳过(ONCE_PER_TURN_KEY 同源读取,防 useSkill 拒面 20 轮无效提案)。
+      if (skill.id === 'yijue') {
+        const onceSet = (this.game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
+        if (onceSet.has(`${player.id}:${skill.id}`)) continue;
+        const aliveOthers = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+        const enemy = aliveOthers.find((p) => p.hand.length > 0 && isEnemyOf(player, p, aliveOthers));
+        if (!enemy) continue;
+        const payment = this.cheapestHandCards(player, 1);
+        if (payment.length !== 1) continue;
+        return { type: 'useSkill', skillId: skill.id, targetIds: [enemy.id], cardIds: payment };
       }
       if (!skill.cost || skill.cost.length === 0) continue;
 
@@ -396,10 +411,16 @@ export class AIDecisionEngine {
       return huangtianGive;
     }
 
-    const sorted = this.sortByPriority(hand, player);
-    for (const card of sorted) {
-      const action = this.tryPlayCard(player, card);
-      if (action) return action;
+    // F052 义绝封手轴(AI 决策层收口):手牌源使用全拒(引擎 useCard 钩点①权威)
+    // ——决策层同步跳过手牌出牌循环,防 useCard 拒面 20 轮无效迭代(F007 上限
+    // 兜底前的体验面);技能提案不受扰(弃置/交牌类 cost 官方合法,引擎 cost 校验权威)。
+    const handLocked = isYijueHandLocked(this.game, player.id);
+    if (!handLocked) {
+      const sorted = this.sortByPriority(hand, player);
+      for (const card of sorted) {
+        const action = this.tryPlayCard(player, card);
+        if (action) return action;
+      }
     }
 
     // F046 批3(OQ-C 主动提案):无杀招牌场景——出牌循环跑完(有杀已出/射程内
