@@ -1,0 +1,558 @@
+// F052 批2 红绿相——义绝全链(展示窗+失效轴+封手轴+♥️杀+1+AI 政策)
+// scope: docs/features/F052-jie-guanyu-yijue.md(spec v1,reviewer 000347 放行 OQ 六裁定;
+//        批2 实勘清单 a/b/c 随本批落地钉)
+// 钉面:
+//   AC-1 DSL:yijue 注册(active+phaseStart:play+limitOncePerTurn+cost zones hand/equipment)
+//   AC-2 红分支:cost 弃置(手/装备)→目标自选展示→获得真牌+可选回复窗(拒/满血免窗/无手牌零副作用拒)
+//   AC-3 黑分支三态:失效(canTrigger 单点 gate,locked 豁免,实勘a 缺参 fail-open,自动链真流)
+//        +封手(三钩点:useCard 手牌源含 asName 转化/takeResponseCard hand 分支/askForPeach
+//        hand 分支;装备素材轴+弃置面不受扰)+nextTurn 三态清理
+//   AC-4 伤害加性(实勘c):1+酒+义绝 三者同中=3(突变刀专钉),花色/pair 条件单元 1,转化♥️组合 2
+//   AC-5 limitOncePerTurn:同回合二次拒(resolve 入口 F021 通用轴)
+//   AC-6 AI 政策(OQ6):敌方有手牌才发动+不指队友+封手 AI 决策层收口
+//   实勘b:declarative playAs 通道手牌素材封手 gate(playCard cost 不经 canUseCard 的补口)
+// 突变刀(绿相后独立复刻):砍失效 gate→禁技仍触发红/砍封手钩点→封手牌仍可用红/
+//   砍♥️条件→任意杀+1 红/砍加性展开→酒+义绝≠3 红
+import { describe, it, expect, beforeEach } from 'vitest';
+import { Game } from '../src/index.js';
+import { getHeroById } from '../src/heroes/standardHeroes.js';
+import { AIDecisionEngine } from '../src/ai/AIDecisionEngine.js';
+import type { Card, GamePrompt, PlayerConfig } from '../src/core/types.js';
+import type { CardResponse, ResponseProvider } from '../src/effects/ResponseManager.js';
+import type { Player } from '../src/core/types.js';
+
+// 义绝三态契约键(字符串字面量钉死,实现侧 yijue.ts key builder 同源)
+const KEY_DISABLED = (id: string) => `yijueSkillDisabled_${id}`;
+const KEY_HANDLOCK = (id: string) => `yijueHandLocked_${id}`;
+const KEY_BONUS_PAIRS = 'yijueSlashBonusPairs';
+
+function makeCard(
+  id: string,
+  name: string,
+  type: Card['type'],
+  suit: Card['suit'] = 'spade',
+  number = 1,
+  subType?: Card['subType'],
+): Card {
+  return { id, name, suit, number, type, subType: subType ?? (type === 'equip' ? 'armor' : 'immediate') };
+}
+
+// 布景:identity-5 seat0=lord 起手——p0=界关羽(当前回合,射程1);
+// p1=曹操 忠臣 distance1(奸雄 damageAfter 自动链失效真流钉/伤害对照)
+// p2=吕布 反贼 distance2(AI 封手收口钉:出牌循环白跑面,p2→p1 dist1 在射程)
+// p3=赵云 反贼 distance2(龙胆 asName 转化封手钉+打出响应钩点②钉,p3→p2 dist1)
+// p4=华佗 内奸 distance1(黑分支主锁靶:青囊手动失效钉+急救装备轴不受扰钉)
+const PLAYERS: PlayerConfig[] = [
+  { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
+  { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+  { id: 'p2', name: '吕布', heroId: 'lvbu', faction: 'qun' },
+  { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+  { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+];
+
+interface PromptRecord {
+  prompt: GamePrompt;
+  player: Player;
+}
+
+/** 桩 provider:按窗型分诊(展示窗/确认窗/濒死桃窗),records 记录窗下发轨迹 */
+function makeStub(
+  opts: {
+    showCardId?: string; // chooseFromRevealed:目标展示选择(缺省=首张兜底)
+    confirmHeal?: boolean; // optionalConfirm:义绝回复窗是否确认
+    peachFor?: Record<string, { card: Card; asName?: string }>; // 濒死桃窗按应答者
+    records: PromptRecord[];
+  },
+): ResponseProvider {
+  return {
+    askForResponse: async (prompt: GamePrompt, player: Player): Promise<CardResponse> => {
+      opts.records.push({ prompt, player });
+      if (prompt.type === 'chooseFromRevealed') {
+        if (opts.showCardId) return { playerId: player.id, type: 'none', chosenCardId: opts.showCardId };
+        return { playerId: player.id, type: 'none', chosenCardId: prompt.cards?.[0]?.id };
+      }
+      if (prompt.type === 'optionalConfirm') {
+        if (opts.confirmHeal) return { playerId: player.id, type: 'none', skillId: prompt.skillOptions?.[0]?.skillId };
+        return { playerId: player.id, type: 'none' };
+      }
+      if (prompt.type === 'peach') {
+        const offer = opts.peachFor?.[player.id];
+        if (offer) {
+          return { playerId: player.id, type: 'peach', card: offer.card, asName: offer.asName } as CardResponse;
+        }
+      }
+      return { playerId: player.id, type: 'none' };
+    },
+  };
+}
+
+function freshGame(players: PlayerConfig[]): Game {
+  const game = new Game({ players, mode: 'identity-5' });
+  game.start();
+  for (const p of game.getAlivePlayers()) p.hand = []; // 密闭化(F046 纪律)
+  return game;
+}
+
+/** 与 server OfflineGameMode/GameRoom useSkill 路由同构的调用面(canTrigger 前置+resolve) */
+async function useSkill(
+  game: Game,
+  playerId: string,
+  skillId: string,
+  payload: { targetIds?: string[]; cardIds?: string[] } = {},
+): Promise<{ executed: boolean }> {
+  const resolver = game.getSkillResolver();
+  const def = resolver.getSkill(skillId);
+  if (!def) return { executed: false };
+  const player = game.getPlayer(playerId)!;
+  const event = {
+    type: def.trigger?.split(':')[0] || 'phaseStart',
+    data: { phase: 'play', ...payload },
+    timestamp: Date.now(),
+    cancelled: false,
+  } as never;
+  if (!resolver.canTrigger(skillId, event, playerId, game)) return { executed: false };
+  return resolver.resolve(skillId, game, player, event);
+}
+
+/** 黑分支布景:owner 锁 targetId(展示♠=黑),返回后 target 处于失效+封手+加成三态 */
+async function lockTarget(game: Game, targetId: string): Promise<void> {
+  const p0 = game.getPlayer('p0')!;
+  const t = game.getPlayer(targetId)!;
+  const cost = makeCard(`cost-${targetId}`, '杀', 'basic', 'club');
+  const shown = makeCard(`shown-${targetId}`, '闪', 'basic', 'spade');
+  p0.hand = [cost];
+  t.hand = [shown];
+  game.setResponseProvider(makeStub({ showCardId: shown.id, records: [] }));
+  const r = await useSkill(game, 'p0', 'yijue', { targetIds: [targetId], cardIds: [cost.id] });
+  if (!r.executed) throw new Error(`义绝黑分支布景失败(${targetId})`);
+}
+
+describe('F052 批2 AC-1:义绝 DSL 注册', () => {
+  it('jieguanyu 携 yijue:active+phaseStart:play+limitOncePerTurn+cost zones(手/装备)', () => {
+    const def = getHeroById('jieguanyu')!.skills.find((s) => s.id === 'yijue');
+    expect(def).toBeDefined();
+    expect(def!.name).toBe('义绝');
+    expect(def!.type).toBe('active');
+    expect(def!.trigger).toBe('phaseStart:play');
+    expect(def!.limitOncePerTurn).toBe(true);
+    expect(def!.cost?.[0]).toMatchObject({ type: 'discardCards', zones: ['hand', 'equipment'] });
+  });
+});
+
+describe('F052 批2 AC-2:义绝红分支(获得+可选回复)', () => {
+  let game: Game;
+  let records: PromptRecord[];
+  beforeEach(() => {
+    game = freshGame(PLAYERS);
+    records = [];
+  });
+
+  it('红a cost 手牌弃置+目标展示红牌→获得真牌+skillTriggered 全载荷', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const cost = makeCard('c1', '杀', 'basic', 'spade');
+    const shown = makeCard('s1', '闪', 'basic', 'diamond');
+    p0.hand = [cost];
+    p1.hand = [shown];
+    game.setResponseProvider(makeStub({ showCardId: shown.id, records }));
+
+    const r = await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [cost.id] });
+    expect(r.executed).toBe(true);
+    expect(p0.hand.some((c) => c.id === 's1')).toBe(true); // 红牌移交界关羽手牌
+    expect(p1.hand.length).toBe(0);
+    expect(game.getDiscardPile().some((c) => c.id === 'c1')).toBe(true); // cost 入堆
+    const ev = game.getEventBus().getHistory().find((e) => e.type === 'skillTriggered' && e.data.skillId === 'yijue');
+    expect(ev).toBeDefined();
+    expect(ev!.data).toMatchObject({ player: 'p0', target: 'p1', shownCardSuit: 'diamond', branch: 'red' });
+  });
+
+  it('红b 受伤目标+确认窗→回复1体力(askForSkillConfirm 可选窗)', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = 2;
+    const cost = makeCard('c2', '杀', 'basic', 'spade');
+    const shown = makeCard('s2', '闪', 'basic', 'heart');
+    p0.hand = [cost];
+    p1.hand = [shown];
+    game.setResponseProvider(makeStub({ showCardId: shown.id, confirmHeal: true, records }));
+
+    const r = await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [cost.id] });
+    expect(r.executed).toBe(true);
+    expect(p1.hp).toBe(3);
+    expect(records.some((x) => x.prompt.type === 'optionalConfirm')).toBe(true);
+  });
+
+  it('红c 确认窗拒绝→只获得不回复(「你可以」语义)', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = 2;
+    const cost = makeCard('c3', '杀', 'basic', 'spade');
+    const shown = makeCard('s3', '闪', 'basic', 'diamond');
+    p0.hand = [cost];
+    p1.hand = [shown];
+    game.setResponseProvider(makeStub({ showCardId: shown.id, confirmHeal: false, records }));
+
+    const r = await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [cost.id] });
+    expect(r.executed).toBe(true);
+    expect(p1.hp).toBe(2); // 不回复
+    expect(p0.hand.some((c) => c.id === 's3')).toBe(true); // 获得仍成立
+  });
+
+  it('红d 满血目标→零回复窗(窗不下发,免噪声)', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const cost = makeCard('c4', '杀', 'basic', 'spade');
+    const shown = makeCard('s4', '闪', 'basic', 'diamond');
+    p0.hand = [cost];
+    p1.hand = [shown];
+    game.setResponseProvider(makeStub({ showCardId: shown.id, confirmHeal: true, records }));
+
+    const r = await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [cost.id] });
+    expect(r.executed).toBe(true);
+    expect(records.some((x) => x.prompt.type === 'optionalConfirm')).toBe(false);
+  });
+
+  it('红e cost 装备区弃置(zones 轴:官方「弃置一张牌」含装备)', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const armor = makeCard('e1', '八卦阵', 'equip', 'spade');
+    p0.equipment.armor = armor;
+    p0.hand = [];
+    const shown = makeCard('s5', '闪', 'basic', 'diamond');
+    p1.hand = [shown];
+    game.setResponseProvider(makeStub({ showCardId: shown.id, records }));
+
+    const r = await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: ['e1'] });
+    expect(r.executed).toBe(true);
+    expect(p0.equipment.armor).toBeUndefined(); // 装备卸槽入堆
+    expect(game.getDiscardPile().some((c) => c.id === 'e1')).toBe(true);
+  });
+
+  it('红f 展示窗权=目标自选(OQ1:窗发给 target,候选=目标手牌)', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const cost = makeCard('c6', '杀', 'basic', 'spade');
+    const shown = makeCard('s6', '闪', 'basic', 'diamond');
+    p0.hand = [cost];
+    p1.hand = [shown, makeCard('s6b', '桃', 'basic', 'heart')];
+    game.setResponseProvider(makeStub({ showCardId: shown.id, records }));
+
+    await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [cost.id] });
+    const showWindow = records.find((x) => x.prompt.type === 'chooseFromRevealed');
+    expect(showWindow).toBeDefined();
+    expect(showWindow!.player.id).toBe('p1'); // 窗发给目标(非技能主)
+    expect(showWindow!.prompt.cards?.map((c) => c.id)).toContain('s6b'); // 候选=目标手牌
+    expect(p0.hand.some((c) => c.id === 's6')).toBe(true); // 目标自选面被尊重
+  });
+
+  it('红g 目标无手牌→整体拒绝零副作用(cost 不弃,「展示一张手牌」前提不成立)', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const cost = makeCard('c7', '杀', 'basic', 'spade');
+    p0.hand = [cost];
+    p1.hand = [];
+    game.setResponseProvider(makeStub({ records }));
+
+    const r = await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [cost.id] });
+    expect(r.executed).toBe(false);
+    expect(p0.hand.length).toBe(1); // cost 未弃(零部分执行)
+  });
+});
+
+describe('F052 批2 AC-3:义绝黑分支三态(失效+封手)', () => {
+  let game: Game;
+  beforeEach(() => {
+    game = freshGame(PLAYERS);
+  });
+
+  it('黑a 失效轴:canTrigger 单点 gate——非锁定技拒,locked 豁免,unlock 复原', async () => {
+    await lockTarget(game, 'p1');
+    const resolver = game.getSkillResolver();
+    const evJianxiong = { type: 'damageAfter', data: { target: 'p1' }, timestamp: Date.now(), cancelled: false } as never;
+    expect(resolver.canTrigger('jianxiong', evJianxiong, 'p1', game)).toBe(false);
+    // locked 豁免(咆哮 def.type=locked;holder 持有权不在 canTrigger 契约面,gate 单元语义钉)
+    const evPhase = { type: 'phaseStart', data: { phase: 'play' }, timestamp: Date.now(), cancelled: false } as never;
+    expect(resolver.canTrigger('paoxiao', evPhase, 'p1', game)).toBe(true);
+    // 解除复原
+    game.setExtraState(KEY_DISABLED('p1'), false);
+    expect(resolver.canTrigger('jianxiong', evJianxiong, 'p1', game)).toBe(true);
+  });
+
+  it('黑b 实勘a fail-open:缺 game/holderId 参(legacy 直调红线)——失效态不误杀', async () => {
+    await lockTarget(game, 'p1');
+    const resolver = game.getSkillResolver();
+    const ev = { type: 'damageAfter', data: { target: 'p1' }, timestamp: Date.now(), cancelled: false } as never;
+    // 双参直调(无 game 无 holderId)——fail-open 放行,不因缺参误杀全技链
+    expect(resolver.canTrigger('jianxiong', ev)).toBe(true);
+  });
+
+  it('黑c 自动链真流:失效 p1 奸雄不再触发(伤害牌不入手);对照组未失效获牌', async () => {
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const slash = makeCard('at1', '杀', 'basic', 'spade');
+    p0.hand = [slash];
+    game.setResponseProvider(makeStub({ records: [] }));
+    // 对照组:未失效→奸雄获得伤害牌
+    await game.useCard('p0', 'at1', ['p1']);
+    expect(p1.hand.some((c) => c.id === 'at1')).toBe(true);
+    // 落失效:清手重布,奸雄拒触发(清 p0 限一次杀计数——同回合第二发布景轴)
+    game.setExtraState(KEY_DISABLED('p1'), true);
+    game.setExtraState('slashUsedThisTurn_p0', 0);
+    p1.hand = [];
+    const slash2 = makeCard('at2', '杀', 'basic', 'club');
+    p0.hand = [slash2];
+    await game.useCard('p0', 'at2', ['p1']);
+    expect(p1.hand.length).toBe(0); // 伤害牌落弃堆不入手
+    expect(game.getDiscardPile().some((c) => c.id === 'at2')).toBe(true);
+  });
+
+  it('黑d 封手钩点①:useCard 手牌源拒(杀;hand 完整零副作用)', async () => {
+    await lockTarget(game, 'p1');
+    const p1 = game.getPlayer('p1')!;
+    const slash = makeCard('h1', '杀', 'basic', 'club');
+    p1.hand = [slash];
+    const r = await game.useCard('p1', 'h1', ['p0']); // p1→p0 distance1
+    expect(r.success).toBe(false);
+    expect(p1.hand.length).toBe(1); // 手牌完整
+  });
+
+  it('黑e 封手钩点①asName:转化使用=使用手牌,同拒(龙胆 闪当杀,p3→p2 dist1)', async () => {
+    await lockTarget(game, 'p3');
+    const p3 = game.getPlayer('p3')!;
+    const dodge = makeCard('h2', '闪', 'basic', 'diamond');
+    p3.hand = [dodge];
+    const r = await game.useCard('p3', 'h2', ['p2'], { asName: '杀' }); // p3→p2 distance1
+    expect(r.success).toBe(false);
+    expect(p3.hand.length).toBe(1);
+  });
+
+  it('黑f 封手钩点②:takeResponseCard 手牌源打出拒(响应窗闪;hand 完整)', async () => {
+    await lockTarget(game, 'p3');
+    const p3 = game.getPlayer('p3')!;
+    const dodge = makeCard('h3', '闪', 'basic', 'diamond');
+    p3.hand = [dodge];
+    const taken = await game.takeResponseCard('p3', 'h3', { types: ['dodge'] });
+    expect(taken).toBeUndefined();
+    expect(p3.hand.length).toBe(1); // 打出拒,手牌完整
+  });
+
+  it('黑g 封手钩点③:濒死自救手牌桃拒(封手者桃救不了自己→死亡流续行)', async () => {
+    await lockTarget(game, 'p1');
+    const p1 = game.getPlayer('p1')!;
+    const peach = makeCard('h4', '桃', 'basic', 'heart');
+    p1.hand = [peach];
+    p1.hp = 1;
+    game.setResponseProvider(makeStub({ peachFor: { p1: { card: peach } }, records: [] }));
+    await game.damage({ source: 'p0', target: 'p1', amount: 2, element: 'normal' });
+    expect(p1.isDead).toBe(true); // 手牌桃被拒→无救援→死亡
+  });
+
+  it('黑h 装备素材轴不受扰:封手华佗红装当桃仍可救(钩点③只锁手牌分支)', async () => {
+    // 锁 p4(华佗),p2 濒死,p4 红装备+急救(你的回合外,p0 当前回合=回合外成立)
+    await lockTarget(game, 'p4');
+    const p2 = game.getPlayer('p2')!;
+    const p4 = game.getPlayer('p4')!;
+    const redArmor = makeCard('h5', '八卦阵', 'equip', 'heart');
+    p4.equipment.armor = redArmor;
+    p4.hand = [];
+    p2.hp = 1;
+    game.setResponseProvider(makeStub({ peachFor: { p4: { card: redArmor, asName: '桃' } }, records: [] }));
+    await game.damage({ source: 'p0', target: 'p2', amount: 2, element: 'normal' });
+    expect(p2.isDead).toBe(false); // 装备轴急救成立(封手不波及装备素材)
+    expect(p2.hp).toBe(1);
+    expect(p4.equipment.armor).toBeUndefined();
+  });
+
+  it('黑i 弃置面不受扰:封手者仍可被弃牌(cost/弃牌阶段语义≠使用/打出)', async () => {
+    await lockTarget(game, 'p1');
+    const p1 = game.getPlayer('p1')!;
+    const junk = makeCard('h6', '闪', 'basic', 'club');
+    p1.hand = [junk];
+    const discarded = game.discardCards('p1', ['h6']);
+    expect(discarded.length).toBe(1); // 弃置不受封手锁
+    expect(p1.hand.length).toBe(0);
+  });
+
+  it('黑j nextTurn 三态清理:回合边界失效/封手/加成全复位', async () => {
+    await lockTarget(game, 'p1');
+    expect(game.getExtraState(KEY_DISABLED('p1'))).toBeTruthy();
+    expect(game.getExtraState(KEY_HANDLOCK('p1'))).toBeTruthy();
+    await game.nextTurn();
+    expect(game.getExtraState(KEY_DISABLED('p1'))).toBeFalsy();
+    expect(game.getExtraState(KEY_HANDLOCK('p1'))).toBeFalsy();
+    expect(game.getExtraState(KEY_BONUS_PAIRS)).toBeFalsy();
+  });
+});
+
+describe('F052 批2 AC-4:♥️杀伤害加性展开(实勘c:1+酒+义绝)', () => {
+  let game: Game;
+  beforeEach(() => {
+    game = freshGame(PLAYERS);
+  });
+
+  it('伤a 义绝♥️杀 vs 失效目标→2 伤(1+1;p4 dist1 在射程)', async () => {
+    await lockTarget(game, 'p4');
+    const p0 = game.getPlayer('p0')!;
+    const p4 = game.getPlayer('p4')!;
+    const slash = makeCard('d1', '杀', 'basic', 'heart');
+    p0.hand = [slash];
+    const before = p4.hp;
+    await game.useCard('p0', 'd1', ['p4']);
+    expect(before - p4.hp).toBe(2);
+  });
+
+  it('伤b ♠️杀 vs 失效目标→1 伤(花色条件在消费点)', async () => {
+    await lockTarget(game, 'p4');
+    const p0 = game.getPlayer('p0')!;
+    const p4 = game.getPlayer('p4')!;
+    const slash = makeCard('d2', '杀', 'basic', 'spade');
+    p0.hand = [slash];
+    const before = p4.hp;
+    await game.useCard('p0', 'd2', ['p4']);
+    expect(before - p4.hp).toBe(1);
+  });
+
+  it('伤c ♥️杀 vs 非目标→1 伤(pair 条件:yijueSlashBonusPairs 键控)', async () => {
+    await lockTarget(game, 'p4');
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!; // p1 dist1,未被锁
+    const slash = makeCard('d3', '杀', 'basic', 'heart');
+    p0.hand = [slash];
+    const before = p1.hp;
+    await game.useCard('p0', 'd3', ['p1']);
+    expect(before - p1.hp).toBe(1);
+  });
+
+  it('伤d 三者同中=3:酒+♥️杀+失效目标(加性展开专钉,突变刀咬合面)', async () => {
+    await lockTarget(game, 'p4');
+    const p0 = game.getPlayer('p0')!;
+    const p4 = game.getPlayer('p4')!;
+    const wine = makeCard('d4w', '酒', 'basic', 'spade');
+    p0.hand = [wine];
+    expect((await game.useCard('p0', 'd4w', [])).success).toBe(true);
+    const slash = makeCard('d4', '杀', 'basic', 'heart');
+    p0.hand = [slash];
+    const before = p4.hp;
+    await game.useCard('p0', 'd4', ['p4']);
+    expect(before - p4.hp).toBe(3); // 1+酒1+义绝1(嵌套三元只会给 2)
+  });
+
+  it('伤e 酒+♠杀 vs 失效目标→2 伤(酒单元)', async () => {
+    await lockTarget(game, 'p4');
+    const p0 = game.getPlayer('p0')!;
+    const p4 = game.getPlayer('p4')!;
+    const wine = makeCard('d5w', '酒', 'basic', 'club');
+    p0.hand = [wine];
+    await game.useCard('p0', 'd5w', []);
+    const slash = makeCard('d5', '杀', 'basic', 'spade');
+    p0.hand = [slash];
+    const before = p4.hp;
+    await game.useCard('p0', 'd5', ['p4']);
+    expect(before - p4.hp).toBe(2);
+  });
+
+  it('伤f 武圣①×义绝组合:♥️桃当杀(转化花色随素材)vs 失效目标→2 伤', async () => {
+    await lockTarget(game, 'p4');
+    const p0 = game.getPlayer('p0')!;
+    const p4 = game.getPlayer('p4')!;
+    const peach = makeCard('d6', '桃', 'basic', 'heart');
+    p0.hand = [peach];
+    const before = p4.hp;
+    const r = await game.useCard('p0', 'd6', ['p4'], { asName: '杀' }); // p4 dist1 在射程,转化授权①成立
+    expect(r.success).toBe(true);
+    expect(before - p4.hp).toBe(2); // ♥️素材→转化杀吃义绝+1(C5 花色随素材)
+  });
+});
+
+describe('F052 批2 AC-5:limitOncePerTurn(出牌阶段限一次)', () => {
+  it('同回合第二次义绝拒(F021 通用轴 resolve 入口门;无 cost 牌双保险拒)', async () => {
+    const game = freshGame(PLAYERS);
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const cost1 = makeCard('l1', '杀', 'basic', 'spade');
+    const shown1 = makeCard('l1s', '闪', 'basic', 'diamond');
+    p0.hand = [cost1];
+    p1.hand = [shown1];
+    game.setResponseProvider(makeStub({ showCardId: shown1.id, records: [] }));
+    expect((await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [cost1.id] })).executed).toBe(true);
+    // 第二次:有目标有手牌,限一次门应拒(若只走 cost 校验则语义塌缩为资源门)
+    const junk = makeCard('l2', '闪', 'basic', 'club');
+    const shown2 = makeCard('l2s', '闪', 'basic', 'club');
+    p0.hand = [junk];
+    p1.hand = [shown2];
+    game.setResponseProvider(makeStub({ showCardId: shown2.id, records: [] }));
+    const r2 = await useSkill(game, 'p0', 'yijue', { targetIds: ['p1'], cardIds: [junk.id] });
+    expect(r2.executed).toBe(false);
+  });
+});
+
+describe('F052 批2 AC-6:AI 政策(OQ6 简单保守)', () => {
+  it('AIa 敌方有手牌→提案义绝(targetIds=敌方,cardIds=弃牌载荷,不指队友)', () => {
+    const game = freshGame(PLAYERS);
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p0.hand = [makeCard('a2', '闪', 'basic', 'club')]; // 黑牌:武圣①不提案(无红素材),直落义绝分支
+    p1.hand = [makeCard('a3', '桃', 'basic', 'heart')]; // 队友有手牌——不得为目标
+    p2.hand = [makeCard('a4', '闪', 'basic', 'diamond')];
+    const engine = new AIDecisionEngine(game);
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('useSkill');
+    if (action.type === 'useSkill') {
+      expect(action.skillId).toBe('yijue');
+      expect(action.targetIds).toEqual(['p2']); // 敌方(反贼),非队友 p1
+      expect(action.cardIds?.length).toBe(1); // cost 弃牌载荷(缔盟先例:缺载荷=死分支)
+    }
+  });
+
+  it('AIb 无敌方有手牌→不提案(endPhase 兜底)', () => {
+    const game = freshGame(PLAYERS);
+    const p0 = game.getPlayer('p0')!;
+    p0.hand = [makeCard('b1', '闪', 'basic', 'spade')];
+    // 全场空手:♠杀不提案(无距离内敌),义绝无目标
+    p0.hand = [makeCard('b1', '杀', 'basic', 'spade')];
+    const engine = new AIDecisionEngine(game);
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).not.toBe('useSkill');
+  });
+
+  it('AIc 封手 AI 收口:决策层跳过手牌出牌循环(不白跑 useCard 拒面)', () => {
+    const game = freshGame(PLAYERS);
+    const p2 = game.getPlayer('p2')!; // 吕布,敌人=p0/p1;p2→p1 distance1 在射程内
+    p2.hand = [makeCard('c1', '杀', 'basic', 'spade')];
+    game.setExtraState(KEY_HANDLOCK('p2'), true);
+    const engine = new AIDecisionEngine(game);
+    const action = engine.decidePlayPhase(p2);
+    expect(action.type).not.toBe('playCard'); // 封手面决策层收口(引擎钩点①兜底)
+  });
+});
+
+describe('F052 批2 实勘b:declarative playAs 通道封手 gate(jijiu 直调 resolve 面)', () => {
+  it('封手华佗声明式 playAs 桃通道:手牌素材拒(playCard cost 不经 canUseCard 的补口)', async () => {
+    const game = freshGame(PLAYERS);
+    const p4 = game.getPlayer('p4')!;
+    const redCard = makeCard('eb1', '闪', 'basic', 'diamond');
+    p4.hand = [redCard];
+    const p2 = game.getPlayer('p2')!;
+    p2.hp = -1; // 濒死前提(playAs 桃 消费面需要 dying)
+    game.setExtraState(KEY_HANDLOCK('p4'), true);
+    game.setResponseProvider(makeStub({ records: [] }));
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'cardUsed',
+      data: { cardName: '桃', phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    } as never;
+    const r = await resolver.resolve('jijiu', game, p4, event);
+    expect(r.executed).toBe(false); // 手牌素材被 gate 拒(零烧牌)
+    expect(p4.hand.length).toBe(1); // 素材完整
+    expect(p2.hp).toBe(-1); // 未回复
+    // 对照:解锁后声明式通道成立(红牌当桃消费面正常)
+    game.setExtraState(KEY_HANDLOCK('p4'), false);
+    const r2 = await resolver.resolve('jijiu', game, p4, event);
+    expect(r2.executed).toBe(true);
+    expect(p2.hp).toBe(0); // 桃回1
+    expect(p4.hand.length).toBe(0); // 素材烧掉
+  });
+});
