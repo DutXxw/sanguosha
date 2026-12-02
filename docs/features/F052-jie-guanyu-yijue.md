@@ -7,7 +7,7 @@ created: 2026-12-02
 
 # F052: 界关羽入库——武圣同构+方片杀无距离+义绝多轴(界限武将批2)
 
-> **Status**: **spec v1 已放行·批1 落码**(2026-12-02 立项,operator 000342「继续开发」→ F051 OQ3 拆批定案兑现[F032 双留档「界限武将转化族」第二将])｜ Owner: @宪宪_研发 ｜ 链: co-creator 000342「继续开发」→ 自决立项(F049/F050/F051 先例)→ reviewer 000347 spec v1 **放行**(OQ 六裁定+两批切分认可+5 条勘正随批1 清) ｜ 侦察证据: BWIKI 一手亲读(2026-12-02,api.php parse 渲染 text;reviewer 独立复采实锤站内两页不一致,以修改记录页正式版为准)+引擎锚点 12 处亲读实锤(见机制面盘点) ｜ **批1 实现证据**(2026-12-02): 红相 7 红→绿相 12 钉(f052-wusheng.test.ts 名册/武圣①转化三钉/②距离六钉/AI 偏好豁免双钉)+突变双刀(砍引擎豁免分支恰 3 红/砍 AI 偏好豁免恰 1 红,负钉零误伤)+engine 960 全绿+client 380 全绿(纹章护栏过)+四包 typecheck/build 零错;顺手根治 effects.test 借刀既有偶发(main 10 连跑 3 红→密闭化后 0 红,F051 gotcha② 同族:缺省随机 AI provider+随机无懈反制) ｜ 界关羽=F051 OQ3 显式拆批项(义绝依赖面深不混批,reviewer 裁定认可)
+> **Status**: **批1 放行·批2 落码待审**(2026-12-02 立项,operator 000342「继续开发」→ F051 OQ3 拆批定案兑现[F032 双留档「界限武将转化族」第二将])｜ Owner: @宪宪_研发 ｜ 链: co-creator 000342「继续开发」→ 自决立项(F049/F050/F051 先例)→ reviewer 000347 spec v1 **放行**(OQ 六裁定+两批切分认可+5 条勘正随批1 清)→ 批1 落码送审 → **reviewer 000354 批1 放行**(三承重[豁免位置序/♦️条件/恒常语义]亲读实锤+突变双刀独立复刻恰 3/恰 1;两 nit:server 单红留观+validate 允许性注释)→ **批2 义绝落码**(2026-12-03,commit `19eeb21` 红+`0e8c693` 绿) ｜ 侦察证据: BWIKI 一手亲读(2026-12-02,api.php parse 渲染 text;reviewer 独立复采实锤站内两页不一致,以修改记录页正式版为准)+引擎锚点 12 处亲读实锤(见机制面盘点) ｜ **批1 实现证据**(2026-12-02): 红相 7 红→绿相 12 钉(f052-wusheng.test.ts)+突变双刀+engine 960 全绿+client 380+四包 typecheck/build;顺手根治 effects.test 借刀既有偶发 ｜ **批2 实现证据**(2026-12-03): 红相 27 红 2 保留绿(f052-yijue.test.ts 29 钉:AC-1 DSL/AC-2 红分支 7/AC-3 黑分支三态 10/AC-4 伤害 6/AC-5 限一次/AC-6 AI 3/实勘b 1)→绿相 **41/41**(含批1 12 钉)+**突变四刀全真**(砍 canTrigger 失效 gate 恰 2 红[黑a+黑c]/砍封手钩点①恰 2 红[黑d+黑e]/砍♥️条件恰 2 红[伤b+伤e]/砍加性展开恰 1 红[伤d 三者同中=3 专钉],负钉零误伤)+全仓 **1647 绿**(engine 989/server 278/client 380)+四包 typecheck/build 零错 ｜ 界关羽=F051 OQ3 显式拆批项(义绝依赖面深不混批,reviewer 裁定认可)
 
 ## Why
 
@@ -49,11 +49,18 @@ created: 2026-12-02
 3. **canTrigger 失效门对手动通道覆盖序**:F044 手动门(type 门+phase_gate)与失效门的先后序——失效技手动提交走哪个拒面批2 实勘(canTrigger 合成相位先例提示单点即可覆盖,需证)。
 4. **AI 消费面**:AIDecisionEngine L533/L598 用 isInRange 做目标偏好过滤——♦️杀超距目标会否被偏好过滤提前排除(AI 永不超距出♦️杀=功能对 AI 静默),批1 实勘同构消费。→ **批1 定案(reviewer 000347 采纳=偏好认豁免)**:AI 出牌通道 decidePlayPhase 不传 asName(AI 零转化,武圣①对 AI 静默=F034 保守家族不动);武圣②对真♦️杀生效,findBestTargets 杀 case 豁免成立时不按射程收窄(同源消费引擎 `hasDiamondSlashUnlimitedRange` 判定单点,relation.ts 防镜像漂移同哲学);超距击杀形态变化 v1 接受(spec 风险面记档)。
 
-### 批2 实勘清单增补(reviewer 000347 勘正5,批1 顺手立)
+### 批2 实勘清单增补(reviewer 000347 勘正5,批1 顺手立)→ **三定案已随批2 落码**(2026-12-03)
 
-- **(a) canTrigger `game` 可选参 fail 方向**:SkillResolver L148 签名 `(skillId,event,holderId?,game?)`(`if (game && def.type==='zhu')`)——义绝失效 gate 读 extraState 依赖 game;缺参时 gate 的 fail 方向须定案(**建议 fail-open 放行+钉**,避免缺参误杀全技链)。
-- **(b) 封手牌 gate 覆盖面**:SkillResolver `playCard` cost 路径是否经 canUseCard——转化使用=使用手牌,封手牌语义须覆盖 declareSkill→playCard cost 消费链(gate 钩点覆盖面实勘)。
-- **(c) L915 伤害公式展开**:酒 `wineBonus ? 2 : 1` 三元——义绝+1 叠加(OQ2)须改公式为 `1+酒+义绝` 加性展开,非再嵌一层三元;突变刀专钉三者同中=3。
+- **(a) canTrigger `game` 可选参 fail 方向 → 定案 fail-open 已落码+钉**:gate 形态 `if (game && holderId !== undefined && def.type !== 'locked')`——缺参跳过(legacy 直调 `canTrigger(skillId,event)` 红线零误杀);黑b 钉(缺参直调在失效态下仍 true)+黑a 钉(locked 豁免/unlock 复原)。
+- **(b) 封手牌 gate 覆盖面 → 实勘结论:playCard cost 不经 canUseCard,补口已落**——声明式 playAs 通道(唯一可达=playAs 桃自足语义,F032 批2a fail-close 已关其余)在 applyEffect 消费点补 gate(手牌素材拒返回 false→resolveFromDefinition 零副作用拒);装备素材轴不受扰(zones 轴同源)。实勘b 钉=jijiu 直调 resolve 面(封手拒/解锁对照双断言)。交互式转化(武圣/龙胆族)全走 useCard+asName→钩点①已覆盖,无缺口。
+- **(c) L915 伤害公式展开 → 加性已落+专钉**:嵌套三元改 `1 + (wineBonus?1:0) + (yijueBonus?1:0)`(酒消费单点/被闪抵消同耗语义零扰动);伤d 专钉三者同中=3,突变刀4(回嵌套形态)恰 1 红咬合。
+
+### 批2 设计补充记档(实现定案,非 spec 偏离)
+
+- **♥️+1 pair 键控**:spec 原案 `yijueSlashBonus_${t.id}` per-target 键,实现改 **pair 集合键** `yijueSlashBonusPairs`(元素 `${发起者}:${目标}`)——双界关羽边角(自定义武将面)下加成只归锁定发起者,消费点 `hasYijueBonusPair(game,source.id,target.id)` 零 hero 查找;nextTurn 三键同位复位。
+- **失效轴 v1 边界(F042 同款)**:canTrigger 单点 gate 覆盖自动链/手动/AI 三路;显式驱动窗(涯角 tryYajiao/双雄 confirm/观星/涅槃 askForPeach 选项)不经 canTrigger=被禁技仍可达——F042 zhu 身份门同款已知边界,留档不混批。
+- **AI 封手决策层收口**:decidePlayPhase 手牌出牌循环跳过(useCard 钩点①权威兜底)——防 20 轮无效迭代(F007 上限前的体验面);义绝自身提案含 onceSet 防重复(限一次态同源读取)。
+- **回复窗条件**:受伤才开窗(满血免窗免噪声);拒/超时=只获得不回复(F034 纪律);AutoResponseProvider 对 optionalConfirm 缺省 none=AI 不回复(保守天然)。
 
 ## What(设计)
 
