@@ -345,7 +345,10 @@ describe('F052 批2 AC-3:义绝黑分支三态(失效+封手)', () => {
     p1.hand = [peach];
     p1.hp = 1;
     game.setResponseProvider(makeStub({ peachFor: { p1: { card: peach } }, records: [] }));
-    await game.damage({ source: 'p0', target: 'p1', amount: 2, element: 'normal' });
+    // 修单 P1(批2 回审):伤害 2→1——伤害 2 下一张桃只回到 0 仍濒死,死亡与钩点③
+    // 在不在无关(reviewer 砍钩点③复刻 0 红=假绿);伤害 1 时桃恰可救,钩点③被砍
+    // 即翻存活→钉面咬合(探针实证:HEAD 死亡/砍钩点③存活)
+    await game.damage({ source: 'p0', target: 'p1', amount: 1, element: 'normal' });
     expect(p1.isDead).toBe(true); // 手牌桃被拒→无救援→死亡
   });
 
@@ -556,5 +559,32 @@ describe('F052 批2 实勘b:declarative playAs 通道封手 gate(jijiu 直调 re
     expect(r2.executed).toBe(true);
     expect(p2.hp).toBe(0); // 桃回1
     expect(p4.hand.length).toBe(0); // 素材烧掉
+  });
+
+  it('封手混合区素材重取(修单 P2):手牌红卡+红装同存→装备素材被消费(原 candidates[0] 手牌即拒=误拒面)', async () => {
+    const game = freshGame(PLAYERS);
+    const p4 = game.getPlayer('p4')!;
+    const handRed = makeCard('eb2', '闪', 'basic', 'diamond'); // 手牌红卡占池首(pool hand 在前)
+    const redArmor = makeCard('eb3', '八卦阵', 'equip', 'heart'); // 装备区合法素材
+    p4.hand = [handRed];
+    p4.equipment.armor = redArmor;
+    const p2 = game.getPlayer('p2')!;
+    p2.hp = -1; // 濒死前提(playAs 桃 消费面需要 dying)
+    game.setExtraState(KEY_HANDLOCK('p4'), true);
+    game.setResponseProvider(makeStub({ records: [] }));
+    const resolver = game.getSkillResolver();
+    const event = {
+      type: 'cardUsed',
+      data: { cardName: '桃', phase: 'play' },
+      timestamp: Date.now(),
+      cancelled: false,
+    } as never;
+    const r = await resolver.resolve('jijiu', game, p4, event);
+    // 修单 P2 修前(candidates[0] 手牌即拒):executed=false,红装不动,濒死者不回——红相实证;
+    // 修后锁态剔除手牌素材重取→装备素材消费
+    expect(r.executed).toBe(true);
+    expect(p4.equipment.armor).toBeUndefined(); // 装备素材被消费(discardCards 卸槽)
+    expect(p4.hand.length).toBe(1); // 手牌素材不受扰(未误烧)
+    expect(p2.hp).toBe(0); // 濒死者被救(桃回1)
   });
 });

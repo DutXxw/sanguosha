@@ -674,13 +674,19 @@ export class SkillResolver {
           candidates = candidates.filter((c) => c.suit === 'spade' || c.suit === 'club');
         }
 
-        const sourceCard = candidates[0];
+        let sourceCard = candidates[0];
         // F052 实勘(b)封手 gate 补口:声明式 playAs 通道的 playCard cost 不经
         // canUseCard——手牌素材「使用」语义在此补锁(装备素材轴不受扰,zones 轴
         // 同源判定)。命中返回 false → resolveFromDefinition 零副作用拒
         // (F032 playAsOnlyAll fail-close 同族;cost 校验只验池非空,不在消费面)。
-        if (sourceCard && isYijueHandLocked(game, player.id) && player.hand.includes(sourceCard)) {
-          return false;
+        // 修单 P2(批2 回审):候选池 hand 在前 equip 在后,原「candidates[0] 命中
+        // 手牌即整技拒」会把装备区合法素材一并误拒(封手急救 手牌♦️闪+♥️红装→
+        // 红装救不了)——锁态先剔除手牌素材再取首张;剔除后为空=仅剩手牌素材,
+        // 维持整技拒(fail-close 同原 gate 面,不解锁为静默 no-op)。
+        if (sourceCard && isYijueHandLocked(game, player.id)) {
+          candidates = candidates.filter((c) => !player.hand.includes(c));
+          sourceCard = candidates[0];
+          if (!sourceCard) return false;
         }
         // 桃型代救只在确有濒死目标时才消耗素材(原实现无目标仍扣=白损)。
         // F032 批2a:仅「桃+濒死」自足语义可自动结算——非桃目标名(杀/闪/过河拆桥…)
