@@ -58,7 +58,8 @@ created: 2026-12-02
 ### 批2 设计补充记档(实现定案,非 spec 偏离)
 
 - **♥️+1 pair 键控**:spec 原案 `yijueSlashBonus_${t.id}` per-target 键,实现改 **pair 集合键** `yijueSlashBonusPairs`(元素 `${发起者}:${目标}`)——双界关羽边角(自定义武将面)下加成只归锁定发起者,消费点 `hasYijueBonusPair(game,source.id,target.id)` 零 hero 查找;nextTurn 三键同位复位。
-- **失效轴 v1 边界(F042 同款)**:canTrigger 单点 gate 覆盖自动链/手动/AI 三路;显式驱动窗(涯角 tryYajiao/双雄 confirm/观星/涅槃 askForPeach 选项)不经 canTrigger=被禁技仍可达——F042 zhu 身份门同款已知边界,留档不混批。
+- **失效轴 v1 边界(F042 同款;批2 回审 nit4 升级记档)**:canTrigger 单点 gate 覆盖自动链/手动/AI 三路;显式驱动窗(涯角 tryYajiao/双雄 confirm/观星/涅槃 askForPeach 选项)不经 canTrigger——reviewer 实勘定性:涯角/双雄/观星被「本回合」时限或封手轴天然覆盖,**唯涅槃实战可达**(nirvanaAvailable 只查持有+限定态:黑牌锁定→同回合♥️杀+1 打到濒死→目标仍可涅槃)=已知可达缺口,后续批给 nirvanaAvailable 补 `!isYijueSkillDisabled`,风险面自「理论面」升级「已知可达」,留档不混批。
+- **钩点①迁址定案(批2 回审 nit3 记档)**:spec 原案「canUseCard 入口」→ 实现落 `Game.useCard` 手牌查找后(gate 先于 canUseCard 调用)——canUseCard 是资格判读/AI 偏好过滤/势力代出虚拟探针的共用面,入口盲锁会误伤非「使用手牌」路径(探针面不受扰);实现位 zone 感知单点,「使用手牌」语义(含 asName 转化)不变,§What 三钩点表述以本定案为准。
 - **AI 封手决策层收口**:decidePlayPhase 手牌出牌循环跳过(useCard 钩点①权威兜底)——防 20 轮无效迭代(F007 上限前的体验面);义绝自身提案含 onceSet 防重复(限一次态同源读取)。
 - **回复窗条件**:受伤才开窗(满血免窗免噪声);拒/超时=只获得不回复(F034 纪律);AutoResponseProvider 对 optionalConfirm 缺省 none=AI 不回复(保守天然)。
 
