@@ -35,6 +35,16 @@ export interface UseAsOptions {
    * 并注释官方出处,防滥用回退成无守卫。
    */
   allowOutsidePlayPhase?: boolean;
+  /**
+   * F053:handler 归属显式转化授权轴(allowOutsidePlayPhase 同款纪律)。自定义
+   * handler 内部转化(国色界版「♦→乐不思蜀」)的技能归属授权——authorizeTransform
+   * 归属分支(持有+失效单源谓词)凭本字段合成虚拟牌,替代 playAs 声明(B2 显式
+   * 设计定案:不声明 playAs,限一次/分支/摸牌不可被声明式直连绕过)。公共通道
+   * (playCard{asCardName}/响应窗 transformOptions)不可达本字段=fail-closed,
+   * 三参 authorizeTransform 形态恒 undefined(AC-10 防绕行钉);新增使用面必须
+   * handler 内部调用并注明技能归属,防滥用回退成无守卫。
+   */
+  handlerTransformSkill?: string;
 }
 
 /** operator bug⑤:单目标进攻/控制类牌——官方口径"其他角色",目标不得含使用者自己。
@@ -461,8 +471,10 @@ export class CardEffectResolver {
       return { ...rawCard, name: '杀', type: 'basic', subType: undefined };
     }
     // ② 技能授权分支(F032 批3): authorizeTransform 授权不成立返回 undefined → null
+    // F053:handlerTransformSkill 归属轴透传(handler 内部转化授权;公共通道不设此
+    // 字段走原静态循环,fail-closed 语义不变)
     if (!opts.asName) return null;
-    return this.game.authorizeTransform(source, rawCard, opts.asName) ?? null;
+    return this.game.authorizeTransform(source, rawCard, opts.asName, 'hand', opts.handlerTransformSkill) ?? null;
   }
 
   canUseCard(player: Player, card: Card, targets: Player[], opts?: UseAsOptions): boolean {

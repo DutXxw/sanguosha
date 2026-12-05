@@ -8,7 +8,7 @@ created: 2026-12-05
 
 # F053: 界大乔入库——国色界版双分支+流离同构(界限武将批3)
 
-> **Status**: spec v1.1 回审放行待实现 ｜ Owner: @宪宪_研发 ｜ 链: F052 收官续接 session(#143)自决立项(co-creator 000030「继续」→reviewer 000033 分诊=下一 cycle 立项+F052 遗留 nit4;nit4 已于 `f36c7a6`/`ed585d4` 兑现推穿,本程兑现 000037 立项承诺「下一唤醒即开侦察」) ｜ 侦察证据: BWIKI 一手亲读(2026-12-05,api.php prop=text 渲染 text 通道,F052 同款;**界大乔页+大乔页双页交叉一致**[界国色文本逐字同,无义绝式站内分歧])+界甘宁对照侦察(备选落选理由见 Why)+引擎锚点 8 处亲读实锤(见机制面盘点) ｜ **回审链**: v1 投审(补投后 reviewer 000051 **放行**:OQ1 裁双分支均摸 1/OQ2 手牌 only/OQ3 确认/OQ4 认可不入本批;勘正 B1-B5)→本版 v1.1 兑现全部勘正(OQ 裁定落面+B1 client 表述更正+AC-11/B2 显式定案+防绕行钉 AC-10/B3 摸牌时点钉/B4 OQ 编号勘正/B5 AC-6 作 nit4c 失效门回归面);v1.1 与实现批合并一次回审(reviewer Next Action 序)
+> **Status**: **实现批已落待回审**(2026-12-05 单批落码;v1.1 与实现批合并一次回审) ｜ Owner: @宪宪_研发 ｜ 链: F052 收官续接 session(#143)自决立项(co-creator 000030「继续」→reviewer 000033 分诊=下一 cycle 立项+F052 遗留 nit4;nit4 已于 `f36c7a6`/`ed585d4` 兑现推穿,本程兑现 000037 立项承诺「下一唤醒即开侦察」) ｜ 侦察证据: BWIKI 一手亲读(2026-12-05,api.php prop=text 渲染 text 通道,F052 同款;**界大乔页+大乔页双页交叉一致**[界国色文本逐字同,无义绝式站内分歧])+界甘宁对照侦察(备选落选理由见 Why)+引擎锚点 8 处亲读实锤(见机制面盘点) ｜ **回审链**: v1 投审(补投后 reviewer 000051 **放行**:OQ1 裁双分支均摸 1/OQ2 手牌 only/OQ3 确认/OQ4 认可不入本批;勘正 B1-B5)→本版 v1.1 兑现全部勘正(OQ 裁定落面+B1 client 表述更正+AC-11/B2 显式定案+防绕行钉 AC-10/B3 摸牌时点钉/B4 OQ 编号勘正/B5 AC-6 作 nit4c 失效门回归面);v1.1 与实现批合并一次回审(reviewer Next Action 序);**实现批证据**(2026-12-05):红相→绿相 f053-jieguose **23/23**(AC-1 DSL 3/AC-2 转化 2/AC-3 双弃 2/AC-4 限一次 3/AC-5 摸牌 1[摸b=F030-b×B3 复合形态,初稿误按使用时可无懈写,实勘翻案]/AC-6 流离 2/AC-7 AI 4/AC-8 失效 1/AC-9 边界 4[边c 初稿误在 p0 回合内令 p1 发动,轴1 自己回合门拒绝是正确语义,重写=键形钉+轴1 拒面+自回合独立发动]/AC-10 防绕行 1)+census 快照扩容(`active|phaseStart:play` 17→18+`active|(none)` 3→4,配对表 +jiedaqiao 两行)+client 382/server 278 全绿+四包 typecheck/build;转化授权实勘修正:useCard+asName 必经 authorizeTransform(prepareAsPlay 双授权源),handler 归属轴 `handlerTransformSkill` 新增(公共通道不可达=AC-10 fail-closed 语义不变);spec B2 括注已随批勘误
 
 ## Why
 
@@ -42,7 +42,7 @@ created: 2026-12-05
 - **handler 流程(先验后变,零部分执行)**: 权威校验(持有权[路由门纵深]+出牌阶段+cost∈手牌♦️+目标=其他存活角色)→分支判定(目标 `judgeCards.some(name==='乐不思蜀')`):
   - **双弃分支**: `discardCards(cost)`+`discardCards(判定区乐)`(同结算零响应窗,官方无窗口语义)→`drawCards(1)`(OQ1 裁定:双分支均摸 1);
   - **转化分支**: `game.useCard([cost], asName:'乐不思蜀', [target])` 权威通道→「使用」成立即 `drawCards(1)`(B3 摸牌时点语义:转化分支被无懈抵消仍摸 1,只有 useCard 拒绝才整技拒;实现批实勘 `useCard` 返回形态后落钉)。useCard 拒绝/失败=整技拒(不耗 cost 不摸牌不占限一次——限一次占用由 resolve 成功路径收口,零部分执行自动成立)。
-- **不声明 playAs(显式设计定案,B2)**: jieguose 转化走 useCard+asName 权威通道(`Game.ts:1973` effectiveName 通道不经 authorizeTransform;全仓授权调用点亲核仅 takeResponseCard:1242/prepareAsPlay:465/askForPeach 三处)——声明式直连「♦→乐」对界大乔 fail-closed(限一次/分支/摸牌语义不可被直连绕过),防绕行钉 AC-10。
+- **不声明 playAs(显式设计定案,B2)**: jieguose 转化走 useCard+asName 权威通道——**实勘勘误(v1.1 括注「Game.ts:1973 effectiveName 通道不经 authorizeTransform」不成立)**:实现批实勘 useCard→canUseCard→prepareAsPlay 双授权源**必经** authorizeTransform 读 playAs 声明;jieguose 无 playAs 声明→公共通道(playCard{asCardName}/响应窗)直连恒 fail-closed(AC-10 防绕行钉语义不变),handler 内部转化由新增**归属显式授权轴**放行(`UseAsOptions.handlerTransformSkill` 透传 `authorizeTransform` 第四参:持有+失效单源谓词校验技能归属后合成虚拟牌;该字段公共通道不可达=fail-closed,新增使用面必须 handler 内部调用并注明技能归属,防滥用回退成无守卫)——限一次/分支/摸牌语义不可被声明式直连绕过,钉 AC-10。
 - **分流无选择权**: 官方「若…则…否则…」=按盘面强制分流,玩家无分支选择权;handler 确定性分流。(v1 误标 OQ4,实为界甘宁立项问题,B4 编号勘正)
 - **判定区乐无归属语义**: 「其判定区有乐不思蜀」按存在判(自己的/他人放的均可被双弃)——判定区是悬置结算区无 owner 轴(Game.ts:1716 奖惩口径注释同源),v1 不加归属过滤。
 - **AI 轴 v1**(义绝 :95-99 同款保守): 手牌有♦️才候选;转化分支敌向(目标=敌方且其判定区无乐,权重复用乐不思蜀 :494 评分面);双弃分支仅盟友判定区有乐(净化,救场优先);onceSet 自动防重复。 client 面: def 流转即入库(F051/F052 先例 client 零新组件);jieguose **无 playAs 声明,F032 声明式 affordance/高亮/可出性投影不适用**(B1 勘正,v1 表述不成立)——affordance 走 handler 技通用 interaction 通道(义绝/离间同款:技能按钮+cardIds 选 cost ♦+chooseTarget),client 面钉 AC-11;流离 UI 标准大乔同款。
@@ -53,7 +53,7 @@ created: 2026-12-05
 - [ ] AC-2: 转化分支真流——手牌♦️→当乐不思蜀对敌使用:判定区落牌+守卫过(F001)+play 相位守卫(出牌阶段外拒)。
 - [ ] AC-3: 双弃分支真流——目标判定区有乐:cost♦️+判定区乐双弃+摸 1(OQ1 裁定落面)、零转化;对照钉=判定区无乐走转化分支(判别面)。
 - [ ] AC-4: 限一次轴——同出牌阶段第二次拒(onceSet 占用)+nextTurn 恢复;零部分执行钉(useCard 拒路径不占限一次不耗牌)。
-- [ ] AC-5: 摸牌归属钉(OQ1 裁定落面:**双分支各摸 1**)+时点钉(B3:转化分支被无懈抵消仍摸 1——「使用」成立即摸,仅 useCard 拒绝才整技拒;实现批实勘 useCard 返回形态后落钉)。
+- [ ] AC-5: 摸牌归属钉(OQ1 裁定落面:**双分支各摸 1**)+时点钉(B3:转化分支被无懈抵消仍摸 1——「使用」成立即摸,仅 useCard 拒绝才整技拒;**实勘落钉(F030-b 复合形态)**:延时锦囊使用时点零无懈窗[f030b-delay-nullify 既有定案,官方口径「出牌时不可」],乐照置入判定区+成立即摸;「被无懈抵消」唯一定位=判定阶段窗[官方口径「翻开判定牌之前」],抵消后已摸的 1 不回滚——摸b 钉面即此复合形态)。
 - [ ] AC-6: 流离同构——jiedaqiao 成为杀目标时转移真流+弃牌 cost;与标准大乔行为逐位一致(零改动继承实证);本 AC 钉顺带作 nit4c `tryLiuliRedirect` 失效门(`97da234`)回归面(B5;nit4c 已收官,两批无依赖先后皆可)。
 - [ ] AC-7: AI 轴——敌向转化+盟友净化+onceSet 防重复(AIc 形态三钉,义绝 AC-6 同款)。
 - [ ] AC-8: 义绝封手交互——被封手(义绝黑牌)界大乔的 jieguose 转化分支被钩点①拒(useCard 权威通道实证,nit3 定案回归面);义绝失效轴对 jieguose 生效(canTrigger gate)。

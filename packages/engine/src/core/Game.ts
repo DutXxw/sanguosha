@@ -12,6 +12,7 @@ import { registerFanjianHandler } from '../skills/fanjian.js';
 import { registerLianhuanHandler, nirvanaAvailable, NIRVANA_SKILL_ID } from '../skills/lianhuan.js';
 import { registerXunyuHandlers } from '../skills/xunyu.js';
 import { registerCaopiHandlers } from '../skills/caopi.js';
+import { registerJieguoseHandler } from '../skills/jieguose.js';
 import {
   registerYijueHandler,
   isYijueHandLocked,
@@ -150,6 +151,9 @@ export class Game {
     // (fanjian 同款骨架注册;黑牌三态消费点见 canTrigger/useCard/takeResponseCard/
     // askForPeach/resolveSlashSingleTarget 五处钩注)
     registerYijueHandler(this.skillResolver);
+    // F053 国色界版(界大乔):条件双分支 handler(fanjian/yijue 同款骨架注册;
+    // 转化走 useCard+asName 权威通道,双弃走 discardCards 三区单点)
+    registerJieguoseHandler(this.skillResolver);
 
     this.eventBus.on('damageAfter', (event) => {
       this.triggerSkills(event);
@@ -1365,9 +1369,27 @@ export class Game {
     material: Card,
     asName: string,
     materialZone: 'hand' | 'equip' = 'hand',
+    handlerTransformSkill?: string,
   ): Card | undefined {
     const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
     if (!hero) return undefined;
+    // F053:handler 归属显式授权分支(UseAsOptions.handlerTransformSkill 透传)——
+    // 自定义 handler 内部转化(国色界版「♦→乐不思蜀」)的技能归属授权。客户端通道
+    // (playCard{asCardName}/响应窗)不可达本参数,三参形态对无 playAs 声明技恒
+    // undefined=AC-10 防绕行语义不破(限一次/分支/摸牌仅可经 handler)。归属校验
+    // =持有+失效单源谓词(nit4b 纪律:授权面判失效,locked 豁免在谓词内);素材
+    // 轴校验已在 handler 先验(cost∈手牌♦/目标/限一次),此处不重复判轴。
+    if (handlerTransformSkill !== undefined) {
+      const attributed = hero.skills.find((s) => s.id === handlerTransformSkill);
+      if (!attributed || isSkillInvalidated(this, player.id, attributed)) return undefined;
+      const template = getCardTemplateByName(asName);
+      return {
+        ...material,
+        name: asName,
+        type: template?.type ?? 'basic',
+        subType: template?.subType,
+      };
+    }
     for (const skill of hero.skills) {
       // F052 nit4b:失效轴 × playAs 授权单点——非锁定技失效期整技不可用(官方「所有
       // 非锁定技失效」),与 canTrigger 失效 gate 同形(locked 豁免)。急救/解围等显式

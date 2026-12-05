@@ -70,7 +70,7 @@ describe('F052 AC-1:界关羽名册注册', () => {
     expect(hero!.maxHp).toBe(4);
     expect(hero!.gender).toBe('male');
     expect(STANDARD_HEROES.some((h) => h.id === 'guanyu')).toBe(true); // 界/标准并存不移除
-    expect(STANDARD_HEROES.length).toBe(29); // F052 界关羽入池 28→29
+    expect(STANDARD_HEROES.length).toBe(30); // F053 界大乔入池 29→30
     // 武圣同键 id(jie 版先例=longdan 同款);①逐字复制+②加性段同技承载
     const wusheng = hero!.skills.find((s) => s.id === 'wusheng')!;
     expect(wusheng.cost?.[0]).toMatchObject({ type: 'playCard', filter: { color: 'red' } });

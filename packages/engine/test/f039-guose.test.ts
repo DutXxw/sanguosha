@@ -69,8 +69,8 @@ describe('F039 批5b-1 AC-1:大乔入池+国色声明形态', () => {
   });
 
   it('护栏:标准池 26→27 转正(F039 批5c 曹丕入池)', () => {
-    expect(STANDARD_HEROES.length).toBe(29); // F052 界关羽入池 28→29
-    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(29);
+    expect(STANDARD_HEROES.length).toBe(30); // F053 界大乔入池 29→30
+    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(30);
   });
 });
 

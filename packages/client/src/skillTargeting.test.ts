@@ -501,3 +501,27 @@ describe('huangtianGiverEligible 交牌人资格镜像(F043 批2)', () => {
     ).toBe(false);
   });
 });
+
+// ─────────────── F053 国色界版 client 面钉(AC-11,B1 勘正落面) ───────────────
+describe('F053 jieguose:handler 技通用 interaction 通道(无 playAs 投影)', () => {
+  it('AC-11 spec 形态:恰 1 目标+1 张 cost 手牌+costZones hand(OQ2 手牌 only)+面板可见', () => {
+    const spec = getSkillTargetSpec('jieguose');
+    expect(spec).toBeDefined();
+    expect(spec!.name).toBe('国色');
+    expect(spec!.count).toBe(1);
+    expect(spec!.ordered).toBe(false);
+    expect(spec!.needCostCards).toBe(1);
+    expect(spec!.costZones).toEqual(['hand']);
+    // 面板可见(active handler 技;B1:按钮通道=handler 通用 interaction,非 playAsOnly 隐藏面)
+    expect(isPanelSkillVisible({ type: 'active' })).toBe(true);
+  });
+
+  it('B1:jieguose 无 playAs——activeTransformOptionOf 对方片素材恒 undefined(声明式投影不适用)', () => {
+    // 防绕行镜像(engine AC-10 同面):♦素材不出现「当乐不思蜀使用」转化按钮,
+    // 转化唯一通道=技能按钮(jieguose spec)→useSkill 载荷
+    expect(
+      activeTransformOptionOf({ name: '杀', suit: 'diamond' }, [{ skills: 'jiedaqiao' } as never], true),
+    ).toBeUndefined();
+    expect(activeTransformOptionOf({ name: '杀', suit: 'diamond' }, [], true)).toBeUndefined();
+  });
+});

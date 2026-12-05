@@ -357,6 +357,45 @@ const jieguanyu: HeroDefinition = {
   ],
 };
 
+// F053 界限武将批3(2026-12-05):界大乔——BWIKI 一手口径(spec §官方口径;reviewer
+// 000051 放行,OQ 裁定落面:OQ1 双分支均摸 1/OQ2 素材手牌 only)。国色界版「条件双
+// 分支+摸牌交错」非声明式 effect 可表达→自定义 handler(skills/jieguose.ts,fanjian/
+// yijue 同款骨架)。界/标准并存入库(名册先例=新增不移除)。国色界版必须新 id
+// 'jieguose'(注册覆盖轴:同 id 复用会以 limitOncePerTurn 腐蚀标准大乔无限次——
+// 行为超集判据不成立);流离同 id 同 def 覆盖无害(wusheng 逐字同判据)。
+const jiedaqiao: HeroDefinition = {
+  id: 'jiedaqiao',
+  name: '界大乔',
+  faction: 'wu',
+  maxHp: 3,
+  gender: 'female',
+  skills: [
+    {
+      id: 'jieguose',
+      name: '国色',
+      description:
+        '出牌阶段限一次，你可以选择一张♦️牌并选择一名其他角色，若其判定区有【乐不思蜀】，则你弃置此♦️牌并弃置其判定区里的【乐不思蜀】，否则你将此♦️牌当【乐不思蜀】对其使用。若如此做，你摸一张牌。',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      limitOncePerTurn: true,
+      // OQ2(000051 裁定):素材=手牌 only(官方「一张牌」缺省手牌,标准 guose 同判;
+      // cost 声明面=DSL 文档+AI canUseSkill 资格判读,义绝同款)。
+      // 无 effect(B2 显式设计定案):不声明 playAs——声明式直连「♦→乐」对界大乔
+      // fail-closed(AC-10 防绕行钉),转化走 handler 内 useCard+asName 权威通道。
+      cost: [{ type: 'playCard', filter: { suit: 'diamond' } }],
+    },
+    {
+      // 流离零改动继承:与标准大乔 liuli 逐字同 def(wusheng 同 id 复用判据);
+      // 显式驱动在 CardEffectResolver.tryLiuliRedirect(按 heroId 查 def,
+      // nit4c 失效门单源谓词在门——F053 AC-6 钉顺带回归面)。
+      id: 'liuli',
+      name: '流离',
+      description: '当你成为【杀】的目标时，你可以弃置一张牌并将此【杀】转移给你攻击范围内的一名其他角色',
+      type: 'active',
+    },
+  ],
+};
+
 const zhugeLiang: HeroDefinition = {
   id: 'zhugeliang',
   name: '诸葛亮',
@@ -919,6 +958,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   zhaoyun,
   jiezhaoyun,
   jieguanyu,
+  jiedaqiao,
   zhugeLiang,
   huangzhong,
   simayi,

@@ -106,6 +106,23 @@ export class AIDecisionEngine {
         if (payment.length !== 1) continue;
         return { type: 'useSkill', skillId: skill.id, targetIds: [enemy.id], cardIds: payment };
       }
+      // F053 国色界版(AI v1 简单保守,义绝同款纪律):♦手牌资格+onceSet 防重复
+      // 提案;敌向转化优先(敌判定区无乐=转化可用,权重复用乐不思蜀控场语义),
+      // 全敌有乐转盟友净化(双弃分支,救场优先——官方同名守卫使对乐目标转化必拒,
+      // 净化是唯一有用动作);无♦/无合适目标不提案(主动技零存在感反面,yijue 同判)。
+      if (skill.id === 'jieguose') {
+        const onceSet = (this.game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
+        if (onceSet.has(`${player.id}:${skill.id}`)) continue;
+        const diamond = player.hand.find((c) => c.suit === 'diamond');
+        if (!diamond) continue;
+        const aliveOthers = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
+        const hasLe = (p: Player) => p.judgeCards.some((c) => c.name === '乐不思蜀');
+        const enemy = aliveOthers.find((p) => isEnemyOf(player, p, aliveOthers) && !hasLe(p));
+        if (enemy) return { type: 'useSkill', skillId: skill.id, targetIds: [enemy.id], cardIds: [diamond.id] };
+        const ally = aliveOthers.find((p) => !isEnemyOf(player, p, aliveOthers) && hasLe(p));
+        if (ally) return { type: 'useSkill', skillId: skill.id, targetIds: [ally.id], cardIds: [diamond.id] };
+        continue;
+      }
       if (!skill.cost || skill.cost.length === 0) continue;
 
       if (skill.id === 'zhiheng' && zhihengUsed) continue;

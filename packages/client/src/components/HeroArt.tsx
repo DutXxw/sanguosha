@@ -221,6 +221,16 @@ const JieWushengGlyph: React.FC = () => (
   </>
 );
 
+/** F053:界大乔——界版双扇+♦锋(国色界版限一次双分支;与标准大乔 TwinFanGlyph
+ *  双扇同族 differentiated:扇心方片钉;主题化纪律 fill=currentColor) */
+const JieGuoseGlyph: React.FC = () => (
+  <>
+    <path d="M22 6 L26 6 L26 24 L22 24 Z M22 26 L26 26 L26 44 L22 44 Z" transform="rotate(20 24 25)" />
+    <path d="M22 6 L26 6 L26 24 L22 24 Z M22 26 L26 26 L26 44 L22 44 Z" transform="rotate(-20 24 25)" />
+    <path d="M24 20 L27.5 24 L24 28 L20.5 24 Z" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -228,6 +238,7 @@ export const HERO_ART: Record<string, React.FC> = {
   liubei: CrossedSwordsGlyph, // 雌雄双股剑(批1 样本)
   guanyu: PoleBladeGlyph, // 青龙偃月刀
   jieguanyu: JieWushengGlyph, // 偃月刀+♦️锋(F052 批1:武圣②方片杀无距离)
+  jiedaqiao: JieGuoseGlyph, // 界版双扇+♦锋(F053:国色界版限一次双分支)
   zhangfei: SnakeSpearGlyph, // 丈八蛇矛
   zhaoyun: SpearGlyph, // 亮银枪
   jiezhaoyun: JieLongdanGlyph, // 龙胆鳞枪(F051 修单补配:交付漏配,完整性护栏接住=dist 陈旧假绿暴露)

@@ -127,6 +127,19 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
     costCardNames: ['闪', '闪电'],
     hint: '群势力角色:点一张【闪】或【闪电】手牌交给主公张角(每回合限一次,无需点选目标)',
   },
+  // F053 国色界版(界大乔):handler 技通用 interaction 通道(B1 勘正——jieguose 无
+  // playAs 声明,F032 声明式 affordance/高亮/可出性投影不适用,引擎 authorizeTransform
+  // 对其 fail-closed=AC-10 防绕行钉;合法性权威在 engine handler 六轴)。
+  // 恰 1 目标+1 张 cost 手牌;♦花色轴本 spec 无镜像字段(点必中哲学下 v1 已知限制:
+  // 非方片 cost 由引擎 handler 花色权威校验拒,hint 文案引导)。
+  jieguose: {
+    name: '国色',
+    count: 1,
+    ordered: false,
+    needCostCards: 1,
+    costZones: ['hand'],
+    hint: '点一张方片手牌,再点一名其他角色:其判定区有【乐不思蜀】则两张都弃置(然后你摸一张牌),否则方片牌当【乐不思蜀】对其使用,然后你摸一张牌(每回合限一次)',
+  },
 };
 
 export function getSkillTargetSpec(skillId: string | undefined): SkillTargetSpec | undefined {
