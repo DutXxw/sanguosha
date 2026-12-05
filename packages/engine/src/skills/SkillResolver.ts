@@ -132,6 +132,15 @@ export class SkillResolver {
     this.customHandlers.set(skillId, handler);
   }
 
+  /** F053 修单-3(reviewe 000102 P3 实锤第四参原无作用域):handler 注册查询——
+   *  归属授权轴(Game.authorizeTransform 第五参 handlerTransformSkill)的作用域
+   *  护栏:只认已注册自定义 handler 的技(id 名副其实)。有 def 无 handler 的技
+   *  (声明式 playAs 技/显式驱动技)不属于本轴授权面,经第四参一律 fail-closed,
+   *  防第四参退化为任意持有技×任意名万能后门(F032 结构护栏同质化)。 */
+  hasCustomHandler(skillId: string): boolean {
+    return this.customHandlers.has(skillId);
+  }
+
   getSkill(skillId: string): SkillDefinition | undefined {
     return this.skills.get(skillId)?.definition;
   }

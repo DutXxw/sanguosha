@@ -1380,6 +1380,12 @@ export class Game {
     // =持有+失效单源谓词(nit4b 纪律:授权面判失效,locked 豁免在谓词内);素材
     // 轴校验已在 handler 先验(cost∈手牌♦/目标/限一次),此处不重复判轴。
     if (handlerTransformSkill !== undefined) {
+      // F053 修单-3(reviewe 000102 P3 实锤:第四参原无作用域——任意持有技×任意
+      // 花色×任意名全放行,防线只剩注释纪律):作用域护栏=归属轴只认已注册自定义
+      // handler 的技(SkillResolver.hasCustomHandler,id 名副其实),非 handler 技
+      // 经第四参一律 fail-closed(与三参无 playAs 声明同形)。新增使用面必须
+      // handler 内部调用并注明技能归属。
+      if (!this.skillResolver.hasCustomHandler(handlerTransformSkill)) return undefined;
       const attributed = hero.skills.find((s) => s.id === handlerTransformSkill);
       if (!attributed || isSkillInvalidated(this, player.id, attributed)) return undefined;
       const template = getCardTemplateByName(asName);

@@ -9,10 +9,12 @@
 //   AC-5 摸牌钉:双分支各摸 1(OQ1)+时点钉(B3×F030-b 复合:使用时点零窗乐照置入+
 //        「使用」成立即摸;判定阶段唯一窗被抵消仍摸 1 不回滚)
 //   AC-6 流离同构:jiedaqiao 零改动继承(确认窗+弃牌+转移真流)+失效门回归面(nit4c B5)
-//   AC-7 AI 三钉:敌向转化/盟友净化/onceSet 防重复(义绝 AI v1 同款保守)
+//   AC-7 AI 四钉:敌向转化/盟友净化/onceSet 防重复/♦cost 择优(nit-1,义绝 AI v1 同款保守)
 //   AC-8 义绝交互:封手钩点①(=限c 零部分执行)+失效 canTrigger 单点 gate
-//   AC-9 边界:目标死亡/自指/双界大乔 per-holder 键/cost 非♦伪造拒
-//   AC-10 防绕行(B2):authorizeTransform(jiedaqiao,♦,'乐不思蜀')→undefined(声明式直连 fail-closed)
+//   AC-9 边界:目标死亡/自指[转化分支后盾+双弃分支轴3 钉=边e 修单-1]/双界大乔
+//        per-holder 键/cost 非♦伪造拒/手牌 only[边f 修单-2]
+//   AC-10 防绕行(B2):authorizeTransform(jiedaqiao,♦,'乐不思蜀')→undefined(声明式
+//        直连 fail-closed)+归属轴作用域护栏(修单-3:第四参只认已注册 handler 技)
 //   AC-11 client 面 → skillTargeting.test.ts 另档(本档零涉及)
 // 红相纪律(f039 首版教训):手牌开局全量清+按用例现配;once 监听先于触发;判定区乐直接布景。
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -394,6 +396,22 @@ describe('F053 AC-7:AI v1(义绝同款保守)', () => {
       expect(action.skillId).not.toBe('jieguose');
     }
   });
+
+  it('AIe ♦ cost 择优(修单 nit-1,reviewer P9b/c 缺口闭合):♦中取 discardValue 最低——[闪♦,桃♦]→闪(dv8<dv9),低血保闪语义不被手牌序绕过', () => {
+    const game = freshGameSync();
+    const p0 = game.getPlayer('p0')!;
+    p0.hand = [
+      makeCard('d_tao', '桃', 'basic', 'diamond', 9),
+      makeCard('d_shan', '闪', 'basic', 'diamond', 2),
+    ];
+    const engine = new AIDecisionEngine(game);
+    const action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('useSkill');
+    if (action.type === 'useSkill') {
+      expect(action.skillId).toBe('jieguose');
+      expect(action.cardIds).toEqual(['d_shan']); // dv(闪)=8 < dv(桃)=9(满血 cardValue 轴)
+    }
+  });
 });
 
 // ───────────────────────── AC-8 义绝交互(失效轴) ─────────────────────────
@@ -424,7 +442,7 @@ describe('F053 AC-9:边界钉', () => {
     expect(p0.hand).toHaveLength(1);
   });
 
-  it('边b 自指拒(一名其他角色)', async () => {
+  it('边b 自指拒-转化分支(一名其他角色;判别力在 useCard SELF_TARGET_FORBIDDEN 后盾——handler 轴3 守卫面的钉=边e[修单-1 Nc 缺口])', async () => {
     const game = await freshGame();
     const p0 = game.getPlayer('p0')!;
     p0.hand = [makeCard('d1', '杀', 'basic', 'diamond', 6)];
@@ -469,6 +487,34 @@ describe('F053 AC-9:边界钉', () => {
     expect(p2.judgeCards).toHaveLength(0);
     expect(onceKeys(game).has('p0:jieguose')).toBe(false);
   });
+
+  it('边e 自指双弃钉(修单-1,reviewer Nc 缺口闭合):自己判定区有乐+伪造自指载荷→拒+零耗+乐留+不占限一次(handler 轴3 唯一守卫面——双弃分支无 useCard 后盾)', async () => {
+    const game = await freshGame();
+    const p0 = game.getPlayer('p0')!;
+    p0.judgeCards = [makeCard('le0', '乐不思蜀', 'trick', 'spade', 6, 'delay')];
+    p0.hand = [makeCard('d1', '杀', 'basic', 'diamond', 6)];
+    const r = await useSkill(game, 'p0', 'jieguose', { targetIds: ['p0'], cardIds: ['d1'] });
+    expect(r.executed).toBe(false); // handler 轴3 自指拒(P1 探针现码亲证)
+    expect(p0.judgeCards).toHaveLength(1); // 自家乐不被自净化
+    expect(p0.hand).toHaveLength(1); // cost 零耗
+    expect(onceKeys(game).has('p0:jieguose')).toBe(false); // 不占限一次
+  });
+
+  it('边f OQ2 手牌 only handler 权威钉(修单-2,reviewer Ne 缺口闭合):♦装备区素材拒+♦装备牌在手牌合法 cost', async () => {
+    const game = await freshGame();
+    const p0 = game.getPlayer('p0')!;
+    const p2 = game.getPlayer('p2')!;
+    p0.equipment.weapon = makeCard('eq_d', '诸葛连弩', 'equip', 'diamond', 1, 'weapon');
+    const r1 = await useSkill(game, 'p0', 'jieguose', { targetIds: ['p2'], cardIds: ['eq_d'] });
+    expect(r1.executed).toBe(false); // 装备区素材非手牌——轴2 手牌查找拒(resolve 无通用 cost 校验,handler 唯一权威)
+    expect(onceKeys(game).has('p0:jieguose')).toBe(false);
+    expect(p2.judgeCards).toHaveLength(0);
+    p0.equipment.weapon = undefined;
+    p0.hand = [makeCard('d_eq', '诸葛连弩', 'equip', 'diamond', 1, 'weapon')];
+    const r2 = await useSkill(game, 'p0', 'jieguose', { targetIds: ['p2'], cardIds: ['d_eq'] });
+    expect(r2.executed).toBe(true); // ♦装备牌在手牌=「一张♦️牌」合法 cost(OQ2 缺省手牌)
+    expect(p2.judgeCards).toHaveLength(1);
+  });
 });
 
 // ───────────────────────── AC-10 防绕行(B2) ─────────────────────────
@@ -483,6 +529,16 @@ describe('F053 AC-10:防绕行钉(声明式直连 fail-closed)', () => {
     game.getPlayer('p1')!.heroId = 'daqiao';
     const p1 = game.getPlayer('p1')!;
     expect(game.authorizeTransform(p1, diamond, '乐不思蜀')).toBeDefined();
+  });
+
+  it('归属轴作用域护栏(修单-3,reviewer P3 缺口闭合):第四参只认已注册 handler 技——非 handler 技(含持有技 liuli/他将声明技 guose)一律 undefined,合法 handler 技对照放行', () => {
+    const game = freshGameSync();
+    const p0 = game.getPlayer('p0')!;
+    const heart = makeCard('h1', '桃', 'basic', 'heart', 6);
+    expect(game.authorizeTransform(p0, heart, '杀', 'hand', 'liuli')).toBeUndefined(); // 持有但无 handler 注册(显式驱动技非本轴授权面)
+    expect(game.authorizeTransform(p0, heart, '杀', 'hand', 'guose')).toBeUndefined(); // 他将声明式 playAs 技同拒
+    expect(game.authorizeTransform(p0, heart, '杀', 'hand', 'bu存在技')).toBeUndefined(); // 不存在 id 同拒
+    expect(game.authorizeTransform(p0, heart, '杀', 'hand', 'jieguose')).toBeDefined(); // 对照:合法 handler 技+持有在位=放行(转a 真流同面)
   });
 });
 

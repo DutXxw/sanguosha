@@ -113,7 +113,13 @@ export class AIDecisionEngine {
       if (skill.id === 'jieguose') {
         const onceSet = (this.game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
         if (onceSet.has(`${player.id}:${skill.id}`)) continue;
-        const diamond = player.hand.find((c) => c.suit === 'diamond');
+        // F053 修单 nit-1(reviewe 000102 P9b/c 实锤:原取手牌序首张♦,反序手牌跟随
+        // 翻转,低血保闪 dv=20 被绕过):♦中取 discardValue 最低(cheapestHandCards
+        // 付款同款语义,低血保闪/桃)。
+        const lowHp = player.hp <= 2;
+        const diamond = player.hand
+          .filter((c) => c.suit === 'diamond')
+          .sort((a, b) => this.discardValue(a, lowHp) - this.discardValue(b, lowHp))[0];
         if (!diamond) continue;
         const aliveOthers = this.game.getAlivePlayers().filter((p) => p.id !== player.id);
         const hasLe = (p: Player) => p.judgeCards.some((c) => c.name === '乐不思蜀');

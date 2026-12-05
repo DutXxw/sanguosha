@@ -21,8 +21,11 @@
  * - 限一次走 def.limitOncePerTurn 通用轴(F021 声明式收口,resolve 入口统一门+成功
  *   路径自动占用),handler 不自查不重复 mark;零部分执行自动成立(拒路径 executed:false
  *   不占用)。
- * - V2-A provider 不可信原则:server useSkill 路由不校验持有者/回合——全部权威校验
- *   收口在本 handler,先验证后变更(伪造 cost/死亡目标/自指一律在弃置之前拒绝)。
+ * - V2-A provider 不可信原则:server useSkill 路由不校验持有者/回合——持有/存活/
+ *   目标/cost 轴权威校验收口在本 handler,先验证后变更(伪造 cost/死亡目标/自指
+ *   一律在弃置之前拒绝)。相位轴口径(nit-2 措辞对齐):真实通道由真相位→canTrigger
+ *   收口(F044,事件谎报相位不可达);handler 轴1 自己回合为纵深——双弃分支无
+ *   useCard 相位守卫兜底(显式驱动家族惯例,yijue 同形),非「全部」收口在 handler。
  */
 import type { Game } from '../core/Game.js';
 import type { Player } from '../core/types.js';
@@ -85,7 +88,8 @@ export function createJieguoseHandler(): SkillHandler {
     // 实勘修正(spec B2 证据链勘误):useCard+asName 并非「不经 authorizeTransform」
     // ——canUseCard→prepareAsPlay 双授权源会判 playAs 声明;jieguose 无 playAs
     // (B2 显式定案)故须走 handler 归属显式授权轴(handlerTransformSkill),公共
-    // 通道不可达该字段=AC-10 三参防绕行钉语义不变。
+    // 通道不可达该字段=AC-10 三参防绕行钉语义不变;归属轴作用域护栏=只认已注册
+    // handler 技(SkillResolver.hasCustomHandler,修单-3,P3 实锤后收口)。
     const r = await game.useCard(player.id, costId, [target.id], {
       asName: '乐不思蜀',
       handlerTransformSkill: def.id,
