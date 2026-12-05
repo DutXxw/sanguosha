@@ -41,6 +41,22 @@ export function isYijueSkillDisabled(game: Game, playerId: string): boolean {
   return game.getExtraState(yijueSkillDisabledKey(playerId)) === true;
 }
 
+/**
+ * F052 nit4c:失效轴单源谓词——「holder 被义绝黑牌禁技 且 skill 非锁定」=整技不可用
+ * (官方「其所有非锁定技失效」,locked 豁免与 canTrigger gate 同形)。
+ * 全仓失效判定收口:canTrigger 单点(SkillResolver)是自动链/手动/AI 三路权威;
+ * **显式驱动器**(playAs 授权·下发/涅槃资格/流离/颂威/行殇)不经 canTrigger,一律
+ * 先过本谓词再开窗/授权——新增显式驱动窗接这里,禁止再手写键名判定(spec
+ * 「驱动器×失效门」矩阵关账)。
+ */
+export function isSkillInvalidated(
+  game: Game,
+  playerId: string,
+  skill: Pick<SkillDefinition, 'type'>,
+): boolean {
+  return skill.type !== 'locked' && isYijueSkillDisabled(game, playerId);
+}
+
 export function isYijueHandLocked(game: Game, playerId: string): boolean {
   return game.getExtraState(yijueHandLockedKey(playerId)) === true;
 }

@@ -65,11 +65,12 @@ interface PromptRecord {
   player: Player;
 }
 
-/** 桩 provider:按窗型分诊(展示窗/确认窗/濒死桃窗),records 记录窗下发轨迹 */
+/** 桩 provider:按窗型分诊(展示窗/确认窗/转移目标窗/濒死桃窗),records 记录窗下发轨迹 */
 function makeStub(
   opts: {
     showCardId?: string; // chooseFromRevealed:目标展示选择(缺省=首张兜底)
-    confirmHeal?: boolean; // optionalConfirm:义绝回复窗是否确认
+    confirmHeal?: boolean; // optionalConfirm:确认窗一律确认(echo skillOptions[0].skillId)
+    redirectTarget?: string; // chooseTarget:转移目标窗应答(nit4c 下g 流离;缺省=空=不转移)
     peachFor?: Record<string, { card: Card; asName?: string }>; // 濒死桃窗按应答者
     records: PromptRecord[];
   },
@@ -84,6 +85,11 @@ function makeStub(
       if (prompt.type === 'optionalConfirm') {
         if (opts.confirmHeal) return { playerId: player.id, type: 'none', skillId: prompt.skillOptions?.[0]?.skillId };
         return { playerId: player.id, type: 'none' };
+      }
+      if (prompt.type === 'chooseTarget') {
+        // nit4c 下g:流离转移目标窗(f039-liuli 同型 message 含「流离」;全量应答 OK——
+        // 本文件场景 chooseTarget 仅流离窗,缺省空数组=转移不成立,与修前行为同)
+        return { playerId: player.id, type: 'none', targetIds: opts.redirectTarget ? [opts.redirectTarget] : [] };
       }
       if (prompt.type === 'respondCard' && prompt.cardFilter?.types?.includes('peach')) {
         // 濒死求桃窗(askForPeachInDying:respondCard+types['peach'(+'wine')]);
@@ -822,6 +828,200 @@ describe('F052 nit4b:失效轴×playAs 授权单点(急救/解围/双雄/locked 
     // 解锁对照:异色授权成立(虚拟决斗形态)
     game.setExtraState(KEY_DISABLED('p2'), false);
     const virtual = game.authorizeTransform(p2, redHand, '决斗', 'hand');
+    expect(virtual).toBeDefined();
+    expect(virtual!.name).toBe('决斗');
+  });
+});
+
+// =============================================================================
+// F052 nit4c:失效轴 × 显式驱动器全量收口 + 单源谓词(reviewer 000050 回审同类审计)
+// 根因:显式驱动器各带入口门、无统一失效轴——nit4/nit4b 手写补口 4 处后,同类审计
+// 再实锤 3 处漏网:G3 流离 tryLiuliRedirect(实战可达,P2,正中义绝「封技再补刀」主用例)
+// /G4 颂威 doSongweiWindow 五轴门无失效轴/G5 行殇 doXingshangWindow 零门(窄边角 P3)。
+// 修法=抽单源谓词 isSkillInvalidated(yijue.ts,唯一键名知情地+locked 豁免同形),
+// 既有 4 处迁入+三门接线。钉矩阵:下g 流离真流(G3 期望反转,解锁对照全链) /
+// 下h 颂威真流(G4) / 下i 行殇真流(G5) / 下j KB locked-confirm 豁免负钉(回审 nit:
+// 双雄动态分支 locked 子句零红补口,合成 hero registry 手法同下e)。
+// 突变刀:砍流离门→下g 红 / 砍颂威门→下h 红 / 砍行殇门→下i 红 /
+//        谓词置恒 false→下a-f+下g-i+nit4-a 全红(单源性实证) / KB 砍 locked 子句→下j 红
+// =============================================================================
+describe('F052 nit4c:失效轴×显式驱动器全量收口(流离/颂威/行殇+locked confirm 豁免)', () => {
+  // 流离靶名册:p1 换大乔(杀目标+转移发起者),p2 曹操 dist1=大乔攻击范围内合法转移面
+  const PLAYERS_LL: PlayerConfig[] = [
+    { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
+    { id: 'p1', name: '大乔', heroId: 'daqiao', faction: 'wu' },
+    { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+    { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+  // 颂威/行殇靶名册:p0 换曹丕(holder=失效轴靶,seat0=lord 满足 F042 身份门),
+  // p1 曹操(wei=颂威判定者),p2 华佗;行殇 victim=p2(内奸身份=无奖惩分支纯场景)
+  const PLAYERS_CP: PlayerConfig[] = [
+    { id: 'p0', name: '曹丕', heroId: 'caopi', faction: 'wei' },
+    { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p2', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+
+  it('下g 流离真流(G3 实锤):失效态杀目标窗链不开+弃牌代价不发生(解锁对照全链转移成立)', async () => {
+    const game = freshGame(PLAYERS_LL);
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const records: PromptRecord[] = [];
+    // stub 全接受:窗若开则确认→弃首张→转移 p2(G1 探针期望反转形态——窗不开=全链不发生)
+    game.setResponseProvider(makeStub({ confirmHeal: true, redirectTarget: 'p2', records }));
+    game.setExtraState(KEY_DISABLED('p1'), true); // 仅失效键(单轴 surgical,封手轴不在本钉义)
+    p0.hand = [makeCard('lg1', '杀', 'basic', 'spade', 7)];
+    const liuliCost = makeCard('lg2', '闪', 'basic', 'heart', 3);
+    p1.hand = [liuliCost];
+    const hp2Before = p2.hp;
+    await game.useCard('p0', 'lg1', ['p1']);
+    // 失效态:零流离窗(修前窗开+全链发生=红);杀原路结算在 p1;弃牌代价零部分执行
+    expect(
+      records.some(
+        (r) =>
+          r.player.id === 'p1' &&
+          r.prompt.type === 'optionalConfirm' &&
+          (r.prompt.skillOptions ?? []).some((s) => s.skillId === 'liuli'),
+      ),
+    ).toBe(false);
+    expect(p1.hp).toBe(2); // daqiao maxHp3,承 1 伤
+    expect(p1.hand.map((c) => c.id)).toContain('lg2'); // 手牌未被流离弃置
+    // 解锁对照:同景重跑——窗开+全链(弃牌入堆+转移 p2 承伤,p1 不再承伤)
+    game.setExtraState(KEY_DISABLED('p1'), false);
+    game.setExtraState('slashUsedThisTurn_p0', 0); // 重置限一次杀计数(第一轮真流已消耗)
+    p0.hand = [makeCard('lg3', '杀', 'basic', 'spade', 8)];
+    await game.useCard('p0', 'lg3', ['p1']);
+    expect(
+      records.some(
+        (r) =>
+          r.player.id === 'p1' &&
+          r.prompt.type === 'optionalConfirm' &&
+          (r.prompt.skillOptions ?? []).some((s) => s.skillId === 'liuli'),
+      ),
+    ).toBe(true);
+    const pile = game.getState().discardPile as Card[];
+    expect(pile.some((c) => c.id === 'lg2')).toBe(true); // 流离弃牌入堆
+    expect(p2.hp).toBe(hp2Before - 1); // 转移后 p2 承伤
+    expect(p1.hp).toBe(2); // p1 不再承伤
+  });
+
+  it('下h 颂威真流(G4):失效曹丕黑色判定后零窗零摸(解锁对照窗开+摸1)', async () => {
+    const game = freshGame(PLAYERS_CP);
+    const records: PromptRecord[] = [];
+    game.setResponseProvider(makeStub({ confirmHeal: true, records })); // 窗若开则授予
+    game.setExtraState(KEY_DISABLED('p0'), true);
+    const supplyBlack = (id: string) => {
+      const c = makeCard(id, '杀', 'basic', 'spade', 7);
+      game.getPlayer('p1')!.hand = [c];
+      game.discardCards('p1', [id]);
+      game.debugDealTop([id]);
+    };
+    supplyBlack('sh1');
+    await game.performJudge({ ownerId: 'p1', source: 'test' }); // 黑桃判定生效
+    // 失效态:零颂威窗(五轴门无失效轴,修前窗开+授予=红)+曹丕零摸
+    expect(
+      records.some(
+        (r) =>
+          r.prompt.type === 'optionalConfirm' &&
+          (r.prompt.skillOptions ?? []).some((s) => s.skillId === 'songwei'),
+      ),
+    ).toBe(false);
+    expect(game.getPlayer('p0')!.hand.length).toBe(0);
+    // 解锁对照:窗开+确认授予→曹丕摸 1
+    game.setExtraState(KEY_DISABLED('p0'), false);
+    supplyBlack('sh2');
+    await game.performJudge({ ownerId: 'p1', source: 'test' });
+    expect(
+      records.some(
+        (r) =>
+          r.prompt.type === 'optionalConfirm' &&
+          (r.prompt.skillOptions ?? []).some((s) => s.skillId === 'songwei'),
+      ),
+    ).toBe(true);
+    expect(game.getPlayer('p0')!.hand.length).toBe(1);
+  });
+
+  it('下i 行殇真流(G5):失效曹丕他人死亡零窗零夺(解锁对照三区全夺)', async () => {
+    const game = freshGame(PLAYERS_CP);
+    const records: PromptRecord[] = [];
+    game.setResponseProvider(makeStub({ confirmHeal: true, records })); // 窗若开则夺三区
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    // victim=rebel:保 rebelsAlive=true 防第一轮 checkVictory 提前终局(3 人名册无 spy,
+    // 'renegade' 非 Identity 枚举值会被 !rebelsAlive&&!spyAlive 判 lord 胜——探针实锤;
+    // killer 奖惩摸 3 不污染断言[零窗断言=records+pile;夺牌断言=toContain 非精确长度],
+    // 行殇窗在 killPlayer 内先于 checkVictory 打开,第二轮终局不阻窗)
+    p1.identity = 'rebel';
+    p2.identity = 'rebel';
+    game.setExtraState(KEY_DISABLED('p0'), true);
+    const victimCard = makeCard('xg1', '杀', 'basic', 'club', 4);
+    p1.hand = [victimCard];
+    await game.killPlayer('p1', 'p0');
+    // 失效态:零行殇窗(零门驱动器,修前窗开+夺牌=红)+死者牌照常入堆
+    expect(
+      records.some(
+        (r) =>
+          r.prompt.type === 'optionalConfirm' &&
+          (r.prompt.skillOptions ?? []).some((s) => s.skillId === 'xingshang'),
+      ),
+    ).toBe(false);
+    const pile = game.getState().discardPile as Card[];
+    expect(pile.some((c) => c.id === 'xg1')).toBe(true);
+    // 解锁对照:窗开+确认→三区全夺入手
+    game.setExtraState(KEY_DISABLED('p0'), false);
+    const victimCard2 = makeCard('xg2', '闪', 'basic', 'diamond', 5);
+    p2.hand = [victimCard2];
+    await game.killPlayer('p2', 'p0');
+    expect(
+      records.some(
+        (r) =>
+          r.prompt.type === 'optionalConfirm' &&
+          (r.prompt.skillOptions ?? []).some((s) => s.skillId === 'xingshang'),
+      ),
+    ).toBe(true);
+    expect(game.getPlayer('p0')!.hand.map((c) => c.id)).toContain('xg2');
+  });
+
+  it('下j locked confirm 豁免(负钉):失效态 locked optionalConfirm 动态授权仍成立(合成 hero)', () => {
+    // 回审 nit KB:双雄动态分支 confirmSkill.type!=='locked' 子句零钉(池内无
+    // locked+optionalConfirm 技)——合成 locked confirm 靶走 HeroRegistry 注入(下e 手法),
+    // 钉义=locked 技失效期豁免在动态授权分支同形成立(官方「非锁定技失效」字面)
+    const registry = new HeroRegistry();
+    registry.register({
+      id: 'synthlockconf',
+      name: '锁确认靶',
+      faction: 'wei',
+      maxHp: 4,
+      gender: 'male',
+      skills: [
+        {
+          id: 'lockconf',
+          name: '锁确认',
+          description: 'locked optionalConfirm 动态授权豁免靶(nit4c 下j)',
+          type: 'locked',
+          interaction: { type: 'optionalConfirm' },
+          effect: [], // 空 effect=静态循环零命中,授权走动态分支(双雄同构)
+        },
+      ],
+    });
+    const PLAYERS_LC: PlayerConfig[] = [
+      { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
+      { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: '锁确认靶', heroId: 'synthlockconf', faction: 'wei' },
+      { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+      { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players: PLAYERS_LC, mode: 'identity-5' }, registry);
+    game.start();
+    for (const p of game.getAlivePlayers()) p.hand = [];
+    const p2 = game.getPlayer('p2')!;
+    const red = makeCard('nb7', '闪', 'basic', 'diamond');
+    p2.hand = [red];
+    game.setExtraState('shuangxiongJudgeColor_p2', 'black'); // 异色登记=可授权
+    game.setExtraState(KEY_DISABLED('p2'), true);
+    // locked 技失效期豁免:动态授权仍成立(KB 砍 locked 子句→本钉红)
+    const virtual = game.authorizeTransform(p2, red, '决斗', 'hand');
     expect(virtual).toBeDefined();
     expect(virtual!.name).toBe('决斗');
   });

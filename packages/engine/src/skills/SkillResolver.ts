@@ -156,10 +156,13 @@ export class SkillResolver {
     // ——canTrigger 单点 gate,自动链(Game.triggerSkills)/手动(OfflineGameMode/
     // GameRoom useSkill 前置)/AI(OfflineAIPlayer 同构)三路同源消费(F042/F044
     // 权威先例)。实勘(a) fail-open:game/holderId 缺参时 gate 跳过(legacy 直调
-    // `canTrigger(skillId, event)` 红线,缺参不误杀全技链);显式驱动窗(涯角/双雄/
-    // 观星/涅槃)不经 canTrigger——其 playAs 授权/下发面在 Game.authorizeTransform/
-    // deriveTransformOptions 单点同源受门(nit4b),无 playAs 面的显式窗(涯角/观星)
-    // 保持 v1 边界(F042 同款,spec 记档)。
+    // `canTrigger(skillId, event)` 红线,缺参不误杀全技链)。显式驱动窗不经 canTrigger,
+    // nit4c 起失效判定统一走单源谓词 isSkillInvalidated(yijue.ts,键名+locked 豁免
+    // 唯一收口):playAs 授权/下发(authorizeTransform/deriveTransformOptions 双循环+
+    // 双雄动态分支)/涅槃资格(nirvanaAvailable)/流离(tryLiuliRedirect)/颂威
+    // (doSongweiWindow)/行殇(doXingshangWindow);涯角/据守/观星/双雄自身 confirm
+    // 无门但天然不可达(封手轴/「本回合」时限=nextTurn 三键清理,spec 驱动器×失效门
+    // 矩阵记档)。
     if (game && holderId !== undefined && def.type !== 'locked') {
       if (game.getExtraState(yijueSkillDisabledKey(holderId))) return false;
     }

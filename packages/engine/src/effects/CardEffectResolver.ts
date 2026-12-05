@@ -5,7 +5,7 @@ import type { CardResponse } from './ResponseManager.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt, NullifyCtx } from '@sanguosha/shared';
 import { getHeroById } from '../heroes/standardHeroes.js';
-import { hasYijueBonusPair } from '../skills/yijue.js';
+import { hasYijueBonusPair, isSkillInvalidated } from '../skills/yijue.js';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
 
@@ -739,6 +739,11 @@ export class CardEffectResolver {
     const hero = getHeroById(target.heroId);
     const skill = hero?.skills.find((s) => s.id === 'liuli');
     if (!skill) return undefined;
+    // F052 nit4c:失效轴入口门(G3 实锤,实战可达 P2——义绝黑分支「封技再补刀」主用例
+    // 被流离解掉)——target 被义绝黑牌禁技期流离整技不可用(active 非锁定,官方「所有
+    // 非锁定技失效」),零窗零副作用(确认/弃牌/转移全链不开,杀原路结算)。
+    // 判定走单源谓词 isSkillInvalidated(键名+locked 豁免唯一收口)。
+    if (isSkillInvalidated(this.game, target.id, skill)) return undefined;
     if (target.isDead || source.isDead) return undefined;
     if (target.hand.length === 0) return undefined; // v1 弃牌域=手牌,空手=无窗零副作用
     const candidates = this.game

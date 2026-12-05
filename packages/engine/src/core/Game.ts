@@ -15,7 +15,7 @@ import { registerCaopiHandlers } from '../skills/caopi.js';
 import {
   registerYijueHandler,
   isYijueHandLocked,
-  isYijueSkillDisabled,
+  isSkillInvalidated,
   yijueSkillDisabledKey,
   yijueHandLockedKey,
   YIJUE_BONUS_PAIRS_KEY,
@@ -1373,8 +1373,8 @@ export class Game {
       // 非锁定技失效」),与 canTrigger 失效 gate 同形(locked 豁免)。急救/解围等显式
       // 驱动窗不经 canTrigger,授权单点即其唯一失效收口(下发面 deriveTransformOptions
       // 同源补口,授权不成立的面不下发);批2「显式驱动窗唯涅槃可达」前提废止
-      // (reviewer G1 探针实锤,spec 记档)。
-      if (skill.type !== 'locked' && isYijueSkillDisabled(this, player.id)) continue;
+      // (reviewer G1 探针实锤,spec 记档)。nit4c:判定迁单源谓词 isSkillInvalidated。
+      if (isSkillInvalidated(this, player.id, skill)) continue;
       for (const effect of skill.effect ?? []) {
         const record = effect as Record<string, unknown>;
         if (record.type !== 'playAs') continue;
@@ -1428,8 +1428,8 @@ export class Game {
     const confirmSkill = hero.skills.find((s) => s.interaction?.type === 'optionalConfirm');
     // F052 nit4b:双雄动态授权同单点同根——失效态非锁定技动态面同拒(locked 豁免同形)。
     // 双雄 effect 空=静态循环 gate 零命中,动态登记授权分支必须独立补口,授权单点零旁路。
-    const confirmBlocked =
-      confirmSkill !== undefined && confirmSkill.type !== 'locked' && isYijueSkillDisabled(this, player.id);
+    // nit4c:判定迁单源谓词(locked 豁免在谓词内,下j 钉)。
+    const confirmBlocked = confirmSkill !== undefined && isSkillInvalidated(this, player.id, confirmSkill);
     if (confirmSkill && asName === '决斗' && !confirmBlocked) {
       const judgeColor = this.getExtraState(`shuangxiongJudgeColor_${player.id}`);
       if (typeof judgeColor === 'string') {
@@ -1469,7 +1469,8 @@ export class Game {
     const seen = new Set<string>();
     for (const skill of hero.skills) {
       // F052 nit4b:失效轴下发面同源补口(授权不成立的面不下发,authorizeTransform 同判)
-      if (skill.type !== 'locked' && isYijueSkillDisabled(this, player.id)) continue;
+      // nit4c:判定迁单源谓词 isSkillInvalidated。
+      if (isSkillInvalidated(this, player.id, skill)) continue;
       for (const effect of skill.effect ?? []) {
         const record = effect as Record<string, unknown>;
         if (record.type !== 'playAs') continue;
@@ -1771,6 +1772,11 @@ export class Game {
       (p) => p.id !== dead.id && !!this.findHeroSkill(p, 'xingshang'),
     );
     if (!holder) return;
+    // F052 nit4c:失效轴入口门(G5 实锤——本驱动器修前零门)——holder 被义绝黑牌禁技
+    // 期行殇整技不可用(passive 非锁定,官方「所有非锁定技失效」),零窗零副作用,
+    // 死者三区照常入堆。判定走单源谓词 isSkillInvalidated(键名+locked 豁免唯一收口)。
+    const xingshangSkill = this.findHeroSkill(holder, 'xingshang');
+    if (xingshangSkill && isSkillInvalidated(this, holder.id, xingshangSkill)) return;
 
     // 夺取三区(先离区再询问——放弃时统一入堆,避免与后续清牌双重处理)
     const seized: Card[] = [...dead.hand];
@@ -2147,6 +2153,11 @@ export class Game {
       (p) => p.id !== ownerId && !!this.findHeroSkill(p, 'songwei'),
     );
     if (!holder) return;
+    // F052 nit4c:失效轴入口门(G4 实锤——五轴门无失效轴)——holder 被义绝黑牌禁技
+    // 期颂威整技不可用(zhu 非锁定,官方「所有非锁定技失效」),零窗零副作用零摸。
+    // 判定走单源谓词 isSkillInvalidated(键名+locked 豁免唯一收口)。
+    const songweiSkill = this.findHeroSkill(holder, 'songwei');
+    if (songweiSkill && isSkillInvalidated(this, holder.id, songweiSkill)) return;
     // F042 批1:主公技身份门——颂威显式驱动不经 canTrigger(spec 驱动面三类第三类,
     // 定案#8),同谓词轴收本方法。identity-5/8 中非主公曹丕零窗;1v1/kof 批1 维持现状,
     // 批2 官方口径 gate 后随 canTrigger 谓词同批扩展。
