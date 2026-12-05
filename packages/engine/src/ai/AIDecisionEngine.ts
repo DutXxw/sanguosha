@@ -113,9 +113,11 @@ export class AIDecisionEngine {
       if (skill.id === 'jieguose') {
         const onceSet = (this.game.getExtraState(ONCE_PER_TURN_KEY) as Set<string>) ?? new Set<string>();
         if (onceSet.has(`${player.id}:${skill.id}`)) continue;
-        // F053 修单 nit-1(reviewe 000102 P9b/c 实锤:原取手牌序首张♦,反序手牌跟随
-        // 翻转,低血保闪 dv=20 被绕过):♦中取 discardValue 最低(cheapestHandCards
-        // 付款同款语义,低血保闪/桃)。
+        // F053 修单 nit-1(review 000102 P9b/c 实锤:原取手牌序首张♦,反序手牌跟随
+        // 翻转):♦中取 discardValue 最低(cheapestHandCards 付款同款语义)——满血按
+        // cardValue、低血(hp≤2)按 discardValue。「低血保闪」是 ♦ 内相对择优(有更
+        // 便宜的 ♦ 时不拿闪),非绝对门:仅剩一张 ♦闪 照拿(yijue cheapestHandCards
+        // 同形,000112 nit-1 措辞勘正)。lowHp 轴判别钉=AIe-b(nit4d 卫生小批)。
         const lowHp = player.hp <= 2;
         const diamond = player.hand
           .filter((c) => c.suit === 'diamond')

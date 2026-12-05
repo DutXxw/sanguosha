@@ -4,7 +4,7 @@ import type { Player, Card } from '../core/types.js';
 import type { GameEvent, TimingEvent } from '../events/EventBus.js';
 import type { CardSuit } from '@sanguosha/shared';
 import { getHeroById } from '../heroes/standardHeroes.js';
-import { yijueSkillDisabledKey, isYijueHandLocked } from './yijue.js';
+import { isSkillInvalidated, isYijueHandLocked } from './yijue.js';
 
 /** 甲·离间起 handler 可为 async(强制视为使用的闪响应链必须 await,V2-K await 闭环
  *  同族)——resolve() 相应升级 Promise,事件分发侧经 trackPendingChain 跟踪 */
@@ -132,11 +132,13 @@ export class SkillResolver {
     this.customHandlers.set(skillId, handler);
   }
 
-  /** F053 修单-3(reviewe 000102 P3 实锤第四参原无作用域):handler 注册查询——
-   *  归属授权轴(Game.authorizeTransform 第五参 handlerTransformSkill)的作用域
+  /** F053 修单-3(review 000102 P3 实锤归属轴原无作用域):handler 注册查询——
+   *  归属授权轴(Game.authorizeTransform 形参 handlerTransformSkill)的作用域
    *  护栏:只认已注册自定义 handler 的技(id 名副其实)。有 def 无 handler 的技
-   *  (声明式 playAs 技/显式驱动技)不属于本轴授权面,经第四参一律 fail-closed,
-   *  防第四参退化为任意持有技×任意名万能后门(F032 结构护栏同质化)。 */
+   *  (声明式 playAs 技/显式驱动技)不属于本轴授权面,经 handlerTransformSkill
+   *  一律 fail-closed,防归属轴退化为任意持有技×任意名万能后门(F032 结构护栏
+   *  同质化)。[nit4d 措辞统一:形参按位序第 5(materialZone 默认参排第 4),
+   *  统一写形参名免歧义] */
   hasCustomHandler(skillId: string): boolean {
     return this.customHandlers.has(skillId);
   }
@@ -167,14 +169,13 @@ export class SkillResolver {
     // 权威先例)。实勘(a) fail-open:game/holderId 缺参时 gate 跳过(legacy 直调
     // `canTrigger(skillId, event)` 红线,缺参不误杀全技链)。显式驱动窗不经 canTrigger,
     // nit4c 起失效判定统一走单源谓词 isSkillInvalidated(yijue.ts,键名+locked 豁免
-    // 唯一收口):playAs 授权/下发(authorizeTransform/deriveTransformOptions 双循环+
-    // 双雄动态分支)/涅槃资格(nirvanaAvailable)/流离(tryLiuliRedirect)/颂威
-    // (doSongweiWindow)/行殇(doXingshangWindow);涯角/据守/观星/双雄自身 confirm
-    // 无门但天然不可达(封手轴/「本回合」时限=nextTurn 三键清理,spec 驱动器×失效门
-    // 矩阵记档)。
-    if (game && holderId !== undefined && def.type !== 'locked') {
-      if (game.getExtraState(yijueSkillDisabledKey(holderId))) return false;
-    }
+    // 唯一收口;nit4d nitc-a 本 gate 亦迁谓词,手写 def.type!=='locked'+裸键名收口
+    // 到唯一知情地,K-can 刀实证 黑a/黑c 守护迁移):playAs 授权/下发(
+    // authorizeTransform/deriveTransformOptions 双循环+双雄动态分支)/涅槃资格
+    // (nirvanaAvailable)/流离(tryLiuliRedirect)/颂威(doSongweiWindow)/行殇
+    // (doXingshangWindow);涯角/据守/观星/双雄自身 confirm 无门但天然不可达
+    // (封手轴/「本回合」时限=nextTurn 三键清理,spec 驱动器×失效门矩阵记档)。
+    if (game && holderId !== undefined && isSkillInvalidated(game, holderId, def)) return false;
 
     if (!def.trigger) return false;
 

@@ -33,6 +33,10 @@ export interface SkillTargetSpec {
    *  非轴内牌名不进 cost 多选(点必中);引擎 giveCard filter.cardNames 权威兜底。
    *  缺省不限制(制衡族存量零迁移)。 */
   costCardNames?: string[];
+  /** F053 遗留 nit(000112 批序):cost 花色轴(国色界版「一张♦️牌」)——点选 cost 牌
+   *  花色前置镜像,非轴内花色不进 cost 多选(点必中);引擎 handler 花色轴权威兜底。
+   *  缺省不限制(制衡族/黄天牌名轴存量零迁移)。 */
+  costSuit?: string;
   /** 动态 cost 牌数(乙·缔盟:'handCountDiff'=两名目标手牌数的差,
    *  需先点满目标才能算出;引擎同式权威校验,此处仅省必败往返) */
   dynamicCost?: 'handCountDiff';
@@ -130,14 +134,15 @@ const SKILL_TARGET_SPECS: Record<string, SkillTargetSpec> = {
   // F053 国色界版(界大乔):handler 技通用 interaction 通道(B1 勘正——jieguose 无
   // playAs 声明,F032 声明式 affordance/高亮/可出性投影不适用,引擎 authorizeTransform
   // 对其 fail-closed=AC-10 防绕行钉;合法性权威在 engine handler 六轴)。
-  // 恰 1 目标+1 张 cost 手牌;♦花色轴本 spec 无镜像字段(点必中哲学下 v1 已知限制:
-  // 非方片 cost 由引擎 handler 花色权威校验拒,hint 文案引导)。
+  // 恰 1 目标+1 张 cost 手牌;♦花色轴 costSuit 前置镜像(F053 遗留 nit 兑现,
+  // 原为「v1 已知限制:非方片由引擎拒」——点必中哲学下镜像补齐,引擎权威兜底不变)。
   jieguose: {
     name: '国色',
     count: 1,
     ordered: false,
     needCostCards: 1,
     costZones: ['hand'],
+    costSuit: 'diamond',
     hint: '点一张方片手牌,再点一名其他角色:其判定区有【乐不思蜀】则两张都弃置(然后你摸一张牌),否则方片牌当【乐不思蜀】对其使用,然后你摸一张牌(每回合限一次)',
   },
 };
@@ -351,6 +356,17 @@ export const HUANGTIAN_TOOLBAR_SKILL = { id: 'huangtian', name: '黄天' } as co
 export function isCostCardAllowed(spec: SkillTargetSpec | undefined, cardName: string): boolean {
   if (!spec?.costCardNames) return true;
   return spec.costCardNames.includes(cardName);
+}
+
+/**
+ * cost 花色轴(F053 遗留 nit):国色界版「一张♦️牌」点选前置镜像。
+ * spec 缺 costSuit/无 spec → 恒 true(缺省=不限制,存量零迁移);
+ * 声明轴 → 花色∈轴才放行(点必中——引擎 handler 花色权威兜底,
+ * handleCardClick 点选门与 handleUseSkill 提交镜像同源单判)。
+ */
+export function isCostCardSuitAllowed(spec: SkillTargetSpec | undefined, cardSuit: string): boolean {
+  if (!spec?.costSuit) return true;
+  return spec.costSuit === cardSuit;
 }
 
 /** huangtianGiverEligible 输入面(结构化最小集,不依赖完整 PlayerState) */

@@ -1380,11 +1380,12 @@ export class Game {
     // =持有+失效单源谓词(nit4b 纪律:授权面判失效,locked 豁免在谓词内);素材
     // 轴校验已在 handler 先验(cost∈手牌♦/目标/限一次),此处不重复判轴。
     if (handlerTransformSkill !== undefined) {
-      // F053 修单-3(reviewe 000102 P3 实锤:第四参原无作用域——任意持有技×任意
+      // F053 修单-3(review 000102 P3 实锤:归属轴原无作用域——任意持有技×任意
       // 花色×任意名全放行,防线只剩注释纪律):作用域护栏=归属轴只认已注册自定义
       // handler 的技(SkillResolver.hasCustomHandler,id 名副其实),非 handler 技
-      // 经第四参一律 fail-closed(与三参无 playAs 声明同形)。新增使用面必须
-      // handler 内部调用并注明技能归属。
+      // 经 handlerTransformSkill 形参一律 fail-closed(与三参无 playAs 声明同形)。
+      // 新增使用面必须 handler 内部调用并注明技能归属。[nit4d 措辞统一:形参按位序
+      // 第 5(materialZone 默认参排第 4),统一写形参名免歧义]
       if (!this.skillResolver.hasCustomHandler(handlerTransformSkill)) return undefined;
       const attributed = hero.skills.find((s) => s.id === handlerTransformSkill);
       if (!attributed || isSkillInvalidated(this, player.id, attributed)) return undefined;
@@ -1796,15 +1797,15 @@ export class Game {
    * V2-D 同步前缀契约:无持有者/死者本人即持有者=零 await 注入,同步清算路径零扰动。
    */
   private async doXingshangWindow(dead: Player): Promise<void> {
-    const holder = this.getAlivePlayers().find(
-      (p) => p.id !== dead.id && !!this.findHeroSkill(p, 'xingshang'),
-    );
+    // F052 nit4c 失效轴入口门(G5)+nit4d nitc-c 多座择优(000112 回审 nit):find 条件
+    // 折入单源谓词——首座持有者失效期跳过找下一位,而非整窗放弃(名册同将多座可达,
+    // 下k 钉);谓词=键名+locked 豁免唯一收口(「所有非锁定技失效」)。
+    const holder = this.getAlivePlayers().find((p) => {
+      if (p.id === dead.id) return false;
+      const skill = this.findHeroSkill(p, 'xingshang');
+      return !!skill && !isSkillInvalidated(this, p.id, skill);
+    });
     if (!holder) return;
-    // F052 nit4c:失效轴入口门(G5 实锤——本驱动器修前零门)——holder 被义绝黑牌禁技
-    // 期行殇整技不可用(passive 非锁定,官方「所有非锁定技失效」),零窗零副作用,
-    // 死者三区照常入堆。判定走单源谓词 isSkillInvalidated(键名+locked 豁免唯一收口)。
-    const xingshangSkill = this.findHeroSkill(holder, 'xingshang');
-    if (xingshangSkill && isSkillInvalidated(this, holder.id, xingshangSkill)) return;
 
     // 夺取三区(先离区再询问——放弃时统一入堆,避免与后续清牌双重处理)
     const seized: Card[] = [...dead.hand];
@@ -2177,15 +2178,15 @@ export class Game {
    */
   private async doSongweiWindow(ownerId: string, judgeCard: Card): Promise<void> {
     if (this.status !== 'running') return;
-    const holder = this.getAlivePlayers().find(
-      (p) => p.id !== ownerId && !!this.findHeroSkill(p, 'songwei'),
-    );
+    // F052 nit4c 失效轴入口门(G4)+nit4d nitc-c 多座择优:find 条件折入单源谓词
+    // (行殇 doXingshangWindow 同形同注;identity-5 下 F042 身份门单主公不变量使
+    // 多座择优不可观测,折入仍为零行为差——全失效=无 holder=零窗,语义等价)。
+    const holder = this.getAlivePlayers().find((p) => {
+      if (p.id === ownerId) return false;
+      const skill = this.findHeroSkill(p, 'songwei');
+      return !!skill && !isSkillInvalidated(this, p.id, skill);
+    });
     if (!holder) return;
-    // F052 nit4c:失效轴入口门(G4 实锤——五轴门无失效轴)——holder 被义绝黑牌禁技
-    // 期颂威整技不可用(zhu 非锁定,官方「所有非锁定技失效」),零窗零副作用零摸。
-    // 判定走单源谓词 isSkillInvalidated(键名+locked 豁免唯一收口)。
-    const songweiSkill = this.findHeroSkill(holder, 'songwei');
-    if (songweiSkill && isSkillInvalidated(this, holder.id, songweiSkill)) return;
     // F042 批1:主公技身份门——颂威显式驱动不经 canTrigger(spec 驱动面三类第三类,
     // 定案#8),同谓词轴收本方法。identity-5/8 中非主公曹丕零窗;1v1/kof 批1 维持现状,
     // 批2 官方口径 gate 后随 canTrigger 谓词同批扩展。

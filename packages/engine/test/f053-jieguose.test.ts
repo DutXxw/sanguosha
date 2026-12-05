@@ -397,7 +397,7 @@ describe('F053 AC-7:AI v1(义绝同款保守)', () => {
     }
   });
 
-  it('AIe ♦ cost 择优(修单 nit-1,reviewer P9b/c 缺口闭合):♦中取 discardValue 最低——[闪♦,桃♦]→闪(dv8<dv9),低血保闪语义不被手牌序绕过', () => {
+  it('AIe ♦ cost 择优(修单 nit-1,reviewer P9b/c 缺口闭合):♦中取 discardValue 最低——[闪♦,桃♦]→闪(dv8<dv9),不随手牌序翻转(满血 cardValue 轴,nit4d 标题勘正)', () => {
     const game = freshGameSync();
     const p0 = game.getPlayer('p0')!;
     p0.hand = [
@@ -411,6 +411,31 @@ describe('F053 AC-7:AI v1(义绝同款保守)', () => {
       expect(action.skillId).toBe('jieguose');
       expect(action.cardIds).toEqual(['d_shan']); // dv(闪)=8 < dv(桃)=9(满血 cardValue 轴)
     }
+  });
+
+  it('AIe-b lowHp 轴(nit4d nit-1 判别面补钉,000112 探针配方):hp=1+[闪♦,杀♦]+p4 +1马→取杀(dv10<20),满血对照取闪(dv8<10)', () => {
+    const game = freshGameSync();
+    const p0 = game.getPlayer('p0')!;
+    p0.hand = [
+      makeCard('d_shan2', '闪', 'basic', 'diamond', 2),
+      makeCard('d_sha2', '杀', 'basic', 'diamond', 6),
+    ];
+    // +1 马是必要布景:不装时 p4(唯一距离 1 的敌)在杀射程内,出牌循环先出杀,
+    // 轮不到 decideSkillUsage(000112 探针 A/B 实证,hp=1 也照出)——装马让唯一
+    // 邻位敌脱射程,出牌循环无杀可出,才落到 jieguose cost 择优面。
+    game.getPlayer('p4')!.equipment.horsePlus = makeCard('mh1', '绝影', 'equip', 'spade', 5, 'horsePlus');
+    const engine = new AIDecisionEngine(game);
+    // 满血对照:cardValue 轴——dv(闪)=8 < dv(杀)=10 → 取闪
+    p0.hp = p0.maxHp;
+    let action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('useSkill');
+    if (action.type === 'useSkill') expect(action.cardIds).toEqual(['d_shan2']);
+    // 低血(hp≤2):discardValue 轴——dv(闪)=20 > dv(杀)=10 → 取杀
+    // (「低血保闪」=♦ 内相对择优非绝对门;此钉守 lowHp 轴本身,刀验 lowHp 关闭→翻取闪=红)
+    p0.hp = 1;
+    action = engine.decidePlayPhase(p0);
+    expect(action.type).toBe('useSkill');
+    if (action.type === 'useSkill') expect(action.cardIds).toEqual(['d_sha2']);
   });
 });
 

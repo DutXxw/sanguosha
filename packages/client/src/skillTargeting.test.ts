@@ -14,6 +14,7 @@ import {
   shuangxiongTransformOption,
   huangtianGiverEligible,
   isCostCardAllowed,
+  isCostCardSuitAllowed,
   HUANGTIAN_TOOLBAR_SKILL,
   type SkillTargetSpec,
 } from './skillTargeting';
@@ -445,6 +446,23 @@ describe('isCostCardAllowed 牌名轴(F043 批2 costCardNames)', () => {
     expect(isCostCardAllowed(spec, '闪电')).toBe(true);
     expect(isCostCardAllowed(spec, '桃')).toBe(false);
     expect(isCostCardAllowed(spec, '杀')).toBe(false);
+  });
+});
+
+describe('isCostCardSuitAllowed 花色轴(F053 遗留 nit costSuit,000112 批序)', () => {
+  it('spec 无 costSuit/无 spec → 恒 true(制衡族/黄天牌名轴存量零迁移)', () => {
+    expect(isCostCardSuitAllowed(undefined, 'spade')).toBe(true);
+    expect(isCostCardSuitAllowed(getSkillTargetSpec('lijian'), 'spade')).toBe(true);
+    expect(isCostCardSuitAllowed(getSkillTargetSpec('huangtian'), 'club')).toBe(true);
+  });
+
+  it('国色界版 ♦ 轴:diamond 放行,非♦ 三花色拒(点必中,引擎 handler 花色权威兜底的 client 前置镜像)', () => {
+    const spec = getSkillTargetSpec('jieguose');
+    expect(spec?.costSuit).toBe('diamond'); // spec 声明轴在位(OQ2 手牌 only 的花色镜像)
+    expect(isCostCardSuitAllowed(spec, 'diamond')).toBe(true);
+    expect(isCostCardSuitAllowed(spec, 'heart')).toBe(false);
+    expect(isCostCardSuitAllowed(spec, 'spade')).toBe(false);
+    expect(isCostCardSuitAllowed(spec, 'club')).toBe(false);
   });
 });
 

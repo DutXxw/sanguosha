@@ -842,8 +842,11 @@ describe('F052 nit4b:失效轴×playAs 授权单点(急救/解围/双雄/locked 
 // 既有 4 处迁入+三门接线。钉矩阵:下g 流离真流(G3 期望反转,解锁对照全链) /
 // 下h 颂威真流(G4) / 下i 行殇真流(G5) / 下j KB locked-confirm 豁免负钉(回审 nit:
 // 双雄动态分支 locked 子句零红补口,合成 hero registry 手法同下e)。
+// nit4d 卫生小批(nitc-a/c 迁入):下k 行殇多座择优(首座失效折第二座,find 折谓词;
+// 颂威同折不另钉——identity-5 单主公不变量下多座择优不可达,F042 身份门单点护栏)。
 // 突变刀:砍流离门→下g 红 / 砍颂威门→下h 红 / 砍行殇门→下i 红 /
-//        谓词置恒 false→下a-f+下g-i+nit4-a 全红(单源性实证) / KB 砍 locked 子句→下j 红
+//        谓词置恒 false→下a-f+下g-i+nit4-a 全红(单源性实证) / KB 砍 locked 子句→下j 红 /
+//        还原行殇 find(门挪回首座后)→下k 红
 // =============================================================================
 describe('F052 nit4c:失效轴×显式驱动器全量收口(流离/颂威/行殇+locked confirm 豁免)', () => {
   // 流离靶名册:p1 换大乔(杀目标+转移发起者),p2 曹操 dist1=大乔攻击范围内合法转移面
@@ -855,11 +858,18 @@ describe('F052 nit4c:失效轴×显式驱动器全量收口(流离/颂威/行殇
     { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
   ];
   // 颂威/行殇靶名册:p0 换曹丕(holder=失效轴靶,seat0=lord 满足 F042 身份门),
-  // p1 曹操(wei=颂威判定者),p2 华佗;行殇 victim=p2(内奸身份=无奖惩分支纯场景)
+  // p1 曹操(wei=颂威判定者),p2 华佗;行殇 victim=p2(p1/p2 均 rebel 保 rebelsAlive
+  // 防提前终局=无奖惩分支纯场景,nit4d 注释勘误:原「内奸身份」与代码不符)
   const PLAYERS_CP: PlayerConfig[] = [
     { id: 'p0', name: '曹丕', heroId: 'caopi', faction: 'wei' },
     { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
     { id: 'p2', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+  // nit4d 下k 多座名册:p0+p2 双曹丕(行殇双座;首座失效折第二座=钉义),p1 曹操 victim
+  const PLAYERS_CP2: PlayerConfig[] = [
+    { id: 'p0', name: '曹丕', heroId: 'caopi', faction: 'wei' },
+    { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p2', name: '曹丕', heroId: 'caopi', faction: 'wei' },
   ];
 
   it('下g 流离真流(G3 实锤):失效态杀目标窗链不开+弃牌代价不发生(解锁对照全链转移成立)', async () => {
@@ -981,6 +991,34 @@ describe('F052 nit4c:失效轴×显式驱动器全量收口(流离/颂威/行殇
       ),
     ).toBe(true);
     expect(game.getPlayer('p0')!.hand.map((c) => c.id)).toContain('xg2');
+  });
+
+  it('下k 行殇多座择优(nit4d nitc-c):首座失效→find 折谓词找第二座开窗(修前首座失效即整窗放弃=红)', async () => {
+    // 多座同名可达面=名册同将多座(双曹丕;首座 p0 失效期,行殇窗应折到第二座 p2
+    // ——修前 find 取首座+失效门在其后,首座失效即 return 零窗零夺=红相)。
+    // 颂威同折不另钉:identity-5 单主公不变量下第二座必被 F042 身份门拦(择优
+    // 不可观测),find 折入同形由本钉模式+全套件回归守卫。
+    const game = freshGame(PLAYERS_CP2);
+    const records: PromptRecord[] = [];
+    game.setResponseProvider(makeStub({ confirmHeal: true, records })); // 窗若开则确认夺三区
+    const p1 = game.getPlayer('p1')!;
+    // victim=rebel(下i 同款:保 rebelsAlive 防第一轮 checkVictory 提前终局)
+    p1.identity = 'rebel';
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.setExtraState(KEY_DISABLED('p0'), true); // 仅首座失效;第二座(p2)正常
+    const victimCard = makeCard('xk1', '杀', 'basic', 'club', 4);
+    p1.hand = [victimCard];
+    await game.killPlayer('p1', 'p0');
+    // 首座失效不放弃:第二座开窗+确认→三区全夺入手
+    expect(
+      records.some(
+        (r) =>
+          r.player.id === 'p2' &&
+          r.prompt.type === 'optionalConfirm' &&
+          (r.prompt.skillOptions ?? []).some((s) => s.skillId === 'xingshang'),
+      ),
+    ).toBe(true);
+    expect(game.getPlayer('p2')!.hand.map((c) => c.id)).toContain('xk1');
   });
 
   it('下j locked confirm 豁免(负钉):失效态 locked optionalConfirm 动态授权仍成立(合成 hero)', () => {

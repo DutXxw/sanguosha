@@ -63,11 +63,15 @@ export function createJieguoseHandler(): SkillHandler {
 
     if (hasLe) {
       // ── 双弃分支:cost + 判定区乐 双弃(同结算零响应窗,官方无窗口语义)──
-      const leCard = target.judgeCards.find((c) => c.name === '乐不思蜀')!;
+      // 验证段到此为止(轴0/1/2/3+分支判定全部先验后变);变更段自此向下不回滚
+      // (义绝「变更段起不回滚」同款契约,nit4d 对齐:变更段内不再声明 executed:false
+      // ——cost 已弃后谎报零执行比 fail-loud 更糟;第二弃的判定区乐已由分支 find
+      // 验在,discardCards 三区查找不可能脱靶,无防御返回,emit 非空断言=不可达面
+      // 炸响不静默[discardBefore/After 零监听器,reviewer 000102 nit 实勘])。
       const discardedCost = game.discardCards(player.id, [costId]);
-      if (discardedCost.length !== 1) return { executed: false }; // 防御性:手牌查无(轴2 已验)
+      if (discardedCost.length !== 1) return { executed: false }; // 防御性:手牌查无(轴2 已验,弃置未发生=诚实零执行)
+      const leCard = target.judgeCards.find((c) => c.name === '乐不思蜀')!;
       const discardedLe = game.discardCards(target.id, [leCard.id]);
-      if (discardedLe.length !== 1) return { executed: false }; // 防御性:判定区查无(分支已验)
       game.drawCards(player.id, 1); // OQ1 裁定:双分支均摸 1
       game.getEventBus().emit('skillTriggered', {
         skillId: def.id,

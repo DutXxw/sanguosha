@@ -38,7 +38,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption, huangtianGiverEligible, isCostCardAllowed, HUANGTIAN_TOOLBAR_SKILL } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption, huangtianGiverEligible, isCostCardAllowed, isCostCardSuitAllowed, HUANGTIAN_TOOLBAR_SKILL } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -829,6 +829,12 @@ function App() {
         addLogEntry(`⚠️ ${spec.name}:只能交${(spec.costCardNames ?? []).join('/')}`);
         return;
       }
+      // F053 遗留 nit:cost 花色轴(国色界版「一张♦️牌」)——非轴内花色不进 cost
+      // 多选(点必中;引擎 handler 花色权威兜底,与提交镜像同源单判)
+      if (spec && costCard && !isCostCardSuitAllowed(spec, costCard.suit)) {
+        addLogEntry(`⚠️ ${spec.name}:只能交${spec.costSuit === 'diamond' ? '方片' : spec.costSuit}花色牌`);
+        return;
+      }
       toggleSkillCostCard(cardId);
       return;
     }
@@ -1173,6 +1179,19 @@ function App() {
         });
         if (offAxis) {
           addLogEntry(`⚠️ ${spec.name}:只能交${spec.costCardNames.join('/')}`);
+          return;
+        }
+      }
+      // F053 遗留 nit:花色轴提交镜像(与点选门 isCostCardSuitAllowed 同源单判;
+      // 引擎 handler 花色权威兜底,此处省必败往返)
+      if (spec.costSuit) {
+        const myHand = players.find((p) => p.id === myPlayerId)?.hand ?? [];
+        const offSuit = skillCostCardIds.some((id) => {
+          const card = myHand.find((h) => h.id === id);
+          return !card || !isCostCardSuitAllowed(spec, card.suit);
+        });
+        if (offSuit) {
+          addLogEntry(`⚠️ ${spec.name}:只能交${spec.costSuit === 'diamond' ? '方片' : spec.costSuit}花色牌`);
           return;
         }
       }
