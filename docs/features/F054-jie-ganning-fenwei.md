@@ -8,7 +8,7 @@ created: 2026-12-05
 
 # F054: 界甘宁入库——奇袭同构继承+奋威限定技锦囊子集无效化(界限武将批4)
 
-> **Status**: **spec v1 待审**(2026-12-05 立项,F053 OQ4 下一将候选兑现:reviewer 卫生小批回审批序裁定「下一 cycle 按自决锚走界甘宁」) ｜ Owner: @宪宪_研发 ｜ 链: F053 spec OQ4 记档(奋威=锦囊子集无效化新轴,倾向下一 cycle 独立勘)→本 spec 即独立勘产物 ｜ 侦察证据: BWIKI 一手亲读(2026-12-05,api.php prop=text 渲染 text 通道,F053 同款;**界甘宁页+甘宁页双页交叉逐字一致**[无义绝式站内分歧])+引擎锚点 9 处亲读实锤(见机制面盘点) ｜ 预期批序: spec v1 投审 → reviewer 放行+勘正 → v1.1 与实现批合并一次回审(F053 先例序)
+> **Status**: **spec v1.1 回审勘正兑现版**(2026-12-05 立项,F053 OQ4 下一将候选兑现;2026-12-06 reviewer 回审判定**放行,附 4 条勘正[B1-B4]+OQ1-4 全裁定**,本版逐条兑现,下一步与实现批合并一次回审[F053 先例序]) ｜ Owner: @宪宪_研发 ｜ 链: F053 spec OQ4 记档(奋威=锦囊子集无效化新轴,倾向下一 cycle 独立勘)→本 spec 即独立勘产物→回审 000127 勘正落 v1.1 ｜ 侦察证据: BWIKI 一手亲读(2026-12-05,api.php prop=text 渲染 text 通道,F053 同款;v1 双页交叉逐字一致)+reviewer 回审一手复采(2026-12-06,**版名勘正**:技能文本在子页 `奋威/甘宁`、`奇袭/甘宁`,`界甘宁` 页本体=`{{界武将}}` 模板壳——v1 所引双页交叉实为同内容异路径,结论不变;**复采硬证据**:奋威界版前缀「限定技，当一张锦囊牌指定至少两个目标后，你可以…」逐字命中+战功页「一局游戏中对至少 3 名角色发动奋威」佐证 OQ2;567 反爬止手未采:奋威尾句/奇袭全文/借刀五谷 FAQ→随实现批复采进收官目验清单)+引擎锚点 v1 9 处+reviewer 回审实锚(CardEffectResolver.ts :553-557/:1133/:1172/:1212/:1362-1363/:1409 等,见机制面盘点)
 
 ## Why
 
@@ -16,76 +16,78 @@ created: 2026-12-05
 - **机制新鲜度**: 奋威=锦囊**逐目标子集无效化**——引擎现有无懈管线是整卡布尔语义(checkNullify 返 boolean→全卡 cancelled),子集跳过是全新结算轴;无懈族 F049/F050 的延伸面,比 F050 的 affectedPlayerIds(AI 感知集)更深一层:那是「谁受影响」的标注,奋威是「谁被跳过」的结算权威。
 - **operator 可感**: 控制位(拆防+群体锦囊反制),限定技响应窗是首个「引擎驱动+多目标子集选择」窗型,交互新形态。
 
-## 官方口径(F218 provenance: BWIKI api.php prop=text 渲染一手 2026-12-05)
+## 官方口径(F218 provenance: BWIKI api.php prop=text 渲染一手 2026-12-05+reviewer 复采 2026-12-06)
 
 - **面板**: 4 血、吴、男性(BWIKI 界甘宁页;武将包 标准-勇冠三军,定位 控制);与标准甘宁并存入库(独立 id `jieganning`,F036/F039/F051/F052/F053 名册先例=新增不移除)。
 - **奇袭**(标准/界逐字同文): 你可以将一张黑色牌当【过河拆桥】使用。
-- **奋威**(界版新增): 限定技，当一张锦囊牌指定至少两个目标后，你可以令此牌对其中任意名目标角色无效。
-- **provenance 注**: 双页交叉一致已实证(甘宁页「界限突破版本」段与界甘宁页技能文本逐字同);台词/战功(奋勇威仪)佐证界版身份。
+- **奋威**(界版新增): 限定技，当一张锦囊牌指定至少两个目标后，你可以令此牌对其中任意名目标角色无效。(前缀经 reviewer 复采逐字命中;尾句一手未采到,按双页交叉+前缀一致采信,收官目验清单复采兜底)
+- **provenance 注**: v1 双页交叉一致已实证;reviewer 复采给出真页名(`奋威/甘宁` 子页,`界甘宁` 本体=模板壳)——内容结论不受影响,通道勘正记档。台词/战功(奋勇威仪)佐证界版身份。
 
-## 机制面盘点(侦察实证 2026-12-05,锚点全亲读)
+## 机制面盘点(侦察实证 2026-12-05,锚点全亲读;reviewer 回审实锚 2026-12-06)
 
 1. **奇袭同构继承(liuli 先例判据)**: 标准甘宁 `ganning.qixi`(`standardHeroes.ts` playAs 形态,F032 asNames 统一)与界版**逐字同**且无 limit 轴——jieganning 声明同 id `qixi` 同 def,注册覆盖=逐字同 def 无害(F053 流离同款判据;F053 反例警示仅约束「界版带新 limit 轴」情形,奇袭不涉)。
-2. **限定技轴现成**: `limitOncePerGame: true` def 声明+`SkillResolver.ONCE_PER_GAME_KEY='oncePerGameSkills'`(F026 涅槃先例);涅槃 DSL 形态=`type:'passive'`+伪 trigger(无对应 TimingEvent 不进自动结算链)+显式驱动窗收口(`Game.askForPeach` 濒死合并窗)。奋威同形:`type:'passive'`+伪 trigger+显式驱动窗(doFenweiWindow,resolve 锦囊位调用)。
-3. **无懈管线整卡语义(本 spec 第一设计定案的地基)**: `CardEffectResolver.resolve` 锦囊位 `:232-266`——`checkNullify` 返 boolean,**true=全卡 cancelled**(主卡入弃堆,`resolved:false`);反无懈递归 counter 层返 `!counterNullified`。**引擎现有零逐目标无效化轴**——奋威子集跳过是新管线,不是无懈的参数化。
+2. **限定技轴现成**: `limitOncePerGame: true` def 声明+`SkillResolver.ONCE_PER_GAME_KEY='oncePerGameSkills'`(F026 涅槃先例;reviewer 实锚 `markOncePerGame`/`isOncePerGameUsed`,涅槃 DSL 同形 standardHeroes.ts:740-750);涅槃 DSL 形态=`type:'passive'`+伪 trigger(无对应 TimingEvent 不进自动结算链)+显式驱动窗收口(`Game.askForPeach` 濒死合并窗)。奋威同形:`type:'passive'`+伪 trigger+显式驱动窗(doFenweiWindow,resolve 锦囊位调用)。
+3. **无懈管线整卡语义(本 spec 第一设计定案的地基)**: `CardEffectResolver.resolve` 锦囊位 `:232-266`——`checkNullify` 返 boolean,**true=全卡 cancelled**(主卡入弃堆,`resolved:false`);反无懈递归 counter 层返 `!counterNullified`。**引擎现有零逐目标无效化轴**——奋威子集跳过是新管线,不是无懈的参数化。窗插入点在 routeResolve 之前(reviewer 实锚 :266-268)。
 4. **checkNullify 窗原语**: public+skipPlayerId 参数化(F001 §七),rootCtx/nullifyCtx 载荷下发(F049/F050);窗口询问循环=存活者逐个(hand 有真无懈∨转化轴可出)。
 5. **multiTarget 受影响集**: `computeNullifyAffectedSet`(F050)按锦囊语义算「真正受影响者」(南蛮/万箭=存活−source−藤甲/桃园=存活∩受伤/五谷=存活全员)——奋威子集是它的结算端对偶物;**nullifyCtx 语义不受奋威扰动**(见 What 时序定案:无懈窗先于奋威窗,context 计算点不变)。
-6. **窗型族谱**: chooseTarget prompt 带 `minTargets/maxTargets` 轴(`askForSkillTarget` 单数先例,liuli redirect 同族);`askForSkillConfirm` boolean 窗(F036 optionalConfirm 独立窗型 lesson:三内置 AI provider 对未知窗型早退=一律不发动,F034「你可以」保守纪律)。
-7. **受影响分支面(奋威 scope)**: 指定≥2 目标的即时锦囊=multiTarget 四张(南蛮/万箭/桃园/五谷)+借刀杀人(engine 双目标形态)+铁索连环(恰 2 目标时);**单目标锦囊(过拆/顺手/火攻)/延时锦囊(单目标)/无懈可击本身(目标非「至少两个角色」)/闪电(自指单目标)均不触发**(AC-7 边界面)。
-8. **AI 锚点**: `NullifyStrategy`(F049 阵营感知决策核)是响应窗 AI 先例;F036 批4b optionalConfirm 三 provider 保守早退先例——奋威 AI v1 走保守不发动(F034 同族,零 AI 投入),启发式留后续。
-9. **注册面**: `standardHeroes`(jieganning 条目)+`HeroArt` 纹章+`lineup` 档位(标准甘宁=6)+census 快照(新技合法扩容,F051/F052/F053 三度先例)+名册断言 30→31(9 文件,F053 同款)。
+6. **窗型族谱**: chooseTarget prompt 带 `minTargets/maxTargets` 轴(`askForSkillTarget` 单数先例,liuli redirect 同族);`askForSkillConfirm` boolean 窗(F036 optionalConfirm 独立窗型 lesson:三内置 AI provider 对未知窗型早退=一律不发动,F034「你可以」保守纪律);**GamePrompt 无候选集字段**(仅 `allowSelfTarget`,reviewer 实锚)——B2 勘正新增加性字段 `candidateTargetIds`(shared 面)。
+7. **受影响分支面(奋威 scope)**: 指定≥2 目标的即时锦囊=multiTarget 四张(南蛮/万箭/桃园/五谷)+借刀杀人(engine 双目标形态)+铁索连环(恰 2 目标时);**单目标锦囊(过拆/顺手/火攻)/延时锦囊(单目标)/无懈可击本身(目标非「至少两个角色」)/闪电(自指单目标)均不触发**(AC-7 边界面);六分支清单对标准牌堆完备(路由表 :302-324,reviewer 实证)。
+8. **「指定目标集」派生(B1 回审勘正,v1.1 新增地基)**: 四张 AOE 的 `canUseCard` 直接 `return true`(CardEffectResolver.ts:553-557),分支循环遍历的是 `getAlivePlayers()`(:1133/:1172/:1212),F049 已记档「AOE targets 恒空」——**奋威触发门与候选集不可读 `ctx.targets`**(否则 AOE 窗永不触发,v1 表述的致命缺陷)。新增按牌名派生的「指定目标集」: 南蛮/万箭=存活−source,桃园/五谷=存活全员,借刀/铁索=`ctx.targets`。**与 `computeNullifyAffectedSet` 不是同一集合**(该处桃园=存活∩受伤);触发门槛=派生集 ≥2,残局派生集仅 1 名不开窗。
+9. **AI 锚点**: `NullifyStrategy`(F049 阵营感知决策核)是响应窗 AI 先例;F036 批4b optionalConfirm 三 provider 保守早退先例——奋威 AI v1 走保守不发动(F034 同族,零 AI 投入),启发式留后续;AI 对 chooseTarget 窗走 default 返回 none(AIResponseProvider 通道 reviewer 亲核,另两通道家族同构推定)。
+10. **注册面**: `standardHeroes`(jieganning 条目)+`HeroArt` 纹章+`lineup` 档位(标准甘宁=6)+census 快照(新技合法扩容,F051/F052/F053 三度先例)+名册断言 30→31(9 文件,F053 同款)。
 
 ## What(设计)
 
 - **武将 def** `jieganning`(4血/吴/男): skills = [`qixi`(同 id 同 def), `fenwei`(新技)]。
-- **fenwei def**: `type:'passive'`+伪 trigger(`'trickTargeted'` 形态,不进自动结算链)+`limitOncePerGame: true`(涅槃同款三件套);执行面=`doFenweiWindow`(Game 显式驱动窗,resolve 锦囊位调用)。
-- **窗序设计定案(OQ1,待 reviewer 确认)——无懈窗先、奋威窗后**: `resolve` 锦囊位现有 checkNullify 照常先跑;`nullified=true`→全卡 cancelled,**奋威不开窗不消耗**(限定技不白耗原则+信息完备:甘宁表态时已知卡是否被抵消)+F050 affectedPlayerIds 计算点不变(context 稳定性)。`nullified=false`→`doFenweiWindow`。
-- **doFenweiWindow 流程(先验后变)**: 资格面(存活 holder 逐个:持有 fenwei+未失效[单源谓词 isSkillInvalidated,nit4c/nit4d 家族]+未消耗 oncePerGame[SkillResolver 通用轴])→窗询问(chooseTarget 窗,message 带锦囊名+目标集;候选=该锦囊 targets 本身;**minTargets=0:空选=放弃不消耗,≥1=发动**)→引擎权威校验 response 子集 ⊆ targets(越界/含非目标=fail-closed 视为放弃,AC-8)→消耗该 holder 一次(成功路径占用,F021 收口惯例)→子集写入 `fenweiSkippedIds` 透传 routeResolve。
-- **逐目标跳过新轴(本批最深处)**: `UseCardContext` 加性扩展 `fenweiSkippedIds?`;受影响 6 分支(南蛮/万箭/桃园/五谷/借刀/铁索)循环头各加一行守卫 `if (skipSet.has(t.id)) continue`;**逐分支跳过语义表**(实现批逐分支落钉):
+- **fenwei def**: `type:'passive'`+伪 trigger(**`'fenweiExplicitGate'`**——B4 回审勘正:v1 草名 `'trickTargeted'` 与真实事件 `cardTargeted` 仅一词之差,passive 型会被自动链按名放行,改无 TimingEvent 同名可能的名字)+`limitOncePerGame: true`(涅槃同款三件套);执行面=`doFenweiWindow`(Game 显式驱动窗,resolve 锦囊位调用);**自动链零触发负钉**(triggerSkills 对 fenwei 零分派,AC-7 第 5 枚负钉兜底)。
+- **窗序设计定案(OQ1 已裁定:无懈窗先、奋威窗后)**: `resolve` 锦囊位现有 checkNullify 照常先跑;`nullified=true`→全卡 cancelled,**奋威不开窗不消耗**(限定技不白耗原则+信息完备:甘宁表态时已知卡是否被抵消)+F050 affectedPlayerIds 计算点不变(context 稳定性)。`nullified=false`→`doFenweiWindow`。**前置债记档(OQ1 裁定附言)**: 官方时序实为奋威(指定目标后)先于无懈(生效前);引擎无懈=整卡抵消,照官方序会令一张无懈吞掉限定技——此为既有简化下的最小偏差,**F050 v3(逐目标无懈)落地时翻回官方序**。
+- **doFenweiWindow 流程(先验后变;B1/B2 回审勘正后)**: 资格面(存活 holder 逐个:持有 fenwei+未失效[单源谓词 isSkillInvalidated,nit4c/nit4d 家族]+未消耗 oncePerGame[SkillResolver 通用轴])→**触发门=「指定目标集」派生(B1)**:按牌名派生(南蛮/万箭=存活−source,桃园/五谷=存活全员,借刀/铁索=ctx.targets,见机制面 8),派生集 **≥2 才开窗**(残局仅 1 名不开窗)→窗询问(chooseTarget 窗,**min=1/max=派生集 n + 既有放弃[pass/超时]路径**——B2 勘正:v1 的「minTargets=0 空选=放弃」在 client 三处挂载门 `minTargets>0`[GameBoard.tsx:74/App.tsx:1477/App.tsx:1598]下窗根本不渲染,人类玩家只剩超时弃权;min1/maxn 天然过挂载门,放弃走既有 pass 通道;prompt 带锦囊名+派生集作 `candidateTargetIds` 下发)→引擎权威校验 response 子集 ⊆ 派生集(越界/含非目标=fail-closed 视为放弃,AC-8)→消耗该 holder 一次(成功路径占用,F021 收口惯例)→子集写入 `fenweiSkippedIds` 透传 routeResolve。**OQ2 已裁定**: 1..n 合法,选满=整卡无效。
+- **逐目标跳过新轴(本批最深处)**: `UseCardContext` 加性扩展 `fenweiSkippedIds?`;受影响 6 分支(南蛮/万箭/桃园/五谷/借刀/铁索)逐分支落守卫——**B3 回审勘正:守卫形态随分支定,守卫先于 `cardTargeted` emit**(四循环分支=循环头 continue;五谷=索引循环跳过该索引;借刀=非循环双轴判);**每处跳过落一条可见日志**(「发动奋威,令【某牌】对某角色无效」——否则玩家看不到为何没弹窗);**逐分支跳过语义表**(实现批逐分支落钉):
   | 分支 | 跳过语义 |
   |---|---|
   | 南蛮入侵 | 目标无需出杀(无效果) |
   | 万箭齐发 | 目标无需出闪(无伤害) |
   | 桃园结义 | 目标不回复 |
-  | 五谷丰登 | 目标不参与择牌(余牌归属随现行分支语义,实现批实勘) |
-  | 借刀杀人 | 子集含持械者=不强拆;含被杀者=打杀轴不执行(双轴语义实现批实勘落钉) |
+  | 五谷丰登 | **OQ4 已裁定**: 张数不变(现码 `count=alivePlayers.length`,:1362-1363)、被跳过目标不参与择牌、余牌照旧入弃堆(:1409 `discardToPile`) |
+  | 借刀杀人 | **OQ3 已裁定**: 子集含持械者=不出杀、不收武器(确定);含被杀者=**暂定**整牌不问杀、不收武器(置信低,翻转成本=一个分支+一枚钉,随 `奋威/甘宁` 复采落收官目验清单) |
   | 铁索连环(2目标) | 目标不横置 |
-- **奋威与无懈的正交性**: 奋威子集 ∪ 无懈(若有)=最终无效面;两者独立窗、独立消耗;无懈整卡抵消吞没奋威子集(超集),奋威已消耗不退还(窗序定案下无此形态,记档供 fenwei-first 备选参考)。
+- **奋威与无懈的正交性**: 奋威子集 ∪ 无懈(若有)=最终无效面;两者独立窗、独立消耗;无懈整卡抵消吞没奋威子集(超集),奋威已消耗不退还(窗序定案下无此形态,记档供 fenwei-first 备选参考——该备选已随 OQ1 裁定转前置债)。
 - **AI 轴 v1**(F034/F036 保守纪律): 三内置 provider 对奋威窗走既有 default/早退=**一律不发动**(零 AI 投入;client 人类玩家完整可用);启发式(敌源才发动/保自己优先)留后续 cycle,AC-9 钉早退形态。
-- **client 面**: chooseTarget 窗通用渲染已存在(liuli/jieguose/涯角同族)——奋威窗=message 语义+子集点选,client 零新窗型;`SkillTargetSpec` **不加条目**(非玩家主动技,skillTargeting spec 投影不适用,B1/F053 同款勘正预防);奇袭继承=标准甘宁 affordance 现成。HeroArt 纹章+名册断言 30→31。
+- **client 面(B2 回审勘正:v1「零改动」不成立,实际=窗型复用+三处门+一个字段)**: chooseTarget 窗通用渲染复用(liuli/jieguose/涯角同族)——奋威窗 min1/maxn **天然过既有三处挂载门**(GameBoard.tsx:74/App.tsx:1477/App.tsx:1598,`minTargets>0` 语义零改);**确认门改区间**(App.tsx:1061/SkillTargetPanel.tsx:36 现 `=== minTargets` 精确计数→[min,max] 区间;min===max 存量窗行为零差);**GamePrompt 加性字段 `candidateTargetIds`**(现仅 allowSelfTarget;无它=任何活体可点,点错=静默放弃限定技窗;client 点选面收窄到派生集,镜像 AC-8);**雌雄窗不渲染回归钉**(min0/max0 窗保持不渲染——挂载门语义未变,B2 改动面回归守护);`SkillTargetSpec` **不加条目**(非玩家主动技,skillTargeting spec 投影不适用,B1/F053 同款勘正预防);奇袭继承=标准甘宁 affordance 现成。HeroArt 纹章+名册断言 30→31。**server 预期仍零改动**(F049 nullifyCtx 透传先例:prompt 加性字段走既有 respondPrompt 通道)。
 
-## Acceptance Criteria(草案)
+## Acceptance Criteria(草案 v1.1)
 
 - [ ] AC-1: jieganning 入库(30→31 将)+def DSL 合法(skill-census 快照新技合法扩容,`fenwei` 新行,F051/F052/F053 同款)。
 - [ ] AC-2: 奇袭同构——jieganning 黑牌当过拆真流与标准甘宁**逐位一致**(零改动继承实证:同 id 同 def,转化授权/守卫/相位全继承)。
-- [ ] AC-3: 奋威窗真流——南蛮(≥2 目标)使用+无懈未抵消→窗开;选 1 名目标→该目标免于出杀,其余目标照常(子集语义判别钉:对照=不发动时全员照常)。
-- [ ] AC-4: 限定技消耗轴——发动后 oncePerGame 占用,第二张 ≥2 目标锦囊不再开窗;**空选/放弃不消耗**(minTargets=0 语义钉)。
+- [ ] AC-3: 奋威窗真流——南蛮(派生集=存活−source ≥2)使用+无懈未抵消→窗开;选 1 名目标→该目标免于出杀,其余目标照常(子集语义判别钉:对照=不发动时全员照常)。**B1 派生集两钉**: 不带 targetIds 的南蛮照开窗(ctx.targets 恒空实证)+残局南蛮派生集仅 1 名不开窗(<2 不触发)。
+- [ ] AC-4: 限定技消耗轴——发动后 oncePerGame 占用,第二张 ≥2 目标锦囊不再开窗;**放弃不消耗**(B2 勘正后=pass/超时路径;OQ2:选满=整卡无效合法)。空选形态已消除(min1/maxn 窗下不可达),以放弃路径语义钉承载。
 - [ ] AC-5: 无懈交互(OQ1 时序落面)——锦囊被无懈抵消→奋威不开窗不消耗(限定技不白耗);未被抵消→窗照开。
-- [ ] AC-6: 逐分支 skip 语义矩阵——6 分支各一枚跳过钉(南蛮/万箭/桃园/五谷/借刀双轴/铁索),**突变刀逐分支一刀**(漏分支=静默错结算,矩阵兜底)。
-- [ ] AC-7: scope 边界——单目标锦囊(过拆)/延时锦囊(乐)/无懈可击本身/闪电(单目标)不触发窗(负钉四枚)。
-- [ ] AC-8: server 权威校验——response 子集 ⊆ 当前锦囊 targets;伪造越界目标=fail-closed 视为放弃(不消耗不生效)。
+- [ ] AC-6: 逐分支 skip 语义矩阵——6 分支各一枚跳过钉(南蛮/万箭/桃园/五谷/借刀双轴/铁索),**突变刀逐分支一刀**(漏分支=静默错结算,矩阵兜底);守卫先于 cardTargeted emit 的落位随 B3 形态勘正逐分支实勘。
+- [ ] AC-7: scope 边界——单目标锦囊(过拆)/延时锦囊(乐)/无懈可击本身/闪电(单目标)不触发窗(负钉四枚)+**自动链零触发负钉**(B4 伪 trigger 更名 `fenweiExplicitGate` 后,triggerSkills 对 fenwei 零分派)。
+- [ ] AC-8: server 权威校验——response 子集 ⊆ **派生指定目标集**(candidateTargetIds 下发面,B1 勘正:非「当前锦囊 targets」,AOE 该字段恒空);伪造越界目标=fail-closed 视为放弃(不消耗不生效)。
 - [ ] AC-9: AI v1 保守——三内置 provider 对奋威窗一律不发动(F034/F036 早退钉);人类玩家窗可用(交互链真流)。
-- [ ] AC-10: client 面钉——奋威窗渲染(chooseTarget 通用通道)+子集点选+越界拒(client 镜像 AC-8)+奇袭按钮标准甘宁同款。
+- [ ] AC-10: client 面钉(B2 勘正面)——奋威窗渲染(min1/maxn 过既有挂载门)+确认门区间化(min===max 存量窗零差钉)+candidateTargetIds 点选限制+越界拒(client 镜像 AC-8)+**雌雄窗不渲染回归钉**+奇袭按钮标准甘宁同款。
 - [ ] AC-11: 注册面全链——HeroArt 纹章/lineup 档位/census/名册断言 30→31(9 文件)。
 
 ## Dependencies
 
-- 零新卡牌(过拆/锦囊全套在库);F049/F050 无懈族**零改动**(窗序定案下 checkNullify/computeNullifyAffectedSet 不动);新轴面=UseCardContext 加性扩展+6 分支守卫+窗函数+shared prompt 语义(minTargets=0 语义既有轴承载)——中等体量,集中 engine 单包;server 预期零源码改动(F051/F052/F053 三度先例:窗透传走既有 respondPrompt 通道,chooseTarget 响应格式现成)。
+- 零新卡牌(过拆/锦囊全套在库);F049/F050 无懈族**零改动**(窗序定案下 checkNullify/computeNullifyAffectedSet 不动);新轴面=UseCardContext 加性扩展+「指定目标集」派生(B1)+6 分支守卫(B3 形态)+窗函数(min1/maxn+pass 放弃)+shared prompt 加性字段 `candidateTargetIds`+client 确认门区间化(B2)——中等体量,集中 engine 单包+client 两处确认门+shared 一字段;server 预期零源码改动(F051/F052/F053 三度先例:窗透传走既有 respondPrompt 通道,chooseTarget 响应格式现成)。
 
 ## Risk
 
-- **逐目标跳过新轴=本批最深处**: 6 分支漏一处=静默错结算——对冲=AC-6 突变矩阵(每分支一刀,漏分支刀下翻红)+分支语义表实现批逐分支实勘落钉(五谷余牌/借刀双轴两处语义面现存实现需实勘确认)。
-- **窗序 OQ1 翻转成本**: 若 reviewer 裁 fenwei-first(奋威窗先于无懈窗),需补 F050 affectedPlayerIds 扣减奋威子集的语义(context 一致性)+无懈吞没奋威已消耗的记档——一行级+一枚断言,不阻批。
+- **逐目标跳过新轴=本批最深处**: 6 分支漏一处=静默错结算——对冲=AC-6 突变矩阵(每分支一刀,漏分支刀下翻红)+分支语义表逐分支实勘落钉(五谷已随 OQ4 现码坐实;借刀被杀者轴仍暂定,翻转成本已记档)。
+- **窗序 OQ1 前置债**: 已裁定无懈先、奋威后(既有整卡无懈简化下的最小偏差);官方序为奋威先于无懈——**F050 v3(逐目标无懈)落地时翻回官方序**(奋威窗移至 checkNullify 之前+吞没形态记档随翻)。
 - **census 快照扩容**: fenwei 伪 trigger 的 census 行形态实现批实勘(涅槃同款处理,回审三度过)。
 - **多界甘宁并存**: 名册同将不重复(identity 先例),v1 按 holder 循环窗序处理(座位序逐个表态,各自消耗各自键);可达性低,不另钉。
+- **client 确认门区间化外溢(B2 新增)**: [min,max] 区间门是共享改动面,min===max 存量窗行为零差须回归钉守护(雌雄窗不渲染钉同族);存量窗全量抽测随门禁,异常即回退精确计数+fenwei 专用门。
 
-## Open Questions
+## Open Questions(v1 全部裁定落定,2026-12-06 reviewer 回审 000127)
 
-- **OQ1(窗序)**: 无懈窗先/奋威窗后(v1 立场,限定技不白耗+F050 context 稳定) vs 奋威窗先/无懈窗后——待 reviewer 裁定。
-- **OQ2(子集全量)**: 「任意名」含全量目标(=1..n,选满等价整卡无效)——v1 按 maxTargets=n 实现,官方文本直读支持;若 reviewer 裁上限 n−1 需记档依据。
-- **OQ3(借刀双轴)**: 子集含被杀者时「打杀轴不执行」的粒度(持械者仍被强制出杀?)——官方口径待一手复采,实现批实勘+OQ 裁定后落钉。
-- **OQ4(五谷余牌)**: 目标被跳过后其未被择走的牌归属——随现行 resolveBountifulHarvest 语义实勘(奋威不改变余牌规则,只让目标不参与)。
+- **OQ1(窗序)**: **已裁定:无懈窗先、奋威窗后**(前置债=F050 v3 落地时翻官方序,见 Risk)。
+- **OQ2(子集全量)**: **已裁定:1..n 合法,选满=整卡无效**(官方文本「任意名」直读+战功页「一局游戏中对至少 3 名角色发动奋威」佐证——限定技每局一次,单次发动必可覆盖 ≥3 名)。
+- **OQ3(借刀双轴)**: **持械者轴已裁定:不问杀、不收武器;被杀者轴暂定:整牌不问杀、不收武器**(一手未采到奋威尾句与借刀 FAQ,567 反爬止手;另有「持械者仍须出杀否则交武器」读法待复采。翻转成本=一个分支+一枚钉;随 `奋威/甘宁` 复采落**收官目验清单**)。
+- **OQ4(五谷余牌)**: **已裁定:张数不变、被跳过目标不参与择牌、余牌入弃堆**(现码坐实:count=alivePlayers.length :1362-1363,余牌 discardToPile :1409)。
 
 ## 批切分
 
-- **单批(界甘宁全链)**: spec v1(docs 本版)投审 → reviewer 放行+勘正 → v1.1 兑现勘正后**与实现批合并一次回审**(F053 序先例)。体量评估: 新轴深度(6 分支+窗)大于 F053,但无义绝式四轴依赖面(F052 拆批主因不成立),奇袭零成本继承对冲——单批可达;若实现批实勘后 6 分支语义表膨胀超预期(尤其借刀/五谷),退为「奋威窗+南蛮/万箭/桃园/铁索」批1+「五谷/借刀」批2 两批切分,随实现批实勘定。
+- **单批(界甘宁全链)**: spec v1 投审 → reviewer 放行附勘正(000127:B1-B4+OQ1-4 全裁)→ **v1.1(本版)与实现批合并一次回审**(F053 序先例:红先绿后+逐分支突变矩阵,行首 @ 宪宪_review)。体量评估: 新轴深度(6 分支+窗+B2 client 面)大于 F053,但无义绝式四轴依赖面(F052 拆批主因不成立),奇袭零成本继承对冲——单批可达;若实现批实勘后 6 分支语义表膨胀超预期(尤其借刀被杀者轴复采翻案),退为「奋威窗+南蛮/万箭/桃园/铁索」批1+「五谷/借刀」批2 两批切分,随实现批实勘定。
