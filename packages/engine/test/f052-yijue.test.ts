@@ -14,7 +14,7 @@
 // 突变刀(绿相后独立复刻):砍失效 gate→禁技仍触发红/砍封手钩点→封手牌仍可用红/
 //   砍♥️条件→任意杀+1 红/砍加性展开→酒+义绝≠3 红
 import { describe, it, expect, beforeEach } from 'vitest';
-import { Game } from '../src/index.js';
+import { Game, HeroRegistry } from '../src/index.js';
 import { getHeroById } from '../src/heroes/standardHeroes.js';
 import { AIDecisionEngine } from '../src/ai/AIDecisionEngine.js';
 import type { Card, GamePrompt, PlayerConfig } from '../src/core/types.js';
@@ -364,7 +364,11 @@ describe('F052 批2 AC-3:义绝黑分支三态(失效+封手)', () => {
 
   it('黑h 装备素材轴不受扰:封手华佗红装当桃仍可救(钩点③只锁手牌分支)', async () => {
     // 锁 p4(华佗),p2 濒死,p4 红装备+急救(你的回合外,p0 当前回合=回合外成立)
-    await lockTarget(game, 'p4');
+    // nit4b 布景降级:仅封手键(handLocked,无 disabled)——原 lockTarget 全态布景在
+    // 失效轴×授权单点补口后会把「装备素材可用」翻红(失效态装备素材被授权面拒=新钉
+    // 面,见 nit4b 下c);本钉义=「封手不波及装备素材」,只该锁手牌轴(混区钉同款
+    // 仅封手键先例)。钩点③断言面不变(hand 空+红装走装备分支)。
+    game.setExtraState(KEY_HANDLOCK('p4'), true);
     const p2 = game.getPlayer('p2')!;
     const p4 = game.getPlayer('p4')!;
     const redArmor = makeCard('h5', '八卦阵', 'equip', 'heart');
@@ -666,5 +670,159 @@ describe('F052 nit4:失效轴×涅槃(显式驱动窗补口 nirvanaAvailable)', 
     expect(p1.isDead).toBe(false);
     expect(p1.hp).toBe(3);
     expect(isOncePerGameUsed(game, 'p1', 'nirvana')).toBe(true);
+  });
+});
+
+// =============================================================================
+// F052 nit4b:失效轴 × 声明式 playAs 授权单点(reviewer 000039 回审同族审计)
+// 根因:Game.authorizeTransform/deriveTransformOptions 逐轴判素材/颜色/zones/outOfTurn,
+// 无义绝失效态判定、不经 canTrigger——黑牌失效的华佗,装备区红牌急救仍可用(G1 探针
+// 实锤);解围(曹仁,zones equip 当无懈)同根(G2 读码,下d 实锤)。修法=两循环跳过
+// 「holder 失效且 type!=='locked'」+双雄动态授权分支同单点同根补口。
+// 钉矩阵:下a 下发面急救 / 下b 授权面急救直调 / 下c 真流濒死全态强答拒(G1 期望反转)
+//        / 下d 解围双面(G2 实锤) / 下e locked 豁免(负钉:防过度收窄) / 下f 双雄动态面
+// 突变刀:砍授权面 gate→下b/下c/下d授权 红;砍下发面 gate→下a/下d下发 红;
+//        去locked豁免→下e 红;砍双雄 gate→下f 红
+// =============================================================================
+describe('F052 nit4b:失效轴×playAs 授权单点(急救/解围/双雄/locked 豁免)', () => {
+  // 解围靶名册:p2 换曹仁(解围持有者),distance 序与 PLAYERS 同构(p2 dist2)
+  const PLAYERS_JW: PlayerConfig[] = [
+    { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
+    { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p2', name: '曹仁', heroId: 'caoren', faction: 'wei' },
+    { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+    { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+  // 双雄靶名册:p2 换颜良文丑(双雄持有者,optionalConfirm 动态授权面)
+  const PLAYERS_SX: PlayerConfig[] = [
+    { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
+    { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+    { id: 'p2', name: '颜良文丑', heroId: 'yanliangwenchou', faction: 'qun' },
+    { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+    { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+  ];
+
+  it('下a 下发面·急救:失效态濒死窗不提案 transformOptions(解锁对照含 jijiu)', () => {
+    const game = freshGame(PLAYERS);
+    game.setExtraState(KEY_DISABLED('p4'), true);
+    const options = game.deriveTransformOptions('p4', { types: ['peach'] });
+    expect(options.find((o) => o.skillId === 'jijiu')).toBeUndefined(); // 失效面不下发
+    // 解锁对照:同 filter 下发 jijiu(asName 桃,红;outOfTurn 轴:p0 当前回合=回合外成立)
+    game.setExtraState(KEY_DISABLED('p4'), false);
+    const unlocked = game.deriveTransformOptions('p4', { types: ['peach'] });
+    const jijiu = unlocked.find((o) => o.skillId === 'jijiu');
+    expect(jijiu).toBeDefined();
+    expect(jijiu!.asName).toBe('桃');
+  });
+
+  it('下b 授权面·急救直调:失效态 authorizeTransform 拒(手/装备素材 zone 无关;解锁对照虚拟桃形态)', () => {
+    const game = freshGame(PLAYERS);
+    const p4 = game.getPlayer('p4')!;
+    const redArmor = makeCard('nb1', '八卦阵', 'equip', 'heart');
+    p4.equipment.armor = redArmor;
+    const redHand = makeCard('nb2', '闪', 'basic', 'diamond');
+    p4.hand = [redHand];
+    game.setExtraState(KEY_DISABLED('p4'), true);
+    // 失效态:装备素材拒(G1 根因面)+手牌素材拒(技能级 gate,zone 无关——手牌另有
+    // 封手钩点,但失效轴本身独立成立,双键分离可证)
+    expect(game.authorizeTransform(p4, redArmor, '桃', 'equip')).toBeUndefined();
+    expect(game.authorizeTransform(p4, redHand, '桃', 'hand')).toBeUndefined();
+    // 解锁对照:装备轴授权成立(虚拟桃形态:suit/number 继承素材,name/type 按模板)
+    game.setExtraState(KEY_DISABLED('p4'), false);
+    const virtual = game.authorizeTransform(p4, redArmor, '桃', 'equip');
+    expect(virtual).toBeDefined();
+    expect(virtual!.name).toBe('桃');
+    expect(virtual!.suit).toBe('heart');
+  });
+
+  it('下c 真流·濒死全态强答拒:失效+封手华佗装备桃救不了(G1 探针期望反转;素材未烧)', async () => {
+    const game = freshGame(PLAYERS);
+    await lockTarget(game, 'p4'); // 全态=失效+封手(G1 探针原布景)
+    const p2 = game.getPlayer('p2')!;
+    const p4 = game.getPlayer('p4')!;
+    const redArmor = makeCard('nb3', '八卦阵', 'equip', 'heart');
+    p4.equipment.armor = redArmor;
+    p4.hand = [];
+    p2.hp = 1;
+    game.setResponseProvider(makeStub({ peachFor: { p4: { card: redArmor, asName: '桃' } }, records: [] }));
+    await game.damage({ source: 'p0', target: 'p2', amount: 1, element: 'normal' }); // hp1→0
+    expect(p2.isDead).toBe(true); // 授权面拒→无救援→死亡流(修前此钉存活=G1 缺口)
+    expect(p4.equipment.armor).toBeDefined(); // 素材未烧(零部分执行)
+  });
+
+  it('下d 解围双面(G2 实锤):失效态无懈窗不提案+装备素材授权拒(解锁对照双成立)', () => {
+    const game = freshGame(PLAYERS_JW);
+    const p2 = game.getPlayer('p2')!;
+    const equipCard = makeCard('nb4', '八卦阵', 'equip', 'heart');
+    p2.equipment.armor = equipCard;
+    game.setExtraState(KEY_DISABLED('p2'), true);
+    // 下发面:无懈窗不提案解围(CardEffectResolver 无懈窗读同源,资格面随单点收口)
+    expect(
+      game.deriveTransformOptions('p2', { types: ['nullify'] }).find((o) => o.skillId === 'jiewei'),
+    ).toBeUndefined();
+    // 授权面:装备素材当无懈拒
+    expect(game.authorizeTransform(p2, equipCard, '无懈可击', 'equip')).toBeUndefined();
+    // 解锁对照:双面成立
+    game.setExtraState(KEY_DISABLED('p2'), false);
+    expect(
+      game.deriveTransformOptions('p2', { types: ['nullify'] }).find((o) => o.skillId === 'jiewei'),
+    ).toBeDefined();
+    expect(game.authorizeTransform(p2, equipCard, '无懈可击', 'equip')).toBeDefined();
+  });
+
+  it('下e locked 豁免:失效态 locked playAs 仍授权(负钉——防 gate 过度收窄;合成 hero 注册表)', () => {
+    // 池内 5 locked 技(咆哮/空城/英姿/无双/克己)均无 playAs——合成 locked playAs 靶
+    // 走 HeroRegistry 注入(Game 构造器 registry fallback :215/:1368/:1454 全链同源)
+    const registry = new HeroRegistry();
+    registry.register({
+      id: 'synthlocked',
+      name: '锁靶',
+      faction: 'wei',
+      maxHp: 4,
+      gender: 'male',
+      skills: [
+        {
+          id: 'lockplay',
+          name: '锁转化',
+          description: 'locked playAs 豁免靶(nit4b 下e)',
+          type: 'locked',
+          cost: [{ type: 'playCard' }],
+          effect: [{ type: 'playAs', cardName: '桃', asNames: ['桃'] }],
+        },
+      ],
+    });
+    const PLAYERS_LK: PlayerConfig[] = [
+      { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
+      { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p2', name: '锁靶', heroId: 'synthlocked', faction: 'wei' },
+      { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+      { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players: PLAYERS_LK, mode: 'identity-5' }, registry);
+    game.start();
+    for (const p of game.getAlivePlayers()) p.hand = [];
+    const p2 = game.getPlayer('p2')!;
+    const red = makeCard('nb5', '闪', 'basic', 'diamond');
+    p2.hand = [red];
+    game.setExtraState(KEY_DISABLED('p2'), true);
+    // 官方「所有非锁定技失效」——locked 技失效期豁免(canTrigger 同形),授权/下发双面仍成立
+    expect(game.authorizeTransform(p2, red, '桃', 'hand')).toBeDefined();
+    expect(game.deriveTransformOptions('p2', { types: ['peach'] }).length).toBeGreaterThan(0);
+  });
+
+  it('下f 双雄动态授权面:失效态决斗动态授权拒(解锁对照异色授权成立)', () => {
+    const game = freshGame(PLAYERS_SX);
+    const p2 = game.getPlayer('p2')!;
+    const redHand = makeCard('nb6', '闪', 'basic', 'diamond'); // 红素材
+    p2.hand = [redHand];
+    game.setExtraState('shuangxiongJudgeColor_p2', 'black'); // 登记异色(red≠black=可授权)
+    game.setExtraState(KEY_DISABLED('p2'), true);
+    // 失效态:动态授权拒(effect 空=静态循环零命中,动态分支独立补口面)
+    expect(game.authorizeTransform(p2, redHand, '决斗', 'hand')).toBeUndefined();
+    // 解锁对照:异色授权成立(虚拟决斗形态)
+    game.setExtraState(KEY_DISABLED('p2'), false);
+    const virtual = game.authorizeTransform(p2, redHand, '决斗', 'hand');
+    expect(virtual).toBeDefined();
+    expect(virtual!.name).toBe('决斗');
   });
 });

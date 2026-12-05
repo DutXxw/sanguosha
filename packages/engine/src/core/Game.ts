@@ -15,6 +15,7 @@ import { registerCaopiHandlers } from '../skills/caopi.js';
 import {
   registerYijueHandler,
   isYijueHandLocked,
+  isYijueSkillDisabled,
   yijueSkillDisabledKey,
   yijueHandLockedKey,
   YIJUE_BONUS_PAIRS_KEY,
@@ -1368,6 +1369,12 @@ export class Game {
     const hero = getHeroById(player.heroId) ?? this.heroRegistry?.getHero(player.heroId);
     if (!hero) return undefined;
     for (const skill of hero.skills) {
+      // F052 nit4b:失效轴 × playAs 授权单点——非锁定技失效期整技不可用(官方「所有
+      // 非锁定技失效」),与 canTrigger 失效 gate 同形(locked 豁免)。急救/解围等显式
+      // 驱动窗不经 canTrigger,授权单点即其唯一失效收口(下发面 deriveTransformOptions
+      // 同源补口,授权不成立的面不下发);批2「显式驱动窗唯涅槃可达」前提废止
+      // (reviewer G1 探针实锤,spec 记档)。
+      if (skill.type !== 'locked' && isYijueSkillDisabled(this, player.id)) continue;
       for (const effect of skill.effect ?? []) {
         const record = effect as Record<string, unknown>;
         if (record.type !== 'playAs') continue;
@@ -1419,7 +1426,11 @@ export class Game {
     // 雷击再抽象惯例);asName+键名共同绑定双雄语义(当前池唯一 optionalConfirm 技)。
     // 素材域=手牌(useCard 通道 card 恒从 hand 取,materialZone 缺省 hand 即对)。
     const confirmSkill = hero.skills.find((s) => s.interaction?.type === 'optionalConfirm');
-    if (confirmSkill && asName === '决斗') {
+    // F052 nit4b:双雄动态授权同单点同根——失效态非锁定技动态面同拒(locked 豁免同形)。
+    // 双雄 effect 空=静态循环 gate 零命中,动态登记授权分支必须独立补口,授权单点零旁路。
+    const confirmBlocked =
+      confirmSkill !== undefined && confirmSkill.type !== 'locked' && isYijueSkillDisabled(this, player.id);
+    if (confirmSkill && asName === '决斗' && !confirmBlocked) {
       const judgeColor = this.getExtraState(`shuangxiongJudgeColor_${player.id}`);
       if (typeof judgeColor === 'string') {
         const materialColor =
@@ -1457,6 +1468,8 @@ export class Game {
     const options: TransformOption[] = [];
     const seen = new Set<string>();
     for (const skill of hero.skills) {
+      // F052 nit4b:失效轴下发面同源补口(授权不成立的面不下发,authorizeTransform 同判)
+      if (skill.type !== 'locked' && isYijueSkillDisabled(this, player.id)) continue;
       for (const effect of skill.effect ?? []) {
         const record = effect as Record<string, unknown>;
         if (record.type !== 'playAs') continue;
@@ -2214,7 +2227,7 @@ export class Game {
 
     // F026 批2(OQ① 合并窗定案):仅濒死者本人窗扩"发动涅槃"选项——自救桃/酒/涅槃
     // 并存同窗(官方=濒死者本人表态位),他人窗零变化。资格单源 nirvanaAvailable
-    // (持有+限定技未消耗),下发与执行双路同源,已耗不询(AC-4②)。
+    // (持有+限定技未消耗+未被义绝失效[nit4b]),下发与执行双路同源,已耗不询(AC-4②)。
     const nirvanaOption =
       responderId === dyingId && nirvanaAvailable(this, dying)
         ? [{ skillId: NIRVANA_SKILL_ID, skillName: '涅槃' }]

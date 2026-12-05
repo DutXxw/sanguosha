@@ -157,7 +157,9 @@ export class SkillResolver {
     // GameRoom useSkill 前置)/AI(OfflineAIPlayer 同构)三路同源消费(F042/F044
     // 权威先例)。实勘(a) fail-open:game/holderId 缺参时 gate 跳过(legacy 直调
     // `canTrigger(skillId, event)` 红线,缺参不误杀全技链);显式驱动窗(涯角/双雄/
-    // 观星/涅槃)不经 canTrigger=v1 已知边界(F042 同款,spec 记档)。
+    // 观星/涅槃)不经 canTrigger——其 playAs 授权/下发面在 Game.authorizeTransform/
+    // deriveTransformOptions 单点同源受门(nit4b),无 playAs 面的显式窗(涯角/观星)
+    // 保持 v1 边界(F042 同款,spec 记档)。
     if (game && holderId !== undefined && def.type !== 'locked') {
       if (game.getExtraState(yijueSkillDisabledKey(holderId))) return false;
     }
