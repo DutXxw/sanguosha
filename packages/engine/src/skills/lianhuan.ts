@@ -28,15 +28,21 @@ import type { GameEvent } from '../events/EventBus.js';
 import type { SkillDefinition } from '@sanguosha/shared';
 import type { SkillHandler, SkillResolver } from './SkillResolver.js';
 import { heroHasSkill, isOncePerGameUsed } from './SkillResolver.js';
+// F052 nit4:义绝失效态读取(值依赖;yijue 仅值依赖 SkillResolver,本导入不新增环)
+import { isYijueSkillDisabled } from './yijue.js';
 
 export const LIANHUAN_SKILL_ID = 'lianhuan';
 export const NIRVANA_SKILL_ID = 'nirvana';
 
-/** 涅槃发动资格单源:持有 + 限定技未消耗(濒死窗选项下发与执行双路同源) */
+/** 涅槃发动资格单源:持有 + 限定技未消耗 + 未被义绝失效(F052 nit4 补口——
+ * 涅槃是显式驱动窗不经 canTrigger 失效 gate,门收口在本单源,濒死窗选项下发
+ * Game.askForPeach 与执行复检双路同源封闭;义绝黑牌「所有非锁定技失效」语义
+ * 覆盖限定技涅槃(nirvana 非 locked),本回合内不可发动) */
 export function nirvanaAvailable(game: Game, player: Player): boolean {
   return (
     heroHasSkill(game, player, NIRVANA_SKILL_ID) &&
-    !isOncePerGameUsed(game, player.id, NIRVANA_SKILL_ID)
+    !isOncePerGameUsed(game, player.id, NIRVANA_SKILL_ID) &&
+    !isYijueSkillDisabled(game, player.id)
   );
 }
 

@@ -20,6 +20,7 @@ import { AIDecisionEngine } from '../src/ai/AIDecisionEngine.js';
 import type { Card, GamePrompt, PlayerConfig } from '../src/core/types.js';
 import type { CardResponse, ResponseProvider } from '../src/effects/ResponseManager.js';
 import type { Player } from '../src/core/types.js';
+import { isOncePerGameUsed } from '../src/skills/SkillResolver.js';
 
 // 义绝三态契约键(字符串字面量钉死,实现侧 yijue.ts key builder 同源)
 const KEY_DISABLED = (id: string) => `yijueSkillDisabled_${id}`;
@@ -45,6 +46,15 @@ function makeCard(
 const PLAYERS: PlayerConfig[] = [
   { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
   { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+  { id: 'p2', name: '吕布', heroId: 'lvbu', faction: 'qun' },
+  { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+  { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+];
+
+// nit4 布景:p1 换庞统(涅槃持有者=失效×濒死交互靶),distance 序与 PLAYERS 同构
+const PLAYERS_NIT4: PlayerConfig[] = [
+  { id: 'p0', name: '界关羽', heroId: 'jieguanyu', faction: 'shu' },
+  { id: 'p1', name: '庞统', heroId: 'pangtong', faction: 'wei' },
   { id: 'p2', name: '吕布', heroId: 'lvbu', faction: 'qun' },
   { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
   { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
@@ -586,5 +596,75 @@ describe('F052 批2 实勘b:declarative playAs 通道封手 gate(jijiu 直调 re
     expect(p4.equipment.armor).toBeUndefined(); // 装备素材被消费(discardCards 卸槽)
     expect(p4.hand.length).toBe(1); // 手牌素材不受扰(未误烧)
     expect(p2.hp).toBe(0); // 濒死者被救(桃回1)
+  });
+});
+
+// F052 nit4 收尾批(批2 回审遗留升级「已知可达缺口」):涅槃是显式驱动窗
+// (askForPeach 濒死窗)不经 canTrigger 失效 gate——义绝黑牌锁定→同回合♥️杀+1
+// 打到濒死→目标仍可涅槃。补口=nirvanaAvailable 资格单源加失效判定(下发
+// Game.ts:2218/执行复检 Game.ts:2282 双路同源)。
+describe('F052 nit4:失效轴×涅槃(显式驱动窗补口 nirvanaAvailable)', () => {
+  it('nit4-a 真流红钉:黑牌锁定庞统→♥️杀+1 打到濒死→窗不提案涅槃+强答 nirvana 仍死亡+限定技未耗', async () => {
+    const game = freshGame(PLAYERS_NIT4);
+    await lockTarget(game, 'p1'); // 黑牌三态:失效+封手+加成 pair
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = 1;
+    p0.hand = [makeCard('n1', '杀', 'basic', 'heart')];
+    const dyingPrompts: GamePrompt[] = [];
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) => {
+        if (prompt.type === 'respondCard' && prompt.cardFilter?.types?.includes('peach')) {
+          dyingPrompts.push(prompt);
+          // 强答 nirvana:钉执行复检路(不止窗面不提案,伪造/legacy 应答同封闭)
+          return { playerId: player.id, type: 'none', skillId: 'nirvana' } as CardResponse;
+        }
+        return { playerId: player.id, type: 'none' };
+      },
+    });
+    await game.useCard('p0', 'n1', ['p1']); // ♥️杀 vs 失效靶=2伤(伤a 同构),hp1→-1 濒死
+    expect(p1.isDead).toBe(true); // 补口后:涅槃资格失效→无自救→死亡流续行
+    expect(isOncePerGameUsed(game, 'p1', 'nirvana')).toBe(false); // 限定技标记未消耗(强答被拒)
+    expect(dyingPrompts.length).toBeGreaterThan(0); // 濒死窗确实下发
+    expect(dyingPrompts.every((p) => !p.skillOptions?.some((s) => s.skillId === 'nirvana'))).toBe(true); // 窗未提案涅槃
+  });
+
+  it('nit4-b 对照:未锁定→濒死窗提案涅槃+发动生效(判别面:红来自失效门非夹具)', async () => {
+    const game = freshGame(PLAYERS_NIT4);
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    p1.hp = 1;
+    p0.hand = [makeCard('n2', '杀', 'basic', 'spade')]; // ♠杀无加成,damage 直打 1 伤
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) =>
+        prompt.type === 'respondCard' && prompt.skillOptions?.some((s) => s.skillId === 'nirvana')
+          ? ({ playerId: player.id, type: 'none', skillId: 'nirvana' } as CardResponse)
+          : { playerId: player.id, type: 'none' },
+    });
+    await game.damage({ source: 'p0', target: 'p1', amount: 1, element: 'normal' });
+    expect(p1.isDead).toBe(false);
+    expect(p1.hp).toBe(3); // 涅槃:体力回复至3点
+    expect(p1.hand.length).toBe(3); // 摸三张
+    expect(isOncePerGameUsed(game, 'p1', 'nirvana')).toBe(true); // 限定技已耗
+  });
+
+  it('nit4-c 解锁恢复:失效态解除后涅槃资格复原(门只读失效态;nextTurn 恢复=黑j 键清理×本钉复合)', async () => {
+    const game = freshGame(PLAYERS_NIT4);
+    await lockTarget(game, 'p1');
+    const p0 = game.getPlayer('p0')!;
+    const p1 = game.getPlayer('p1')!;
+    game.setExtraState(KEY_DISABLED('p1'), false); // 解锁(黑a 解除复原同款控制)
+    p1.hp = 1;
+    p0.hand = [makeCard('n3', '杀', 'basic', 'spade')];
+    game.setResponseProvider({
+      askForResponse: async (prompt, player) =>
+        prompt.type === 'respondCard' && prompt.skillOptions?.some((s) => s.skillId === 'nirvana')
+          ? ({ playerId: player.id, type: 'none', skillId: 'nirvana' } as CardResponse)
+          : { playerId: player.id, type: 'none' },
+    });
+    await game.damage({ source: 'p0', target: 'p1', amount: 1, element: 'normal' });
+    expect(p1.isDead).toBe(false);
+    expect(p1.hp).toBe(3);
+    expect(isOncePerGameUsed(game, 'p1', 'nirvana')).toBe(true);
   });
 });
