@@ -1,0 +1,81 @@
+---
+feature_ids: [F053]
+related_features: [F032, F051, F052, F049]
+topics: [界限武将, 转化族, 乐不思蜀, 判定区, 国色, 流离]
+doc_kind: spec
+created: 2026-12-05
+---
+
+# F053: 界大乔入库——国色界版双分支+流离同构(界限武将批3)
+
+> **Status**: spec v1 待审 ｜ Owner: @宪宪_研发 ｜ 链: F052 收官续接 session(#143)自决立项(co-creator 000030「继续」→reviewer 000033 分诊=下一 cycle 立项+F052 遗留 nit4;nit4 已于 `f36c7a6`/`ed585d4` 兑现推穿,本程兑现 000037 立项承诺「下一唤醒即开侦察」) ｜ 侦察证据: BWIKI 一手亲读(2026-12-05,api.php prop=text 渲染 text 通道,F052 同款;**界大乔页+大乔页双页交叉一致**[界国色文本逐字同,无义绝式站内分歧])+界甘宁对照侦察(备选落选理由见 Why)+引擎锚点 8 处亲读实锤(见机制面盘点)
+
+## Why
+
+- **界限第三将=转化族管线延续**：F032 六批打磨的转化全链(authorizeTransform 五轴/zones 素材/affordance/可出性投影)经 F051 龙胆/F052 武圣两级验证,第三将继承边际成本递减;乐不思蜀机制 freshly hardened(F049-乐相位守卫修单 `b540e20`+`f5b18a7` 2026-11-30 operator 实测闭环),界国色的官方形态恰好围绕乐不思蜀判定区展开——机制新鲜度与武将热度同峰。
+- **候选对比定案(双采一手)**：界大乔(国色界版双分支+流离同文零成本) vs 界甘宁(奇袭同构+奋威限定技)。**选界大乔**:①国色转化分支直用 F032 管线,流离=标准大乔既有显式驱动技(`tryLiuliRedirect`)逐字同文零改动继承;②界甘宁奋威「当锦囊指定≥2目标后令此牌对任意名目标无效」是锦囊结算子集无效化**新轴**(无懈族 F049/F050 的延伸面,比子集选择更深),单将体量大于本批——**留下一将候选不丢**。武将池 29→30 将。
+- **operator 可感**：控制/辅助双位(净化队友判定区乐 / 乐敌方),国色界版是官方「界限突破改变技能形态」的代表性案例(标准国色无限次纯转化→界版限一次+条件双弃+摸牌),玩法面差异可感强于前两将(龙胆/武圣同构差异小)。
+
+## 官方口径(F218 provenance: BWIKI api.php prop=text 渲染一手 2026-12-05)
+
+- **面板**: 3 血、吴、女性(BWIKI 界大乔页;武将包 标准-国色天香,定位 控制);与标准大乔并存入库(独立 id `jiedaqiao`,F036/F039/F051/F052 名册先例=新增不移除)。
+- **国色(界)**: 出牌阶段限一次，你可以选择一张♦️牌并选择一名其他角色，若其判定区有【乐不思蜀】，则你弃置此♦️牌并弃置其判定区里的【乐不思蜀】，否则你将此♦️牌当【乐不思蜀】对其使用。若如此做，你摸一张牌。
+- **流离**(标准/界逐字同文): 当你成为其他角色使用【杀】的目标时，你可以弃置一张牌，将此【杀】转移给你攻击范围内的另一名其他角色。
+- **标准国色对照**(引擎 `guose` 现行 def 与 BWIKI 标准版逐字吻合): 出牌阶段，你可以将一张♦️牌当【乐不思蜀】使用(无限一次)。
+- **provenance 注**: 双页交叉一致已实证;「若如此做，你摸一张牌」句构归属有歧义(OQ1),依 F052 先例请 reviewer 独立复采修改记录页定案。
+
+## 机制面盘点(侦察实证 2026-12-05,锚点全亲读)
+
+1. **注册覆盖轴(本 spec 第一设计定案)**：`Game.ts:118` 构造循环=STANDARD_HEROES 先注册+heroRegistry 后注册,`SkillResolver.register` 内 `skills.set(definition.id,…)` **同键覆盖**。武圣/龙胆同 id 复用成立是因为界 def 是标准 def 的**行为超集**(modify 按持有者消费,转化/消耗面逐字同)。**界国色带 limitOncePerTurn+双弃分支,若复用 id `guose` 会覆盖标准大乔 def=无限次被改限一次(行为腐蚀)**——故界国色必须新 id,定案 **`jieguose`**(命名对齐 `jieguanyu`/`jiezhaoyun` 前缀式)。`liuli` 同文同 def → jiedaqiao 声明同 id `liuli`,覆盖=逐字同 def 无害(wusheng 同款判据)。
+2. **判定区存储**: `player.judgeCards: Card[]`(`types.ts:53`);`useCard` 中央收口延时锦囊→目标判定区(`CardEffectResolver.ts:261-267`)。
+3. **同名牌守卫(「若」分支的规则地基)**: 乐不思蜀 canUseCard 守卫单点 `:578-580` = `targets===1 && !targets[0].judgeCards.some(name==='乐不思蜀')`(F001 官方「判定区不能有同名牌」)。界国色官方「若其判定区有乐→弃两张」分支**正是守卫拒绝面的官方专用替代形态**——handler 分支判定与守卫同源(按 `judgeCards.some` 判),「否则」分支走 useCard 天然过守卫(转换后目标判定区无乐)。
+4. **转化通道权威性(义绝 nit3 教训在场)**: 自定义 handler 的转化分支**必须走 `Game.useCard([card], asName:'乐不思蜀', targets:[target])` 权威通道**——继承 F032 authorizeTransform、义绝封手钩点①(`Game.useCard` 手牌查找后,zone 感知)、play 相位守卫(b540e20 operator 实测修单)、F001 守卫。handler 不绕行不自拼判定区落牌。
+5. **弃置原语**: `discardCards` 三区单点(F052 批2 亲核:hand/equipment 卸槽+judge 面,equipLost emit 在案)——双弃分支(自 cost♦️+目标判定区乐)复用;判定区遍历/搬迁先例=解围(`Game.ts:870-969` 场上可移动牌清单含判定区平铺)。
+6. **限一次轴**: `def.limitOncePerTurn: true` 通用轴(F021 声明式收口:resolve 入口统一门+成功路径自动占用,义绝同款)——handler 不自查不重复 mark。
+7. **流离零改动继承**: 标准大乔 `liuli`=F039 批5b-2 显式驱动形态(`CardEffectResolver.tryLiuliRedirect` 杀单目标结算头部,按 heroHasSkill 判)——jiedaqiao 技能表声明 `liuli` 后**引擎链零改动**全量继承(F051 涯角注释「F039 流离同款形态」互证)。
+8. **AI 锚点**: `AIDecisionEngine.ts:95-99` 义绝 AI v1 简单保守先例(敌向+最低值 cost+不指队友);乐不思蜀评分/使用分支已在(`:494` 权重/`:669` case/`:749`)——界国色 AI v1 同款保守形态(见 What/AI 轴)。
+
+## What(设计)
+
+- **武将 def** `jiedaqiao`(3血/吴/女): skills = [`jieguose`(自定义 handler), `liuli`(同 id 同 def)]。
+- **jieguose def**: `type:'active'` + `trigger:'phaseStart:play'` + `limitOncePerTurn:true` + `cost:[{type:'playCard', filter:{suit:'diamond'}}]`(v1 手牌♦️,OQ3)+目标=一名其他角色。「条件双分支+摸牌交错」非声明式 effect 可表达——走自定义 handler(`registerJieguoseHandler`,fanjian/lijian/dimeng/yijue 同款骨架构造器注册)。
+- **handler 流程(先验后变,零部分执行)**: 权威校验(持有权[路由门纵深]+出牌阶段+cost∈手牌♦️+目标=其他存活角色)→分支判定(目标 `judgeCards.some(name==='乐不思蜀')`):
+  - **双弃分支**: `discardCards(cost)`+`discardCards(判定区乐)`(同结算零响应窗,官方无窗口语义)——**不摸牌**(OQ1 我方读法);
+  - **转化分支**: `game.useCard([cost], asName:'乐不思蜀', [target])` 权威通道→成功后 `drawCards(1)`。useCard 拒绝/失败=整技拒(不耗 cost 不摸牌不占限一次——限一次占用由 resolve 成功路径收口,零部分执行自动成立)。
+- **分流无选择权**(OQ4): 官方「若…则…否则…」=按盘面强制分流,玩家无分支选择权;handler 确定性分流。
+- **判定区乐无归属语义**: 「其判定区有乐不思蜀」按存在判(自己的/他人放的均可被双弃)——判定区是悬置结算区无 owner 轴(Game.ts:1716 奖惩口径注释同源),v1 不加归属过滤。
+- **AI 轴 v1**(义绝 :95-99 同款保守): 手牌有♦️才候选;转化分支敌向(目标=敌方且其判定区无乐,权重复用乐不思蜀 :494 评分面);双弃分支仅盟友判定区有乐(净化,救场优先);onceSet 自动防重复。 client 面: def 流转即入库(F051/F052 先例 client 零新组件),F032 转化 affordance/高亮/可出性投影全链继承,流离 UI 标准大乔同款。
+
+## Acceptance Criteria(草案)
+
+- [ ] AC-1: jiedaqiao 入库(29→30 将)+def DSL 合法(skill-census 快照 `active|phaseStart:play` 17→18,`jieguose` 新技一条合法扩容,F051/F052 同款)。
+- [ ] AC-2: 转化分支真流——手牌♦️→当乐不思蜀对敌使用:判定区落牌+守卫过(F001)+play 相位守卫(出牌阶段外拒)。
+- [ ] AC-3: 双弃分支真流——目标判定区有乐:cost♦️+判定区乐双弃、零转化零摸牌;对照钉=判定区无乐走转化分支(判别面)。
+- [ ] AC-4: 限一次轴——同出牌阶段第二次拒(onceSet 占用)+nextTurn 恢复;零部分执行钉(useCard 拒路径不占限一次不耗牌)。
+- [ ] AC-5: 摸牌归属钉(随 OQ1 裁定落面:转化分支摸 1;若 reviewer 裁定双弃也摸则补该分支断言)。
+- [ ] AC-6: 流离同构——jiedaqiao 成为杀目标时转移真流+弃牌 cost;与标准大乔行为逐位一致(零改动继承实证)。
+- [ ] AC-7: AI 轴——敌向转化+盟友净化+onceSet 防重复(AIc 形态三钉,义绝 AC-6 同款)。
+- [ ] AC-8: 义绝封手交互——被封手(义绝黑牌)界大乔的 jieguose 转化分支被钩点①拒(useCard 权威通道实证,nit3 定案回归面);义绝失效轴对 jieguose 生效(canTrigger gate)。
+- [ ] AC-9: 边界钉——目标死亡拒/目标无手牌非条件(国色不看手牌)/自指拒(一名**其他**角色)/双界大乔并存互不串扰(jieguose per-holder 键,limitOnce 键绑 actor=player)。
+
+## Dependencies
+
+- 零新卡牌(乐不思蜀×3 在库 standardDeck);零新引擎轴(judgeCards/limitOncePerTurn/discardCards/useCard+asName/tryLiuliRedirect 全部既有);F049-乐相位守卫已在库。
+
+## Risk
+
+- **OQ1 摸牌归属**: 句构歧义(我读=转化分支 only)。若 reviewer 复采裁定双弃分支也摸 → AC-5 补一断言+handler 加一行,小改动不阻批。
+- **useCard 失败语义**(return false vs throw): 实现批实勘定案(零部分执行断言随实勘落),义绝 handler 同面先例在库。
+- **census 快照扩容**: jieguose 新技合法扩容(F051/F052 同款处理,回审已两度过)。
+- **server 在线轴**: 结构化透传先例(F051/F052 server 零源码改动)——预期零改动,若 useSkill 透传需补字段则 engine 单点+server 编组一行量级。
+
+## Open Questions
+
+- **OQ1**: 「若如此做，你摸一张牌」归属——我读:句构绑定「否则」转化使用分支,双弃分支不摸。请 reviewer 独立复采 BWIKI 修改记录页(F052 义绝先例=修改记录页正式版为准)裁定。
+- **OQ2**: ♦️素材区域——v1 手牌 only(`playCard` 与标准 guose 同判;官方通行「将…牌当…」语境=手牌;装备区♦️不入 v1,若裁定含装备区则 cost zones 面改 `hand∪equipment`,jijiu playAs 池先例在库)。请 reviewer 确认。
+- **OQ3**: 目标判定区乐被解围搬迁/闪电轮转等并发轴——v1 分支判定与弃置同结算原子(先验后变),不存在中间态窗口;与 F044 相位轴权威定案无冲突。请 reviewer 确认。
+- **OQ4**: 界甘宁(奇袭+奋威)是否立项为下一将——本 spec 落选理由已记档(奋威=锦囊子集无效化新轴),倾向下一 cycle 独立勘(依赖无懈族 F049/F050 延伸面侦察),非本批 scope。
+
+## 批切分
+
+- **单批(界大乔全链)**: 武将 def+handler+流离同构+测试全链(红先绿后,AC-1…AC-9)+AI 轴+在线轴+落账。F051 单批先例(界赵云全链一批);体量与义绝四轴不同级(F052 拆批主因=义绝依赖深,reviewer 000347 裁定认可),国色双分支+流离零改动=单批可达,拆批反而碎。
