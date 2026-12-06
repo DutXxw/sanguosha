@@ -342,6 +342,28 @@ export function isChooseTargetCountSatisfied(
 }
 
 /**
+ * F054 修单-4(回审 000166,AC-10):chooseTarget 窗确认门完整校验(计数+成员单源)。
+ * 旧码确认门只看计数(isChooseTargetCountSatisfied),候选集外成员(残留选区/越界
+ * 点选)放行提交——引擎 AC-8 fail-closed 静默判放弃,client 日志却写「🎯 已确认」
+ * =玩家误以为限定技已发动(reviewer PR-C2 实证)。成员轴:candidateTargetIds 在场
+ * (奋威窗)时选集须 ⊆ 候选集;缺省(存量窗)不收窄零迁移。点选面镜像门在 App
+ * handlePlayerSelect(同批),高亮收窄在 chooseTargetPromptEligibleIds——三面同源
+ * 引擎派生集,本谓词兜残留选区轴(纵深防御)。
+ */
+export function isChooseTargetSelectionValid(
+  selectedIds: string[],
+  prompt: { type: string; minTargets?: number; maxTargets?: number; candidateTargetIds?: string[] },
+): boolean {
+  if (prompt.type !== 'chooseTarget') return false;
+  if (!isChooseTargetCountSatisfied(selectedIds.length, prompt.minTargets, prompt.maxTargets)) {
+    return false;
+  }
+  if (!prompt.candidateTargetIds) return true;
+  const candidates = new Set(prompt.candidateTargetIds);
+  return selectedIds.every((id) => candidates.has(id));
+}
+
+/**
  * F036 批4b 修单 OQ②(复审裁定「入口必须补」):双雄动态轴 affordance(纯函数
  * 单源)——静态 transformAxes 链对双雄恒空(effect:[] 无 playAs,动态轴不入静态
  * 投影=spec v1 裁量),人类玩家原本完全无法发动「当决斗」。修法=引擎 skillTriggered

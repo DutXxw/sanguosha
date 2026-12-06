@@ -238,10 +238,23 @@ export function formatSkillTriggeredLog(
     cardSuit?: string;
     chosenSuit?: string;
     matched?: boolean;
+    trickName?: string;
+    skippedIds?: string[];
   },
 ): string {
   const who = resolvePlayerLabel(players, d.player);
   const skill = d.skillName ? `【${d.skillName}】` : `[${d.skillId ?? '技能'}]`;
+  // F054 修单-1(回审 000166):B3「可见日志」到玩家眼前——奋威渲染牌名+被跳过目标
+  // (skillTriggered 载荷 trickName/skippedIds,引擎 Game.doFenweiWindow emit,server
+  // game:skillTriggered relay 透传,reviewer PR-S3 实证)。逐分支 cardEffect fenwei
+  // 标记=引擎内部结算面(不上 wire,PR-S3 同证),本行是玩家可感「跳过了谁」的唯一
+  // 呈现面。载荷缺省(skippedIds 空)防御回退通用文案不抛。
+  if (d.skillId === 'fenwei') {
+    const skipped = (d.skippedIds ?? []).map((id) => resolvePlayerLabel(players, id));
+    if (skipped.length === 0) return `⚔️ ${who} 发动${skill}`;
+    const trick = d.trickName ? `【${d.trickName}】` : '锦囊';
+    return `🛡️ ${who} 发动${skill}，令${trick}对${skipped.join('、')}无效`;
+  }
   if (d.judgeColor) {
     const colorLabel = d.judgeColor === 'red' ? '红' : '黑';
     return `⚔️ ${who} 发动${skill}(判定${colorLabel})——本回合异色手牌可当【决斗】使用`;

@@ -45,4 +45,15 @@ describe('F014:技能选目标窗 SkillTargetPanel', () => {
     expect(skillTargetProgress(1, 1)).toBe('已选目标 1/1');
     expect(skillTargetProgress(2, 2)).toBe('已选目标 2/2');
   });
+
+  it('F054 修单 nit:区间窗(min<max)进度取 x/max——红:旧码取 need 显示「2/1」错位', () => {
+    expect(skillTargetProgress(0, 1, 4)).toBe('已选目标 0/4 — 点击座位选择目标(至少 1 名)');
+    expect(skillTargetProgress(2, 1, 4)).toBe('已选目标 2/4');
+    expect(skillTargetProgress(4, 1, 4)).toBe('已选目标 4/4');
+  });
+
+  it('钉:2 参形态(存量 min===max 窗)文案零迁移(第三参缺省=need)', () => {
+    expect(skillTargetProgress(0, 1, 1)).toBe('已选目标 0/1 — 点击座位选择目标');
+    expect(skillTargetProgress(1, 1, 1)).toBe('已选目标 1/1');
+  });
 });

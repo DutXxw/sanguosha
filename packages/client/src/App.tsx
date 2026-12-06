@@ -38,7 +38,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption, huangtianGiverEligible, isCostCardAllowed, isCostCardSuitAllowed, isChooseTargetWindowMountable, isChooseTargetCountSatisfied, HUANGTIAN_TOOLBAR_SKILL } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption, huangtianGiverEligible, isCostCardAllowed, isCostCardSuitAllowed, isChooseTargetWindowMountable, isChooseTargetCountSatisfied, isChooseTargetSelectionValid, HUANGTIAN_TOOLBAR_SKILL } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -891,6 +891,15 @@ function App() {
     // playCard 永远带空 targetIds,在线 UI 根本出不了杀)
     const isMyPlayPhase = phase === 'play' && currentPlayerId === myPlayerId && !!selectedCardId;
     if (!isChooseTarget && !isMyPlayPhase) return;
+    // F054 修单-4(AC-10,回审 000166):候选集镜像门(丙·UI镜像 :899-906 同款先例)
+    // ——chooseTarget 窗带 candidateTargetIds(奋威窗,B2 字段)时,候选集外座位点选
+    // 直接拒绝并留日志。高亮收窄(chooseTargetPromptEligibleIds)只是引导面,点击此前
+    // 无条件 toggle:点错+确认=「🎯 已确认」假象,引擎 AC-8 fail-closed 静默判放弃,
+    // 玩家误以为限定技已发动。存量窗不带该字段零迁移(雷击/涯角/流离族)。
+    if (isChooseTarget && currentPrompt.candidateTargetIds && !currentPrompt.candidateTargetIds.includes(targetId)) {
+      addLogEntry('⚠️ 该目标不在本技能可选范围内');
+      return;
+    }
     // 多选仅对方天画戟多目标杀与借刀杀人双目标开放(UI 层宽松提示,合法性权威校验在
     // server canUseCard):方天=装备方天画戟+杀是最后一张手牌;借刀=官方双目标
     // [持械者,被杀者]。其余情况保持至多 1 个目标(再点其他玩家=替换)。
@@ -1060,7 +1069,17 @@ function App() {
   // 存量窗零差;奋威子集窗 min1/maxn 承载「任意名 1..n」,放弃走下方 giveUp 通道)。
   const handleSkillTargetConfirm = useCallback(() => {
     const prompt = promptQueue[0];
-    if (prompt?.type !== 'chooseTarget' || !isChooseTargetCountSatisfied(selectedPlayerIds.length, prompt.minTargets, prompt.maxTargets)) return;
+    if (prompt?.type !== 'chooseTarget') return;
+    // F054 修单-4(AC-10,回审 000166):确认门升级计数+成员单源谓词
+    // (isChooseTargetSelectionValid)——成员越界(残留选区)拒绝提交并留日志,消除
+    // 「🎯 已确认」假象(引擎 AC-8 会判放弃,client 假象=玩家以为发动了限定技);
+    // 计数不足保持静默(按钮禁用态,旧语义零迁移)。
+    if (!isChooseTargetSelectionValid(selectedPlayerIds, prompt)) {
+      if (isChooseTargetCountSatisfied(selectedPlayerIds.length, prompt.minTargets, prompt.maxTargets)) {
+        addLogEntry('⚠️ 已选目标不在本技能可选范围内,已取消提交');
+      }
+      return;
+    }
     const action = { type: 'respond' as const, targetIds: selectedPlayerIds };
     if (appMode === 'online' && socketClient) {
       socketClient.emit(action);

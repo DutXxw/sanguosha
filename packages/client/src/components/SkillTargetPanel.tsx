@@ -21,11 +21,21 @@ interface SkillTargetPanelProps {
   onGiveUp: () => void;
 }
 
-/** 选择进度文案(纯函数,契约测试钉死) */
-export function skillTargetProgress(selectedCount: number, need: number): string {
+/**
+ * 选择进度文案(纯函数,契约测试钉死)。F054 修单 nit(回审 000166):区间窗
+ * (奋威 min1/maxn)上限展示 maxTargets——旧码取 need 显示「已选目标 2/1」错位;
+ * 低于下限补「至少 N 名」引导。第三参缺省=need(存量 min===max 窗文案零迁移)。
+ */
+export function skillTargetProgress(selectedCount: number, need: number, maxTargets?: number): string {
+  const max = maxTargets ?? need;
+  if (max === need) {
+    return selectedCount >= need
+      ? `已选目标 ${selectedCount}/${need}`
+      : `已选目标 ${selectedCount}/${need} — 点击座位选择目标`;
+  }
   return selectedCount >= need
-    ? `已选目标 ${selectedCount}/${need}`
-    : `已选目标 ${selectedCount}/${need} — 点击座位选择目标`;
+    ? `已选目标 ${selectedCount}/${max}`
+    : `已选目标 ${selectedCount}/${max} — 点击座位选择目标(至少 ${need} 名)`;
 }
 
 export const SkillTargetPanel: React.FC<SkillTargetPanelProps> = ({
@@ -42,7 +52,7 @@ export const SkillTargetPanel: React.FC<SkillTargetPanelProps> = ({
     <div className="sg-panel sg-panel--skill-target">
       <div className="sg-panel__title">🎯 技能目标</div>
       <div className="sg-panel__hint">{prompt.message}</div>
-      <div className="sg-panel__note">{skillTargetProgress(selectedCount, need)}</div>
+      <div className="sg-panel__note">{skillTargetProgress(selectedCount, need, prompt.maxTargets)}</div>
       <div className="sg-panel__actions">
         <button
           className="sg-panel-btn"

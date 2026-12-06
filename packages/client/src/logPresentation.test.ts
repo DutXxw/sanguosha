@@ -17,8 +17,58 @@ import {
   formatDrawLog,
   formatDeathLog,
   formatJudgeLog,
+  formatSkillTriggeredLog,
   type LogEntry,
 } from './logPresentation';
+
+// F054 修单-1(回审 000166):B3「可见日志」到玩家眼前——奋威分支渲染牌名+被跳过
+// 目标(skillTriggered 载荷 trickName/skippedIds,引擎 Game.doFenweiWindow emit,
+// server relay 透传,reviewer PR-S3 实证)。红相=旧码只渲染通用「⚔️ 界甘宁 发动
+// 【奋威】」,牌名与跳过目标玩家不可见(reviewer PR-C1 实证)。
+describe('F054 修单-1:formatSkillTriggeredLog 奋威分支(B3 可见日志)', () => {
+  const players = [
+    { id: 'p0', heroId: 'caocao' },
+    { id: 'p2', heroId: 'jieganning' },
+    { id: 'p3', heroId: 'zhaoyun' },
+  ] as any;
+
+  it('红:奋威全载荷渲染(牌名+被跳过目标+发动者)——反间同款全载荷形态', () => {
+    const line = formatSkillTriggeredLog(players, {
+      skillId: 'fenwei',
+      skillName: '奋威',
+      player: 'p2',
+      trickName: '南蛮入侵',
+      skippedIds: ['p3'],
+    });
+    expect(line).toContain('界甘宁');
+    expect(line).toContain('南蛮入侵');
+    expect(line).toContain('赵云');
+  });
+
+  it('多目标跳过逐一列出(选择序,顿号连接)', () => {
+    const line = formatSkillTriggeredLog(players, {
+      skillId: 'fenwei',
+      skillName: '奋威',
+      player: 'p2',
+      trickName: '五谷丰登',
+      skippedIds: ['p0', 'p3'],
+    });
+    expect(line).toContain('五谷丰登');
+    expect(line).toContain('曹操');
+    expect(line).toContain('赵云');
+  });
+
+  it('钉:防御形态——载荷缺省(skippedIds 空/缺省)回退通用发动文案不抛', () => {
+    expect(
+      formatSkillTriggeredLog(players, { skillId: 'fenwei', skillName: '奋威', player: 'p2' }),
+    ).toContain('发动【奋威】');
+    expect(
+      formatSkillTriggeredLog(players, {
+        skillId: 'fenwei', skillName: '奋威', player: 'p2', trickName: '南蛮入侵', skippedIds: [],
+      }),
+    ).toContain('发动【奋威】');
+  });
+});
 
 describe('体验优化⑥:日志分类纯函数 classifyLogTone', () => {
   it('伤害/治疗/阵亡/胜利四类事件 tone 映射', () => {
