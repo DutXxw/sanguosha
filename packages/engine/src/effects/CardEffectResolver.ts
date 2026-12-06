@@ -14,6 +14,47 @@ export interface UseCardContext {
   card: Card;
   targets: Player[];
   responses: CardResponse[];
+  /**
+   * F054 奋威:逐目标子集无效化新轴——resolve 锦囊位 doFenweiWindow 写入(Game
+   * 显式驱动窗返回),受影响 6 分支守卫消费(南蛮/万箭/桃园/五谷/借刀/铁索)。
+   * 缺省 undefined=零奋威发动,存量分支零行为差(加性扩展,F049 nullifyCtx 同款纪律)。
+   */
+  fenweiSkippedIds?: string[];
+}
+
+/**
+ * F054 B1(回审勘正,v1.1 定案):奋威「指定目标集」派生——按牌名派生锦囊指定的
+ * 目标集合,奋威触发门与窗候选集的唯一权威来源。**不可读 ctx.targets**:四张 AOE
+ * (南蛮/万箭/桃园/五谷)的 canUseCard 直接 return true(UseCardContext.targets 恒空,
+ * F049 记档),分支循环遍历 getAlivePlayers()——读 targets 会让 AOE 奋威窗永不触发。
+ * 派生规则(官方「当一张锦囊牌指定至少两个目标后」的「指定」语义,与
+ * computeNullifyAffectedSet 的「真正受影响」语义**不是同一集合**——该处桃园=存活∩受伤,
+ * 南蛮/万箭还排除藤甲;奋威看的是指定面,免疫面在分支结算端各自处理):
+ * - 南蛮入侵/万箭齐发 → 存活−source(分支循环面);
+ * - 桃园结义/五谷丰登 → 存活全员(含 source——自家桃园/五谷亦可自跳,官方无排除);
+ * - 借刀杀人/铁索连环 → ctx.targets(显式点名双目标形态);
+ * - 表外牌(单目标锦囊/延时锦囊/无懈/闪电)→ 空(奋威永不触发,AC-7 负钉地基)。
+ * 触发门槛=派生集 ≥2(残局派生集仅 1 名不开窗,f054 B1② 钉)。
+ */
+export function deriveFenweiDesignatedTargets(
+  cardName: string,
+  sourceId: string,
+  aliveIds: string[],
+  ctxTargetIds: string[],
+): string[] {
+  switch (cardName) {
+    case '南蛮入侵':
+    case '万箭齐发':
+      return aliveIds.filter((id) => id !== sourceId);
+    case '桃园结义':
+    case '五谷丰登':
+      return [...aliveIds];
+    case '借刀杀人':
+    case '铁索连环':
+      return [...ctxTargetIds];
+    default:
+      return [];
+  }
 }
 
 export interface UseCardResult {
@@ -262,6 +303,14 @@ export class CardEffectResolver {
         // F001 #7/O1: 被无懈抵消的锦囊主卡同样入弃牌堆——打出即消耗,无懈只抵效果。
         this.game.discardToPile(card);
         return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
+      }
+      // F054 奋威窗(OQ1 裁定:无懈窗先、奋威窗后——nullified=true 已在上方 return,
+      // 至此=未被抵消,限定技不白耗;前置债=F050 v3 逐目标无懈落地时翻官方序)。
+      // 窗内按牌名派生「指定目标集」(B1:不可读 ctx.targets,AOE 恒空),派生集 <2
+      // 静默跳过(单目标锦囊/表外牌永不触发)。返回的子集写入 ctx 供六分支守卫消费。
+      const fenweiSkippedIds = await this.game.doFenweiWindow(source, card, targets);
+      if (fenweiSkippedIds.length > 0) {
+        ctx.fenweiSkippedIds = fenweiSkippedIds;
       }
     }
 
@@ -1107,7 +1156,20 @@ export class CardEffectResolver {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
 
+    // F054 奋威守卫(B3 形态:循环头、先于 cardTargeted emit;跳过=不横置,可见标记
+    // 藤甲 negated 同款)。skipSet 空时零开销(存量零行为差)。
+    const skipSet = new Set(ctx.fenweiSkippedIds ?? []);
     for (const target of targets) {
+      if (skipSet.has(target.id)) {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: target.id,
+          cardName: card.name,
+          negated: true,
+          fenwei: true,
+        });
+        continue;
+      }
       this.game.getEventBus().emit('cardTargeted', {
         source: source.id,
         target: target.id,
@@ -1130,8 +1192,20 @@ export class CardEffectResolver {
     const { source, card } = ctx;
     const damageDealt: DamageInfo[] = [];
 
+    // F054 奋威守卫(B3:先于 cardTargeted emit;跳过=无需出杀,免伤)
+    const fenweiSkip = new Set(ctx.fenweiSkippedIds ?? []);
     for (const player of this.game.getAlivePlayers()) {
       if (player.id === source.id) continue;
+      if (fenweiSkip.has(player.id)) {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: player.id,
+          cardName: card.name,
+          negated: true,
+          fenwei: true,
+        });
+        continue;
+      }
 
       this.game.getEventBus().emit('cardTargeted', {
         source: source.id,
@@ -1169,8 +1243,20 @@ export class CardEffectResolver {
     const { source, card } = ctx;
     const damageDealt: DamageInfo[] = [];
 
+    // F054 奋威守卫(B3:先于 cardTargeted emit;跳过=无需出闪,免伤)
+    const fenweiSkip = new Set(ctx.fenweiSkippedIds ?? []);
     for (const player of this.game.getAlivePlayers()) {
       if (player.id === source.id) continue;
+      if (fenweiSkip.has(player.id)) {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: player.id,
+          cardName: card.name,
+          negated: true,
+          fenwei: true,
+        });
+        continue;
+      }
 
       this.game.getEventBus().emit('cardTargeted', {
         source: source.id,
@@ -1208,8 +1294,20 @@ export class CardEffectResolver {
   }
 
   private resolvePeachGarden(ctx: UseCardContext): UseCardResult {
-    const { source } = ctx;
+    const { source, card } = ctx;
+    // F054 奋威守卫(本分支无 cardTargeted emit,守卫即 heal 门;跳过=不回复)
+    const fenweiSkip = new Set(ctx.fenweiSkippedIds ?? []);
     for (const player of this.game.getAlivePlayers()) {
+      if (fenweiSkip.has(player.id)) {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: player.id,
+          cardName: card.name,
+          negated: true,
+          fenwei: true,
+        });
+        continue;
+      }
       if (player.hp < player.maxHp) {
         this.game.heal({ source: source.id, target: player.id, amount: 1 });
       }
@@ -1377,11 +1475,25 @@ export class CardEffectResolver {
 
     const sourceIdx = alivePlayers.findIndex((p) => p.id === source.id);
 
+    // F054 奋威守卫(B3 形态:索引循环跳过该索引,先于择牌询问;跳过=不参与择牌;
+    // OQ4 裁定:张数不变(count=alivePlayers.length 不减)、余牌照旧入弃堆)
+    const fenweiSkip = new Set(ctx.fenweiSkippedIds ?? []);
     for (let i = 0; i < count; i++) {
       const playerIdx = (sourceIdx + i) % alivePlayers.length;
       const player = alivePlayers[playerIdx];
 
       if (revealedCards.length === 0) break;
+
+      if (fenweiSkip.has(player.id)) {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: player.id,
+          cardName: card.name,
+          negated: true,
+          fenwei: true,
+        });
+        continue;
+      }
 
       const choice = await this.responseManager.askForBountifulHarvestChoice(
         player,
@@ -1423,6 +1535,32 @@ export class CardEffectResolver {
 
     if (!target.equipment.weapon) {
       return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: false };
+    }
+
+    // F054 奋威守卫(B3 形态:非循环双轴判,先于 cardTargeted emit)。OQ3 裁定档:
+    // 子集含持械者=不出杀、不收武器;含被杀者=暂定整牌不问杀、不收武器(置信低,
+    // 翻转成本=一个分支+一枚钉;随 BWIKI `奋威/甘宁` 复采落收官目验清单)。
+    const fenweiSkip = new Set(ctx.fenweiSkippedIds ?? []);
+    if (fenweiSkip.has(target.id) || fenweiSkip.has(victim.id)) {
+      if (fenweiSkip.has(target.id)) {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: target.id,
+          cardName: card.name,
+          negated: true,
+          fenwei: true,
+        });
+      }
+      if (fenweiSkip.has(victim.id)) {
+        this.game.getEventBus().emit('cardEffect', {
+          source: source.id,
+          target: victim.id,
+          cardName: card.name,
+          negated: true,
+          fenwei: true,
+        });
+      }
+      return { resolved: true, damageDealt: [], cardsDrawn: 0, cancelled: false };
     }
 
     this.game.getEventBus().emit('cardTargeted', {

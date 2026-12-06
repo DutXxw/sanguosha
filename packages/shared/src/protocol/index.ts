@@ -72,6 +72,14 @@ export interface GamePrompt {
    * 权威仍在引擎——死人/越权 id 零副作用)。
    */
   allowSelfTarget?: boolean;
+  /**
+   * F054 B2(回审勘正):chooseTarget 窗候选集加性字段——present 时 client 点选面
+   * 收窄到该集合(chooseTargetPromptEligibleIds 交集,单一真相源在引擎派生),缺省
+   * undefined=不收窄(存量窗零迁移)。奋威子集窗下发「指定目标集」派生面;无它=
+   * 任何活体可点,点错=静默放弃限定技窗(spec v1.1 B2)。合法性权威仍在引擎
+   * (AC-8 越界 fail-closed 兜底),本字段是引导面。
+   */
+  candidateTargetIds?: string[];
   minCards?: number;
   maxCards?: number;
   timeout?: number;

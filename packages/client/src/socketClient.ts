@@ -47,6 +47,13 @@ export interface GamePrompt {
   maxTargets?: number;
   /** F034:chooseTarget 窗可否指向自己(节命含自己;雷击族缺省 false 零变化) */
   allowSelfTarget?: boolean;
+  /**
+   * F054 B2(回审勘正):chooseTarget 窗候选集——present 时 client 点选面收窄到
+   * 该集合(chooseTargetPromptEligibleIds 交集);缺省 undefined=不收窄,存量窗零
+   * 迁移。合法性权威仍在引擎(越界 fail-closed 视为放弃)。双镜像纪律:与 shared
+   * protocol GamePrompt 同形同步。
+   */
+  candidateTargetIds?: string[];
   minCards?: number;
   maxCards?: number;
   timeout?: number;

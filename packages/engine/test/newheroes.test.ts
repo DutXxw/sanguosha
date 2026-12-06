@@ -5,7 +5,7 @@ import type { PlayerConfig } from '../src/core/types.js';
 
 describe('New Heroes - Registration', () => {
   it('all 22 standard heroes are defined (F026 批2 庞统入池)', () => {
-    expect(STANDARD_HEROES.length).toBe(30); // F053 界大乔入池 29→30
+    expect(STANDARD_HEROES.length).toBe(31); // F054 界甘宁入池 30→31
   });
 
   it('guanyu has wusheng skill', () => {

@@ -4,7 +4,7 @@ exports[`F044 技能普查(object 边界配对 ground truth) > type×trigger 分
 {
   "active|(none)": 4,
   "active|phaseStart:draw": 2,
-  "active|phaseStart:play": 18,
+  "active|phaseStart:play": 19,
   "active|roundStart": 1,
   "locked|(none)": 1,
   "locked|cardTargeted": 1,
@@ -17,6 +17,7 @@ exports[`F044 技能普查(object 边界配对 ground truth) > type×trigger 分
   "passive|damageAfter": 6,
   "passive|enterDying": 1,
   "passive|equipLost": 1,
+  "passive|fenweiExplicitGate": 1,
   "passive|judgeAfter": 1,
   "passive|judgeBefore": 2,
   "passive|phaseStart:end": 1,
@@ -258,6 +259,20 @@ exports[`F044 技能普查(object 边界配对 ground truth) > 全量配对表 s
     "skill": "qixi",
     "trigger": "phaseStart:play",
     "type": "active",
+  },
+  {
+    "hero": "jieganning",
+    "interaction": "(none)",
+    "skill": "qixi",
+    "trigger": "phaseStart:play",
+    "type": "active",
+  },
+  {
+    "hero": "jieganning",
+    "interaction": "(none)",
+    "skill": "fenwei",
+    "trigger": "fenweiExplicitGate",
+    "type": "passive",
   },
   {
     "hero": "lvbu",

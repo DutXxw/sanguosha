@@ -38,7 +38,7 @@ import { MatchClient } from './matchClient';
 import { API_BASE } from './apiBase';
 import { parseHeroesResponse } from './heroesFetch';
 import { canTargetSelf } from './targeting';
-import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption, huangtianGiverEligible, isCostCardAllowed, isCostCardSuitAllowed, HUANGTIAN_TOOLBAR_SKILL } from './skillTargeting';
+import { getSkillTargetSpec, applySkillTargetPick, resolveSkillCostCount, isPlayerEligibleForTargetSpec, isPanelSkillVisible, activeTransformOptionOf, playPhaseTransformHints, chooseTargetPromptEligibleIds, hasCostCardAxis, shuangxiongTransformOption, huangtianGiverEligible, isCostCardAllowed, isCostCardSuitAllowed, isChooseTargetWindowMountable, isChooseTargetCountSatisfied, HUANGTIAN_TOOLBAR_SKILL } from './skillTargeting';
 import { transformOptionOf } from './components/Card';
 import { toggleForDiscard, canConfirmDiscard, discardProgressLabel } from './discardSelection';
 import { isLineupMode, toggleLineupPick, formatHeroReplacedLog, buildOfflineStartBody, resolveToolbarHeroId, LINEUP_PICK_SIZE } from './lineupUi';
@@ -1056,9 +1056,11 @@ function App() {
 
   // F014:askTarget 选目标窗提交(雷击)——通道同观星(respond+targetIds / pass,
   // 双模式同 GameAction,合法性引擎权威校验);提交后清目标选择(座位点选态不残留)。
+  // F054 B2:确认门区间化单源(isChooseTargetCountSatisfied,[min,max];min===max
+  // 存量窗零差;奋威子集窗 min1/maxn 承载「任意名 1..n」,放弃走下方 giveUp 通道)。
   const handleSkillTargetConfirm = useCallback(() => {
     const prompt = promptQueue[0];
-    if (prompt?.type !== 'chooseTarget' || selectedPlayerIds.length !== (prompt.minTargets ?? 1)) return;
+    if (prompt?.type !== 'chooseTarget' || !isChooseTargetCountSatisfied(selectedPlayerIds.length, prompt.minTargets, prompt.maxTargets)) return;
     const action = { type: 'respond' as const, targetIds: selectedPlayerIds };
     if (appMode === 'online' && socketClient) {
       socketClient.emit(action);
@@ -1473,8 +1475,11 @@ function App() {
   // F043 批2:count=0 spec(黄天,目标由 server findSkillOwner 自推导)不入目标轴
   // ——eligible 高亮座位零意义误导(0 目标技能无需点座位)
   const skillTargetAxisActive = !!activeSkillSpec && activeSkillSpec.count > 0 && phase === 'play' && currentPlayerId === myPlayerId;
-  const chooseTargetPromptActive =
-    promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0;
+  // F054 B2:挂载门单源(isChooseTargetWindowMountable,chooseTarget+minTargets>0)
+  // ——奋威子集窗(min1/maxn)天然过门;雌雄 min0/max0 窗保持不渲染(F014 回归面钉)
+  const chooseTargetPromptActive = promptQueue[0]
+    ? isChooseTargetWindowMountable(promptQueue[0])
+    : false;
   const selfPlayer = players.find((p) => p.id === myPlayerId);
   const eligiblePlayerIds = skillTargetAxisActive && activeSkillSpec
     ? players
@@ -1594,8 +1599,10 @@ function App() {
               />
             )}
             {/* F014:askTarget 选目标窗(雷击)——minTargets>0 才挂载,雌雄 min0/max0 窗
-                零回归(管家 001811 观察②);座位点选轴复用 GameBoard needsTarget 链 */}
-            {promptQueue[0]?.type === 'chooseTarget' && (promptQueue[0].minTargets ?? 0) > 0 && (
+                零回归(管家 001811 观察②);F054 B2:挂载门单源 isChooseTargetWindowMountable
+                (奋威子集窗 min1/maxn 天然过门,点选面由 candidateTargetIds 收窄);
+                座位点选轴复用 GameBoard needsTarget 链 */}
+            {promptQueue[0] && isChooseTargetWindowMountable(promptQueue[0]) && (
               <SkillTargetPanel
                 prompt={promptQueue[0]}
                 selectedCount={selectedPlayerIds.length}

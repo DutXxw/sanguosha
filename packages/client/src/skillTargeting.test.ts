@@ -15,6 +15,8 @@ import {
   huangtianGiverEligible,
   isCostCardAllowed,
   isCostCardSuitAllowed,
+  isChooseTargetWindowMountable,
+  isChooseTargetCountSatisfied,
   HUANGTIAN_TOOLBAR_SKILL,
   type SkillTargetSpec,
 } from './skillTargeting';
@@ -541,5 +543,59 @@ describe('F053 jieguose:handler 技通用 interaction 通道(无 playAs 投影)'
       activeTransformOptionOf({ name: '杀', suit: 'diamond' }, [{ skills: 'jiedaqiao' } as never], true),
     ).toBeUndefined();
     expect(activeTransformOptionOf({ name: '杀', suit: 'diamond' }, [], true)).toBeUndefined();
+  });
+});
+
+// ═══════════════ F054 B2:奋威子集窗 client 面(回审勘正落面) ═══════════════
+// spec: docs/features/F054-jie-ganning-fenwei.md(v1.1 B2:窗型复用+三处挂载门零改+
+// 确认门区间化+candidateTargetIds 字段+雌雄窗不渲染回归钉)。
+describe('isChooseTargetWindowMountable B2 挂载门单源', () => {
+  it('雌雄 min0/max0 窗不渲染(F014 管家 001811 观察②回归钉)', () => {
+    expect(isChooseTargetWindowMountable({ type: 'chooseTarget', minTargets: 0, maxTargets: 0 })).toBe(false);
+    expect(isChooseTargetWindowMountable({ type: 'chooseTarget' })).toBe(false); // 缺省 min=0 不挂载
+  });
+  it('奋威子集窗 min1/maxn 天然过门;雷击/涯角族 min===max 照常;非 chooseTarget 窗型拒', () => {
+    expect(isChooseTargetWindowMountable({ type: 'chooseTarget', minTargets: 1, maxTargets: 4 })).toBe(true);
+    expect(isChooseTargetWindowMountable({ type: 'chooseTarget', minTargets: 1, maxTargets: 1 })).toBe(true);
+    expect(isChooseTargetWindowMountable({ type: 'respondCard', minTargets: 1 })).toBe(false);
+    expect(isChooseTargetWindowMountable({ type: 'optionalConfirm' })).toBe(false);
+  });
+});
+
+describe('isChooseTargetCountSatisfied B2 确认门区间化', () => {
+  it('区间窗 [1,4]:1..4 可确认,0/5 不可(奋威「任意名 1..n」OQ2)', () => {
+    expect(isChooseTargetCountSatisfied(1, 1, 4)).toBe(true);
+    expect(isChooseTargetCountSatisfied(2, 1, 4)).toBe(true);
+    expect(isChooseTargetCountSatisfied(4, 1, 4)).toBe(true); // 选满=整卡无效合法
+    expect(isChooseTargetCountSatisfied(0, 1, 4)).toBe(false);
+    expect(isChooseTargetCountSatisfied(5, 1, 4)).toBe(false);
+  });
+  it('min===max 存量窗行为零差(精确计数是区间闭退化,雷击/涯角族回归面)', () => {
+    expect(isChooseTargetCountSatisfied(1, 1, 1)).toBe(true);
+    expect(isChooseTargetCountSatisfied(0, 1, 1)).toBe(false);
+    expect(isChooseTargetCountSatisfied(2, 1, 1)).toBe(false);
+    expect(isChooseTargetCountSatisfied(2, 2)).toBe(true); // max 缺省取 min
+    expect(isChooseTargetCountSatisfied(1, 2)).toBe(false);
+    expect(isChooseTargetCountSatisfied(1)).toBe(true); // 全缺省=1(既有 ?? 1 语义)
+  });
+});
+
+describe('chooseTargetPromptEligibleIds B2 candidateTargetIds 交集', () => {
+  const players = [
+    { id: 'me' }, { id: 'p1' }, { id: 'p2' }, { id: 'p3' }, { id: 'dead', isDead: true },
+  ];
+  it('candidateTargetIds present:点选面收窄到候选集(引擎派生面,镜像 AC-8)', () => {
+    const ids = chooseTargetPromptEligibleIds(
+      { allowSelfTarget: true, candidateTargetIds: ['me', 'p2', 'ghost'] }, players, 'me');
+    expect(ids).toEqual(['me', 'p2']); // 死人出局+幽灵 id 不可点(引导层收窄)
+  });
+  it('allowSelfTarget false + 候选含自己:自己仍被排除(两轴独立,雷击族语义不回归)', () => {
+    const ids = chooseTargetPromptEligibleIds(
+      { allowSelfTarget: false, candidateTargetIds: ['me', 'p1', 'p2'] }, players, 'me');
+    expect(ids).toEqual(['p1', 'p2']);
+  });
+  it('candidateTargetIds 缺省:零迁移(既有窗型行为不变,F054 之前零涉及)', () => {
+    expect(chooseTargetPromptEligibleIds({ allowSelfTarget: true }, players, 'me'))
+      .toEqual(['me', 'p1', 'p2', 'p3']);
   });
 });

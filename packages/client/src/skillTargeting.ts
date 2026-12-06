@@ -294,14 +294,51 @@ export function playPhaseTransformHints(
  * 副作用,V2-A);点必中哲学(批1)——引擎拒的绝不亮。
  */
 export function chooseTargetPromptEligibleIds(
-  prompt: { allowSelfTarget?: boolean },
+  prompt: { allowSelfTarget?: boolean; candidateTargetIds?: string[] },
   players: Array<{ id: string; isDead?: boolean }>,
   myPlayerId: string,
 ): string[] {
   const allowSelf = prompt.allowSelfTarget === true;
-  return players
+  const base = players
     .filter((p) => !p.isDead && (allowSelf || p.id !== myPlayerId))
     .map((p) => p.id);
+  // F054 B2(回审勘正):candidateTargetIds present 时点选面收窄到候选集(引擎
+  // 「指定目标集」派生的下发面,单一真相源在引擎派生);缺省 undefined=不收窄
+  // (F054 之前窗型零迁移)。合法性权威仍在引擎(越界 fail-closed 视为放弃)。
+  if (!prompt.candidateTargetIds) return base;
+  const candidates = new Set(prompt.candidateTargetIds);
+  return base.filter((id) => candidates.has(id));
+}
+
+/**
+ * F054 B2(回审勘正):chooseTarget 窗挂载门单源——App 两处挂载点(GameBoard 姊妹
+ * 门语义同族)统一由此判定。语义=窗型是 chooseTarget 且 minTargets>0:奋威子集窗
+ * (min=1/max=n,B2 改形)天然过门;雌雄 min0/max0 窗保持不渲染(F014 管家 001811
+ * 观察②回归面——min0 窗若误挂载,确认门区间化后会零选即确认,静默吞掉「放弃」
+ * 表态面,本谓词+契约钉守护)。
+ */
+export function isChooseTargetWindowMountable(prompt: {
+  type: string;
+  minTargets?: number;
+  maxTargets?: number;
+}): boolean {
+  return prompt.type === 'chooseTarget' && (prompt.minTargets ?? 0) > 0;
+}
+
+/**
+ * F054 B2(回审勘正):chooseTarget 确认门区间化——[minTargets, maxTargets] 区间。
+ * min===max 存量窗(雷击/涯角/流离转移族)行为零差(精确计数是区间闭退化);
+ * 奋威子集窗 min=1/max=n 承载 OQ2「任意名 1..n 合法,选满=整卡无效」。max 缺省
+ * 取 min(存量 prompt 不带 maxTargets 时零漂移)。
+ */
+export function isChooseTargetCountSatisfied(
+  selectedCount: number,
+  minTargets?: number,
+  maxTargets?: number,
+): boolean {
+  const min = minTargets ?? 1;
+  const max = maxTargets ?? min;
+  return selectedCount >= min && selectedCount <= max;
 }
 
 /**

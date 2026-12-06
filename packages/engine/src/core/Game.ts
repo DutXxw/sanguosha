@@ -4,6 +4,7 @@ import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
 import { CardEffectResolver } from '../effects/CardEffectResolver.js';
 import type { UseAsOptions } from '../effects/CardEffectResolver.js';
+import { deriveFenweiDesignatedTargets } from '../effects/CardEffectResolver.js';
 import { ResponseManager, AutoResponseProvider } from '../effects/ResponseManager.js';
 import type { ResponseProvider } from '../effects/ResponseManager.js';
 import { registerLijianHandler } from '../skills/lijian.js';
@@ -21,7 +22,7 @@ import {
   yijueHandLockedKey,
   YIJUE_BONUS_PAIRS_KEY,
 } from '../skills/yijue.js';
-import { ONCE_PER_TURN_KEY, markOncePerGame } from '../skills/SkillResolver.js';
+import { ONCE_PER_TURN_KEY, markOncePerGame, isOncePerGameUsed } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
 import type { Card, Player, GameState, DamageInfo, HealInfo, PerformJudgeResult, PlayerConfig } from '../core/types.js';
@@ -31,6 +32,9 @@ import type { HeroRegistry } from '../heroes/HeroRegistry.js';
 const IDENTITY_5: Identity[] = ['lord', 'loyalist', 'rebel', 'rebel', 'spy'];
 const IDENTITY_8: Identity[] = ['lord', 'loyalist', 'loyalist', 'rebel', 'rebel', 'rebel', 'rebel', 'spy'];
 const IDENTITY_1V1: Identity[] = ['lord', 'rebel'];
+
+/** F054 奋威技 id(doFenweiWindow/doFenwei 资格面+消耗键共用;lianhuan NIRVANA_SKILL_ID 同款惯例) */
+const FENWEI_SKILL_ID = 'fenwei';
 
 /**
  * V2-F:cardFilter.types 语义 token → 应答牌名。响应询问的 filter 用语义 token
@@ -870,6 +874,71 @@ export class Game {
     } else {
       this.discardCards(player.id, [discardCard.id]);
     }
+  }
+
+  /**
+   * F054 奋威:限定技「锦囊逐目标子集无效化」显式驱动窗(涅槃三件套第 3 件——
+   * passive+伪 trigger fenweiExplicitGate+limitOncePerGame 的执行收口;
+   * CardEffectResolver.resolve 锦囊位在无懈窗后调用,OQ1 裁定:无懈窗先、奋威窗后,
+   * 未抵消才进本窗=限定技不白耗;前置债=F050 v3 逐目标无懈落地时翻官方序)。
+   * spec: docs/features/F054-jie-ganning-fenwei.md(v1.1)。流程(先验后变):
+   * ①「指定目标集」派生(deriveFenweiDesignatedTargets,B1 勘正:不可读 ctx.targets,
+   *   AOE 该字段恒空);派生集 <2 不开窗(官方「指定至少两个目标」,B1② 残局钉);
+   * ②资格面:存活 holder 逐个(座序)——持有 fenwei(heroHasSkill 同源双源查形)+
+   *   未失效(isSkillInvalidated 单源谓词,F052 nit-a 家族)+未消耗(isOncePerGameUsed);
+   * ③窗询问(chooseTarget 通道 min=1/max=n——B2 勘正:v1「minTargets=0 空选=放弃」
+   *   在 client 三处挂载门 minTargets>0 下窗不渲染,人类只剩超时弃权;改 min1/maxn 后
+   *   窗天然挂载,放弃走既有 pass/超时通道);candidateTargetIds 下发(B2:GamePrompt
+   *   加性字段,client 点选面收窄到派生集,镜像 AC-8)。
+   * ④权威校验(AC-8,V2-A provider 不可信):response 全量 ⊆ 派生集且目标存活,
+   *   越界(全量/部分)=fail-closed 视为放弃——不消耗不生效。
+   * ⑤消耗+可见日志(B3):skillTriggered 带 trickName+skippedIds;逐分支跳过另有
+   *   分支端 cardEffect fenwei 标记(藤甲 negated 同款)。
+   * @returns 被跳过目标 id 并集(空=零发动,调用方不写 ctx.fenweiSkippedIds)。
+   */
+  async doFenweiWindow(source: Player, card: Card, ctxTargets: Player[]): Promise<string[]> {
+    const designated = deriveFenweiDesignatedTargets(
+      card.name,
+      source.id,
+      this.getAlivePlayers().map((p) => p.id),
+      ctxTargets.map((t) => t.id),
+    );
+    if (designated.length < 2) return []; // B1:派生集 <2 不开窗
+    const skipped = new Set<string>();
+    for (const holder of this.getAlivePlayers()) {
+      const def =
+        getHeroById(holder.heroId)?.skills.find((s) => s.id === FENWEI_SKILL_ID) ??
+        this.getHeroRegistry()?.getHero(holder.heroId)?.skills.find((s) => s.id === FENWEI_SKILL_ID);
+      if (!def) continue; // 持有面=hero.skills(heroHasSkill 同源;addedSkills 轴无 fenwei 授予面)
+      if (isSkillInvalidated(this, holder.id, def)) continue; // 义绝封技单源谓词(F052 nit-a 家族)
+      if (isOncePerGameUsed(this, holder.id, FENWEI_SKILL_ID)) continue;
+      const resp = await this.responseManager.askForFenweiTargets(holder, this, {
+        trickName: card.name,
+        candidateTargetIds: designated,
+      });
+      const picked = resp.targetIds ?? [];
+      if (picked.length === 0) continue; // pass/超时=放弃不消耗(B2)
+      // AC-8 权威校验(all-or-nothing):任一越界/非活体=整 response 视为放弃
+      const valid = picked.every((id) => designated.includes(id)) &&
+        picked.every((id) => {
+          const t = this.getPlayer(id);
+          return !!t && !t.isDead;
+        });
+      if (!valid) continue;
+      markOncePerGame(this, holder.id, FENWEI_SKILL_ID);
+      const unique = [...new Set(picked)];
+      unique.forEach((id) => skipped.add(id));
+      // B3 可见日志:发动即宣告(「发动奋威,令【某牌】对 X 无效」的引擎面;逐分支
+      // 跳过另有 cardEffect fenwei 标记供 client 渲染)
+      this.eventBus.emit('skillTriggered', {
+        skillId: FENWEI_SKILL_ID,
+        skillName: def.name,
+        player: holder.id,
+        trickName: card.name,
+        skippedIds: unique,
+      });
+    }
+    return [...skipped];
   }
 
   /** F039 批5a-3:解围(b)入口门禁——场上存在至少一张可合法移动的牌(有源必有合法目的地:延时锦囊有非同名判定区角色/装备有对应空槽角色,均非原持有者) */

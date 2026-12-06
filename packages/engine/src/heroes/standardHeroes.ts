@@ -602,6 +602,45 @@ const ganning: HeroDefinition = {
   ],
 };
 
+// F054 界甘宁(界限武将批4):奇袭界版与标准版逐字同(BWIKI 双页交叉+reviewer 复采,
+// 2026-12-05/06)→同 id `qixi` 同 def 零改动继承(F053 流离判据:注册覆盖=逐字同 def
+// 无害;F053 反例警示仅约束「界版带新 limit 轴」情形,奇袭不涉)。
+// 奋威=限定技+锦囊逐目标子集无效化新轴(现有无懈管线整卡布尔语义,CardEffectResolver
+// resolve 锦囊位 doFenweiWindow 显式驱动)——spec: docs/features/F054-jie-ganning-fenwei.md
+const jieganning: HeroDefinition = {
+  id: 'jieganning',
+  name: '界甘宁',
+  faction: 'wu',
+  maxHp: 4,
+  gender: 'male',
+  skills: [
+    {
+      // 奇袭同 id 同 def(与标准甘宁逐字段深等,f054 AC-2 钉)——F032 asNames 统一形态
+      id: 'qixi',
+      name: '奇袭',
+      description: '你可以将一张黑色牌当过河拆桥使用',
+      type: 'active',
+      trigger: 'phaseStart:play',
+      cost: [{ type: 'playCard', filter: { color: 'black' } }],
+      effect: [{ type: 'playAs', cardName: '过河拆桥', asNames: ['过河拆桥'] }],
+    },
+    {
+      // 奋威(涅槃三件套:passive+伪 trigger+limitOncePerGame):
+      // 伪 trigger 'fenweiExplicitGate' 无 TimingEvent 同名(B4 勘正:v1 草名
+      // 'trickTargeted' 与真实事件 cardTargeted 仅一词之差,passive 型会被自动链按名
+      // 放行——f054 AC-7 自动链零触发钉守护);真实执行收口 CardEffectResolver.resolve
+      // 锦囊位显式驱动窗 doFenweiWindow(OQ1 裁定:无懈窗先、奋威窗后,未抵消才开窗,
+      // 前置债=F050 v3 逐目标无懈落地时翻官方序)。
+      id: 'fenwei',
+      name: '奋威',
+      description: '限定技，当一张锦囊牌指定至少两个目标后，你可以令此牌对其中任意名目标角色无效',
+      type: 'passive',
+      trigger: 'fenweiExplicitGate',
+      limitOncePerGame: true,
+    },
+  ],
+};
+
 const lvbu: HeroDefinition = {
   id: 'lvbu',
   name: '吕布',
@@ -967,6 +1006,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   zhouyu,
   lusu,
   ganning,
+  jieganning,
   lvbu,
   diaochan,
   huanggai,

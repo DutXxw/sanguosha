@@ -459,6 +459,32 @@ export class ResponseManager {
     return this.provider.askForResponse(prompt, player, game);
   }
 
+  // F054 奋威子集窗(askForSkillTarget/涯角 askForYajiaoTarget 同族,chooseTarget 通道):
+  // min=1/max=派生集 n——B2 回审勘正(v1「minTargets=0 空选=放弃」在 client 三处挂载门
+  // minTargets>0 下窗不渲染,人类只剩超时弃权;min1/maxn 天然过挂载门,放弃走既有
+  // pass/超时通道,确认门 client 面区间化)。candidateTargetIds 下发(B2:GamePrompt
+  // 加性字段,client 点选面收窄到派生集——无它=任何活体可点,点错=静默放弃限定技窗);
+  // allowSelfTarget 显式 true(涯角 P1 教训:桃园/五谷派生集含使用者自己,缺省排除自己
+  // 会把合法候选从 UI 面砍掉;合法性权威仍在引擎,AC-8 越界 fail-closed 兜底)。
+  // 放弃=pass→targetIds 缺省→调用方零消耗零副作用;AI 三内置 provider 对 chooseTarget
+  // 走 case none=F034/F036 保守纪律(AC-9)。
+  async askForFenweiTargets(
+    player: Player,
+    game: Game,
+    opts: { trickName: string; candidateTargetIds: string[] },
+  ): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'chooseTarget',
+      message: `${player.name} 是否发动【奋威】？点击任意名目标，令【${opts.trickName}】对其中任意名角色无效（放弃则不发动）`,
+      minTargets: 1,
+      maxTargets: opts.candidateTargetIds.length,
+      allowSelfTarget: true,
+      candidateTargetIds: [...opts.candidateTargetIds],
+      timeout: 30,
+    };
+    return this.provider.askForResponse(prompt, player, game);
+  }
+
   // F036 批4b:技能确认窗(双雄摸牌阶段「你可以改为」,二选一表态窗)。
   // askForSkillTarget(chooseTarget 同族)/观星(viewTopRearrange)同构——通道不含
   // 规则只编组透传。独立窗型 'optionalConfirm' 而非复用 respondCard+skillOptions

@@ -256,6 +256,7 @@ export const HERO_ART: Record<string, React.FC> = {
   zhouyu: ZhouYuCrest, // 赤壁火
   lusu: JadeBiGlyph, // 好施玉璧
   ganning: BellGlyph, // 锦帆铃
+  jieganning: BellGlyph, // 界版同纹章(F054:奇袭继承+奋威限定技,锦帆铃铃纹不变)
   daqiao: TwinFanGlyph, // 国色双扇(F039 批5b)
   huanggai: IronWhipGlyph, // 铁鞭(F021)
   sunshangxiang: XiangjiBow, // 弓腰姬之弓(F021)
