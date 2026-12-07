@@ -144,9 +144,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setCurrentPlayerId: (currentPlayerId) => set({ currentPlayerId }),
 
+  // F054 N1 修单(回审 000173):新窗挂载即清残留选区。promptClosed 只清队列不
+  // 清选区(reviewer 真实 <App/> 探针实证)→ 上一窗残留 selectedPlayerIds 滞留:
+  // 带候选集的窗里候选外残留 × 镜像门 = 选区不可清(唯一出口「放弃」白耗限定技窗),
+  // 候选内残留可零点击直接确认成真实技能目标。选区是窗交互的临时态,新窗到来即
+  // 旧交互态作废——离线 poll 与在线 socket 两路 enqueue 都过本 action,单源收口。
   enqueuePrompt: (prompt) =>
     set((state) => ({
       promptQueue: [...state.promptQueue, prompt],
+      selectedPlayerIds: [],
     })),
 
   dequeuePrompt: () =>

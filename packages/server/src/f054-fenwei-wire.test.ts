@@ -8,7 +8,9 @@
 //   formatter 的数据源);cardEffect fenwei 逐分支标记不上 wire(引擎内部结算面,
 //   修单-1 账面已注明)。
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import type { Game } from '@sanguosha/engine';
 import { OfflineGameMode } from './game/OfflineGameMode.js';
+import { GameRoom } from './GameRoom.js';
 import { SocketResponseProvider } from './SocketResponseProvider.js';
 import type { GamePrompt } from '@sanguosha/shared';
 
@@ -63,5 +65,33 @@ describe('F054 修单-2:奋威窗 wire 契约钉', () => {
     expect((st!.data as Record<string, unknown>).trickName).toBe('南蛮入侵');
     expect((st!.data as Record<string, unknown>).skippedIds).toEqual(['p1', 'p2']);
     expect(evs.some((e) => /cardEffect/i.test(e.event))).toBe(false); // 逐分支跳过标记不上 wire
+  });
+
+  it('PR-S4 GameRoom 在线 relay 同构:skillTriggered 奋威载荷(trickName/skippedIds)透传 emitToRoom', async () => {
+    // nit(回审 000173):offline drain 通道 PR-S3 有钉,GameRoom relay 砍载荷后 server
+    // 全量零红——纯透传低风险,但修单-1 client formatter 的在线模式数据源走本通道,
+    // 补钉防 relay 层回归(f036-b4b-skilltrigger-wire.test.ts GameRoom 轴同款夹具)。
+    vi.useFakeTimers();
+    const toRoom: { event: string; data: unknown }[] = [];
+    const room = new GameRoom(
+      'room_f054_fenwei_relay',
+      { mode: 'kof' },
+      () => {},
+      (event, data) => toRoom.push({ event, data }),
+    );
+    room.addPlayer('s1', 'A');
+    room.addPlayer('s2', 'B');
+    room.selectLineup('s1', ['liubei', 'caocao', 'sunquan']);
+    room.selectLineup('s2', ['guanyu', 'zhangfei', 'zhaoyun']);
+    room.setReady('s1', true);
+    room.setReady('s2', true);
+    await vi.advanceTimersByTimeAsync(100); // 开局装配
+    const game = (room as unknown as { game: Game }).game;
+    game.getEventBus().emit('skillTriggered', { skillId: 'fenwei', skillName: '奋威', player: 'p9', trickName: '南蛮入侵', skippedIds: ['p1', 'p2'] });
+    const ev = toRoom.find((e) => e.event === 'game:skillTriggered');
+    expect(ev).toBeDefined();
+    const d = ev!.data as Record<string, unknown>;
+    expect(d.trickName).toBe('南蛮入侵');
+    expect(d.skippedIds).toEqual(['p1', 'p2']);
   });
 });

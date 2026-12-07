@@ -311,7 +311,15 @@ function App() {
               if (d.phase) addLogEntry(formatPhaseLog(playersRef.current, d));
             } else if (ev.event === 'game:skillTriggered') {
               // F036 批4b 修单 OQ②:双雄授权态记录+发动日志(与在线 socket 通道同构,家规)
-              const d = ev.data as { skillId?: string; skillName?: string; player?: string; judgeColor?: string };
+              // F054 修单-1:奋威载荷 trickName/skippedIds(formatter 渲染牌名+被跳过目标)
+              const d = ev.data as {
+                skillId?: string;
+                skillName?: string;
+                player?: string;
+                judgeColor?: string;
+                trickName?: string;
+                skippedIds?: string[];
+              };
               if (d.skillId === 'shuangxiong' && d.judgeColor && d.player) {
                 setShuangxiongJudgeColor({ playerId: d.player, color: d.judgeColor });
               }
@@ -364,6 +372,9 @@ function App() {
               // 不可见事件,陈旧窗滞留 → "闪询问时莫名摸 2"误读+迟到点击落穿成幽灵动作。
               // 服务端显式通知窗已关闭,同步清窗(与在线 socket 通道同构,家规)
               clearPrompts();
+              // F054 N1 修单(回审 000173):同步清选区——只清队列会残留 selectedPlayerIds
+              // 与座位高亮,滞留到下一窗(reviewer 真实 <App/> 探针 P5 实证)
+              clearTargetSelection();
               if ((ev.data as { reason?: string })?.reason === 'timeout') {
                 addLogEntry('⌛ 应答超时，已自动放弃');
               }
@@ -386,7 +397,7 @@ function App() {
     }, 1000);
 
     return () => clearInterval(poll);
-  }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, setGameOver, addLogEntry, setShuangxiongJudgeColor]);
+  }, [appMode, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, clearTargetSelection, setGameOver, addLogEntry, setShuangxiongJudgeColor]);
 
   // F009 批1:动画指令推进——当前指令驻留到期后出队拉下一张(AC-3 串行;OQ2 积压紧缩)。
   // 依赖 curAnim.seq:仅当前指令更替时重设计时器,pending 追加不重置(防连发饿死推进)。
@@ -461,7 +472,15 @@ function App() {
 
     // F036 批4b 修单 OQ②:skillTriggered 下行接线——双雄授权态记录(「当决斗」
     // 动态入口 affordance 数据源)+发动日志可见性(formatter 单源,双通道同构)
-    const handleSkillTriggered = (data: { skillId?: string; skillName?: string; player?: string; judgeColor?: string }) => {
+    // F054 修单-1:行内类型补奋威载荷(trickName/skippedIds,离线通道同构)
+    const handleSkillTriggered = (data: {
+      skillId?: string;
+      skillName?: string;
+      player?: string;
+      judgeColor?: string;
+      trickName?: string;
+      skippedIds?: string[];
+    }) => {
       if (data.skillId === 'shuangxiong' && data.judgeColor && data.player) {
         setShuangxiongJudgeColor({ playerId: data.player, color: data.judgeColor });
       }
@@ -476,6 +495,9 @@ function App() {
     // (陈旧窗滞留="闪询问时莫名摸 2"误读+幽灵动作根源;与 offline 轮询通道同构,家规)
     const handlePromptClosed = (data: { reason?: string }) => {
       clearPrompts();
+      // F054 N1 修单(回审 000173):同步清选区(offline 通道同构)——残留 selectedPlayerIds
+      // 与座位高亮滞留到下一窗,候选集镜像门下不可清
+      clearTargetSelection();
       if (data?.reason === 'timeout') {
         addLogEntry('⌛ 应答超时，已自动放弃');
       }
@@ -643,7 +665,7 @@ function App() {
     return () => {
       socket.removeAllListeners();
     };
-  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, resetGame, setError, setGameOver, addLogEntry, setShuangxiongJudgeColor]);
+  }, [socketClient, setPlayers, setPhase, setCurrentPlayerId, enqueuePrompt, clearPrompts, clearTargetSelection, resetGame, setError, setGameOver, addLogEntry, setShuangxiongJudgeColor]);
 
   const handleConnect = useCallback((roomOverride?: string, reconnect?: { name: string; token: string }) => {
     const targetRoom = roomOverride || roomId;
@@ -896,7 +918,15 @@ function App() {
     // 直接拒绝并留日志。高亮收窄(chooseTargetPromptEligibleIds)只是引导面,点击此前
     // 无条件 toggle:点错+确认=「🎯 已确认」假象,引擎 AC-8 fail-closed 静默判放弃,
     // 玩家误以为限定技已发动。存量窗不带该字段零迁移(雷击/涯角/流离族)。
-    if (isChooseTarget && currentPrompt.candidateTargetIds && !currentPrompt.candidateTargetIds.includes(targetId)) {
+    // N1 修单(回审 000173):点击「已选中」的候选外 id 放行取消(toggle 掉)——镜像门
+    // 只拦「拒入」不拦「退出」;N1a 清残留+拒入后此路径常态不可达,防未来路径塞入
+    // 候选外 id 时玩家仍有自救出口(防御纵深,无 UI 级可达状态故不落钉)。
+    if (
+      isChooseTarget &&
+      currentPrompt.candidateTargetIds &&
+      !currentPrompt.candidateTargetIds.includes(targetId) &&
+      !selectedPlayerIds.includes(targetId)
+    ) {
       addLogEntry('⚠️ 该目标不在本技能可选范围内');
       return;
     }

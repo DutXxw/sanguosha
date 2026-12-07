@@ -1,8 +1,14 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // F054 N2(回审 000173/000196 预审 nit-b):测试进程 NODE_ENV 在 config 层钉死 'test'。
+  // 本机全局 NODE_ENV=production 时 externalized CJS react 加载生产构建(无 act 导出)
+  // → jsdom 挂载测试必撞 `(0, act) is not a function`;此前靠命令行 NODE_ENV=test 前缀
+  // 是人肉纪律,裸 `pnpm test` 必红。config 层收口后裸跑可用(reviewer 隔离树亲验:
+  // client 全量 406 绿 + vite build 不受影响)。
+  test: { env: { NODE_ENV: 'test' } },
   server: {
     port: 3000,
     // 同源策略:client 全部走相对路径(src/apiBase.ts),dev 由此转发到 API(3001)。

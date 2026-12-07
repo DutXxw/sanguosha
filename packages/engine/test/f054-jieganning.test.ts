@@ -680,13 +680,23 @@ describe('F054 修单批:窗形契约+义绝禁技+误点+南蛮判别+AC-9 补�
     expect(exp.log.some((l) => l.playerId === 'p2' && l.prompt.type === 'respondCard')).toBe(false); // 零询问
   });
 
-  it('PR-4 应答含重复目标→去重后合法,消耗一次', async () => {
+  it('PR-4 应答含重复目标→去重后合法,消耗一次;skippedIds 唯一(去重唯一可观测面)', async () => {
     const { game } = await freshR(['p3', 'p3']);
+    const skippedSeen: string[] = [];
+    game.getEventBus().on('skillTriggered', (e: unknown) => {
+      const d = e as { data?: { skillId?: string; skippedIds?: string[] } } | { skillId?: string; skippedIds?: string[] };
+      const data = (d as { data?: { skillId?: string; skippedIds?: string[] } }).data ?? (d as { skillId?: string; skippedIds?: string[] });
+      if (data.skillId === 'fenwei') skippedSeen.push(...(data.skippedIds ?? []));
+    });
     game.getPlayer('p0')!.hand = [makeCard('fw11', '南蛮入侵', 'trick')];
     const hp = game.getPlayer('p3')!.hp;
     await game.useCard('p0', 'fw11', []);
     expect(fenweiUsedId(game)).toBe(true);
     expect(game.getPlayer('p3')!.hp).toBe(hp);
+    // nit(回审 000173):used/hp 断言对去重零判别力(去重与否都消耗一次、都跳过 p3),
+    // 去重唯一可观测面=skippedIds 不重复——砍去重此断言翻红
+    expect(new Set(skippedSeen).size).toBe(skippedSeen.length);
+    expect(skippedSeen).toEqual(['p3']);
   });
 
   it('PR-9 阵亡持有者不被询问', async () => {
