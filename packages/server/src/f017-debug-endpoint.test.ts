@@ -4,22 +4,21 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'net';
 import { startServer } from './index.js';
+import { httpJson, type HttpJsonResult } from './integration.helpers.js';
 
 /**
  * F017 批1(spec §AC-4/AC-3 server 面):离线调试端点集成——白名单分发、
  * 协议零污染(独立 REST 不进 GameAction)、debugAction 落 F016 日志全链。
- * 范式照抄 f008-mode-split offline REST 块(listen 0 + fetch + finally close)。
+ * 范式照抄 f008-mode-split offline REST 块(listen 0 + httpJson + finally close)。
  */
 
 // AuthService 要求 JWT_SECRET 才肯启动——测试进程不读 .env,就地提供(1v1 e2e 先例)
 process.env.JWT_SECRET ??= 'test-secret-for-f017-debug';
 
-async function post(port: number, path: string, body?: Record<string, unknown>): Promise<Response> {
-  return fetch(`http://127.0.0.1:${port}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
-  });
+// HTTP 通道走 integration.helpers httpJson 单源(node:http 同栈)——undici fetch
+// 撞 WHATWG 封禁端口直接 reject(f023 flake 同根因,通道守卫钉强制)
+function post(port: number, path: string, body?: Record<string, unknown>): Promise<HttpJsonResult> {
+  return httpJson(port, path, { method: 'POST', body: body ?? {} });
 }
 
 async function startGame(port: number, playerId: string): Promise<void> {
@@ -78,7 +77,7 @@ describe('F017 三命令全链(AC-1/2 通道面 + AC-3 日志面)', () => {
         // query:调试面不脱敏(离线单人),players 含手牌与牌堆顶
         const qr = await post(port, '/api/offline/debug/p_full17', { cmd: 'query' });
         expect(qr.status).toBe(200);
-        const q = ((await qr.json()) as { result: QueryResult }).result;
+        const q = (qr.json as { result: QueryResult }).result;
         expect(q.players).toHaveLength(2);
         expect(q.players[0].hand.length).toBeGreaterThan(0);
         expect(q.drawPileSize).toBeGreaterThan(0);
@@ -88,14 +87,14 @@ describe('F017 三命令全链(AC-1/2 通道面 + AC-3 日志面)', () => {
         const [a, b] = [q.drawPileTop[0].id, q.drawPileTop[1]?.id ?? q.drawPileTop[0].id];
         const dr = await post(port, '/api/offline/debug/p_full17', { cmd: 'dealTop', cardIds: [a, b, 'ghost'] });
         expect(dr.status).toBe(200);
-        const d = (await dr.json()) as { result: { ok: string[]; missing: string[] } };
+        const d = dr.json as { result: { ok: string[]; missing: string[] } };
         expect(d.result.ok).toEqual([a, b]);
         expect(d.result.missing).toEqual(['ghost']);
 
         // setHp:钳制生效;幽灵玩家 400
         const hr = await post(port, '/api/offline/debug/p_full17', { cmd: 'setHp', playerId: 'p_full17', hp: -5 });
         expect(hr.status).toBe(200);
-        expect(((await hr.json()) as { result: { applied: number } }).result.applied).toBe(0);
+        expect((hr.json as { result: { applied: number } }).result.applied).toBe(0);
         const ghostHp = await post(port, '/api/offline/debug/p_full17', { cmd: 'setHp', playerId: 'ghost', hp: 1 });
         expect(ghostHp.status).toBe(400);
 

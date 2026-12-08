@@ -128,7 +128,7 @@ describe('F008 批1:MatchQueue 双队列(claim 5)', () => {
 describe('F008 批1:offline REST 映射白名单(review 修点:显式拒绝,绝不静默降级)', () => {
   // node:http 通道(integration.helpers httpJson):E2E 请求与被测 transport 同栈,
   // 不受 undici WHATWG bad-port list 拒绝(startServer port:0 撞本机动态池内
-  // 18 个封禁端口时 fetch 直接红——f023 flake 同根因,单源收口)
+  // 19 个封禁端口时 fetch 直接红——f023 flake 同根因,单源收口)
   async function postStart(port: number, body: Record<string, unknown>): Promise<HttpJsonResult> {
     return httpJson(port, '/api/offline/start', { method: 'POST', body });
   }

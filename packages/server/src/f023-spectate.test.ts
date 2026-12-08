@@ -182,7 +182,7 @@ async function setup1v1(url: string, clients: ClientSocket[]): Promise<string> {
 }
 
 // node:http 通道(integration.helpers httpJson 单源):listen 随机端口撞本机动态池
-// (1024-15000)内 WHATWG 封禁端口(6665-6669 等 18 个)时 fetch(undici) 直接 reject
+// (1024-15000)内 WHATWG 封禁端口(6665-6669 等 19 个)时 fetch(undici) 直接 reject
 // 'bad port' 而 socket.io(Node http 栈)全程无感——间歇红根因,通道与被测 transport
 // 同栈根治(rev3 预审 4 跑 2 红/基线 5 跑全绿取证在案)
 async function fetchRooms(port: number): Promise<{ rooms: { roomId: string; playerCount: number; spectatorCount: number }[] }> {

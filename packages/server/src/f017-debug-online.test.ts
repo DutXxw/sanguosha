@@ -5,7 +5,12 @@ import path from 'node:path';
 import type { AddressInfo } from 'net';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { startServer, resolveDebugEnabled, type ServerHandle } from './index.js';
-import { connectClient, waitFor } from './integration.helpers.js';
+import {
+  connectClient,
+  waitFor,
+  httpJson,
+  type HttpJsonResult,
+} from './integration.helpers.js';
 
 /**
  * F017 批2(spec §批2):在线调试端点集成——server 级显式开关(默认关,安全
@@ -20,16 +25,14 @@ process.env.JWT_SECRET ??= 'test-secret-for-f017-debug-online';
 // 与 integration.helpers 内层 10s 预算严格分层(外>内,失败可归因)
 vi.setConfig({ testTimeout: 20_000 });
 
-async function post(port: number, path: string, body?: Record<string, unknown>): Promise<Response> {
-  return fetch(`http://127.0.0.1:${port}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
-  });
+// HTTP 通道走 integration.helpers httpJson 单源(node:http 同栈)——undici fetch
+// 撞 WHATWG 封禁端口直接 reject(f023 flake 同根因,通道守卫钉强制)
+function post(port: number, path: string, body?: Record<string, unknown>): Promise<HttpJsonResult> {
+  return httpJson(port, path, { method: 'POST', body: body ?? {} });
 }
 
-async function get(port: number, path: string): Promise<Response> {
-  return fetch(`http://127.0.0.1:${port}${path}`);
+function get(port: number, path: string): Promise<HttpJsonResult> {
+  return httpJson(port, path);
 }
 
 async function listen(handle: ServerHandle): Promise<number> {
@@ -94,11 +97,11 @@ describe('F017 批2 AC-7:默认关——403 显式拒绝 + probe 如实', () => 
       try {
         const probe = await get(port, '/api/debug/enabled');
         expect(probe.status).toBe(200);
-        expect(((await probe.json()) as { enabled: boolean }).enabled).toBe(false);
+        expect((probe.json as { enabled: boolean }).enabled).toBe(false);
 
         const denied = await post(port, '/api/rooms/any_room/debug/player_0', { cmd: 'query' });
         expect(denied.status).toBe(403);
-        const body = (await denied.json()) as { error: string };
+        const body = denied.json as { error: string };
         expect(body.error).toContain('SANGUOSHA_DEBUG'); // 文案指路开启方式
       } finally {
         await new Promise<void>((resolve) => handle.httpServer.close(() => resolve()));
@@ -117,7 +120,7 @@ describe('F017 批2 AC-7:默认关——403 显式拒绝 + probe 如实', () => 
       const port = await listen(handle);
       try {
         const probe = await get(port, '/api/debug/enabled');
-        expect(((await probe.json()) as { enabled: boolean }).enabled).toBe(false);
+        expect((probe.json as { enabled: boolean }).enabled).toBe(false);
         const denied = await post(port, '/api/rooms/r/debug/player_0', { cmd: 'query' });
         expect(denied.status).toBe(403);
       } finally {
@@ -144,7 +147,7 @@ describe('F017 批2 AC-9/10/11:在线调试全链(真 socket 1v1)', () => {
       try {
         // AC-7 反面:开关开 → probe true
         const probe = await get(port, '/api/debug/enabled');
-        expect(((await probe.json()) as { enabled: boolean }).enabled).toBe(true);
+        expect((probe.json as { enabled: boolean }).enabled).toBe(true);
 
         const { roomId, playerIds } = await (async () => {
           await Promise.all([connectClient(url, clients), connectClient(url, clients)]);
@@ -160,7 +163,7 @@ describe('F017 批2 AC-9/10/11:在线调试全链(真 socket 1v1)', () => {
         // AC-10 query 全量(调试信任面:他人手牌如实可见)
         const qr = await post(port, `/api/rooms/${roomId}/debug/${playerIds[0]}`, { cmd: 'query' });
         expect(qr.status).toBe(200);
-        const q = ((await qr.json()) as { result: QueryResult }).result;
+        const q = (qr.json as { result: QueryResult }).result;
         expect(q.players).toHaveLength(2);
         expect(q.players[0].hand.length).toBeGreaterThan(0);
         expect(q.players[1].hand.length).toBeGreaterThan(0);
@@ -177,7 +180,7 @@ describe('F017 批2 AC-9/10/11:在线调试全链(真 socket 1v1)', () => {
           cmd: 'setHp', playerId: playerIds[1], hp: -5,
         });
         expect(hr.status).toBe(200);
-        expect(((await hr.json()) as { result: { applied: number } }).result.applied).toBe(0);
+        expect((hr.json as { result: { applied: number } }).result.applied).toBe(0);
         const states = await Promise.all(statePs);
         for (const s of states) {
           const target = (s.players as { id: string; hp: number }[]).find((p) => p.id === playerIds[1]);
@@ -190,7 +193,7 @@ describe('F017 批2 AC-9/10/11:在线调试全链(真 socket 1v1)', () => {
           cmd: 'dealTop', cardIds: [topId, 'ghost'],
         });
         expect(dr.status).toBe(200);
-        const d = (await dr.json()) as { result: { ok: string[]; missing: string[] } };
+        const d = dr.json as { result: { ok: string[]; missing: string[] } };
         expect(d.result.ok).toEqual([topId]);
         expect(d.result.missing).toEqual(['ghost']);
 

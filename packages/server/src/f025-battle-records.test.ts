@@ -170,11 +170,9 @@ describe('F025 AC-2: replayRouter 列表+详情剥离 players[].identity', () =>
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/api/replays/${DAY}/010000-identity-5-a.jsonl`,
-      );
+      const res = await httpJson(port, `/api/replays/${DAY}/010000-identity-5-a.jsonl`);
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { lines: Array<{ type: string; data: Record<string, unknown> }> };
+      const body = res.json as { lines: Array<{ type: string; data: Record<string, unknown> }> };
       const meta = body.lines.find((l) => l.type === 'meta')!;
       const players = meta.data.players as FixturePlayer[];
       for (const p of players) expect(p).not.toHaveProperty('identity');
