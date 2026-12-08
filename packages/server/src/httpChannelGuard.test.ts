@@ -20,8 +20,10 @@ import { fileURLToPath } from 'node:url';
  * - 本钉自身源码只持检测正则(无字面调用形状),不自我触发。
  *
  * 检测面=「调用形状」(`fetch` 紧随 `(`):裸引用赋值不在面内(E2E 无此形态,
- * 真需要时它自己会以调用形状出现)。scope=server 测试面——client E2E 不打
- * 本机随机端口 HTTP,不在暴露面。
+ * 真需要时它自己会以调用形状出现)。scope=server src/ 测试面(rev6 G3 边界
+ * 实测:packages/server/test/ 不在面内——000229 提案原文即 src 下递归全部
+ * *.test.ts;test/ 下 auth 用 node:http、offline 纯单测,零风险;client E2E
+ * 不打本机随机端口 HTTP,也不在暴露面)。
  */
 
 const SRC_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -36,9 +38,10 @@ function collectTestFiles(dir: string): string[] {
   return out;
 }
 
-/** 剥块注释+行注释;行注释切割豁免 "://" 协议位(模板串 URL 不误切)。 */
+/** 剥块注释+行注释;行注释切割豁免 "://" 协议位(模板串 URL 不误切)。
+ * 块注释替换保行数(rev6 观察-1:直接删串会吞换行,报错行号偏小)。 */
 function stripComments(source: string): string[] {
-  const noBlock = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  const noBlock = source.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\r\n]/g, ''));
   return noBlock.split(/\r?\n/).map((line) => {
     let idx = line.indexOf('//');
     while (idx > 0 && line[idx - 1] === ':') idx = line.indexOf('//', idx + 2);
