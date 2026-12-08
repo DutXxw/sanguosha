@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'net';
 import { startServer } from './index.js';
+import { httpJson } from './integration.helpers.js';
 import { GameLogRecorder } from './game/GameLogRecorder.js';
 import { attachGameLogRecorder } from './game/GameLogRecorder.js';
 import { Game } from '@sanguosha/engine';
@@ -149,8 +150,8 @@ describe('F025 AC-2: replayRouter 列表+详情剥离 players[].identity', () =>
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/replays`);
-      const body = (await res.json()) as { replays: Array<{ players?: FixturePlayer[] }> };
+      const res = await httpJson(port, '/api/replays');
+      const body = res.json as { replays: Array<{ players?: FixturePlayer[] }> };
       const listed = body.replays.find((r) => r.players?.some((p) => p.name === 'Alpha'))!;
       for (const p of listed.players!) expect(p).not.toHaveProperty('identity'); // 出口剥离
 
@@ -254,9 +255,9 @@ describe('F025 AC-3/4: GET /api/records 胜负认领', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/records`);
+      const res = await httpJson(port, '/api/records');
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { records: NameRecord[] };
+      const body = res.json as { records: NameRecord[] };
       return body.records;
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
@@ -400,9 +401,9 @@ describe('F025 AC-3/4: GET /api/records 胜负认领', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/records`);
+      const res = await httpJson(port, '/api/records');
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { records: unknown[] };
+      const body = res.json as { records: unknown[] };
       expect(body.records).toEqual([]);
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));

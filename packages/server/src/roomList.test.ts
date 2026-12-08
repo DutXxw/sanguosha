@@ -5,6 +5,7 @@ import http from 'http';
 import { GameRoom } from './GameRoom.js';
 import { toRoomSummary } from './roomList.js';
 import { createRoomsRouter } from './roomList.js';
+import { httpJson } from './integration.helpers.js';
 
 describe('F006 Phase 2: 房间列表', () => {
   it('toRoomSummary: 未开局 1v1 房摘要字段完整', () => {
@@ -53,9 +54,11 @@ describe('F006 Phase 2: 房间列表', () => {
     const port = typeof addr === 'object' && addr ? addr.port : 0;
 
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/rooms`);
+      // node:http 通道(httpJson):listen(0) 随机端口撞本机动态池内 WHATWG 封禁
+      // 端口时 fetch(undici) 直接 reject——与 socket.io 同栈无此校验(f023 同根因)
+      const res = await httpJson(port, '/api/rooms');
       expect(res.status).toBe(200);
-      const body: any = await res.json();
+      const body = res.json as { rooms: unknown[] };
       expect(body.rooms).toHaveLength(1);
       expect(body.rooms[0]).toMatchObject({
         roomId: 'r_empty',

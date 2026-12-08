@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'net';
 import { startServer } from './index.js';
+import { httpJson } from './integration.helpers.js';
 import { GameLogRecorder } from './game/GameLogRecorder.js';
 
 /**
@@ -55,9 +56,9 @@ describe('F022 GET /api/replays(AC-1 列表,日期子目录布局)', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/replays`);
+      const res = await httpJson(port, '/api/replays');
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { replays: Array<Record<string, unknown>> };
+      const body = res.json as { replays: Array<Record<string, unknown>> };
       expect(body.replays).toHaveLength(2);
       // 新局在前:复合 id 字典序倒序=日期新者先
       expect(body.replays[0].file).toBe(`${DAY}/013414-1v1-a.jsonl`);
@@ -95,9 +96,9 @@ describe('F022 GET /api/replays(AC-1 列表,日期子目录布局)', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/replays`);
+      const res = await httpJson(port, '/api/replays');
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { replays: Array<Record<string, unknown>> };
+      const body = res.json as { replays: Array<Record<string, unknown>> };
       // 旧实现(只列根目录)此处恒空列表——本断言即退回 P1 的红转绿钉
       expect(body.replays).toHaveLength(1);
       expect(String(body.replays[0].file)).toMatch(/^\d{4}-\d{2}-\d{2}\/[\w.-]+\.jsonl$/);
@@ -114,17 +115,17 @@ describe('F022 GET /api/replays(AC-1 列表,日期子目录布局)', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const off = await fetch(`http://127.0.0.1:${port}/api/replays`);
+      const off = await httpJson(port, '/api/replays');
       expect(off.status).toBe(200);
-      expect(((await off.json()) as { replays: unknown[] }).replays).toEqual([]);
+      expect((off.json as { replays: unknown[] }).replays).toEqual([]);
 
       const missing = startServer({ replayLogDir: path.join(os.tmpdir(), 'f022-no-such-dir') });
       await new Promise<void>((resolve) => missing.httpServer.listen(0, resolve));
       const mport = (missing.httpServer.address() as AddressInfo).port;
       try {
-        const r = await fetch(`http://127.0.0.1:${mport}/api/replays`);
+        const r = await httpJson(mport, '/api/replays');
         expect(r.status).toBe(200);
-        expect(((await r.json()) as { replays: unknown[] }).replays).toEqual([]);
+        expect((r.json as { replays: unknown[] }).replays).toEqual([]);
       } finally {
         await new Promise<void>((resolve) => missing.httpServer.close(() => resolve()));
       }
@@ -142,9 +143,9 @@ describe('F022 GET /api/replays/:day/:file(AC-2 两段读取+安全面)', () => 
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/013414-1v1-a.jsonl`);
+      const res = await httpJson(port, `/api/replays/${DAY}/013414-1v1-a.jsonl`);
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { lines: Array<{ type: string }> };
+      const body = res.json as { lines: Array<{ type: string }> };
       expect(body.lines.map((l) => l.type)).toEqual(['meta', 'damageTaken', 'summary']);
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
@@ -170,9 +171,9 @@ describe('F022 GET /api/replays/:day/:file(AC-2 两段读取+安全面)', () => 
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/replays/${rel}`);
+      const res = await httpJson(port, `/api/replays/${rel}`);
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { lines: Array<{ type: string; data?: Record<string, unknown> }> };
+      const body = res.json as { lines: Array<{ type: string; data?: Record<string, unknown> }> };
       expect(body.lines.map((l) => l.type)).toEqual(['meta', 'damageTaken', 'summary']);
       expect(body.lines[1].data).toEqual({ source: 'ai_1', target: 'h1', amount: 2 });
     } finally {
@@ -209,9 +210,9 @@ describe('F022 GET /api/replays/:day/:file(AC-2 两段读取+安全面)', () => 
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     const port = (httpServer.address() as AddressInfo).port;
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/replays/${rel}`);
+      const res = await httpJson(port, `/api/replays/${rel}`);
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { lines: Array<{ type: string; data?: Record<string, unknown> }> };
+      const body = res.json as { lines: Array<{ type: string; data?: Record<string, unknown> }> };
       const meta = body.lines.find((l) => l.type === 'meta');
       expect(meta).toBeDefined();
       // 🔴 检测器:旧实现 meta.data.pile 全量明序透传 → 必红
@@ -239,17 +240,18 @@ describe('F022 GET /api/replays/:day/:file(AC-2 两段读取+安全面)', () => 
     const port = (httpServer.address() as AddressInfo).port;
     try {
       // 合法形状但不存在 → 404
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/no_such.jsonl`)).status).toBe(404);
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/2099-01-01/no_such.jsonl`)).status).toBe(404);
+      expect((await httpJson(port, `/api/replays/${DAY}/no_such.jsonl`)).status).toBe(404);
+      expect((await httpJson(port, `/api/replays/2099-01-01/no_such.jsonl`)).status).toBe(404);
       // 穿越轴0(URL 编码逃逸):%2F decode 后 `/`/`%` 不在白名单字符类 → 白名单拒
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/..%2Ff022-secret.jsonl`)).status).toBe(400);
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/..%2F${DAY}/safe.jsonl`)).status).toBe(400);
-      // 穿越轴1a:裸 `..` 段被 http 栈路径规范化(/api/replays/../x → /api/x)
-      // → 404 兜底拒(规范化先于路由,白名单不可达此形态)
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/../f022-secret.jsonl`)).status).toBe(404);
+      expect((await httpJson(port, `/api/replays/${DAY}/..%2Ff022-secret.jsonl`)).status).toBe(400);
+      expect((await httpJson(port, `/api/replays/..%2F${DAY}/safe.jsonl`)).status).toBe(400);
+      // 穿越轴1a:裸 `..` 段原样到达白名单(node:http 不做 URL 规范化,与 undici
+      // fetch 的「客户端先规范化 /../ → 撞不存在的 /api/x → 404」不同)→ 白名单
+      // 400 拒——server 自身的拒面更真实(f023 flake 同批通道迁移的语义勘正)
+      expect((await httpJson(port, `/api/replays/../f022-secret.jsonl`)).status).toBe(400);
       // 穿越轴1b 白名单 400 直测:非 .jsonl 后缀/非法日期段(段内可达形态)
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/${DAY}/secret.txt`)).status).toBe(400);
-      expect((await fetch(`http://127.0.0.1:${port}/api/replays/not-a-day/safe.jsonl`)).status).toBe(400);
+      expect((await httpJson(port, `/api/replays/${DAY}/secret.txt`)).status).toBe(400);
+      expect((await httpJson(port, `/api/replays/not-a-day/safe.jsonl`)).status).toBe(400);
       // 轴2 resolve 前缀校验为纵深防御(无 URL 层可达形态——出界必含分隔符被轴0/1 挡),
       // 实现在案防未来 dir 来源变化(词法 resolve,不解析符号链接——留观察)
     } finally {

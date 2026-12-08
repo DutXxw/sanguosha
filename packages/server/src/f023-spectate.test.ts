@@ -3,7 +3,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { GameRoom } from './GameRoom.js';
 import { toRoomSummary } from './roomList.js';
 import { startServer, type ServerHandle } from './index.js';
-import { connectClient, waitFor } from './integration.helpers.js';
+import { connectClient, waitFor, httpJson } from './integration.helpers.js';
 import type { AddressInfo } from 'net';
 
 /**
@@ -181,9 +181,14 @@ async function setup1v1(url: string, clients: ClientSocket[]): Promise<string> {
   return roomId;
 }
 
+// node:http 通道(integration.helpers httpJson 单源):listen 随机端口撞本机动态池
+// (1024-15000)内 WHATWG 封禁端口(6665-6669 等 18 个)时 fetch(undici) 直接 reject
+// 'bad port' 而 socket.io(Node http 栈)全程无感——间歇红根因,通道与被测 transport
+// 同栈根治(rev3 预审 4 跑 2 红/基线 5 跑全绿取证在案)
 async function fetchRooms(port: number): Promise<{ rooms: { roomId: string; playerCount: number; spectatorCount: number }[] }> {
-  const res = await fetch(`http://127.0.0.1:${port}/api/rooms`);
-  return (await res.json()) as { rooms: { roomId: string; playerCount: number; spectatorCount: number }[] };
+  return (await httpJson(port, '/api/rooms')).json as {
+    rooms: { roomId: string; playerCount: number; spectatorCount: number }[];
+  };
 }
 
 /** 轮询直至条件成立(断线卸载是异步事件,轮询窗口 2s) */
@@ -231,10 +236,9 @@ describe('F023 E2E:观战挂载/实况跟随/生命周期', () => {
 
         // AC-3 实况跟随:调试 setHp 后观战者收到更新(单出口传播实证)
         const updP = waitFor(watcher, 'game:state');
-        const hr = await fetch(`http://127.0.0.1:${port}/api/rooms/${roomId}/debug/player_0`, {
+        const hr = await httpJson(port, `/api/rooms/${roomId}/debug/player_0`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cmd: 'setHp', playerId: 'player_1', hp: 1 }),
+          body: { cmd: 'setHp', playerId: 'player_1', hp: 1 },
         });
         expect(hr.status).toBe(200);
         const s1 = (await updP) as unknown as { players: { id: string; hp: number }[] };

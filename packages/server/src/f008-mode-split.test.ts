@@ -4,6 +4,7 @@ import { Game, STANDARD_HEROES } from '@sanguosha/engine';
 import { GameRoom } from './GameRoom.js';
 import { MatchQueue } from './MatchQueue.js';
 import { startServer } from './index.js';
+import { httpJson, type HttpJsonResult } from './integration.helpers.js';
 
 /**
  * F008 批1:mode 语义重整——server 面(红先绿后)。
@@ -125,12 +126,11 @@ describe('F008 批1:MatchQueue 双队列(claim 5)', () => {
 });
 
 describe('F008 批1:offline REST 映射白名单(review 修点:显式拒绝,绝不静默降级)', () => {
-  async function postStart(port: number, body: Record<string, unknown>): Promise<Response> {
-    return fetch(`http://127.0.0.1:${port}/api/offline/start`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+  // node:http 通道(integration.helpers httpJson):E2E 请求与被测 transport 同栈,
+  // 不受 undici WHATWG bad-port list 拒绝(startServer port:0 撞本机动态池内
+  // 18 个封禁端口时 fetch 直接红——f023 flake 同根因,单源收口)
+  async function postStart(port: number, body: Record<string, unknown>): Promise<HttpJsonResult> {
+    return httpJson(port, '/api/offline/start', { method: 'POST', body });
   }
 
   it("垃圾 mode 显式 400——绝不静默回落 identity-5;'kof' 批 2 起放行(离线轴接线)", async () => {
@@ -152,7 +152,7 @@ describe('F008 批1:offline REST 映射白名单(review 修点:显式拒绝,绝�
     try {
       const kof = await postStart(port, { playerId: 'p_kof2', name: 'A', heroId: 'liubei', mode: 'kof' });
       expect(kof.status).toBe(200); // RED:当前白名单未放行,400
-      const state = (await (await fetch(`http://127.0.0.1:${port}/api/offline/state/p_kof2`)).json()) as {
+      const state = (await httpJson(port, '/api/offline/state/p_kof2')).json as {
         state: { players: Array<{ id: string; maxHp: number; lineup?: string[] }> };
       };
       expect(state.state.players).toHaveLength(2); // RED:当前落 identity-5 default 五人局
@@ -173,14 +173,14 @@ describe('F008 批1:offline REST 映射白名单(review 修点:显式拒绝,绝�
     try {
       const ok = await postStart(port, { playerId: 'p_v1', name: 'A', heroId: 'liubei', mode: '1v1' });
       expect(ok.status).toBe(200);
-      const state = (await (await fetch(`http://127.0.0.1:${port}/api/offline/state/p_v1`)).json()) as {
+      const state = (await httpJson(port, '/api/offline/state/p_v1')).json as {
         state: { players: unknown[] };
       };
       expect(state.state.players).toHaveLength(2);
 
       const dflt = await postStart(port, { playerId: 'p_d5', name: 'B', heroId: 'caocao' });
       expect(dflt.status).toBe(200); // 缺省 mode 维持 identity-5(老 client 零改动)
-      const state5 = (await (await fetch(`http://127.0.0.1:${port}/api/offline/state/p_d5`)).json()) as {
+      const state5 = (await httpJson(port, '/api/offline/state/p_d5')).json as {
         state: { players: unknown[] };
       };
       expect(state5.state.players).toHaveLength(5);

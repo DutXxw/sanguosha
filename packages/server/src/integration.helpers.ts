@@ -1,4 +1,5 @@
 import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
+import { request as httpRequest } from 'node:http';
 
 /**
  * Integration/E2E 测试事件预算——全仓唯一真相源（flake 家族 #3/#4/#7/#8/#9 收口）。
@@ -16,6 +17,70 @@ import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
  */
 export const CONNECT_TIMEOUT_MS = 10_000;
 export const EVENT_TIMEOUT_MS = 10_000;
+
+/**
+ * E2E HTTP 请求通道——node:http 单源(f023 fetch bad port flake 收口)。
+ *
+ * Why 不用 fetch:本机 TCP 动态端口范围是 1024-15000(非 Windows 默认 49152-65535,
+ * netsh 实测),内含 WHATWG fetch 封禁端口 18 个(1719/1720、5060/5061、6665-6669
+ * 等,成串相邻)。startServer({port:0}) 让 OS 随机分配,撞上封禁端口时 socket.io
+ * (Node http 栈,不做端口黑名单校验)全程无感,而 fetch(undici)按 WHATWG
+ * bad-port list 直接 reject('bad port')→ server 全量间歇红(2026-12-07 reviewer
+ * rev3 预审实测 4 跑 2 红、基线态 5 跑全绿=与本批改动无关的存量环境脆弱点)。
+ *
+ * 修法=E2E 测试的请求通道与被测 transport 同栈(Node http.request),随机端口
+ * 无论落在哪个段都能请求;helper 单源取代各 E2E 文件内联 fetch 的 23 处通道。
+ * 返回 {status, json} 覆盖既有三形态(纯 json / status+json / POST+status 断言);
+ * 非 JSON 响应体回退为原始字符串(404/错误页不炸断言面)。
+ */
+export interface HttpJsonResult {
+  status: number;
+  json: unknown;
+}
+
+export function httpJson(
+  port: number,
+  path: string,
+  init?: { method?: 'GET' | 'POST'; body?: unknown },
+): Promise<HttpJsonResult> {
+  return new Promise((resolve, reject) => {
+    const payload = init?.body === undefined ? null : JSON.stringify(init.body);
+    const req = httpRequest(
+      {
+        host: '127.0.0.1',
+        port,
+        path,
+        method: init?.method ?? 'GET',
+        headers:
+          payload === null
+            ? {}
+            : {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(payload),
+              },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          let json: unknown = null;
+          if (raw) {
+            try {
+              json = JSON.parse(raw);
+            } catch {
+              json = raw;
+            }
+          }
+          resolve({ status: res.statusCode ?? 0, json });
+        });
+      },
+    );
+    req.on('error', reject);
+    if (payload !== null) req.write(payload);
+    req.end();
+  });
+}
 
 /**
  * pacing 排查债(任务 000464)诊断插桩——stage 级耗时观测面。
