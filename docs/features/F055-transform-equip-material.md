@@ -8,7 +8,7 @@ created: 2026-12-09
 
 # F055: 转化技装备素材适配——zones 轴主动使用通道补全(000244-①)
 
-> **Status**: spec v1(2026-12-09 立项,实勘闭合后落档)
+> **Status**: **实现批已落待回审**(2026-12-09 单批红先绿后:红相 engine 3 红/client 4 红→绿相 engine 9/9+client 10/10;**突变五刀全真**[K1 砍 zones 授权判定恰 1 红=AC-4 武圣钉/K2 砍 equip 消耗分支恰 2 红/K3 义绝 gate 回退无条件恰 1 红=AC-5b/K4 砍下发 zones 轴恰 3 红=f055 下发+f032-b3 两形状钉/K5 砍 client zone 判定恰 3 红=两防误导钉+按位精确钉,逐刀单文件 restore 字节级复验绿];f032-b3 两形状钉随 zones 轴下发合法扩容[契约演进,意图保留];门禁全仓 **1788 绿**(engine 1080[+9]/server 282/client 426[+10])+四包 typecheck/build 零错;与 000244-② tooltip 修复合并一次送审[F053 序];真人目验=奇袭真局黑装当过拆+装备区 hover(co-creator 项))
 
 ## 一、Why
 
