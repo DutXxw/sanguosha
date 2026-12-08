@@ -5,6 +5,7 @@ import type { CardResponse } from './ResponseManager.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt, NullifyCtx } from '@sanguosha/shared';
 import { getHeroById } from '../heroes/standardHeroes.js';
+import { heroDisplayNameOf } from '../core/heroDisplayName.js';
 import { hasYijueBonusPair, isSkillInvalidated } from '../skills/yijue.js';
 
 export type ResponseType = 'dodge' | 'peach' | 'nullify' | 'none';
@@ -162,7 +163,7 @@ export class CardEffectResolver {
   async playPhaseLoop(player: Player): Promise<void> {
     const prompt: GamePrompt = {
       type: 'playCard',
-      message: `${player.name} 的出牌阶段，请出牌或结束阶段`,
+      message: `${heroDisplayNameOf(player, this.game)} 的出牌阶段，请出牌或结束阶段`,
       timeout: 60,
     };
 
@@ -846,7 +847,7 @@ export class CardEffectResolver {
 
     // 转移目标窗+引擎权威复检(fail-closed:伪造/非法=转移跳过,弃牌代价保留)
     const redirectResp = await this.responseManager.askForLiuliRedirectTarget(target, this.game, {
-      sourceName: source.name,
+      sourceName: heroDisplayNameOf(source, this.game),
     });
     const destId = (redirectResp.targetIds && redirectResp.targetIds[0]) || redirectResp.targetId;
     const dest = destId ? candidates.find((p) => p.id === destId) : undefined;
@@ -1354,7 +1355,7 @@ export class CardEffectResolver {
     const allowHand = removable.some((r) => r.zone === 'hand');
 
     const { chosenCardId } = await this.responseManager.askForZoneRemoval(source, this.game, {
-      targetName: target.name,
+      targetName: heroDisplayNameOf(target, this.game),
       verb,
       visible,
       allowHandPick: allowHand,
@@ -1651,7 +1652,7 @@ export class CardEffectResolver {
 
     const prompt: import('@sanguosha/shared').GamePrompt = {
       type: 'respondCard',
-      message: `${source.name} 的贯石斧触发，是否弃2张牌强制命中？`,
+      message: `${heroDisplayNameOf(source, this.game)} 的贯石斧触发，是否弃2张牌强制命中？`,
       cardFilter: { types: ['all'] as any },
       minCards: 2,
       maxCards: 2,
@@ -1697,7 +1698,7 @@ export class CardEffectResolver {
     }));
 
     const { chosenCardId } = await this.responseManager.askForZoneRemoval(source, this.game, {
-      targetName: target.name,
+      targetName: heroDisplayNameOf(target, this.game),
       verb: '麒麟弓',
       visible,
       allowHandPick: false,
@@ -1729,7 +1730,7 @@ export class CardEffectResolver {
 
     const prompt: import('@sanguosha/shared').GamePrompt = {
       type: 'respondCard',
-      message: `${source.name} 的青龙偃月刀触发，是否追加一张杀？`,
+      message: `${heroDisplayNameOf(source, this.game)} 的青龙偃月刀触发，是否追加一张杀？`,
       cardFilter: { types: ['slash'] as any },
       timeout: 15,
     };
@@ -1746,7 +1747,7 @@ export class CardEffectResolver {
   private async tryCixiongEffect(source: Player, target: Player): Promise<void> {
     const prompt: import('@sanguosha/shared').GamePrompt = {
       type: 'chooseTarget',
-      message: `${source.name} 的雌雄双股剑触发，令 ${target.name} 选择：弃一张牌或让你摸一张牌`,
+      message: `${heroDisplayNameOf(source, this.game)} 的雌雄双股剑触发，令 ${heroDisplayNameOf(target, this.game)} 选择：弃一张牌或让你摸一张牌`,
       minTargets: 0,
       maxTargets: 0,
       timeout: 15,
@@ -2027,7 +2028,7 @@ export class CardEffectResolver {
     // 黑色判定:八卦阵失效,目标仍可从手牌出真闪(V2-F 单点权威 gate 不变)
     const prompt: import('@sanguosha/shared').GamePrompt = {
       type: 'respondCard',
-      message: `${target.name} 的八卦阵判定为黑色，是否使用闪？`,
+      message: `${heroDisplayNameOf(target, this.game)} 的八卦阵判定为黑色，是否使用闪？`,
       cardFilter: { types: ['dodge'] },
       timeout: 30,
     };

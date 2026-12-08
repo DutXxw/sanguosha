@@ -40,6 +40,7 @@ import type { SkillDefinition } from '@sanguosha/shared';
 import type { GamePrompt } from '@sanguosha/shared';
 import type { SkillHandler, SkillResolver } from './SkillResolver.js';
 import { heroHasSkill } from './SkillResolver.js';
+import { heroDisplayNameOf } from '../core/heroDisplayName.js';
 
 export const QUIHU_SKILL_ID = 'quihu';
 export const JIEMING_SKILL_ID = 'jieming';
@@ -89,7 +90,7 @@ export function createQuihuHandler(): SkillHandler {
       }
       const prompt: GamePrompt = {
         type: 'chooseTarget',
-        message: `请选择 ${target.name} 攻击范围内的一名角色,其受到 1 点伤害`,
+        message: `请选择 ${heroDisplayNameOf(target, game)} 攻击范围内的一名角色,其受到 1 点伤害`,
         minTargets: 1,
         maxTargets: 1,
       };

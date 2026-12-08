@@ -3,6 +3,7 @@ import type { Player, Card } from '../core/types.js';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import type { GamePrompt, NullifyCtx } from '@sanguosha/shared';
 import { shouldNullify } from '../ai/NullifyStrategy.js';
+import { heroDisplayNameOf } from '../core/heroDisplayName.js';
 
 // F027:'respondCard'=拼点选牌窗应答(title='拼点' 结构化窗标识,Game.pindian 权威校验
 // 同值;通用选牌窗不误触——各窗按 title/cardFilter 分流映射)
@@ -300,7 +301,7 @@ export class ResponseManager {
   async askForDodge(target: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${target.name} 被杀，是否使用闪？`,
+      message: `${heroDisplayNameOf(target, game)} 被杀，是否使用闪？`,
       cardFilter: { types: ['dodge'] },
       timeout: 30,
     };
@@ -310,7 +311,7 @@ export class ResponseManager {
   async askForSlashInDuel(attacker: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${attacker.name} 需要出杀应对决斗`,
+      message: `${heroDisplayNameOf(attacker, game)} 需要出杀应对决斗`,
       cardFilter: { types: ['slash'] },
       timeout: 30,
     };
@@ -320,7 +321,7 @@ export class ResponseManager {
   async askForSlashForBarbarian(player: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${player.name} 需要出杀应对南蛮入侵`,
+      message: `${heroDisplayNameOf(player, game)} 需要出杀应对南蛮入侵`,
       cardFilter: { types: ['slash'] },
       timeout: 30,
     };
@@ -330,7 +331,7 @@ export class ResponseManager {
   async askForDodgeForArrowRain(player: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${player.name} 需要出闪应对万箭齐发`,
+      message: `${heroDisplayNameOf(player, game)} 需要出闪应对万箭齐发`,
       cardFilter: { types: ['dodge'] },
       timeout: 30,
     };
@@ -352,8 +353,8 @@ export class ResponseManager {
     const prompt: GamePrompt = {
       type: 'respondCard',
       message: selfRescue
-        ? `${dying.name} 濒死，是否使用桃（可用【酒】代替）？`
-        : `${dying.name} 濒死，是否使用桃？`,
+        ? `${heroDisplayNameOf(dying, game)} 濒死，是否使用桃（可用【酒】代替）？`
+        : `${heroDisplayNameOf(dying, game)} 濒死，是否使用桃？`,
       cardFilter: { types: selfRescue ? ['peach', 'wine'] : ['peach'] },
       // F026 批2(OQ① 合并窗):仅濒死者本人窗携带涅槃选项(Game.askForPeach
       // 权威过滤后下发,资格单源 nirvanaAvailable);client 渲染发动按钮。
@@ -377,8 +378,8 @@ export class ResponseManager {
     // F049:窗 message 文案零改动(F001 主语漂移 nit 维持留观不混批);
     // nullifyCtx 有则挂(AI 阵营感知决策核消费,加性扩展零污染)。
     const message = opts?.judgeTrickName
-      ? `${targetPlayer.name} 判定阶段【${opts.judgeTrickName}】生效前，${player.name} 是否使用无懈可击？`
-      : `${sourcePlayer.name} 对 ${targetPlayer.name} 使用了锦囊牌，${player.name} 是否使用无懈可击？`;
+      ? `${heroDisplayNameOf(targetPlayer, game)} 判定阶段【${opts.judgeTrickName}】生效前，${heroDisplayNameOf(player, game)} 是否使用无懈可击？`
+      : `${heroDisplayNameOf(sourcePlayer, game)} 对 ${heroDisplayNameOf(targetPlayer, game)} 使用了锦囊牌，${heroDisplayNameOf(player, game)} 是否使用无懈可击？`;
     const prompt: GamePrompt = {
       type: 'respondCard',
       message,
@@ -422,7 +423,7 @@ export class ResponseManager {
     }
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${player.name} 需要出杀回应${player.equipment.weapon.name}（借刀杀人）`,
+      message: `${heroDisplayNameOf(player, game)} 需要出杀回应${player.equipment.weapon.name}（借刀杀人）`,
       cardFilter: { types: ['slash'] },
       timeout: 30,
     };
@@ -436,7 +437,7 @@ export class ResponseManager {
   async askForJudgeReplace(player: Player, game: Game, judgeCard: Card, skillName: string): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
-      message: `${player.name} 是否发动【${skillName}】,打出一张手牌替换判定牌(${judgeCard.name})?`,
+      message: `${heroDisplayNameOf(player, game)} 是否发动【${skillName}】,打出一张手牌替换判定牌(${judgeCard.name})?`,
       cardFilter: { types: ['all'] as unknown as string[] },
       timeout: 30,
     };
@@ -451,7 +452,7 @@ export class ResponseManager {
   async askForSkillTarget(player: Player, game: Game, opts: { skillName: string; count: number }): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'chooseTarget',
-      message: `${player.name} 是否发动【${opts.skillName}】？点击一名其他角色进行判定（放弃则不发动）`,
+      message: `${heroDisplayNameOf(player, game)} 是否发动【${opts.skillName}】？点击一名其他角色进行判定（放弃则不发动）`,
       minTargets: opts.count,
       maxTargets: opts.count,
       timeout: 30,
@@ -475,7 +476,7 @@ export class ResponseManager {
   ): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'chooseTarget',
-      message: `${player.name} 是否发动【奋威】？点击任意名目标，令【${opts.trickName}】对其中任意名角色无效（放弃则不发动）`,
+      message: `${heroDisplayNameOf(player, game)} 是否发动【奋威】？点击任意名目标，令【${opts.trickName}】对其中任意名角色无效（放弃则不发动）`,
       minTargets: 1,
       maxTargets: opts.candidateTargetIds.length,
       allowSelfTarget: true,
@@ -503,8 +504,8 @@ export class ResponseManager {
     // 问判定者「是否令曹丕发动」),文案授予方显形;缺省保持「是否发动」原形态
     // (问者=技主,guose/liuli/据守/双雄/涅槃/节命全族不受扰)。
     const message = opts.granteeName
-      ? `${player.name} 是否令 ${opts.granteeName} 发动【${opts.skillName}】？${opts.hint ?? ''}`
-      : `${player.name} 是否发动【${opts.skillName}】？${opts.hint ?? '（放弃则正常摸牌）'}`;
+      ? `${heroDisplayNameOf(player, game)} 是否令 ${opts.granteeName} 发动【${opts.skillName}】？${opts.hint ?? ''}`
+      : `${heroDisplayNameOf(player, game)} 是否发动【${opts.skillName}】？${opts.hint ?? '（放弃则正常摸牌）'}`;
     const prompt: GamePrompt = {
       type: 'optionalConfirm',
       message,
@@ -563,7 +564,7 @@ export class ResponseManager {
     const prompt: GamePrompt = {
       type: 'chooseFromRevealed',
       title: '【据守】请弃置一张手牌',
-      message: `【据守】${player.name} 摸四张牌后请弃置一张手牌（若为装备牌则改为使用之）`,
+      message: `【据守】${heroDisplayNameOf(player, game)} 摸四张牌后请弃置一张手牌（若为装备牌则改为使用之）`,
       cards: player.hand.map((c) => ({
         id: c.id,
         name: c.name,
@@ -588,7 +589,7 @@ export class ResponseManager {
     const prompt: GamePrompt = {
       type: 'chooseFromRevealed',
       title: '【解围】请弃置一张手牌',
-      message: `【解围】${player.name} 翻回正面：请弃置一张手牌，然后移动场上一张牌`,
+      message: `【解围】${heroDisplayNameOf(player, game)} 翻回正面：请弃置一张手牌，然后移动场上一张牌`,
       cards: player.hand.map((c) => ({
         id: c.id,
         name: c.name,
@@ -613,7 +614,7 @@ export class ResponseManager {
     const prompt: GamePrompt = {
       type: 'chooseFromRevealed',
       title: '【流离】请弃置一张手牌',
-      message: `【流离】${player.name}：请弃置一张手牌，将此【杀】转移给你攻击范围内的一名其他角色`,
+      message: `【流离】${heroDisplayNameOf(player, game)}：请弃置一张手牌，将此【杀】转移给你攻击范围内的一名其他角色`,
       cards: player.hand.map((c) => ({
         id: c.id,
         name: c.name,
@@ -715,7 +716,7 @@ export class ResponseManager {
       .join('\n');
     const prompt: GamePrompt = {
       type: 'viewTopRearrange',
-      message: `${player.name} 发动【${skillName}】,观看牌堆顶 ${cards.length} 张牌:\n${listing}\n点击牌面分配放回顶部/底部,其余自动归另一组`,
+      message: `${heroDisplayNameOf(player, game)} 发动【${skillName}】,观看牌堆顶 ${cards.length} 张牌:\n${listing}\n点击牌面分配放回顶部/底部,其余自动归另一组`,
       count: cards.length,
       cards: cards.map((c) => ({ id: c.id, name: c.name, suit: c.suit, number: c.number, type: c.type, subType: c.subType })),
       timeout: 30,
@@ -734,7 +735,7 @@ export class ResponseManager {
     const prompt: GamePrompt = {
       type: 'chooseFromRevealed',
       title: '🔥 火攻：请展示一张手牌',
-      message: `【火攻】${target.name} 被指定：请选择一张手牌展示（对方可弃同花色手牌令你受到1点火焰伤害）`,
+      message: `【火攻】${heroDisplayNameOf(target, game)} 被指定：请选择一张手牌展示（对方可弃同花色手牌令你受到1点火焰伤害）`,
       cards: target.hand.map((c) => ({
         id: c.id,
         name: c.name,
@@ -760,7 +761,7 @@ export class ResponseManager {
     const prompt: GamePrompt = {
       type: 'chooseFromRevealed',
       title: '【义绝】请展示一张手牌',
-      message: `【义绝】${target.name} 被指定：请选择一张手牌展示（红色：对方获得此牌且可选择令你回复1点体力；黑色：本回合你非锁定技失效且不能使用或打出手牌）`,
+      message: `【义绝】${heroDisplayNameOf(target, game)} 被指定：请选择一张手牌展示（红色：对方获得此牌且可选择令你回复1点体力；黑色：本回合你非锁定技失效且不能使用或打出手牌）`,
       cards: target.hand.map((c) => ({
         id: c.id,
         name: c.name,
@@ -838,7 +839,7 @@ export class ResponseManager {
   async askForFanjianSuit(target: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'chooseSuit',
-      message: `【反间】${target.name} 请选择一种花色：你将获得对方一张手牌并展示，若花色不同你受到1点伤害`,
+      message: `【反间】${heroDisplayNameOf(target, game)} 请选择一种花色：你将获得对方一张手牌并展示，若花色不同你受到1点伤害`,
       timeout: 30,
     };
     return this.provider.askForResponse(prompt, target, game);

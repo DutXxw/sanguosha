@@ -25,6 +25,7 @@ import {
 import { ONCE_PER_TURN_KEY, markOncePerGame, isOncePerGameUsed } from '../skills/SkillResolver.js';
 import { SkillResolver } from '../skills/SkillResolver.js';
 import { STANDARD_HEROES, getHeroById } from '../heroes/standardHeroes.js';
+import { heroDisplayNameOf } from './heroDisplayName.js';
 import type { Card, Player, GameState, DamageInfo, HealInfo, PerformJudgeResult, PlayerConfig } from '../core/types.js';
 import { createStandardDeck, getCardTemplateByName } from '../cards/standardDeck.js';
 import type { HeroRegistry } from '../heroes/HeroRegistry.js';
@@ -719,7 +720,7 @@ export class Game {
       const prompt: GamePrompt = {
         type: 'respondCard',
         title: def.name,
-        message: `${holder.name} 发动【${def.name}】，${actor.name} 是否打出一张【${cardName}】？`,
+        message: `${heroDisplayNameOf(holder, this)} 发动【${def.name}】，${heroDisplayNameOf(actor, this)} 是否打出一张【${cardName}】？`,
         cardFilter: { types: [token] },
         timeout: 30,
       };
@@ -965,12 +966,12 @@ export class Game {
     const out: Array<{ card: Card; ownerId: string; ownerName: string; zone: 'judge' | 'equip' }> = [];
     for (const p of this.getAlivePlayers()) {
       for (const jc of p.judgeCards) {
-        out.push({ card: jc, ownerId: p.id, ownerName: p.name, zone: 'judge' });
+        out.push({ card: jc, ownerId: p.id, ownerName: heroDisplayNameOf(p, this), zone: 'judge' });
       }
       for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
         const eq = p.equipment[slot];
         if (eq) {
-          out.push({ card: eq, ownerId: p.id, ownerName: p.name, zone: 'equip' });
+          out.push({ card: eq, ownerId: p.id, ownerName: heroDisplayNameOf(p, this), zone: 'equip' });
         }
       }
     }
@@ -1735,7 +1736,7 @@ export class Game {
     const pickPindianCard = async (responder: Player): Promise<Card | null> => {
       const prompt: GamePrompt = {
         type: 'respondCard',
-        message: `${responder.name} 请选择一张手牌作为拼点牌`,
+        message: `${heroDisplayNameOf(responder, this)} 请选择一张手牌作为拼点牌`,
         title: '拼点',
       };
       const response = await this.responseManager.getProvider().askForResponse(prompt, responder, this);
@@ -1890,7 +1891,7 @@ export class Game {
     const resp = await this.responseManager.askForSkillConfirm(holder, this, {
       skillId: 'xingshang',
       skillName: '行殇',
-      hint: `（确认后获得 ${dead.name} 的所有牌，共 ${seized.length} 张；放弃则照常置入弃牌堆）`,
+      hint: `（确认后获得 ${heroDisplayNameOf(dead, this)} 的所有牌，共 ${seized.length} 张；放弃则照常置入弃牌堆）`,
     });
     if (this.status !== 'running' || resp.skillId !== 'xingshang') {
       this.cardPile.discard(seized);
@@ -2297,8 +2298,8 @@ export class Game {
     const resp = await this.responseManager.askForSkillConfirm(owner, this, {
       skillId: 'songwei',
       skillName: '颂威',
-      hint: `（确认后 ${holder.name} 摸一张牌；放弃则不授予）`,
-      granteeName: holder.name, // 攒批注记#1:技主显形——「是否令曹丕发动」而非「是否发动」
+      hint: `（确认后 ${heroDisplayNameOf(holder, this)} 摸一张牌；放弃则不授予）`,
+      granteeName: heroDisplayNameOf(holder, this), // 攒批注记#1:技主显形——「是否令曹丕发动」而非「是否发动」;000249 同批英雄名化
     });
     if (this.status !== 'running' || resp.skillId !== 'songwei') return;
     this.drawCards(holder.id, 1);

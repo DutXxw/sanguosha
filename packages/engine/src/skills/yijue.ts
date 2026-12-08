@@ -28,6 +28,7 @@ import type { GameEvent } from '../events/EventBus.js';
 import type { SkillDefinition } from '@sanguosha/shared';
 import type { SkillHandler, SkillResolver } from './SkillResolver.js';
 import { heroHasSkill } from './SkillResolver.js';
+import { heroDisplayNameOf } from '../core/heroDisplayName.js';
 
 export const YIJUE_SKILL_ID = 'yijue';
 
@@ -147,7 +148,7 @@ export function createYijueHandler(): SkillHandler {
         const resp = await responseManager.askForSkillConfirm(player, game, {
           skillId: def.id,
           skillName: def.name,
-          hint: `（展示牌【${shownCard.name}】为红色，已获得。是否令 ${target.name} 回复1点体力？）`,
+          hint: `（展示牌【${shownCard.name}】为红色，已获得。是否令 ${heroDisplayNameOf(target, game)} 回复1点体力？）`,
         });
         if (resp.skillId === def.id) {
           game.heal({ source: player.id, target: target.id, amount: 1 });
