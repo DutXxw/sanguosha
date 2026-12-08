@@ -474,9 +474,16 @@
   /* F029 批③:空区塌缩——原 clamp(64px,11vh,100px) 的 64-95px 下限在空区
      (「空」标签态)是纯空白高度,是行内容超高的大头之一;改 22px 起步 +
      vh 弹性,有牌时由区内牌高度决定(区内牌已 vh 压缩,见 .sg-zone .sg-card)。
-     overflow:hidden=对手手牌背横向溢出裁剪(手牌数权威在「手牌(N)」标签)。 */
+     000244-②:原 overflow:hidden 迁至 .sg-zone--clipped(对手手牌背专用)——
+     基类裁剪会把批④ tooltip 朝上弹层一并裁掉(装备/判定区 hover 全静默),
+     基类恢复 overflow visible,横向裁剪只剩手牌背一个真实溢出源。 */
   min-height: clamp(22px, 3.8vh, 100px);
   align-items: center;
+}
+
+/* 000244-②:对手手牌背横向溢出裁剪(手牌数权威在「手牌(N)」标签)——
+   唯一真实溢出源专用,装备/判定区不挂此修饰类(悬停文案可弹出)。 */
+.sg-zone--clipped {
   overflow: hidden;
 }
 

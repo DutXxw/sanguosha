@@ -221,7 +221,9 @@ export const PlayerSeat: React.FC<PlayerSeatProps> = ({
             currentPrompt={currentPrompt}
           />
         ) : (
-          <div className="sg-zone">
+          // 000244-②:横向裁剪职责收窄到此修饰类——装备/判定区(.sg-zone 基类)
+          // 恢复 overflow visible,批④ tooltip 朝上弹层不再被容器裁剪
+          <div className="sg-zone sg-zone--clipped">
             {Array.from({ length: player.handCount ?? 0 }).map((_, i) => (
               <div key={i} className="sg-card sg-card-back">
                 ?
