@@ -592,7 +592,10 @@ const ganning: HeroDefinition = {
       description: '你可以将一张黑色牌当过河拆桥使用',
       type: 'active',
       trigger: 'phaseStart:play',
-      cost: [{ type: 'playCard', filter: { color: 'black' } }],
+      // F055(000244-①):zones 装备素材轴——官方「黑色牌」无区域限定(BWIKI 奇袭页
+      // 一手 2026-12-09;合法性=operator 000244 定案+急救/解围同族先例,spec §一)。
+      // 缺省 hand 的武圣/龙胆零迁移(authorizeTransform zones 缺省 ['hand'] 不变)。
+      cost: [{ type: 'playCard', filter: { color: 'black' }, zones: ['hand', 'equip'] }],
       // F032 批3(spec scope cleanup):asNames 形态统一(武圣/急救同族先例)——
       // 官方「当过河拆桥使用」纯使用轴,主动出牌授权(prepareAsPlay 技能分支)
       // 与下发面(deriveHeroTransformAxes)读 asNames;cardName 保留=声明式通道
@@ -621,7 +624,8 @@ const jieganning: HeroDefinition = {
       description: '你可以将一张黑色牌当过河拆桥使用',
       type: 'active',
       trigger: 'phaseStart:play',
-      cost: [{ type: 'playCard', filter: { color: 'black' } }],
+      // F055:zones 装备素材轴与标准甘宁同步(F054 AC-2 深等钉——两 def 逐字段同)
+      cost: [{ type: 'playCard', filter: { color: 'black' }, zones: ['hand', 'equip'] }],
       effect: [{ type: 'playAs', cardName: '过河拆桥', asNames: ['过河拆桥'] }],
     },
     {
@@ -1034,6 +1038,10 @@ export interface TransformAxis {
   color?: string;
   /** F039 批5b:素材花色约束(cost.filter.suit 真源,如国色 diamond)——零污染缺省不挂 */
   suit?: string;
+  /** F055:素材区轴(cost.zones 真源,如奇袭 ['hand','equip'])——仅含 'equip' 时下发
+   *  (零污染:缺省 hand 技不挂字段,client 缺字段=hand-only 同判,批4-UI TransformOption
+   *  .zones 同款纪律);本字段收编 F032 批3 送审边界申报「zones 装备素材轴不在静态摘要内」 */
+  zones?: string[];
   /** 回合外限定技标记(急救「你的回合外」)——client 据回合语境过滤 affordance */
   outOfTurn?: boolean;
 }
@@ -1058,6 +1066,8 @@ export function deriveSkillTransformAxes(skill: SkillDefinition): TransformAxis[
       | undefined;
     const color = (cost?.filter as Record<string, unknown> | undefined)?.color as string | undefined;
     const suit = (cost?.filter as Record<string, unknown> | undefined)?.suit as string | undefined;
+    // F055:素材区轴(cost.zones 真源)——仅含 'equip' 时随轴下发(零污染缺省不挂)
+    const zones = cost?.zones as string[] | undefined;
     for (const asName of skillAxes) {
       const key = `${skill.id}:${asName}`;
       if (seen.has(key)) continue;
@@ -1068,6 +1078,7 @@ export function deriveSkillTransformAxes(skill: SkillDefinition): TransformAxis[
         ...(materialNames.length > 0 ? { materialNames } : {}),
         ...(color ? { color } : {}),
         ...(suit ? { suit } : {}), // F039 批5b:花色轴随轴下发(零污染,缺省不挂)
+        ...(zones?.includes('equip') ? { zones } : {}), // F055:素材区轴(零污染缺省不挂)
         ...(skill.filter?.outOfTurn === true ? { outOfTurn: true } : {}),
       });
     }

@@ -11,6 +11,9 @@ interface EquipAreaProps {
   /** F032 批4:响应窗转化素材 affordance(急救红装当桃)——transformOptions zones 轴
    *  消费,zones 含 equip 的选项才给装备牌挂「当X」批注(防误导:引擎拒的面不挂) */
   respondPrompt?: TransformPromptView | null;
+  /** F055:出牌阶段转化批注(cardId→asName,App playPhaseTransformHints zone='equip'
+   *  聚合下行)——与 respondPrompt 响应窗通道正交并存(出牌阶段无 prompt 时生效) */
+  transformHints?: Record<string, string>;
   /** F032 批4:选中态(与手牌选区同态,装备素材选中高亮) */
   selectedCardId?: string | null;
 }
@@ -20,6 +23,7 @@ export const EquipArea: React.FC<EquipAreaProps> = ({
   onCardClick,
   skillCostCardIds,
   respondPrompt,
+  transformHints,
   selectedCardId,
 }) => {
   return (
@@ -39,7 +43,13 @@ export const EquipArea: React.FC<EquipAreaProps> = ({
               disabled={!onCardClick}
               skillCost={skillCostCardIds?.includes(card.id) ?? false}
               onClick={onCardClick ? () => onCardClick(card.id) : undefined}
-              transformHint={opt ? `当${opt.asName}` : undefined}
+              transformHint={
+                opt
+                  ? `当${opt.asName}`
+                  : transformHints?.[card.id]
+                    ? `当${transformHints[card.id]}`
+                    : undefined
+              }
             />
           );
         })

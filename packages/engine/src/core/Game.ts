@@ -2056,17 +2056,34 @@ export class Game {
     const player = this.getPlayer(playerId);
     if (!player || player.isDead) return { success: false };
 
-    const card = player.hand.find((c) => c.id === cardId);
-    if (!card) return { success: false };
+    // F055(000244-①):素材区双查——手牌优先(原轴1语义零扰动,据守手牌装备牌路径
+    // 不受扰),查无才查装备区四槽(takeResponseCard F039 批5a-2 同构)。两区查无=
+    // 伪造 id,维持零副作用拒。materialZone 按查找位置声明(引擎权威,client 无需
+    // 传/伪造无效),透传 canUseCard→resolve→prepareAsPlay→authorizeTransform zones
+    // 轴判(「授权面不猜位置」纪律——canUseCard/resolve 双调用时点素材会离手)。
+    let card: Card | undefined = player.hand.find((c) => c.id === cardId);
+    let materialZone: 'hand' | 'equip' = 'hand';
+    if (!card) {
+      for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
+        if (player.equipment[slot]?.id === cardId) {
+          card = player.equipment[slot];
+          materialZone = 'equip';
+          break;
+        }
+      }
+      if (!card) return { success: false }; // 轴1:伪造 id / 手牌装备区皆无
+    }
 
-    // F052 义绝封手牌轴(钩点①):手牌源使用一律拒——本入口素材恒∈手牌(L1919
-    // hand.find 单点),含 asName 转化(武圣/龙胆族=「使用手牌」语义);装备区效果/
-    // 弃牌面/判定不受扰(spec 三钩点设计)。势力代出虚拟探针不经济入口不受扰。
-    if (isYijueHandLocked(this, playerId)) return { success: false };
+    // F052 义绝封手牌轴(钩点①):手牌源使用一律拒——含 asName 转化(武圣/龙胆族=
+    // 「使用手牌」语义);装备区效果/弃牌面/判定不受扰(spec 三钩点设计)。势力代出
+    // 虚拟探针不经济入口不受扰。F055:gate zone 感知(takeResponseCard L1301 同款)
+    // ——封手语义只锁手牌,装备区素材(奇袭黑装当过拆)照常(zones 声明轴授权)。
+    if (materialZone === 'hand' && isYijueHandLocked(this, playerId)) return { success: false };
 
     const targets = targetIds.map((id) => this.getPlayer(id)).filter((p): p is Player => p !== undefined);
 
-    if (!this.cardEffectResolver.canUseCard(player, card, targets, opts)) {
+    const resolvedOpts = { ...opts, materialZone };
+    if (!this.cardEffectResolver.canUseCard(player, card, targets, resolvedOpts)) {
       return { success: false };
     }
 
@@ -2083,8 +2100,15 @@ export class Game {
       }
     }
 
-    const cardIdx = player.hand.findIndex((c) => c.id === cardId);
-    player.hand.splice(cardIdx, 1);
+    // F055:消耗分支按声明区——hand 原路 splice;equip 卸槽入堆(askForPeach F032
+    // 批3 子块B 同构:槽位置空+cardPile 落账,恰离区一次不双耗 R1)
+    if (materialZone === 'hand') {
+      const cardIdx = player.hand.findIndex((c) => c.id === cardId);
+      player.hand.splice(cardIdx, 1);
+    } else {
+      const unequipped = this.unequipCard(player, cardId);
+      if (unequipped) this.cardPile.discardOne(unequipped);
+    }
 
     const ctx = {
       source: player,
@@ -2093,7 +2117,7 @@ export class Game {
       responses: [],
     };
 
-    const result = await this.cardEffectResolver.resolve(ctx, opts) as any;
+    const result = await this.cardEffectResolver.resolve(ctx, resolvedOpts) as any;
     // V2-G:cardResolved 链(雷击判定等)tracked,出牌调用终点统一 drain
     await this.drainPendingChains();
     return { success: true, result };

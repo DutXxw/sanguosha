@@ -1159,8 +1159,28 @@ function App() {
       } else {
         addLogEntry('⚠️ 该装备不能用于本次响应');
       }
+      return;
     }
-  }, [myPlayerId, selectedSkill, toggleSkillCostCard, addLogEntry, promptQueue, players, selectCard]);
+    // F055:出牌阶段转化素材点选(奇袭黑装当过拆)——zones 轴命中才可选中(zones
+    // 缺省 hand-only 技装备牌拒,「引擎拒的面不让点」批2a 同源);选中与手牌选区同态
+    // (selectedCardId),「当X使用」按钮/transformMode 提交链零改复用。合法性引擎
+    // 权威兜底(useCard 双查+authorizeTransform zones 轴,伪造提交零副作用)。
+    if (phase === 'play' && currentPlayerId === myPlayerId) {
+      const me = players.find((p) => p.id === myPlayerId);
+      const card = me?.equip?.find((c) => c.id === cardId);
+      const hero = heroes.find((h) => h.id === myHeroId);
+      const axis =
+        card && hero ? activeTransformOptionOf(card, hero.skills, true, 'equip') : undefined;
+      if (axis) {
+        selectCard(cardId);
+      } else {
+        addLogEntry('⚠️ 该装备不能作为技能素材');
+      }
+    }
+  }, [
+    myPlayerId, selectedSkill, toggleSkillCostCard, addLogEntry, promptQueue, players, selectCard,
+    phase, currentPlayerId, heroes, myHeroId,
+  ]);
 
   const handleSelectHero = useCallback((heroId: string) => {
     setSelectedHero(heroId);
@@ -1288,10 +1308,19 @@ function App() {
   // 投影链恒空(双雄 effect:[] 无 playAs)的缺口由此补齐。GameToolbar 通用壳+
   // transformMode 提交分支零改复用;引擎 authorizeTransform 单点权威兜底。
   const toolbarHero = heroes.find((h) => h.id === myHeroId);
-  const selectedCardOfMine = myState?.hand.find((c) => c.id === selectedCardId);
+  // F055:选中牌双区查找——手牌优先,查无查装备区(zone='equip' 判 zones 轴,
+  // 与引擎 useCard 双查同构;选中装备牌也可进 transformMode 提交链)
+  const selectedCardOfMine =
+    myState?.hand.find((c) => c.id === selectedCardId) ??
+    myState?.equip?.find((c) => c.id === selectedCardId);
   const selectedTransformAxis =
     isMyPlayPhase && selectedCardOfMine && toolbarHero
-      ? (activeTransformOptionOf(selectedCardOfMine, toolbarHero.skills, isMyPlayPhase)
+      ? (activeTransformOptionOf(
+          selectedCardOfMine,
+          toolbarHero.skills,
+          isMyPlayPhase,
+          myState?.hand.some((c) => c.id === selectedCardId) ? 'hand' : 'equip',
+        )
         ?? shuangxiongTransformOption(selectedCardOfMine, shuangxiongAuth, myPlayerId, isMyPlayPhase))
       : undefined;
   // F032 批5:出牌阶段转化语境批注(零协议,playPhaseTransformHints 单源聚合,
@@ -1301,6 +1330,12 @@ function App() {
   const playPhaseHints =
     isMyPlayPhase && !promptQueue[0] && toolbarHero && myState
       ? playPhaseTransformHints(myState.hand, toolbarHero.skills, true)
+      : {};
+  // F055:装备区批注聚合(zone='equip' 变体,与手牌聚合同门同杠位)——奇袭黑装
+  // 「当过河拆桥」批注数据源;GameBoard→PlayerSeat→EquipArea transformHints 消费
+  const equipTransformHints =
+    isMyPlayPhase && !promptQueue[0] && toolbarHero && myState?.equip
+      ? playPhaseTransformHints(myState.equip, toolbarHero.skills, true, 'equip')
       : {};
   // F032 批6:出牌阶段可出性置灰(引擎 derivePlayableCardIds 权威面,server 随
   // viewer 状态下行)——门与批5 批注同杠位(我的出牌阶段+无活动 prompt,双源互斥);
@@ -1674,6 +1709,7 @@ function App() {
             damageHit={damageAnim.current}
             eligiblePlayerIds={eligiblePlayerIds}
             transformableHints={playPhaseHints}
+            equipTransformHints={equipTransformHints}
             unplayableCardIds={unplayableCardIds}
           />
         </div>

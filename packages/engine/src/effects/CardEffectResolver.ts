@@ -86,6 +86,14 @@ export interface UseAsOptions {
    * handler 内部调用并注明技能归属,防滥用回退成无守卫。
    */
   handlerTransformSkill?: string;
+  /**
+   * F055(000244-①):素材区轴——素材牌所在区('hand'|'equip')。引擎权威单点:
+   * useCard 双查(hand→equip)按查找位置赋值,client 无需传、伪造无效(client 声明
+   * 与真实位置不一致时按引擎查找结果判)。缺省 'hand' 零迁移(蛇矛/既有调用面)。
+   * authorizeTransform zones 轴按本参判(「授权面不猜位置」纪律,双调用时点
+   * canUseCard/resolve 之间素材会离手,按位置判会误拒第二次调用——F032 批3 教训)。
+   */
+  materialZone?: 'hand' | 'equip';
 }
 
 /** operator bug⑤:单目标进攻/控制类牌——官方口径"其他角色",目标不得含使用者自己。
@@ -523,7 +531,9 @@ export class CardEffectResolver {
     // F053:handlerTransformSkill 归属轴透传(handler 内部转化授权;公共通道不设此
     // 字段走原静态循环,fail-closed 语义不变)
     if (!opts.asName) return null;
-    return this.game.authorizeTransform(source, rawCard, opts.asName, 'hand', opts.handlerTransformSkill) ?? null;
+    // F055:materialZone 透传(useCard 双查权威赋值,缺省 'hand' 零迁移)——zones 轴
+    // 按「调用方声明的素材所在区」判,与响应窗/濒死窗同源
+    return this.game.authorizeTransform(source, rawCard, opts.asName, opts.materialZone ?? 'hand', opts.handlerTransformSkill) ?? null;
   }
 
   canUseCard(player: Player, card: Card, targets: Player[], opts?: UseAsOptions): boolean {

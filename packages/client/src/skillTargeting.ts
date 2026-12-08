@@ -230,6 +230,9 @@ export interface TransformAxisView {
   color?: string;
   /** F039 批5b:素材花色约束(cost.filter.suit 真源,如国色 diamond;零污染缺省不挂) */
   suit?: string;
+  /** F055:素材区轴(cost.zones 真源,如奇袭 ['hand','equip'])——仅含 'equip' 时下发
+   *  (零污染缺省不挂);缺省=['hand'] 与引擎 authorizeTransform 同判 */
+  zones?: string[];
   /** 回合外限定技标记(急救「你的回合外」)——client 据回合语境过滤 */
   outOfTurn?: boolean;
 }
@@ -247,10 +250,17 @@ export function activeTransformOptionOf(
   card: { name: string; suit: string },
   skills: Array<{ transformAxes?: TransformAxisView[] }>,
   isOwnTurn: boolean,
+  /** F055:素材所在区(缺省 'hand' 零迁移)——zones 轴按位精确判,缺省=['hand']
+   *  与引擎 authorizeTransform 缺省同判(武圣等 hand-only 技装备牌拒=防误导批2a 同源) */
+  zone: 'hand' | 'equip' = 'hand',
 ): TransformAxisView | undefined {
   for (const skill of skills) {
     for (const axis of skill.transformAxes ?? []) {
       if (axis.outOfTurn === true && isOwnTurn) continue;
+      // F055:素材区轴——轴缺 zones=['hand'] 缺省同构(transformOptionOf 批4 同款);
+      // 引擎拒的面不挂 affordance,伪造提交引擎拒绝零副作用(V2-A 同杠位)
+      const zones = axis.zones ?? ['hand'];
+      if (!zones.includes(zone)) continue;
       if (axis.materialNames !== undefined && !axis.materialNames.includes(card.name)) continue;
       if (axis.color === 'red' && !(card.suit === 'heart' || card.suit === 'diamond')) continue;
       if (axis.color === 'black' && !(card.suit === 'spade' || card.suit === 'club')) continue;
@@ -276,11 +286,13 @@ export function playPhaseTransformHints(
   cards: Array<{ id: string; name: string; suit: string }>,
   skills: Array<{ transformAxes?: TransformAxisView[] }>,
   isOwnTurn: boolean,
+  /** F055:素材所在区(缺省 'hand' 零迁移)——装备区聚合传 'equip'(App 双区各聚一次) */
+  zone: 'hand' | 'equip' = 'hand',
 ): Record<string, string> {
   if (!isOwnTurn) return {};
   const hints: Record<string, string> = {};
   for (const card of cards) {
-    const axis = activeTransformOptionOf(card, skills, true);
+    const axis = activeTransformOptionOf(card, skills, true, zone);
     if (axis) hints[card.id] = axis.asName;
   }
   return hints;

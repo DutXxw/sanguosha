@@ -22,6 +22,9 @@ interface GameBoardProps {
   /** F032 批5: 出牌阶段转化语境批注(cardId→asName,App 按 toolbarHero 聚合;
    *  仅自己座位 HandArea 消费,响应窗语境门控互斥) */
   transformableHints?: Record<string, string>;
+  /** F055: 出牌阶段转化批注·装备区(cardId→asName,App playPhaseTransformHints
+   *  zone='equip' 聚合;仅自己座位 EquipArea 消费,与手牌聚合同杠位) */
+  equipTransformHints?: Record<string, string>;
   /** F032 批6:出牌阶段不可直出置灰(App 层派生,引擎权威面单源) */
   unplayableCardIds?: string[];
 }
@@ -34,6 +37,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   damageHit,
   eligiblePlayerIds,
   transformableHints,
+  equipTransformHints,
   unplayableCardIds,
 }) => {
   const players = useGameStore((state) => state.players);
@@ -132,6 +136,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             skillCostCardIds={skillCostCardIds}
             discardCardIds={discardSelection}
             transformableHints={transformableHints}
+            equipTransformHints={equipTransformHints}
             unplayableCardIds={unplayableCardIds}
             onEquipClick={onEquipClick ? (cardId) => onEquipClick(player.id, cardId) : undefined}
             currentPrompt={currentPrompt}

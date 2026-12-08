@@ -314,12 +314,14 @@ describe('F032 批3:deriveHeroTransformAxes(HeroInfo 下发面静态推导,授�
 
   it('红:奇袭旧 DSL 形态回退 cardName(asNames 缺省)→ 过拆轴 + color=black', () => {
     const axes = deriveHeroTransformAxes('ganning');
-    expect(axes).toEqual([{ asName: '过河拆桥', color: 'black' }]);
+    // F055:zones 轴随轴下发(cost.zones 真源,000244-① 装备素材开闸)——形状扩容
+    expect(axes).toEqual([{ asName: '过河拆桥', color: 'black', zones: ['hand', 'equip'] }]);
   });
 
   it('红:急救 outOfTurn 轴随选项下发(client 据回合语境过滤 affordance)', () => {
     const axes = deriveHeroTransformAxes('huatuo');
-    expect(axes).toEqual([{ asName: '桃', color: 'red', outOfTurn: true }]);
+    // F055:zones 轴随轴下发(急救 cost zones=['hand','equip'] 本就有声明,旧静态摘要不透出)
+    expect(axes).toEqual([{ asName: '桃', color: 'red', zones: ['hand', 'equip'], outOfTurn: true }]);
   });
 });
 
