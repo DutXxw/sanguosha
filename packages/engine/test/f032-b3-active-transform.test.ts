@@ -307,9 +307,10 @@ describe('F032 批3:deriveHeroTransformAxes(HeroInfo 下发面静态推导,授�
     expect(axes).toContainEqual({ asName: '闪', materialNames: ['杀'] });
   });
 
-  it('红:武圣单轴 color=red 无 materialNames(逆集空零污染)', () => {
+  it('红:武圣单轴 color=red 无 materialNames(逆集空零污染)+zones(F056 装备素材轴)', () => {
     const axes = deriveHeroTransformAxes('guanyu');
-    expect(axes).toEqual([{ asName: '杀', color: 'red' }]);
+    // F056:zones 随轴下发(同奇袭 F055 形状扩容先例);逆集空=无 materialNames
+    expect(axes).toEqual([{ asName: '杀', color: 'red', zones: ['hand', 'equip'] }]);
   });
 
   it('红:奇袭旧 DSL 形态回退 cardName(asNames 缺省)→ 过拆轴 + color=black', () => {
@@ -357,12 +358,15 @@ describe('F032 批3 子块B:zones 装备素材轴(AC-8)', () => {
     expect(hua.equipment.armor).toBe(redArmor); // 授权面无副作用(卸槽在消费面)
   });
 
-  it('红(负面):zones 精确轴——武圣(默认 hand)红装当杀授权拒——旧码 zones 判定只看声明含 hand,装备素材全放行(收紧检测器)', () => {
-    const guanyu = game.getPlayer('p3')!;
+  it('红(负面):zones 精确轴——龙胆(默认 hand)红装当杀授权拒——旧码 zones 判定只看声明含 hand,装备素材全放行(收紧检测器)', () => {
+    // F056 supersession:原主体武圣 zones 已落 ['hand','equip'](官方 FAQ 装备区红牌
+    // 可武圣),负面钉主体换龙胆——名轴(逆轴 materialNames)+缺省 hand 双 gate 仍拒,
+    // 检测器意图(缺省 hand 技装备素材拒)保持
+    const zhaoyun = game.getPlayer('p1')!; // 夹具 p1=赵云(名单见 beforeEach)
     const redHorse = makeCard('eq2', '赤兔', 'equip', 'horseMinus', 'heart', 5);
-    guanyu.equipment.horseMinus = redHorse;
-    const virtual = game.authorizeTransform(guanyu, redHorse, '杀', 'equip');
-    expect(virtual).toBeUndefined(); // 武圣 zones 未声明 equip → 装备素材拒
+    zhaoyun.equipment.horseMinus = redHorse;
+    const virtual = game.authorizeTransform(zhaoyun, redHorse, '杀', 'equip');
+    expect(virtual).toBeUndefined(); // 龙胆 zones 缺省 hand + 素材名非闪 → 装备素材拒
   });
 
   it('红:华佗(回合外)红装当桃救濒死他人 → 救人+卸槽+入堆恰一次——旧码消费面 hand 门挡(死亡)', async () => {

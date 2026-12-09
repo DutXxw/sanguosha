@@ -280,10 +280,11 @@ describe('F032 批2:AC-5 窗型分诊(transformOptions 推导:filter 驱动非�
     expect(options).toEqual([{ skillId: 'longdan', skillName: '龙胆', asName: '杀', materialNames: ['闪'] }]);
   });
 
-  it('红:决斗窗对关羽注入 [{wusheng,杀,color:red}]', () => {
+  it('红:决斗窗对关羽注入 [{wusheng,杀,color:red,zones}]', () => {
     const options = game.deriveTransformOptions('p3', { types: ['slash'] });
     // 批2a:materialNames 下行不改单轴技形状(逆集空=不挂字段)
-    expect(options).toEqual([{ skillId: 'wusheng', skillName: '武圣', asName: '杀', color: 'red' }]);
+    // F056:zones 随轴下发(cost.zones 含 equip 才挂,官方 FAQ 装备区红牌可武圣)
+    expect(options).toEqual([{ skillId: 'wusheng', skillName: '武圣', asName: '杀', color: 'red', zones: ['hand', 'equip'] }]);
   });
 
   it('钉(C4 红线):拼点窗(无 cardFilter)恒空——拼点真牌语义,持龙胆也不注入', () => {

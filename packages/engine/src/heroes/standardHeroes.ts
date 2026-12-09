@@ -228,7 +228,11 @@ const guanyu: HeroDefinition = {
       description: '你可以将一张红色牌当杀使用或打出',
       type: 'active',
       trigger: 'phaseStart:play',
-      cost: [{ type: 'playCard', filter: { color: 'red' } }],
+      // F056(官方同族普查批):zones 装备素材轴——官方 FAQ 多源一致(官网/fandom/
+      // FAQ 打印版/爱奇艺,spec §二):装备区红色牌可武圣,例外「同时用到当前装备的
+      // 红色装备效果时不可转」=引擎卸槽先序天然强制(素材先离区后结算,结算时点
+      // 装备效果已不在场)。operator 000244「有些英雄…比如甘宁」=类例授权射程。
+      cost: [{ type: 'playCard', filter: { color: 'red' }, zones: ['hand', 'equip'] }],
       // F032 批2:asNames=响应窗转化授权轴全集(官方「使用或打出」双语境)。
       // 单向技也显式声明单轴——同族 DSL 形态统一(spec 复审补正 a),响应窗授权
       // 推导(deriveTransformOptions)读 asNames,声明式自动结算通道仍读 cardName。
@@ -331,7 +335,9 @@ const jieguanyu: HeroDefinition = {
       description: '你可以将一张红色牌当杀使用或打出；你使用方片杀无距离限制',
       type: 'active',
       trigger: 'phaseStart:play',
-      cost: [{ type: 'playCard', filter: { color: 'red' } }],
+      // F056:zones 装备素材轴与标准武圣同步(①文本逐字同判据;♦装转♦杀 suit 素材
+      // 继承 C5 自然吃下方 modify 无距离限制,spec OQ3 记档)
+      cost: [{ type: 'playCard', filter: { color: 'red' }, zones: ['hand', 'equip'] }],
       // F032 批2 asNames 单轴声明逐字继承(响应窗授权推导读 asNames,与标准关羽
       // 同判——authorizeTransform/deriveTransformOptions 零改动复用)
       effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀'] }],
@@ -936,7 +942,10 @@ const daqiao: HeroDefinition = {
       description: '你可以将一张方片牌当【乐不思蜀】使用',
       type: 'active',
       trigger: 'phaseStart:play',
-      cost: [{ type: 'playCard', filter: { suit: 'diamond' } }],
+      // F056(官方同族普查批):zones 装备素材轴——百度百科 FAQ 明示「大乔可以将
+      // 自己面前的方片装备牌当【乐不思蜀】使用」+官网文本「一张方片牌」无区域限定
+      //(spec §二;界国色不动=operator 000051 裁定 hand-only,见 F056 OQ1)
+      cost: [{ type: 'playCard', filter: { suit: 'diamond' }, zones: ['hand', 'equip'] }],
       effect: [{ type: 'playAs', cardName: '乐不思蜀', asNames: ['乐不思蜀'] }],
     },
     {

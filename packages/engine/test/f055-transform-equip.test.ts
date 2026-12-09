@@ -90,12 +90,15 @@ describe('F055:主动使用通道装备素材(奇袭黑装当过拆)', () => {
     expect(discardHas(game, 'v1')).toBe(false); // 目标不动
   });
 
-  it('钉(AC-4 默认 hand 技授权面):武圣红装备当杀拒——zones 缺省 hand-only(授权单点同判)', async () => {
+  it('钉(AC-4 默认 hand 技授权面):龙胆红装备当杀拒——zones 缺省 hand-only+名轴双 gate(F056 supersession)', async () => {
+    // F056 翻转记档:原主体武圣 zones 已落 ['hand','equip'](官方 FAQ 装备区红牌可
+    // 武圣,正钉迁 f056-transform-zones-census AC-1);负面钉主体换龙胆——缺省 hand
+    // +逆轴 materialNames 双 gate 仍拒,「缺省 hand 技拒装备素材」意图保持
     const players: PlayerConfig[] = [
-      { id: 'p1', name: '关羽', heroId: 'guanyu', faction: 'shu' },
+      { id: 'p1', name: '赵云', heroId: 'zhaoyun', faction: 'shu' },
       { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
       { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
-      { id: 'p4', name: '赵云', heroId: 'zhaoyun', faction: 'shu' },
+      { id: 'p4', name: '关羽', heroId: 'guanyu', faction: 'shu' },
       { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
     ];
     const game = new Game({ players, mode: 'identity-5' });
@@ -151,8 +154,9 @@ describe('F055:下发面 zones 轴(声明通道,零污染契约)', () => {
     expect(deriveHeroTransformAxes('jieganning')).toEqual(deriveHeroTransformAxes('ganning'));
   });
 
-  it('钉(零污染):武圣/龙胆 axes 无 zones 键——缺省 hand 技下发面形状零漂移', () => {
-    for (const heroId of ['guanyu', 'zhaoyun', 'jiezhaoyun']) {
+  it('钉(零污染):龙胆 axes 无 zones 键——缺省 hand 技下发面形状零漂移(武圣 F056 已挂 zones)', () => {
+    // F056 supersession:武圣 zones 已落(正钉 f056 AC-5a),本钉守不扩散面
+    for (const heroId of ['zhaoyun', 'jiezhaoyun']) {
       const axes = deriveHeroTransformAxes(heroId);
       expect(axes.length).toBeGreaterThan(0);
       for (const axis of axes) {

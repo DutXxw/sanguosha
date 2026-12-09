@@ -93,7 +93,7 @@ describe('F032 批2a 热修:响应窗素材名轴(authorizeTransform 逆轴)', (
       { skillId: 'longdan', skillName: '龙胆', asName: '杀', materialNames: ['闪'] },
     ]);
     expect(game.deriveTransformOptions('p3', { types: ['slash'] })).toEqual([
-      { skillId: 'wusheng', skillName: '武圣', asName: '杀', color: 'red' },
+      { skillId: 'wusheng', skillName: '武圣', asName: '杀', color: 'red', zones: ['hand', 'equip'] },
     ]);
   });
 });
