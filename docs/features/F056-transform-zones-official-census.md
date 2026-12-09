@@ -1,0 +1,74 @@
+---
+feature_ids: [F056]
+related_features: [F055, F032, F039, F052, F053]
+topics: [转化技, zones 轴, 装备素材, 武圣, 国色, 官方普查]
+doc_kind: spec
+created: 2026-12-09
+---
+
+# F056: 转化技 zones 轴官方同族普查——武圣/国色装备素材适配
+
+> **Status**: **立项**(2026-12-09,co-creator「持续开发」授权内,F055 同族审计延伸)
+
+## 一、Why
+
+F055(000244-①)只适配了奇袭。F055 修单批的同族审计(F055 spec §7.4)普查发现:全池 `playCard` cost 声明中仍有 **color/suit 轴技 zones 缺省(=hand-only)**,而其官方文本同文式「X牌」**无区域限定**——与奇袭 F055 的适配判据(「黑色牌」无区域限定→含装备区)完全同构。
+
+operator 000244 原话:「**有些英雄**的技能可以使用装备牌(**比如**甘宁的黑色装备牌当过河拆桥),这个需要适配一下」——「比如」=奇袭是**类例**而非穷举枚举;官方文允许装备素材的同族技属于原始诉求射程。本批把普查到的官方同族技一次适配完毕。
+
+## 二、官方口径 provenance(F218 信源台账)
+
+**普查范围**:全池 7 处 `playCard` cost 声明(standardHeroes.ts)。逐技裁定:
+
+| 技 | 引擎文本(=入库时 BWIKI 校准官方文) | zones 现状 | 官方裁定 | 本批动作 |
+|---|---|---|---|---|
+| 武圣(标准关羽 L226) | 「你可以将一张红色牌当杀使用或打出」 | 缺省 hand | **装备区红色牌可武圣**,例外=「同时用到当前装备的红色装备效果时不可转」 | **+zones ['hand','equip']** |
+| 武圣(界关羽 L329) | 同上+「你使用方片杀无距离限制」 | 缺省 hand | 同上(①与标准版同文式) | **+zones ['hand','equip']** |
+| 国色(标准大乔 L934) | 「你可以将一张方片牌当【乐不思蜀】使用」 | 缺省 hand | **「大乔可以将自己面前的方片装备牌当【乐不思蜀】使用」**(FAQ 明示) | **+zones ['hand','equip']** |
+| 界国色(界大乔 L374) | 「出牌阶段限一次…一张♦️牌…」 | 缺省 hand | 未采到 FAQ 明示 | **不动**(operator 000051 OQ2 裁定 hand-only,翻案需新裁定+采源,§五 OQ1) |
+| 龙胆×2(赵云/界赵云) | 「你可以将杀当闪，或闪当杀使用或打出」 | 缺省 hand | 名轴技:装备牌名恒不为杀/闪,zones 轴**行为惰性**(materialNames 逆轴已拒) | 不动(记档) |
+| 鬼才(司马懿) | 「打出一张**手牌**代替之」 | 缺省 hand | 官方**明示手牌** | 不动(引擎已正确) |
+
+**信源**(WebSearch 多源交叉,BWIKI api.php 二次亲采因 GFW 567 未成——本次以多独立源交叉替代一手页面,provenance 如实降级记录):
+
+- 武圣:官方 FAQ 多源一致——[三国杀官网英雄页](https://www.sanguosha.cn/hero-detail-2.html)/[三国杀维基(fandom)](https://sgs.fandom.com/zh/wiki/%E5%85%B3%E7%BE%BD?variant=zh-cn)/[官方FAQ打印版](https://ks3-cn-beijing.ksyun.com/attachment/74ad98665ac744c138ba8c988d85d149)/[爱奇艺FAQ合集](http://g.iqiyi.com/sanguosha/news/321009.html)。裁定原文(维基转写):「若同时用到当前装备的红色装备效果时，不可把这张装备牌当【杀】来使用或打出」。
+- 国色:[三国杀官网国战大乔](https://www.sanguosha.com/hero/2035)(文本「一张方片牌」无区域限定)+[百度百科·国色 FAQ](https://baike.baidu.com/item/%E5%9B%BD%E8%89%B2/8954394)(「大乔可以将自己面前的方片装备牌当【乐不思蜀】使用」明示)+[知乎界限突破武将志](https://zhuanlan.zhihu.com/p/601873211)(界版对照)。
+- **FAQ 例外(武圣「同时用到装备效果」)工程实现**:引擎消耗序=素材**先卸槽后结算**(F055 B1 收口后的中央弃堆单点+unequip 先序)——结算时点装备效果已不在场,「同时用到」不可达,**天然强制零新代码**(AC-4 钉)。麒麟弓(♥5)/方天画戟(♦12)当杀后弓/戟已入弃堆,其效果不可能参与该次杀结算。
+
+## 三、What(改动面,单批红先绿后)
+
+### engine DSL(1 文件)
+1. `standardHeroes.ts` 三处 cost 补 `zones: ['hand', 'equip']`:guanyu wusheng(:231)/jieguanyu wusheng(:334)/daqiao guose(:939),注释带本 spec provenance 摘要。管线(F055 授权单点/useCard 通道/下发面/client zone 轴消费)**零新代码**——本批纯 DSL 声明,同族管线已通。
+
+### 既有钉翻转(预期红,规则变更随批更新)
+2. `f055-transform-equip.test.ts` AC-4 钉(武圣红装当杀拒→**允许**):hero 换 zhaoyun/longdan(名轴+缺省 hand 双 gate 仍拒装备,保 AC-4「缺省 hand 技拒装备」意图)。
+3. `f055-transform-equip.test.ts` 零污染钉(:154 guanyu axes 无 zones 键):guanyu 移出循环(其 axes 现应挂 zones),新增正向钉 guanyu axes zones=['hand','equip'];zhaoyun/jiezhaoyun(龙胆)保无 zones 断言。
+4. `f032-b2-transform-response.test.ts`(:286/:525)+`f032-b2a-transform-axis-hotfix.test.ts`(:96):响应窗武圣 option `toEqual` 形状补 `zones: ['hand', 'equip']` 字段(F032 批4 下发纪律:含 equip 才挂)。
+
+### 新钉(f056 官方同族适配.test)
+5. 红:标准关羽装备区红装(麒麟弓♥)useCard asCardName=杀 → success+卸槽+素材入堆恰 1+结算掉血。
+6. 红:界关羽红装当杀同轴(+♦装转♦杀吃 modify 无距离限制的素材继承 C5 形态注记)。
+7. 红:大乔装备区♦装(方天画戟)当乐不思蜀 → success+卸槽+入堆恰 1。
+8. 钉:响应窗(决斗)红装打出当杀通(「使用或打出」双语境,takeResponseCard transform zones gate)。
+9. 钉:龙胆装备素材仍拒(名轴惰性实证);鬼才装备拒(operator-bugfix2 钉在场引用)。
+10. 钉:界国色 handler 仍 hand-only(operator 000051 边界保持,handler 先验 cost∈手牌♦)。
+11. 钉:麒麟弓当杀结算后槽空+入堆(FAQ 例外=卸槽先序天然强制的形态证据)。
+12. 突变:K1 武圣 zones 移除恰红/K2 国色 zones 移除恰红,逐刀还原复绿。
+
+## 四、AC
+
+- **AC-1 武圣双版装备素材**:标准/界关羽装备区红色牌(♥/♦ 武器防具马)useCard 当杀(使用面)与响应窗打出面双通道通;白装/黑装拒。
+- **AC-2 国色装备素材**:大乔装备区♦牌当乐通;非♦装拒。
+- **AC-3 缺省 hand 技不扩散**:龙胆/鬼才/界国色装备素材仍拒(钉 9/10)。
+- **AC-4 FAQ 例外形态**:红装当杀结算后装备槽空+素材入堆恰 1(卸槽先序→「同时用到装备效果」不可达)。
+- **AC-5 下发面+client 自动跟随**:武圣 axes 挂 zones(['hand','equip'])→装备区红装自动挂「当杀」批注(F055 client zone 轴消费零改动);龙胆 axes 零漂移。
+
+## 五、OQ(自裁,随实现记档)
+
+- **OQ1 界国色**:operator 000051 OQ2 裁定「素材=手牌 only(官方『一张牌』缺省手牌)」——本批不翻案(裁定权在 operator;且界版 FAQ 未采到明示)。留观:若后续采到界版官方 FAQ 允许装备素材,随 operator 新裁定开单。
+- **OQ2 AI 取材**:三 provider hand-only 保持(F055 OQ2 同判),引擎授权通即可,AI 无 affordance 消费面。留 v2。
+- **OQ3 界武圣♦装×无距离限制**:♦装转♦杀(suit 素材继承 C5)自然吃 `diamondSlashUnlimitedRange` modify——官方 FAQ 未采到反证,按转化牌花色=素材花色通判,随批记档待 delta 复审确认。
+
+## 六、批序与验收
+
+单批(engine DSL 3 处+钉翻转 4 处+新钉 1 文件),红先绿后,突变 2 刀;全仓门禁(pnpm test 分包+四包 typecheck;engine dist F031 先行重建)后送审 @宪宪_review(排队 F055 delta 复审之后,同 thread 串行)。真人目验项:关羽真局红装当杀(装备区批注+出牌)+大乔真局♦装当乐(co-creator 项)。
