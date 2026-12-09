@@ -1304,20 +1304,33 @@ export class Game {
     // hand 分支同位语义)。轴1 伪造 id 校验序不变,本 gate 在素材定位后。
     if (materialZone === 'hand' && isYijueHandLocked(this, playerId)) return undefined;
     let consumed: Card | undefined;
-    if (cardMatchesResponseFilter(material, filter)) {
+    // F055 同族修单(H1):真名轴 hand 限定——装备素材经本通道只可达转化轴(asName
+    // +authorizeTransform zones gate)。F039 批5a-2 装备区查找为解围 transform 开,
+    // 无条件作用于全部响应窗:['all']+suits 通配窗(火攻弃牌窗 cardFilter L800)旧码
+    // 真名放行装备区同花色牌=官方「弃置一张手牌」违反;且 unequipCard 只卸槽不弃堆、
+    // 火攻调用方仅以真值消费返回值=牌体出游戏成 limbo(规则+数据完整性双违反)。
+    // 装备真名应答不存在合法面(闪/杀/无懈/代出 token 窗装备名恒不匹配;鬼道判定
+    // 替换走专用路径不经本通道)→ 原 equip 真名分支随之删除(f055-response-window-axis A1/A2 红)。
+    if (materialZone === 'hand' && cardMatchesResponseFilter(material, filter)) {
       // 轴2 真名通过 → 原路零扰动(asName 存在也被忽略,真名优先)
-      if (materialZone === 'hand') {
-        const removed = this.discardCards(playerId, [cardId]);
-        consumed = removed.length > 0 ? removed[0] : undefined;
-      } else {
-        // F032 批3 子块B 同款装备卸槽消耗(恰离区一次,槽位置空,cardPile 落账)
-        consumed = this.unequipCard(player, cardId);
-      }
+      const removed = this.discardCards(playerId, [cardId]);
+      consumed = removed.length > 0 ? removed[0] : undefined;
     } else {
       // 轴2 未过 → F032 批2 转化通道:无 asName 或授权不成立=无效按放弃
       if (!asName) return undefined;
-      consumed = this.authorizeTransform(player, material, asName, materialZone);
-      if (!consumed) return undefined;
+      // F055 同族修单(H2①):transform 仅具名请求窗——与下发面 deriveTransformOptions
+      // 分诊谓词同源同判(types 非空且非 'all',C4 真牌语义红线['all'] 通配窗
+      // (火攻弃牌/鬼才替换)与无 filter 窗(拼点)不注入,授权面镜像补口——旧码
+      // 伪造 asName 可在此类窗顶替真牌约束)。火攻调用点不透传 asName(L1136 三参
+      // 形态=C4 正确形状)是主防线,本 gate 是单点契约完备。
+      if (!filter?.types?.length || filter.types.includes('all')) return undefined;
+      const authorized = this.authorizeTransform(player, material, asName, materialZone);
+      if (!authorized) return undefined;
+      // F055 同族修单(H2②):授权虚拟牌对窗 filter 复检——name 轴=asName 重组天然
+      // 满足(RESPONSE_TOKEN_TO_NAME 映射),suits/types 轴绑定素材继承 suit;
+      // named+suits 未来窗的同族轴洞防御钉(当前无 named+suits 调用面)。
+      if (!cardMatchesResponseFilter(authorized, filter)) return undefined;
+      consumed = authorized;
       if (materialZone === 'hand') {
         this.discardCards(playerId, [cardId]); // 素材离手入堆(消耗真名素材)
       } else {
