@@ -1526,13 +1526,17 @@ export class Game {
     // =异色手牌数;nextTurn 边界清)。武圣「一张红色牌」引擎持续授权先例同判(句式
     // 同构应同判,spec 三证据①)。interaction 标记查技(非 skill id 硬编码,观星/
     // 雷击再抽象惯例);asName+键名共同绑定双雄语义(当前池唯一 optionalConfirm 技)。
-    // 素材域=手牌(useCard 通道 card 恒从 hand 取,materialZone 缺省 hand 即对)。
+    // 素材域=手牌(官方「与判定结果颜色不同的一张手牌」)。F055 回审修单批(B3a,
+    // reviewer 000266 探针实证):旧注释「useCard 通道 card 恒从 hand 取,materialZone
+    // 缺省 hand 即对」前提被 F055 素材双查打破——装备区素材可达本分支授权(静态循环
+    // zones 轴有判,动态分支漏),伪造 useCard(装备牌,{asName:'决斗'}) 越权消耗装备。
+    // materialZone gate 与静态循环 zones 轴同判同源。
     const confirmSkill = hero.skills.find((s) => s.interaction?.type === 'optionalConfirm');
     // F052 nit4b:双雄动态授权同单点同根——失效态非锁定技动态面同拒(locked 豁免同形)。
     // 双雄 effect 空=静态循环 gate 零命中,动态登记授权分支必须独立补口,授权单点零旁路。
     // nit4c:判定迁单源谓词(locked 豁免在谓词内,下j 钉)。
     const confirmBlocked = confirmSkill !== undefined && isSkillInvalidated(this, player.id, confirmSkill);
-    if (confirmSkill && asName === '决斗' && !confirmBlocked) {
+    if (confirmSkill && asName === '决斗' && !confirmBlocked && materialZone === 'hand') {
       const judgeColor = this.getExtraState(`shuangxiongJudgeColor_${player.id}`);
       if (typeof judgeColor === 'string') {
         const materialColor =
@@ -2078,6 +2082,17 @@ export class Game {
       if (!card) return { success: false }; // 轴1:伪造 id / 手牌装备区皆无
     }
 
+    // F055 回审修单批(B2,reviewer 000266 探针实证):装备区素材真名使用拒——官方
+    // 「使用」恒手牌语义,装备区牌只能经 asName 转化轴(授权合法性由 canUseCard→
+    // prepareAsPlay→authorizeTransform zones 轴判,静态循环+F055 修单后动态分支同判)。
+    // 旧码放行的 mechanics=consume 分支 unequip→discardOne 后 resolve 装备分支(keeper
+    // 换区)又把同一对象装回槽位:牌仍装备+弃堆复制,连发 N 次=N 份复制(伪造 playCard
+    // 装备无限复制洞,家族最重一级)。据守「弃手牌若为装备牌改为使用之」不受扰——素材
+    // 在手,双查 hand 命中优先,本 gate 只拦 equip 槽来源。
+    if (materialZone === 'equip' && !opts?.asName) {
+      return { success: false };
+    }
+
     // F052 义绝封手牌轴(钩点①):手牌源使用一律拒——含 asName 转化(武圣/龙胆族=
     // 「使用手牌」语义);装备区效果/弃牌面/判定不受扰(spec 三钩点设计)。势力代出
     // 虚拟探针不经济入口不受扰。F055:gate zone 感知(takeResponseCard L1301 同款)
@@ -2104,14 +2119,17 @@ export class Game {
       }
     }
 
-    // F055:消耗分支按声明区——hand 原路 splice;equip 卸槽入堆(askForPeach F032
-    // 批3 子块B 同构:槽位置空+cardPile 落账,恰离区一次不双耗 R1)
+    // F055:消耗分支按声明区——hand 原路 splice;equip 卸槽(F032 批3 子块B 同构:
+    // 槽位置空,恰离区一次不双耗 R1)。
+    // F055 回审修单批(B1,reviewer 000266 探针实证):卸槽不落堆——正常结算与被无懈
+    // 抵消两路,resolve 中央 discardToPile(虚拟牌)都会入堆恰一次,此处 discardOne
+    // 与之双写=弃牌堆同 id 两条(equip 原型+trick 虚牌)。手牌对照(存量行为)=恰
+    // 1 条虚牌;修后 equip 路同构(卡牌身份经 id 继承,虚拟牌=素材的唯一弃堆形态)。
     if (materialZone === 'hand') {
       const cardIdx = player.hand.findIndex((c) => c.id === cardId);
       player.hand.splice(cardIdx, 1);
     } else {
-      const unequipped = this.unequipCard(player, cardId);
-      if (unequipped) this.cardPile.discardOne(unequipped);
+      this.unequipCard(player, cardId);
     }
 
     const ctx = {

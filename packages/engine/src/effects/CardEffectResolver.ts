@@ -522,6 +522,14 @@ export class CardEffectResolver {
     if (extras.length > 0) {
       // ① 装备授权分支(C4 蛇矛双素材模型,authorizeTransform 单素材模型不覆盖)
       if (opts.asName !== '杀') return null;
+      // F055 回审修单批(B3b,reviewer 000266 探针实证):官方「两张手牌」——主素材
+      // 限手牌区(materialZone 引擎权威声明)。旧码只验 extras 在手,主素材 rawCard
+      // 未验——F055 素材双查后装备区牌可当主素材:蛇矛自身当主素材=自毁入堆(success
+      // 却零效果);八卦阵+手牌当杀=越权消耗装备(武器是蛇矛即可)。
+      // 轴判而非「素材在手」位置判:canUseCard/resolve 双调用时点主素材已离手(useCard
+      // 消耗分支先于 resolve),按位置判会误拒第二次调用(F032 批3 教训,UseAsOptions
+      // materialZone 字段注释同纪律)。
+      if ((opts.materialZone ?? 'hand') !== 'hand') return null;
       if (source.equipment.weapon?.name !== '丈八蛇矛') return null;
       if (extras.length !== 1 || extras[0] === rawCard.id) return null; // 恰一张且不与主素材重复
       if (!source.hand.some((c) => c.id === extras[0])) return null; // 素材必须真实在手

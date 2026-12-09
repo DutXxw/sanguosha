@@ -980,6 +980,18 @@ function App() {
       selectedCard && respondPrompt
         ? transformOptionOf(selectedCard, respondPrompt, equipCard ? 'equip' : 'hand')
         : undefined;
+    // F055 回审修单批(B4a,reviewer 000266 探针实证):装备区选中牌 × 无转化声明
+    // → 快路径拒发。旧码把裸 playCard(无 asCardName)直接发出去——正好踩引擎 B2
+    // 旧复制洞(现已引擎 gate 兜底,但 UI 不该发出注定失败的载荷)。放行面=「当X
+    // 使用」两步(transformMode 提交链,对照钉守)或响应窗 transformOpt 转化应答
+    // (asNameField,急救红装当桃族——故本 gate 在 transformOpt 计算之后)。
+    // 选区保留=玩家可直接继续两步,不被清选中。
+    const hasTransformDecl =
+      (asCardMode && materialCardIds.length > 0) || !!transformMode;
+    if (equipCard && !hasTransformDecl && !transformOpt) {
+      addLogEntry('⚠️ 装备区牌不能直接出牌——请点「当X使用」声明转化目标');
+      return;
+    }
     const asNameField = transformOpt ? { asName: transformOpt.asName } : {};
 
     if (appMode === 'online' && socketClient) {
@@ -1165,7 +1177,16 @@ function App() {
     // 缺省 hand-only 技装备牌拒,「引擎拒的面不让点」批2a 同源);选中与手牌选区同态
     // (selectedCardId),「当X使用」按钮/transformMode 提交链零改复用。合法性引擎
     // 权威兜底(useCard 双查+authorizeTransform zones 轴,伪造提交零副作用)。
+    // F055 回审修单批(B4b,reviewer 000266 探针实证):窗挂起期装备选择拒——skill-cost
+    // 与 respondCard 两分支在上方分流后,其余窗态(chooseTarget/askForPeach 族)旧码
+    // 直落本分支被选中;挂起窗语境的选区与出牌快路径正交=误选残留(窗关后残留
+    // selectedCardId 还能踩快路径)。出牌阶段自由出牌=promptQueue 空,这是本分支
+    // 的语境前提;窗清后恢复可选(对照钉守,F055 既有行为零迁移)。
     if (phase === 'play' && currentPlayerId === myPlayerId) {
+      if (promptQueue.length > 0) {
+        addLogEntry('⚠️ 有待处理询问窗,暂不能选装备作素材');
+        return;
+      }
       const me = players.find((p) => p.id === myPlayerId);
       const card = me?.equip?.find((c) => c.id === cardId);
       const hero = heroes.find((h) => h.id === myHeroId);
