@@ -1919,8 +1919,16 @@ export class CardEffectResolver {
     if (contributed) return contributed;
     const response = await ownAsk();
     // V2-F: 单点权威校验——伪造/错名杀 = 无杀(旧守卫语义原样)
+    // F055 复审 R2:补第 4 参透传 response.asName——杀窗(F032 批2 下发 transformOptions
+    // 的具名窗)转化应答端到端成立(武圣红牌当杀打出面);真名应答 asName=undefined 走
+    // 原路零迁移。H2 两刀(具名窗 gate+虚拟牌复检)在场,透传安全。
     return response.card
-      ? await this.game.takeResponseCard(asked.id, response.card.id, { types: ['slash'] })
+      ? await this.game.takeResponseCard(
+          asked.id,
+          response.card.id,
+          { types: ['slash'] },
+          response.asName,
+        )
       : undefined;
   }
 
@@ -1940,8 +1948,15 @@ export class CardEffectResolver {
     if (contributed) return contributed;
     const response = await ownAsk();
     // V2-F: 单点权威校验——伪造/错名闪 = 未出闪(旧守卫语义原样)
+    // F055 复审 R2:补第 4 参透传 response.asName——闪窗(F032 批2 下发 transformOptions
+    // 的具名窗)转化应答端到端成立(龙胆杀当闪);真名应答 asName=undefined 走原路零迁移。
     return response.card
-      ? await this.game.takeResponseCard(asked.id, response.card.id, { types: ['dodge'] })
+      ? await this.game.takeResponseCard(
+          asked.id,
+          response.card.id,
+          { types: ['dodge'] },
+          response.asName,
+        )
       : undefined;
   }
 

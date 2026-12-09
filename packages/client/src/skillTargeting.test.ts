@@ -287,10 +287,13 @@ describe('playPhaseTransformHints(F032 批5 出牌阶段转化语境高亮)', ()
     { id: 'p1', name: '桃', suit: 'heart' },
   ];
 
-  it('红:我的出牌阶段——闪挂「当杀」hint,杀挂「当闪」hint,桃零批注(旧码函数不存在)', () => {
+  // F055 复审 R1 翻转(规则变更随批更新):旧钉断言杀挂「当闪」hint——该面正是
+  // R1 杀掉的 affordance 死路(闪恒不可主动使用,引擎 canUseCard 无 playCard 分支,
+  // 亮了=可点选提交→恒拒)。修后:闪「当杀」hint 保留(主动面合法),杀零批注
+  // (RESPONSE_ONLY_AS_NAMES gate,activeTransformOptionOf 单点过滤)。
+  it('红:我的出牌阶段——闪挂「当杀」hint,杀零批注(R1 恒不可主动使用轴 gate),桃零批注', () => {
     expect(playPhaseTransformHints(hand, longdanSkills, true)).toEqual({
       d1: '杀',
-      s1: '闪',
     });
   });
 

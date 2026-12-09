@@ -162,6 +162,35 @@ describe('F055 同族审计 H2:transform 轴不绑窗约束', () => {
     expect(game.getPlayer('p2')!.hp).toBe(hpBefore); // 旧码:♦当杀顶替 ♠ 弃牌 → 伤害
     expect(game.getPlayer('p1')!.hand.some((c) => c.id === 'h-d')).toBe(true); // 旧码:素材离手入堆
   });
+
+  // 砚砚复审 tradeoff③:K3(单删②)/K4(单删①)各存活 7/7——①②互补互掩,此前无任何钉
+  // 能单独守住任一刀。以下两条直调钉各杀死单刀:钉①(all 窗+同花色+伪造 asName,H2①
+  // 单删即红——②的 suits 复检对同花色素材不设防);钉②(named+suits 窗异花色+合法
+  // asName,H2② 单删即红——①的具名窗 gate 对 named 窗放行)。当下均绿。
+  it('钉(直调,守 H2①):all+suits 通配窗装备素材+伪造 asName → 具名窗 gate 拒(K4 单删①即红)', async () => {
+    // 可达面=装备素材:H1 后装备跳过真名分支(materialZone==='hand' 条件)直落 transform;
+    // 手牌同花色形不可达 transform(轴2 真名优先,「asName 存在也被忽略」)——reviewer
+    // 建议的手牌形钉无解,装备形才是 ①all-子句的单刀观测点。p2 曹仁解围(equip 轴)
+    // ♥装对 ♥弃牌窗:②虚拟牌继承 ♥ 对同花色不设防,唯 ①「仅具名请求窗」拒 all 窗。
+    (game.getPlayer('p2')!.equipment as Record<string, Card | undefined>).armor = makeCard(
+      'eq-jw', '八卦阵', 'equip', 'armor', 'heart', 2,
+    );
+    const r = await game.takeResponseCard('p2', 'eq-jw', { types: ['all'], suits: ['heart'] }, '无懈可击');
+    expect(r).toBeUndefined(); // K4(只删①)本例放行=红
+    expect(game.getPlayer('p2')!.equipment.armor?.id).toBe('eq-jw'); // K4 下:卸槽+入堆
+  });
+
+  it('钉(直调,守 H2②):named+suits 具名窗素材异花色+合法 asName → 虚拟牌 suits 复检拒(K3 单删②即红)', async () => {
+    // ♥闪对 ♠杀窗(named slash):①具名窗 gate 放行,武圣(red)授权成立,
+    // 唯 ②「虚拟牌继承素材花色 vs 窗 suits 复检」拒(♥≠♠)。K3(只删②)本例放行=红。
+    // 载体必须真持授权技——本文件 makeGame 无赵云(龙胆),假绿陷阱(F056 f032-b3
+    // 换错座次同款):授权层拒≠②拒,突变 K3 亲跑 9/9 全绿实锤后换武圣载体。
+    // named+suits 窗当下无活调用方(火攻=all/无懈窗无 suits)——未来窗防御钉。
+    setHand(game, 'p1', [makeCard('gy-s', '闪', 'basic', undefined, 'heart', 3)]);
+    const r = await game.takeResponseCard('p1', 'gy-s', { types: ['slash'], suits: ['spade'] }, '杀');
+    expect(r).toBeUndefined(); // K3(只删②)本例放行=红
+    expect(game.getPlayer('p1')!.hand.some((c) => c.id === 'gy-s')).toBe(true);
+  });
 });
 
 describe('F055 同族审计 绿钉:干净面回归护栏', () => {

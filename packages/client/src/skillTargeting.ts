@@ -254,8 +254,16 @@ export function activeTransformOptionOf(
    *  与引擎 authorizeTransform 缺省同判(武圣等 hand-only 技装备牌拒=防误导批2a 同源) */
   zone: 'hand' | 'equip' = 'hand',
 ): TransformAxisView | undefined {
+  // F055 复审 R1:恒不可主动使用轴——闪/无懈可击结构性仅响应窗牌(引擎 canUseCard
+  // 无其 playCard 分支,出牌阶段恒拒),指向它们的转化轴(asName=闪/无懈可击)在出牌
+  // 阶段不可能有合法消费面,affordance 不亮(点必中哲学——引擎拒的绝不亮)。修掉
+  // F055 引入的界曹仁解围装备区「当无懈可击」死路+龙胆「杀当闪」孪生(F032 批3 起)。
+  // 响应窗通道走 engine transformOptions 下行不经本函数,杀当闪等打出面零扰动。
+  // 杠位与批3 复审认可同款:client affordance 同判+引擎权威兜底(伪造提交零副作用)。
+  const RESPONSE_ONLY_AS_NAMES = new Set(['闪', '无懈可击']);
   for (const skill of skills) {
     for (const axis of skill.transformAxes ?? []) {
+      if (RESPONSE_ONLY_AS_NAMES.has(axis.asName)) continue;
       if (axis.outOfTurn === true && isOwnTurn) continue;
       // F055:素材区轴——轴缺 zones=['hand'] 缺省同构(transformOptionOf 批4 同款);
       // 引擎拒的面不挂 affordance,伪造提交引擎拒绝零副作用(V2-A 同杠位)
