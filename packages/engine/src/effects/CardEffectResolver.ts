@@ -261,7 +261,9 @@ export class CardEffectResolver {
     // 前置 cardUsed emit——不发 cardUsed=无无懈窗/不触发使用监听技/不计使用。
     // 官方 FAQ 反例(重铸视为使用)出现时迁移位=本行(spec 风险表#1)。
     if (card.name === '铁索连环' && targets.length === 0) {
-      return this.resolveIronChainRecast(card, source);
+      // F055 复审 R3:重铸入堆同弃实体素材(当前无 playAs 产铁索,transform 不可达,
+      // 真名 card===rawCtx.card 零差——统一形态防未来同族技回退成虚拟落堆)
+      return this.resolveIronChainRecast(rawCtx.card, source);
     }
 
     this.game.getEventBus().emit('cardUsed', {
@@ -310,7 +312,8 @@ export class CardEffectResolver {
           nullified: true,
         });
         // F001 #7/O1: 被无懈抵消的锦囊主卡同样入弃牌堆——打出即消耗,无懈只抵效果。
-        this.game.discardToPile(card);
+        // F055 复审 R3:入堆=实体素材牌(rawCtx.card),非改名虚拟牌。
+        this.game.discardToPile(rawCtx.card);
         return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
       }
       // F054 奋威窗(OQ1 裁定:无懈窗先、奋威窗后——nullified=true 已在上方 return,
@@ -335,7 +338,15 @@ export class CardEffectResolver {
       card.name === '乐不思蜀' ||
       card.name === '兵粮寸断';
     if (!isKeeper) {
-      this.game.discardToPile(card);
+      // F055 复审 R3:使用轴入堆=实体素材牌(rawCtx.card)——官方规则集3.0 专题二
+      // 「虚拟牌与实体牌」:转化使用置入弃牌堆的是实体牌,实体牌不会变成虚拟牌名
+      // (奸雄 FAQ 同源:获得的是那张闪,「别用闪去砍曹操」)。修前落虚拟牌=双重
+      // 违反:C3b 奸雄拿可打的「杀」(当回合可见)+C1 青釭剑♠6 洗回成「过河拆桥♠6」
+      // 身份漂移。虚拟牌 id 继承素材(C5 spread)——奸雄 claim 按 damage.cardId 登记、
+      // discardToPile 按 id 移交,换实体牌后路由不受扰;无 transform 时 card===
+      // rawCtx.card 零差;keeper 虚拟(国色→乐不思蜀判定区)不在本口零扰动。打出轴
+      // (takeResponseCard discardCards/discardOne)既有合规形态不动,双轴统一。
+      this.game.discardToPile(rawCtx.card);
     }
     return result;
   }

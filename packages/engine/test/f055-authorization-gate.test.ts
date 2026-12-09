@@ -121,7 +121,10 @@ describe('F055 修单批 B1:装备素材转化入堆恰一次(双写修复)', ()
     expect(p1.equipment.weapon).toBeUndefined(); // 恰离区一次
     const entries = discardEntriesOf(game, 'eq1');
     expect(entries).toHaveLength(1); // 旧码 2 条(equip 原型+trick 虚牌)
-    expect(entries[0]?.type).toBe('trick'); // 中央 discardToPile 落的是虚拟牌
+    // F055 复审 R3 翻转(规则变更随批更新):旧断言 type='trick' 钉的是虚拟牌落堆形态
+    // ——R3 收口后入堆=实体素材牌(官方规则集3.0 专题二「实体牌不会变成虚拟牌名」),
+    // 本钉守恒断言(恰 1 条)不变,形态断言随批翻转。
+    expect(entries[0]?.type).toBe('equip'); // 中央 discardToPile 落的是实体素材牌(R3)
   });
 
   it('红(砚砚 B1 实证·被无懈抵消路):过拆被无懈 → 弃堆该 id 仍恰 1 条', async () => {
@@ -141,7 +144,7 @@ describe('F055 修单批 B1:装备素材转化入堆恰一次(双写修复)', ()
     expect(p1.equipment.weapon).toBeUndefined(); // 素材仍被消耗(打出即消耗,无懈只抵效果)
     const entries = discardEntriesOf(game, 'eq1');
     expect(entries).toHaveLength(1); // 旧码 2 条
-    expect(entries[0]?.type).toBe('trick');
+    expect(entries[0]?.type).toBe('equip'); // F055 复审 R3 翻转:入堆=实体素材牌
   });
 });
 
