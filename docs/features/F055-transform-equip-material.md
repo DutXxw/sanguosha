@@ -8,7 +8,7 @@ created: 2026-12-09
 
 # F055: 转化技装备素材适配——zones 轴主动使用通道补全(000244-①)
 
-> **Status**: **实现批已落待回审**(2026-12-09 单批红先绿后:红相 engine 3 红/client 4 红→绿相 engine 9/9+client 10/10;**突变五刀全真**[K1 砍 zones 授权判定恰 1 红=AC-4 武圣钉/K2 砍 equip 消耗分支恰 2 红/K3 义绝 gate 回退无条件恰 1 红=AC-5b/K4 砍下发 zones 轴恰 3 红=f055 下发+f032-b3 两形状钉/K5 砍 client zone 判定恰 3 红=两防误导钉+按位精确钉,逐刀单文件 restore 字节级复验绿];f032-b3 两形状钉随 zones 轴下发合法扩容[契约演进,意图保留];门禁全仓 **1788 绿**(engine 1080[+9]/server 282/client 426[+10])+四包 typecheck/build 零错;与 000244-② tooltip 修复合并一次送审[F053 序];真人目验=奇袭真局黑装当过拆+装备区 hover(co-creator 项))
+> **Status**: **回审修单批已落待复审**(2026-12-09:reviewer 回审探针实证授权洞家族[B1-B4b,发现清单 §七]→修单批四刀引擎+两刀 client,红相 engine 6 红/client 3 红→绿;门禁全仓 **1807 绿**(engine 1094[+9]/server 282/client 431[+5])+四包 typecheck Done;**突变六刀全真**[K1-K4 引擎/K5-K6 client,逐刀恰红还原]。实现批账(2026-12-09 单批红先绿后:engine 9/client 10,突变五刀,1788 绿)见 git 历史 `9ddaeb4`/`1a02bf2`;000249 弹窗英雄名批 `b516281`/漏迁补钉 `8ee25f2` 独立账)
 
 ## 一、Why
 
@@ -78,3 +78,39 @@ co-creator 000244(2026-12-08):「有些英雄的技能可以使用装备牌(比�
 ## 六、批序与验收
 
 单批(engine 3 文件 + client 4 文件 + 测试),红先绿后,突变刀 ≥3;全仓门禁(pnpm test 分包+四包 typecheck/build)后与 000244-②(体验优化 tooltip 修复,commit `c7e31e8` 已落)合并一次送审 @宪宪_review(F053 序:实现批与 spec 合并回审)。真人目验项:奇袭真局黑装当过拆(co-creator 项,随批附目验清单)。
+
+## 七、回审发现与修单批(2026-12-09)
+
+> provenance:reviewer(宪宪_review)隔离树探针实证(引擎树 A `1a02bf2`/树 B `b516281` + client 探针);其会话死于 API 429,**判定未正式落、README 未写盘**,发现清单仅存 thread 消息 000266——本节=发现外化(单一真相源 P4),后续 delta 复审以本节为对账基准。
+
+### 7.1 发现清单(reviewer 探针实证,全部「伪造载荷可达」)
+
+| 编号 | 病灶 | 实证形态 | 根因面 |
+|---|---|---|---|
+| **B2**(最重) | 装备区素材**真名使用**放行 | 无转化技曹操连发 3 次 `useCard(已装备牌, 无 asName)` 全 success、牌仍装备、弃牌堆 3 份复制 | useCard 素材双查后,consume 分支 unequip→discardOne,resolve 装备分支(keeper 换区)又装回槽位=复制;server 对 playCard.cardId 零手牌校验(「原样透传」) |
+| **B1** | 装备素材转化**弃牌堆同 id 双写** | 奇袭黑装当过拆:正常结算与被无懈抵消两路,弃牌堆都是同 id 两条(青釭剑/equip + 过河拆桥/trick 虚牌);手牌对照=恰 1 条虚牌 | consume 分支 `discardOne(unequipped)` 与 resolve 中央 `discardToPile(虚拟牌)` 双写 |
+| **B3a** | 双雄动态授权**缺 zones 判**(UI 不可达、伪造载荷可达) | 装备区异色牌 `useCard(id, {asName:'决斗'})` 被授权消耗+决斗结算 | `authorizeTransform` 动态分支无 materialZone 判(旧注释前提「useCard 通道 card 恒从 hand 取」被素材双查打破) |
+| **B3b** | 蛇矛双素材**主素材未验在手** | ①蛇矛自身当主素材=自毁(success 却零效果、蛇矛入堆);②武器是蛇矛+八卦阵+手牌当杀=越权消耗装备+对方掉血 | `prepareAsPlay` 蛇矛分支①只验 extras 在手,主素材 rawCard 未验(F055 双查后装备区牌可当主素材) |
+| **B4a** | client 出牌**快路径不带 asCardName** | 点黑装→点对手→点「出牌」:发出裸 `{type:'playCard', cardId:'eq_black'}` 正好踩 B2 复制路径;规范两步(「当过拆」)载荷正确 | handlePlayCard 对装备区选中牌无转化声明 gate |
+| **B4b** | client **chooseTarget 窗挂起期装备仍被选中** | 奋威/雷击等窗挂起期点装备→selectedCardId 误选(残留还能踩快路径) | handleEquipClick 出牌阶段分支无窗态判 |
+
+附:client `handleEquipClick`/UI 门**不是授权防线**(伪造载荷可达引擎)——纵深防御位,授权权威=引擎单点(本批四刀全落引擎)。
+另:reviewer 对 000249 英雄名批的**漏迁一处**(解围第二连窗 `Game.ts:1053` 间接站点)已独立修复落库(`8ee25f2`),不入本批。
+
+### 7.2 修单批四刀引擎 + 两刀 client(单点权威,红先绿后)
+
+| 刀 | 修法 | 位置 |
+|---|---|---|
+| **B2 gate** | equip 素材 × 无 asName → `useCard` 顶层拒(官方「使用」恒手牌语义;据守「弃手牌若为装备牌改为使用之」素材在手不受扰,双查 hand 命中优先) | `Game.useCard` 素材双查后 |
+| **B1 收口** | equip 消耗分支去 `discardOne`——卸槽=恰离区一次,入堆由 resolve 中央 `discardToPile` 单点(虚拟牌=素材唯一弃堆形态,手牌路同构) | `Game.useCard` consume 分支 |
+| **B3a gate** | 双雄动态分支补 `materialZone === 'hand'`(官方「一张手牌」,与静态循环 zones 轴同判同源) | `Game.authorizeTransform` 动态分支 |
+| **B3b gate** | 蛇矛分支①补 `materialZone === 'hand'`(轴判非位置判:canUseCard/resolve 双调用时点主素材已离手,F032 批3 教训) | `CardEffectResolver.prepareAsPlay` |
+| **B4a gate** | 装备区选中 × 无转化声明(transformMode/asCardMode/响应窗 transformOpt 三者皆无)→ 拒发+日志引导「当X使用」两步;选区保留 | `App.handlePlayCard`(在 transformOpt 计算之后,不误伤急救红装当桃响应路径) |
+| **B4b gate** | 出牌阶段装备点选分支补 `promptQueue.length === 0` 前置(窗清恢复可选,既有行为零迁移) | `App.handleEquipClick` |
+
+### 7.3 修单批验收
+
+- **红绿**:engine 红相 6 红(四洞实证用例逐位复现 reviewer 探针形态:success 旧码放行×4 + 弃堆 2 条×2)→ 9/9 绿;client 红相 3 红(B4a 裸载荷照发/B4b 窗挂起照选/+对照钉)→ 5/5 绿。正向护栏:据守手牌装备类卡改用、蛇矛双合法手牌当杀、双雄手牌异色当决斗、手牌直出、窗清后装备可选——全绿零迁移。
+- **突变六刀全真**:K1 B2 gate 短路恰 1 红 / K2 discardOne 回挂恰 2 红 / K3 双雄 gate 移除恰 1 红 / K4 蛇矛 gate 移除恰 2 红 / K5 client 拒发短路恰 1 红 / K6 client 窗判短路恰 1 红,逐刀还原复绿。
+- **门禁**:全仓 **1807 绿**(engine 1094=1085+9 / server 282 / client 431=426+5)+ 四包 typecheck Done(engine dist 按 F031 纪律先行重建)。
+- **零改动面**:takeResponseCard 打出轴的 `discardOne(unequipped)` **不动**(其约定=函数内弃原素材恰 1 条,调用方不再弃——与使用轴的「中央弃虚拟牌」是两条自洽语义,reviewer B1 实证只在使用轴);GameRoom/OfflineGameMode marshal 仅透传 `asCardName`/`materialCardIds`(`handlerTransformSkill`/`materialZone` 公共通道不可达,F053 fail-closed 成立,无 B5 新洞)。
