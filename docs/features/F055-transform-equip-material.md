@@ -8,7 +8,7 @@ created: 2026-12-09
 
 # F055: 转化技装备素材适配——zones 轴主动使用通道补全(000244-①)
 
-> **Status**: **回审修单批已落待复审**(2026-12-09:reviewer 回审探针实证授权洞家族[B1-B4b,发现清单 §七]→修单批四刀引擎+两刀 client,红相 engine 6 红/client 3 红→绿;门禁全仓 **1807 绿**(engine 1094[+9]/server 282/client 431[+5])+四包 typecheck Done;**突变六刀全真**[K1-K4 引擎/K5-K6 client,逐刀恰红还原]。实现批账(2026-12-09 单批红先绿后:engine 9/client 10,突变五刀,1788 绿)见 git 历史 `9ddaeb4`/`1a02bf2`;000249 弹窗英雄名批 `b516281`/漏迁补钉 `8ee25f2` 独立账)
+> **Status**: **回审修单批+同族审计修单已落待复审**(2026-12-09:reviewer 回审探针实证授权洞家族[B1-B4b,发现清单 §七]→修单批四刀引擎+两刀 client,红相 engine 6 红/client 3 红→绿;**同族审计收口 §7.4**:reviewer 429 死前遗留疑点实证——鬼道/急救/解围/拼点干净,新发现 H1 火攻装备真名消耗[活洞]+H2 transform 窗约束缺口[契约]→修单两刀,红相 3 红→7/7 绿;门禁全仓 **1814 绿**(engine 1101=1094+7/server 282/client 431)+四包 typecheck Done;突变八刀全真[K1-K4 引擎/K5-K6 client/新 K1 恰 2 红+K2 恰 1 红,逐刀恰红还原]。实现批账(2026-12-09 单批红先绿后:engine 9/client 10,突变五刀,1788 绿)见 git 历史 `9ddaeb4`/`1a02bf2`;000249 弹窗英雄名批 `b516281`/漏迁补钉 `8ee25f2` 独立账)
 
 ## 一、Why
 
@@ -114,3 +114,39 @@ co-creator 000244(2026-12-08):「有些英雄的技能可以使用装备牌(比�
 - **突变六刀全真**:K1 B2 gate 短路恰 1 红 / K2 discardOne 回挂恰 2 红 / K3 双雄 gate 移除恰 1 红 / K4 蛇矛 gate 移除恰 2 红 / K5 client 拒发短路恰 1 红 / K6 client 窗判短路恰 1 红,逐刀还原复绿。
 - **门禁**:全仓 **1807 绿**(engine 1094=1085+9 / server 282 / client 431=426+5)+ 四包 typecheck Done(engine dist 按 F031 纪律先行重建)。
 - **零改动面**:takeResponseCard 打出轴的 `discardOne(unequipped)` **不动**(其约定=函数内弃原素材恰 1 条,调用方不再弃——与使用轴的「中央弃虚拟牌」是两条自洽语义,reviewer B1 实证只在使用轴);GameRoom/OfflineGameMode marshal 仅透传 `asCardName`/`materialCardIds`(`handlerTransformSkill`/`materialZone` 公共通道不可达,F053 fail-closed 成立,无 B5 新洞)。
+
+### 7.4 同族审计收口(2026-12-09,reviewer 429 死前遗留疑点实证)
+
+> provenance:reviewer delta 复审二次死于 429(000271 探针,独立跑门禁验至 engine 1094 绿与申报一致后断线),遗留疑点「F055 素材双查对所有 zones 含 equip 技能生效——解围/鬼道/急救都会被打开 useCard 通道」未实证即断。本节=dev 接棒实证收口(一手代码证据+红相探针),发现清单 7/8 项为新增真洞,其余面干净;复审锚点随 §7.1 扩展至八项。
+
+**矩阵结论**(5 处 playCard cost zones 声明逐一核验,standardHeroes.ts L158/L210/L598/L628/L916):
+
+| 技能 | 官方轴 | 判定 | 证据 |
+|---|---|---|---|
+| 鬼道(张角) | 打出·黑牌含装备区 | ✓ 干净 | 判定替换**专用路径**(Game.performJudge 替换循环):zones 逐技读取+颜色谓词同口径+卸槽 emit equipLost+替换牌存活为判定牌,不经 takeResponseCard;operator-bugfix2「鬼道装备改判」钉在场 |
+| 急救(华佗) | 使用·红牌含装备 | ✓ 干净 | 濒死窗专用双查 askForPeach(F032 批3 子块B `handIdx>=0?'hand':'equip'`),zones 轴钉在场 |
+| 解围(界曹仁) | 使用·装备区牌当无懈 | ✓ 干净 | 无懈窗具名 transform:zones=['equip'] 手牌拒(钉 M3)+合法链卸槽入堆恰 1 条(钉 M2) |
+| 奇袭×2(甘宁/界甘宁) | 使用·黑牌含装备 | ✓ 干净 | §7.2 B2/B1 gate+f055-authorization-gate 钉 |
+| 拼点窗(通用,非技能) | 真牌语义·限手牌 | ✓ 干净 | 服务端 `hand.find` 单点权威(Game.pindian L1752),伪造装备 id 钉 M1 |
+
+**新发现清单(§7.1 扩展至八项,仍全部「伪造载荷可达」)**:
+
+| 编号 | 病灶 | 实证形态 | 根因面 |
+|---|---|---|---|
+| **H1**(活洞) | 火攻弃牌窗**装备真名消耗** | ['all']+suits 窗直调 takeResponseCard:装备区同花色牌真名轴放行(卸槽+返回卡);端到端伪造弃装备 id → 伤害落地+装备卸槽**且不入弃堆**(limbo 出游戏) | F039 批5a-2 装备区查找为解围 transform 开,无条件作用于全部响应窗;`unequipCard` 只卸槽不弃堆+火攻调用方仅以真值消费返回值=牌体泄漏 |
+| **H2**(契约缺口) | transform 轴**不绑窗约束** | ['all']+suits 窗直调:错花色手牌+伪造 asName(武圣红牌当杀)授权放行顶替「同花色弃牌」。**端到端不可达**(火攻调用点 L1136 三参不透传 asName=C4 正确形状;asName 透传面仅无懈窗且无 suits 轴)——潜在契约非活洞 | 旧码只在真名轴查 material vs filter,transform 分支授权后从不复检窗轴 |
+
+**修单两刀(§7.2 扩展,同单点 takeResponseCard)**:
+
+| 刀 | 修法 |
+|---|---|
+| **H1 gate** | 真名轴 hand 限定(`materialZone==='hand'` 前置)——装备素材只可达 transform zones gate;原 equip 真名分支删除(全窗扫过无合法装备真名应答面:闪/杀/无懈/代出 token 窗装备名恒不匹配,鬼道走专用路径,拼点独立) |
+| **H2①②** | ①transform 仅具名请求窗(`types` 非空且非 `'all'`——deriveTransformOptions L1568 分诊谓词授权面镜像,C4 真牌语义红线同源同判);②授权虚拟牌对窗 filter 复检(name 轴=asName 重组天然满足 RESPONSE_TOKEN_TO_NAME,suits/types 轴绑定素材继承 suit;named+suits 未来窗防御钉) |
+
+**验收**(commit `b609f56`):
+
+- 红相 3 红(A1 装备真名放行/A2 端到端伤害+limbo/A3 错花色+asName 放行)逐位对齐病灶 → 7/7 绿(A4 调用点形状钉=火攻窗不透传 asName 的 C4 正确形状保绿;拼点 M1/解围 M2/M3 干净面回归钉零迁移)。
+- 突变:K1 回退 H1 gate 恰 A1+A2 两红 / K2 回退 H2①②(按对测——两 gate 互补互掩,单独移除互被另一 gate 兜住)恰 A3 一红,逐刀还原复绿。
+- 门禁:全仓 **1814 绿**(engine 1101=1094+7 / server 282 / client 431)+四包 typecheck Done(engine dist F031 纪律先行重建)。
+
+**零改动面申明**:§7.3 的 takeResponseCard 打出轴 `discardOne(unequipped)` 约定仍不动(本批只动真名 gate 与 transform 窗 gate,零弃堆记账改动);§7.2 既有四刀(B2/B1/B3a/B3b)零扰动——f055-authorization-gate 全套钉保绿即证。
