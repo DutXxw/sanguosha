@@ -35,6 +35,7 @@ interface RecordedPrompt {
   type: string;
   skillId?: string;
   title?: string;
+  message?: string;
 }
 
 interface FlipbackBox {
@@ -63,6 +64,7 @@ async function makeFlipbackGame(box: FlipbackBox = {}): Promise<{
         type: prompt.type,
         skillId: prompt.skillOptions?.[0]?.skillId,
         title: prompt.title,
+        message: prompt.message,
       });
       if (prompt.type === 'optionalConfirm') {
         const sid = prompt.skillOptions?.[0]?.skillId;
@@ -158,6 +160,12 @@ describe('F039 批5a-3 AC-1:发动全链(延时锦囊搬迁)', async () => {
     expect(discardIdx).toBeGreaterThan(jieweiConfirmIdx);
     expect(fieldIdx).toBeGreaterThan(discardIdx);
     expect(destIdx).toBeGreaterThan(fieldIdx);
+    // 000249 漏迁补钉(reviewer 实证发现 000266):解围目的地窗 ownerName 显英雄名
+    // (caoren→「曹仁」),非座位名「曹仁方」——间接站点(变量中转插值)模板行
+    // grep 扫不到,唯此一处漏迁,以端到端窗链钉锁死。
+    expect(prompts[destIdx].message).toBe(
+      '【解围】将 曹仁 的【乐不思蜀】移动给哪名角色？（判定牌须目标判定区无同名，装备须对应槽位为空，且非原持有者）',
+    );
   });
 });
 

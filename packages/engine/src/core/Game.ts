@@ -1049,8 +1049,11 @@ export class Game {
       return; // 伪造/缺省=移动跳过(V2-A fail-closed,弃牌代价保留)
     }
 
-    // 目的地窗+引擎权威复检
-    const ownerName = this.getPlayer(source.ownerId)?.name ?? '';
+    // 目的地窗+引擎权威复检(000249 漏迁补钉 reviewer 实证:ownerName 走英雄名显示
+    // 单源——间接站点(变量中转)逃过模板行普查,唯此一处;getPlayer 可缺省时保底
+    // 空串,V2-A 下游 isValidMoveDestination 继续兜非法 id)
+    const ownerPlayer = this.getPlayer(source.ownerId);
+    const ownerName = ownerPlayer ? heroDisplayNameOf(ownerPlayer, this) : '';
     const destResp = await this.responseManager.askForJieweiMoveTarget(player, this, {
       cardName: source.card.name,
       ownerName,
