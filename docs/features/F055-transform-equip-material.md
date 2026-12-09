@@ -161,7 +161,7 @@ co-creator 000244(2026-12-08):「有些英雄的技能可以使用装备牌(比�
 |---|---|---|---|---|
 | **R1** | P2 | **本批引入 affordance 死路**:界曹仁出牌阶段装备区亮「当无懈可击」可点选→引擎恒拒(RP-D2/S1 真实 App 挂载实证全链);孪生=龙胆杀出牌阶段亮「当闪」(F032 批3 起,E2 实证) | deriveSkillTransformAxes(jiewei) 产出 [{asName:无懈可击,zones:[equip]}] 被 F055 装备区批注聚合无条件消费 | **本批修**(R1 修单) |
 | **R2** | P1 功能 | **F032 批2 遗留**:杀/闪响应窗转化应答端到端失效——askSlashWithFactionPlay(:1914)/askDodgeWithFactionPlay(:1935) 三参调用丢 response.asName,龙胆「杀当闪」/武圣「红牌当杀」在决斗/南蛮/借刀/杀首闪/无双次闪/万箭全部窗从不成立(含内置 AI provider 自产应答 A1b);F032 批2 钉只直调 takeResponseCard 无一穿真实调用点,git 史三参形态自 F046 重构前即如此 | RP-A 五红:闪窗/决斗窗/南蛮窗/万箭窗 transformOptions 正常下发但 asName 调用点被丢弃 | **本批修**(R2 修单,F056 武圣 zones 扩装备后「使用或打出」打出半边的存活前提) |
-| **R3** | P2 规则保真 | **F032 批3 遗留**:使用轴弃堆=虚拟牌——C3b 曹操奸雄拿到的是可打的「杀」(实体 ♥3 闪,当回合可见非洗牌边缘);C1 青釭剑♠6 经奇袭当过拆洗回牌堆变「过河拆桥♠6」全场青釭剑归零;C2 打出轴入堆是原牌,双轴不一致 | RP-C 探针 | **立项随批**(下一小批,reviewer 授权 dev 自决;官方口径=弃堆归实体原牌,B1 修法自洽不回退,唯「虚拟牌=素材唯一弃堆形态」注释方向+ B1 钉 type 断言随批翻转) |
+| **R3** | P2 规则保真 | **F032 批3 遗留**:使用轴弃堆=虚拟牌——C3b 曹操奸雄拿到的是可打的「杀」(实体 ♥3 闪,当回合可见非洗牌边缘);C1 青釭剑♠6 经奇袭当过拆洗回牌堆变「过河拆桥♠6」全场青釭剑归零;C2 打出轴入堆是原牌,双轴不一致 | RP-C 探针 | **已修**(立项随批→复审修单批同 session 落地,见下方 R3 验收;F218 信源:官方规则集3.0 专题二「虚拟牌与实体牌」实体牌置入弃牌堆不会变成虚拟牌名+奸雄 FAQ 多源一致获得的是那张闪) |
 
 **tradeoff 裁定(reviewer 三条全落)**:①打出轴 `discardOne(unequipped)` 不动 ✓(方向注释随 R3 翻转向使用轴看齐);②B4a 拒发面保持 ✓;③H2①②**都不砍**+各补一条直调钉(她实测 K3 单删②/K4 单删①均 7/7 存活=此前无任何钉单独守住任一刀)——本批两条直调钉落地,其中**钉①形态勘正**:她建议「all+同花色窗伪造 asName」手牌形,本批实证该形**不可达 transform**(轴2 真名优先,asName 存在也被忽略),唯一单刀观测点=**装备素材形**(H1 后装备跳过真名分支直落 transform,解围♥装对♥弃牌窗),K4 突变亲跑恰该钉红。
 
@@ -177,3 +177,10 @@ co-creator 000244(2026-12-08):「有些英雄的技能可以使用装备牌(比�
 - **势力代出窗是否开 transformOptions**:规则/产品面,operator gate(同 F046 代出语义申报纪律)。
 
 **杂项(reviewer nits)**:N3 记档——`shuangxiongTransformOption` 无 zone 参(App:1345 装备选中会落到它),现被 `handleEquipClick` 点选门遮蔽,不动面。**流程教训**:reviewer 复审中途的隔离探针树 `sg-probe-f055r` 被 dev 侧 worktree 清理误删(判定靠对话内记录落地未受损)——**送审后判定落地前不 prune reviewer 的探针树**,后续送审遵守。
+
+**R3 验收(复审修单批第二批,同 session 落地)**:
+
+- **修法三处**(CardEffectResolver.resolve 内,nullified 路/中央路/铁索重铸调用点):入堆改 `rawCtx.card`(实体素材)。虚拟牌 id 继承素材(C5 spread)——奸雄 claim 按 damage.cardId 登记、discardToPile 按 id 移交,换实体牌后路由**不受扰**;无 transform 时 card===rawCtx.card 零差;keeper 虚拟(国色→乐不思蜀判定区)不在本口零扰动;打出轴(takeResponseCard discardCards/discardOne)既有合规形态不动,双轴统一。B1 修法自洽不回退(equip 卸槽不落堆+中央恰一次守恒)。
+- **红相**:f055-material-discard-identity 2 红(C1 弃堆名=过河拆桥/C3b 奸雄得「杀」逐位复现 RP-C 探针形态)+1 绿钉(南蛮窗打出轴原牌入堆,双轴统一护栏)→ 3/3 绿。既有钉翻转恰 2:B1 钉 type==='trick' 断言×2 随批翻转为 equip(reviewer 预判兑现,守恒断言恰 1 条不变)。
+- **突变三刀全真**:K-中央回退虚拟牌恰 C1+C3b 两红 / K-nullified 回退恰 B1 被无懈钉一红 / 逐刀还原复绿。**夹具确定性硬化记档**(F056 教训同款):起手随机无懈+checkNullify 从 rootCtx 构造 nullifyCtx 下发+Auto shouldNullify 势力逻辑会自动无懈→过拆/南蛮路径钉死需显式清空无懈面(clearRandomHands),否则红相/突变归因路径漂移(修法下两路恒绿,突变归因才暴露)。
+- 门禁:全仓 **1839 绿**(engine 1118=1115+3/server 282/client 439)+四包 typecheck Done(engine dist F031 先行重建)。
