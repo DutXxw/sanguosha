@@ -263,7 +263,7 @@ export class CardEffectResolver {
     if (card.name === '铁索连环' && targets.length === 0) {
       // F055 复审 R3:重铸入堆同弃实体素材(当前无 playAs 产铁索,transform 不可达,
       // 真名 card===rawCtx.card 零差——统一形态防未来同族技回退成虚拟落堆)
-      return this.resolveIronChainRecast(rawCtx.card, source);
+      return this.resolveIronChainRecast(rawCtx.card.materialCard ?? rawCtx.card, source);
     }
 
     this.game.getEventBus().emit('cardUsed', {
@@ -312,8 +312,9 @@ export class CardEffectResolver {
           nullified: true,
         });
         // F001 #7/O1: 被无懈抵消的锦囊主卡同样入弃牌堆——打出即消耗,无懈只抵效果。
-        // F055 复审 R3:入堆=实体素材牌(rawCtx.card),非改名虚拟牌。
-        this.game.discardToPile(rawCtx.card);
+        // F055 复审 R3:入堆=实体素材牌(rawCtx.card),非改名虚拟牌。§7.6:handler
+        // 预虚拟化路径(连环)rawCtx.card=虚拟牌 → 读 materialCard 回归实体。
+        this.game.discardToPile(rawCtx.card.materialCard ?? rawCtx.card);
         return { resolved: false, damageDealt: [], cardsDrawn: 0, cancelled: true };
       }
       // F054 奋威窗(OQ1 裁定:无懈窗先、奋威窗后——nullified=true 已在上方 return,
@@ -346,7 +347,7 @@ export class CardEffectResolver {
       // discardToPile 按 id 移交,换实体牌后路由不受扰;无 transform 时 card===
       // rawCtx.card 零差;keeper 虚拟(国色→乐不思蜀判定区)不在本口零扰动。打出轴
       // (takeResponseCard discardCards/discardOne)既有合规形态不动,双轴统一。
-      this.game.discardToPile(rawCtx.card);
+      this.game.discardToPile(rawCtx.card.materialCard ?? rawCtx.card);
     }
     return result;
   }
@@ -1421,7 +1422,8 @@ export class CardEffectResolver {
         if (idx !== -1) {
           const [removed] = target.judgeCards.splice(idx, 1);
           // F001 #7/O1: 已离判定区的牌三区查无,discardCards 会静默 no-op——直入堆
-          this.game.discardToPile(removed);
+          // §7.6(P7):出口回归实体素材牌(转化虚拟乐被拆=实体♦杀入堆)
+          this.game.discardToPile(removed.materialCard ?? removed);
         }
       }
     }
@@ -1470,10 +1472,12 @@ export class CardEffectResolver {
         // V2-E:官方口径顺手牵羊可拿判定区牌(乐不思蜀/闪电随牌易主)——canUse 经
         // hasRemovableCards 放行判定区,resolve 却只处理 hand/equipment → 选中即落空。
         // 拿走的牌进攻击者手区(非攻击者判定区),离判定区后该延时锦囊不再结算。
+        // §7.6(P3):出口回归实体素材牌——拿走转化虚拟乐=得到实体♦杀(旧码得虚拟
+        // 乐,可当真乐再使用=规则违反放大)。
         const idx = target.judgeCards.findIndex((c) => c.id === toRemove.cardId);
         if (idx !== -1) {
           const [stolen] = target.judgeCards.splice(idx, 1);
-          source.hand.push(stolen);
+          source.hand.push(stolen.materialCard ?? stolen);
         }
       }
     }
@@ -1991,23 +1995,22 @@ export class CardEffectResolver {
   }
 
   private async duelLoop(source: Player, target: Player): Promise<Player | null> {
-    let attacker: Player = target;
-    let defender: Player = source;
-
+    // 官方(规则集·决斗):「目标角色先打出【杀】，然后你与其轮流打出【杀】」——
+    // 固定序 target→source 逐轮交替(T,S,T,S)。旧码换位写在轮尾 → 问序 T,S,S,T
+    // (每轮边界连问同一人;reviewer 000039 探针实证:双方杀数相同时来源掉血,
+    // 官方应为目标掉血,f055r2-review-probes P6/P6b 钉)。
     for (let i = 0; i < 100; i++) {
-      const attackCard = await this.askSlashWithFactionPlay(attacker, () =>
-        this.responseManager.askForSlashInDuel(attacker, this.game));
-      if (attackCard === undefined) {
-        return attacker;
+      const targetCard = await this.askSlashWithFactionPlay(target, () =>
+        this.responseManager.askForSlashInDuel(target, this.game));
+      if (targetCard === undefined) {
+        return target;
       }
 
-      const defendCard = await this.askSlashWithFactionPlay(defender, () =>
-        this.responseManager.askForSlashInDuel(defender, this.game));
-      if (defendCard === undefined) {
-        return defender;
+      const sourceCard = await this.askSlashWithFactionPlay(source, () =>
+        this.responseManager.askForSlashInDuel(source, this.game));
+      if (sourceCard === undefined) {
+        return source;
       }
-
-      [attacker, defender] = [defender, attacker];
     }
 
     return null;

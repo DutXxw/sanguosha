@@ -84,21 +84,23 @@ describe('甲·离间——强制视为使用【决斗】(review P1 修单 红�
     expect(game.getExtraState('slashUsedThisTurn_p3') ?? 0).toBe(0);
   });
 
-  it('红b 轮流打杀:目标先出杀、出决斗者跟上,出决斗者先断→受对方(目标)1 伤', async () => {
+  it('红b 轮流打杀:目标先出杀、出决斗者跟上,再轮到目标先断→受对方(出决斗者)1 伤', async () => {
     game.getPlayer('p1')!.hand = [makeCard('cost2', '桃', 'basic')];
     const duelist = game.getPlayer('p2')!;
     const victim = game.getPlayer('p3')!;
     victim.hand = [makeCard('s1', '杀', 'basic')]; // 目标先出
-    duelist.hand = [makeCard('s2', '杀', 'basic')]; // 出决斗者跟上,再轮到出决斗者时断杀
+    duelist.hand = [makeCard('s2', '杀', 'basic')]; // 出决斗者跟上(官方轮流 T,S,T,S)
     const duelistHp = duelist.hp;
     const victimHp = victim.hp;
 
     const result = await useLijian(game, 'p1', ['p2', 'p3'], ['cost2']);
 
     expect(result.executed).toBe(true);
-    // 先断者=出决斗者,伤害来源=对方(最后出杀者=目标)
-    expect(duelist.hp).toBe(duelistHp - 1);
-    expect(victim.hp).toBe(victimHp);
+    // F055r2 C1 决斗次序修后:官方轮流序下资源相同时目标先断(旧钉「出决斗者先断」
+    // 是 T,S,S,T 边界连问 bug 的产物——每轮末换位导致出决斗者被连问两次,随批翻转);
+    // 伤害来源=对方(最后出杀者=出决斗者)
+    expect(victim.hp).toBe(victimHp - 1);
+    expect(duelist.hp).toBe(duelistHp);
     // 两张杀都被决斗消耗(真实牌出牌,入弃牌堆)
     expect(game.getDiscardPile().filter((c) => c.id === 's1').length).toBe(1);
     expect(game.getDiscardPile().filter((c) => c.id === 's2').length).toBe(1);

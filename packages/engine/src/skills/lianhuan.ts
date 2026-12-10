@@ -91,7 +91,9 @@ export function createLianhuanHandler(): SkillHandler {
       .filter((p): p is Player => !!p && !p.isDead);
     if (targets.length !== targetIds.length) return { executed: false };
 
-    const virtual: Card = { ...material, name: '铁索连环', type: 'trick', subType: 'immediate' };
+    // §7.6(P1):预虚拟化直传 resolve——rawCtx.card=本虚拟牌,中央入堆读 materialCard
+    // 回归实体素材(旧码弃堆=「铁索连环」名漂移)。
+    const virtual: Card = { ...material, name: '铁索连环', type: 'trick', subType: 'immediate', materialCard: material };
     // 目标合法性权威校验(1-2 目标/含自己合法——铁索不在 SELF_TARGET_FORBIDDEN)
     const effectResolver = game.getCardEffectResolver();
     if (!effectResolver.canUseCard(player, virtual, targets)) return { executed: false };

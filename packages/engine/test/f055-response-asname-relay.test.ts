@@ -149,10 +149,12 @@ describe('F055 复审 R2:杀/闪响应窗 asName 透传(端到端)', () => {
       ]),
     );
     await game.useCard('p2', 'duel1', ['p1']);
-    // 修后:关羽虚拟杀成立→赵云真杀响应→次轮赵云手空=败者→赵云掉血(duelLoop 返回败者)
-    // 旧码:关羽响应被丢=关羽败→关羽掉血+赵云未参战不掉血(双 hp 断言翻转)
-    expect(game.getPlayer('p1')!.hp).toBe(gyHp);
-    expect(game.getPlayer('p2')!.hp).toBe(zyHp - 1);
+    // relay 修单批:关羽虚拟杀成立→赵云真杀响应→双方素材双消耗(本钉核心轴)。
+    // F055r2 C1 决斗次序修后(官方轮流 T,S,T,S):资源相同时目标先断——关羽=目标
+    // (useCard('p2',duel,['p1']))次轮被问手空=败者→关羽掉血(旧钉「赵云掉血」
+    // 只在 T,S,S,T 边界连问 bug 下成立,随批翻转至官方语义)。
+    expect(game.getPlayer('p1')!.hp).toBe(gyHp - 1);
+    expect(game.getPlayer('p2')!.hp).toBe(zyHp);
     expect(handHas(game, 'p1', 'gy-shan')).toBe(false); // 旧码:红闪滞留(红)
     expect(handHas(game, 'p2', 'zy-s')).toBe(false); // 旧码:赵云杀根本没被问过(红)
   });

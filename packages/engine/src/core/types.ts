@@ -32,6 +32,15 @@ export interface Card {
   type: CardType;
   subType?: string;
   range?: number;
+  /**
+   * F055 复审第二轮(spec §7.6):转化虚拟牌携带的实体素材引用——虚拟牌进持久区
+   * (判定区)或经 handler 预虚拟化直传 resolve 时,出口(判定后入堆/被无懈/被拿走/
+   * 被拆掉/中央入堆)按本引用回归实体素材牌(官方规则集3.0 专题二「虚拟牌与实体牌」:
+   * 实体牌置入弃牌堆等区域时不会变成虚拟牌名)。使用轴 resolve 中央口 rawCtx.card
+   * 恒为实体素材(F055 R3 已修),本字段只服务「虚拟牌本身是 rawCtx.card/持久区在区
+   * 对象」的路径;非转化牌恒 undefined。
+   */
+  materialCard?: Card;
 }
 
 export interface Player {

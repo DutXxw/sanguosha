@@ -1481,6 +1481,7 @@ export class Game {
         name: asName,
         type: template?.type ?? 'basic',
         subType: template?.subType,
+        materialCard: material, // §7.6:虚拟牌携带实体素材,持久区/预虚拟化出口回归实体
       };
     }
     for (const skill of hero.skills) {
@@ -1528,6 +1529,7 @@ export class Game {
           name: asName,
           type: template?.type ?? 'basic',
           subType: template?.subType,
+          materialCard: material, // §7.6:虚拟牌携带实体素材,持久区/预虚拟化出口回归实体
         };
       }
     }
@@ -1561,6 +1563,7 @@ export class Game {
             name: asName,
             type: template?.type ?? 'basic',
             subType: template?.subType,
+            materialCard: material, // §7.6:虚拟牌携带实体素材,持久区/预虚拟化出口回归实体
           };
         }
       }
@@ -2119,6 +2122,25 @@ export class Game {
       return { success: false };
     }
 
+    // F056 回审修单(C2,reviewer 000039 探针实证):官方 FAQ「若同时用到当前装备
+    // 的红色装备效果时，不可把这张装备牌当【杀】来使用或打出」——通用形态=卸槽
+    // 模拟重验(该装备不在场时此使用即不合法 → 拒):连弩已用杀后自身当第2杀(次数
+    // 轴 P5)/麒麟弓自身当杀打射程外(距离轴 P5c)/黑马自身当过拆越距离,同族全覆盖。
+    // 手牌素材不触发(弓只提供射程、不当素材=P5d 对照钉);响应窗不经 useCard 零
+    // 触碰(杀/闪应答无次数射程依赖)。canUseCard 纯读(getExtraState/equipment/
+    // isInRange),模拟重验零副作用,槽位还原后再走消耗分支。
+    if (materialZone === 'equip' && opts?.asName) {
+      const slot = (['weapon', 'armor', 'horsePlus', 'horseMinus'] as const).find(
+        (s) => player.equipment[s]?.id === cardId,
+      );
+      if (slot) {
+        player.equipment[slot] = undefined as never;
+        const legalWithoutEquip = this.cardEffectResolver.canUseCard(player, card, targets, resolvedOpts);
+        player.equipment[slot] = card;
+        if (!legalWithoutEquip) return { success: false };
+      }
+    }
+
     // F046 批1:主动面声明拦截(有杀)——杀声明先过激将发动窗,代出成功=拦截替代
     // (原声明不落:自己的杀留手、使用计数记虚拟杀),拒绝/全员未出=原路径零变化
     // (AC-4;两路汇一窗零双发——拦截发生时手动入口不可达,定案8/AC-8③)。
@@ -2642,7 +2664,8 @@ export class Game {
         } else {
           // 官方口径3:乐被抵消=效果抵消即弃置,不判定,skip 标记不落(§7.3坑⑤);
           // 兵粮同构(无懈通用规则+乐同构,§7.1 兵粮条)。
-          this.cardPile.discard([card]);
+          // §7.6(P2/P2b):判定区出口回归实体素材牌(转化虚拟乐=实体♦杀)
+        this.cardPile.discard([card.materialCard ?? card]);
         }
         continue;
       }
@@ -2672,7 +2695,8 @@ export class Game {
           if (idx !== -1) {
             player.judgeCards.splice(idx, 1);
             // F001 #7-O1 sweep: 已离判定区的牌三区查无,discardCards 会静默 no-op——直入堆
-            this.cardPile.discard([card]);
+            // §7.6(P2/P2b):判定区出口回归实体素材牌(转化虚拟乐=实体♦杀)
+        this.cardPile.discard([card.materialCard ?? card]);
           }
         } else {
           player.judgeCards.splice(i, 1);
@@ -2694,7 +2718,8 @@ export class Game {
         }
         player.judgeCards.splice(i, 1);
         // F001 #7-O1 sweep: 同闪电,直入堆
-        this.cardPile.discard([card]);
+        // §7.6(P2/P2b):判定区出口回归实体素材牌(转化虚拟乐=实体♦杀)
+        this.cardPile.discard([card.materialCard ?? card]);
       }
     }
     return { skipPlay, skipDraw };
