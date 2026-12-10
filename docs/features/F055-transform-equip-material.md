@@ -173,7 +173,7 @@ co-creator 000244(2026-12-08):「有些英雄的技能可以使用装备牌(比�
 
 **OQ 记档(留观,不在本批)**:
 
-- **青龙偃月刀窗(:1735)**:官方「打出一张杀」按理可转化,但存在**双重阻断**(真名杀 `hand.findIndex` 预门+asName 丢弃+窗无 transformOptions 下发)——修法需预门扩面(「有真杀或可转化为杀素材」)+窗注入,大于两行,独立小批。R2 修后该窗与其余五窗暂不一致,记档如实。
+- **青龙偃月刀窗(:1735)**:官方「打出一张杀」按理可转化,但存在**双重阻断**(真名杀 `hand.findIndex` 预门+asName 丢弃+窗无 transformOptions 下发)——修法需预门扩面(「有真杀或可转化为杀素材」)+窗注入,大于两行,独立小批。R2 修后该窗与其余五窗暂不一致,记档如实。**→ 已兑现**(2026-12-11,F057 独立小批:预门扩面+窗迁 ResponseManager+asName 透传,实勘三重阻断,红相 5 红+突变三刀,详见 [F057 spec](F057-qinglong-transform-slash.md);其 §三另结算偏差=追杀 auto-hit 形态与官方「完整再使用」不符,留独立批 operator gate)。
 - **势力代出窗是否开 transformOptions**:规则/产品面,operator gate(同 F046 代出语义申报纪律)。
 
 **杂项(reviewer nits)**:N3 记档——`shuangxiongTransformOption` 无 zone 参(App:1345 装备选中会落到它),现被 `handleEquipClick` 点选门遮蔽,不动面。**流程教训**:reviewer 复审中途的隔离探针树 `sg-probe-f055r` 被 dev 侧 worktree 清理误删(判定靠对话内记录落地未受损)——**送审后判定落地前不 prune reviewer 的探针树**,后续送审遵守。
