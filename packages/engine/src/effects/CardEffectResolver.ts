@@ -1749,14 +1749,20 @@ export class CardEffectResolver {
 
   private async tryQinglongSlash(source: Player, target: Player): Promise<boolean> {
     // F057(青龙偃月刀窗转化轴,F055 §7.5 OQ 独立小批兑现):三阻断收口——
-    // ①预门扩面:真名杀或可转化出杀(deriveTransformOptions 与授权/下发单点同源,
-    //   含失效轴过滤 isSkillInvalidated;手无真杀的武圣/龙胆载体旧码连窗都进不去
-    //   ——使用轴素材在 resolve 前已 splice 出手,窗时手牌恒无已用杀);
+    // ①预门扩面:真名杀或可转化出杀;
     // ②窗迁 ResponseManager.askForQinglongSlash:transformOptions 经
     //   withTransformOptions 单点注入(与杀/闪/桃窗同族形态,client 零改动);
     // ③第 4 参透传 response.asName(R2 同款,f055-response-asname-relay 同族;
     //   H2 两刀在场:具名窗 gate(types 非空非 'all')+虚拟牌对窗复检,真名应答
     //   asName=undefined 走原路零迁移)。
+    // N-F057-1 修单(reviewer 判定书 000066):预门谓词与设计意图等价化——
+    // spec 写「有真杀或可转化为杀素材」,旧实现 deriveTransformOptions(...).length>0
+    // 是轴级(只遍历英雄 playAs 轴对窗 filter 匹配,从不扫素材)→「有技无材」死窗
+    // (Y2:关羽只剩♠无懈可击,窗照样开=真人干等 timeout/AI 空转)。修后=素材级:
+    // 手牌+装备区存在任一 authorizeTransform(player,card,'杀',zone) 授权成立的牌
+    // (授权单点同源,zones/色/花色/名轴/失效轴一次到位;纯函数,手牌≤20×技能数,
+    // 代价可忽略)。轴级函数保留在下发面(withTransformOptions prompt 注记,应答
+    // 合法性仍由 takeResponseCard 授权单点复检,窗不开=死窗不发生)。
     // F218 信源(spec F057 §二 claim ledger):官方规则集3.0 装备牌页青龙条目
     // 「你可以对其使用【杀】(无距离限制)」+太史慈例=追杀是完整一次「使用一张
     // 【杀】」事件,转化杀(武圣/龙胆)与真名杀同判,零「限真名」条款。
@@ -1764,7 +1770,13 @@ export class CardEffectResolver {
     // 完整再使用,可再闪+可链式再追),不在本批。
     const slashFilter = { types: ['slash'] };
     const hasTrueSlash = source.hand.some((c) => c.name === '杀');
-    if (!hasTrueSlash && this.game.deriveTransformOptions(source.id, slashFilter).length === 0) {
+    const hasTransformableMaterial =
+      source.hand.some((c) => this.game.authorizeTransform(source, c, '杀', 'hand') !== undefined) ||
+      (['weapon', 'armor', 'horsePlus', 'horseMinus'] as const).some((slot) => {
+        const eq = source.equipment[slot];
+        return eq !== undefined && this.game.authorizeTransform(source, eq, '杀', 'equip') !== undefined;
+      });
+    if (!hasTrueSlash && !hasTransformableMaterial) {
       return false;
     }
 

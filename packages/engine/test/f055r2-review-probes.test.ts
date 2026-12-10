@@ -305,3 +305,324 @@ describe('交互钉:R2 relay × F056 equip 素材 × 决斗次序', () => {
     expect(e[0]?.name).toBe('麒麟弓'); // 打出轴弃实体
   });
 });
+
+// ============================================================================
+// N-R2-1 修单批(reviewer 判定书 000065,探针 zz-review-probe-r2 / r2b 移植):
+// ① C3 出口穷举不全——判定区 3 条代码路径 / 5 个可达口未读 materialCard(Q1-Q5),
+//   修法=CardPile.discard/discardOne 入口单点 c.materialCard ?? c(弃牌堆恒实体,
+//   按构造封闭全部入堆口)+ 行殇 seize 判定区牌出区归实体(Q3)。
+// ② Q7 形态钉——手牌恰 1 张 + 方天画戟自身当杀双目标:旧 canUseCard
+//   hasFangtian&&hand.length===1 会错放行,C2 卸槽模拟重验封死(空手牌会因别因
+//   素绿=空转,手牌必须恰 1 张)。
+// 断言一律写官方正确行为(规则集3.0 专题二:实体牌置入弃牌堆等区域不会变成虚拟牌名)。
+// ============================================================================
+
+/** 全放行桩 provider:所有窗应答 none(extra 按 prompt/pid 命中时优先) */
+function noneProvider(
+  extra?: (prompt: import('@sanguosha/shared').GamePrompt, pid: string) => Record<string, unknown> | undefined,
+) {
+  return {
+    askForResponse: async (prompt: import('@sanguosha/shared').GamePrompt, player: { id: string }) => {
+      const hit = extra?.(prompt, player.id);
+      return { playerId: player.id, type: 'none', ...(hit ?? {}) } as never;
+    },
+  };
+}
+
+/** 大乔国色授权轴构造「在区虚拟乐」(与 useCard asName 通道落判定区同对象形态) */
+function virtualLe(game: Game, placerId: string, material: Card): Card {
+  const v = game.authorizeTransform(game.getPlayer(placerId)!, material, '乐不思蜀', 'hand');
+  expect(v?.name).toBe('乐不思蜀');
+  return v!;
+}
+
+/** handler 技直调(界国色 Q1/Q1b:canTrigger→resolve,绕 useCard 出牌窗) */
+async function useSkill(
+  game: Game,
+  playerId: string,
+  skillId: string,
+  payload: { targetIds?: string[]; cardIds?: string[] } = {},
+): Promise<{ executed: boolean }> {
+  const resolver = game.getSkillResolver();
+  const def = resolver.getSkill(skillId);
+  if (!def) return { executed: false };
+  const player = game.getPlayer(playerId)!;
+  const event = {
+    type: def.trigger?.split(':')[0] || 'phaseStart',
+    data: { phase: 'play', ...payload },
+    timestamp: Date.now(),
+    cancelled: false,
+  } as never;
+  if (!resolver.canTrigger(skillId, event, playerId, game)) return { executed: false };
+  return resolver.resolve(skillId, game, player, event);
+}
+
+async function mkWith(
+  players: PlayerConfig[],
+  provider?: ReturnType<typeof noneProvider>,
+): Promise<Game> {
+  const game = new Game({ players, mode: 'identity-5' });
+  game.setResponseProvider(provider ?? noneProvider());
+  await game.start();
+  return game;
+}
+
+const ROSTER_JIE: PlayerConfig[] = [
+  { id: 'p0', name: '界大乔', heroId: 'jiedaqiao', faction: 'wu' },
+  { id: 'p1', name: '大乔', heroId: 'daqiao', faction: 'qun' },
+  { id: 'p2', name: '吕布', heroId: 'lvbu', faction: 'qun' },
+  { id: 'p3', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+  { id: 'p4', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+];
+
+const ROSTER_XS: PlayerConfig[] = [
+  { id: 'p0', name: '曹丕', heroId: 'caopi', faction: 'wei' },
+  { id: 'p1', name: '曹操', heroId: 'caocao', faction: 'wei' },
+  { id: 'p2', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+  { id: 'p3', name: '大乔', heroId: 'daqiao', faction: 'qun' },
+];
+
+const ROSTER_PT: PlayerConfig[] = [
+  { id: 'p0', name: '大乔', heroId: 'daqiao', faction: 'qun' },
+  { id: 'p1', name: '庞统', heroId: 'pangtong', faction: 'shu' },
+  { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+  { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+  { id: 'p4', name: '曹仁', heroId: 'caoren', faction: 'wei' },
+];
+
+describe('N-R2-1 修单:判定区出口按构造封闭(reviewer zz-review-probe-r2 移植)', () => {
+  it('Q1 界国色双弃分支移除国色虚拟乐:弃堆应是实体素材「♦杀」非「乐不思蜀」', async () => {
+    const game = await mkWith(ROSTER_JIE);
+    clearHands(game);
+    const p0 = game.getPlayer('p0')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.judgeCards = [virtualLe(game, 'p1', makeCard('m1', '杀', 'basic', undefined, 'diamond', 7))];
+    p0.hand = [makeCard('d1', '杀', 'basic', undefined, 'diamond', 8)];
+    expect(game.getCurrentPlayer()?.id).toBe('p0');
+
+    const r = await useSkill(game, 'p0', 'jieguose', { targetIds: ['p2'], cardIds: ['d1'] });
+    expect(r.executed).toBe(true);
+    expect(p2.judgeCards).toHaveLength(0);
+    const e = pile(game).filter((c) => c.id === 'm1');
+    expect(e).toHaveLength(1);
+    expect(e[0]?.name).toBe('杀');
+  });
+
+  it('Q1b 对照:界国色双弃真名乐——弃堆「乐不思蜀」(存量行为零迁移)', async () => {
+    const game = await mkWith(ROSTER_JIE);
+    clearHands(game);
+    const p0 = game.getPlayer('p0')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.judgeCards = [makeCard('j1', '乐不思蜀', 'trick', 'delay', 'heart', 6)];
+    p0.hand = [makeCard('d1', '杀', 'basic', undefined, 'diamond', 8)];
+
+    const r = await useSkill(game, 'p0', 'jieguose', { targetIds: ['p2'], cardIds: ['d1'] });
+    expect(r.executed).toBe(true);
+    const e = pile(game).filter((c) => c.id === 'j1');
+    expect(e).toHaveLength(1);
+    expect(e[0]?.name).toBe('乐不思蜀');
+  });
+
+  it('Q2 死亡清场(killPlayer):死者判定区虚拟乐入堆应是实体素材', async () => {
+    const game = await mkWith(ROSTER_XS.slice(1));
+    clearHands(game);
+    const p2 = game.getPlayer('p2')!;
+    p2.judgeCards = [virtualLe(game, 'p3', makeCard('d1', '杀', 'basic', undefined, 'diamond', 8))];
+
+    await game.killPlayer('p2', 'p1');
+    const e = pile(game).filter((c) => c.id === 'd1');
+    expect(e).toHaveLength(1);
+    expect(e[0]?.name).toBe('杀');
+  });
+
+  it('Q3 行殇确认:曹丕获得死者判定区虚拟乐——到手应是实体素材,不可当真乐再使用', async () => {
+    const game = await mkWith(
+      ROSTER_XS,
+      noneProvider((prompt, pid) => {
+        if (
+          prompt.type === 'optionalConfirm' &&
+          (prompt.skillOptions ?? []).some((s) => s.skillId === 'xingshang')
+        ) {
+          return { skillId: 'xingshang' };
+        }
+        return undefined;
+      }),
+    );
+    clearHands(game);
+    game.getPlayer('p1')!.identity = 'renegade' as never; // 无奖惩分支=纯净夺牌场景
+    game.getPlayer('p1')!.judgeCards = [virtualLe(game, 'p3', makeCard('m1', '杀', 'basic', undefined, 'diamond', 8))];
+
+    await game.killPlayer('p1', 'p0');
+    const got = game.getPlayer('p0')!.hand.find((c) => c.id === 'm1');
+    expect(got).toBeDefined();
+    expect(got?.name).toBe('杀'); // 官方:行殇获得其区域里的牌=实体♦杀;到手「乐不思蜀」=放大面
+    expect(pile(game).filter((c) => c.id === 'm1')).toHaveLength(0); // 被夺走,不在弃堆
+  });
+
+  it('Q4 行殇放弃:死者判定区虚拟乐入堆应是实体素材', async () => {
+    const game = await mkWith(ROSTER_XS, noneProvider());
+    clearHands(game);
+    game.getPlayer('p1')!.judgeCards = [virtualLe(game, 'p3', makeCard('m1', '杀', 'basic', undefined, 'diamond', 8))];
+
+    await game.killPlayer('p1', 'p0');
+    const e = pile(game).filter((c) => c.id === 'm1');
+    expect(e).toHaveLength(1);
+    expect(e[0]?.name).toBe('杀');
+  });
+
+  it('Q5 涅槃(弃置区域里所有牌):判定区虚拟乐入堆应是实体素材', async () => {
+    const game = await mkWith(
+      ROSTER_PT,
+      noneProvider((prompt, pid) => {
+        if (pid === 'p1' && (prompt.skillOptions ?? []).some((s) => s.skillId === 'nirvana')) {
+          return { skillId: 'nirvana' };
+        }
+        return undefined;
+      }),
+    );
+    clearHands(game);
+    const p1 = game.getPlayer('p1')!;
+    p1.judgeCards = [virtualLe(game, 'p0', makeCard('m1', '杀', 'basic', undefined, 'diamond', 8))];
+    p1.hp = 1;
+
+    await game.damage({ source: 'p2', target: 'p1', amount: 2, element: 'normal' });
+    expect(p1.isDead).toBe(false);
+    expect(p1.hp).toBe(3);
+    const e = pile(game).filter((c) => c.id === 'm1');
+    expect(e).toHaveLength(1);
+    expect(e[0]?.name).toBe('杀');
+  });
+});
+
+describe('N-R2-1 随批:Q7 形态钉(reviewer zz-review-probe-r2b,C2 gate 封存量错放行)', () => {
+  it('Q7 方天画戟(♦)自身当杀指定两名目标(手牌恰1张使画戟多目标条件在场)——转化杀非手牌,画戟效果不适用,应拒', async () => {
+    const game = mk(ROSTER_GY);
+    clearHands(game, { p1: [makeCard('h9', '桃', 'basic', undefined, 'heart', 3)] }); // 手牌恰1张:hasFangtian&&hand.length===1 前置成立,单刀观测 gate
+    const p1 = game.getPlayer('p1')!;
+    equip(game, 'p1', 'weapon', makeCard('fq', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4));
+    const r = await game.useCard('p1', 'fq', ['p2', 'p3'], { asName: '杀' });
+    expect(r.success).toBe(false);
+    expect(p1.equipment.weapon?.id).toBe('fq'); // 拒=零副作用,槽位原样
+  });
+
+  it('Q7b 对照:方天画戟自身当杀指定单目标(首杀)——官方允许(不依赖画戟效果)', async () => {
+    const game = mk(ROSTER_GY);
+    clearHands(game);
+    const p1 = game.getPlayer('p1')!;
+    equip(game, 'p1', 'weapon', makeCard('fq', '方天画戟', 'equip', 'weapon', 'diamond', 12, 4));
+    const r = await game.useCard('p1', 'fq', ['p2'], { asName: '杀' });
+    expect(r.success).toBe(true);
+  });
+});
+
+// ============================================================================
+// N-F057-1 修单批(reviewer 判定书 000066,探针 zz-review-probe-r3 移植):
+// 青龙窗预门谓词与设计意图不等价——spec 写「有真杀或可转化为杀素材」,实现
+// deriveTransformOptions(...).length>0 是轴级(只判「有杀转化轴的技能」,从不扫
+// 素材)→「有技无材」死窗(Y2:关羽只剩♠无懈可击,窗照样开=真人干等/AI 空转)。
+// 修法=预门素材级:手牌+装备区存在任一 authorizeTransform(player,card,'杀',zone)
+// 授权成立的牌(授权单点同源)。断言=官方正确行为。
+// ============================================================================
+const ROSTER_QL: PlayerConfig[] = [
+  { id: 'p1', name: '关羽', heroId: 'guanyu', faction: 'shu' },
+  { id: 'p2', name: '赵云', heroId: 'zhaoyun', faction: 'qun' },
+  { id: 'p3', name: '曹仁', heroId: 'caoren', faction: 'wei' },
+  { id: 'p4', name: '张飞', heroId: 'zhangfei', faction: 'shu' },
+  { id: 'p5', name: '吕蒙', heroId: 'lvmeng', faction: 'wu' },
+];
+
+const isQinglongPrompt = (prompt: import('@sanguosha/shared').GamePrompt): boolean =>
+  prompt.type === 'respondCard' && (prompt.message ?? '').includes('青龙');
+const isDodgePrompt = (prompt: import('@sanguosha/shared').GamePrompt): boolean =>
+  prompt.type === 'respondCard' && (prompt.cardFilter?.types ?? []).includes('dodge');
+
+function mkQinglong(
+  onAsk?: (prompt: import('@sanguosha/shared').GamePrompt, pid: string) => Record<string, unknown> | undefined,
+  log?: string[],
+): Game {
+  const game = new Game({ players: ROSTER_QL, mode: 'identity-5' });
+  game.setResponseProvider({
+    askForResponse: async (prompt: import('@sanguosha/shared').GamePrompt, player: { id: string }) => {
+      if (prompt.type === 'respondCard' && (prompt.message ?? '').includes('青龙')) log?.push(player.id);
+      const hit = onAsk?.(prompt, player.id);
+      return { playerId: player.id, type: 'none', ...(hit ?? {}) } as never;
+    },
+  });
+  game.start();
+  for (const p of game.getAlivePlayers()) {
+    p.hand = [];
+    (p as unknown as { equipment: Record<string, Card | undefined> }).equipment = {};
+    p.judgeCards = [];
+  }
+  return game;
+}
+
+describe('N-F057-1 修单:青龙窗预门素材级(reviewer zz-review-probe-r3 移植)', () => {
+  it('Y1 关羽手无真杀(只剩♥闪)——青龙窗开,武圣红闪当杀追杀:素材消耗+实体入堆+伤害落地', async () => {
+    const log: string[] = [];
+    const game = mkQinglong((prompt, pid) => {
+      if (isQinglongPrompt(prompt) && pid === 'p1')
+        return { type: 'respondCard', card: game.getPlayer('p1')!.hand.find((c) => c.id === 'h-shan')!, asName: '杀' };
+      if (isDodgePrompt(prompt) && pid === 'p2') return { type: 'respondCard', card: game.getPlayer('p2')!.hand[0]! };
+      return undefined;
+    }, log);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('k1', '杀', 'basic', undefined, 'spade', 7), makeCard('h-shan', '闪', 'basic', undefined, 'heart', 2)];
+    p2.hand = [makeCard('d1', '闪', 'basic', undefined, 'club', 3)];
+    equip(game, 'p1', 'weapon', makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3));
+    const hp = p2.hp;
+
+    await game.useCard('p1', 'k1', ['p2']);
+    expect(log).toEqual(['p1']); // 窗恰开一次(旧码:手无真杀窗不开)
+    expect(p1.hand.some((c) => c.id === 'h-shan')).toBe(false); // 追杀素材被消耗
+    const e = pile(game).filter((c) => c.id === 'h-shan');
+    expect(e).toHaveLength(1);
+    expect(e[0]?.name).toBe('闪'); // 实体入堆(打出轴原牌)
+    expect(p2.hp).toBe(hp - 1); // 现实现=追杀后原杀伤害落地(auto-hit 形态;再闪面=结算偏差独立批)
+  });
+
+  it('Y2 预门负守卫(有技无材=死窗):关羽只剩♠无懈可击(不可转化)——窗不开,素材不误耗,目标免伤', async () => {
+    const log: string[] = [];
+    const game = mkQinglong((prompt, pid) => {
+      if (isDodgePrompt(prompt) && pid === 'p2') return { type: 'respondCard', card: game.getPlayer('p2')!.hand[0]! };
+      return undefined;
+    }, log);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('k1', '杀', 'basic', undefined, 'spade', 7), makeCard('wx', '无懈可击', 'trick', 'immediate', 'spade', 11)];
+    p2.hand = [makeCard('d1', '闪', 'basic', undefined, 'club', 3)];
+    equip(game, 'p1', 'weapon', makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3));
+    const hp = p2.hp;
+
+    await game.useCard('p1', 'k1', ['p2']);
+    expect(log).toEqual([]); // 旧码红:预门轴级,「有武圣技」就开窗=有技无材死窗
+    expect(p1.hand.some((c) => c.id === 'wx')).toBe(true); // 素材不误耗
+    expect(p2.hp).toBe(hp); // 目标免伤
+  });
+
+  it('Y3 关羽手牌打空+装备区赤兔(♥):青龙窗开,红装当杀追杀——卸槽+实体入堆+伤害落地(F056×F057 交叉面)', async () => {
+    const log: string[] = [];
+    const game = mkQinglong((prompt, pid) => {
+      if (isQinglongPrompt(prompt) && pid === 'p1')
+        return { type: 'respondCard', card: makeCard('ct1', '赤兔', 'equip', 'horseMinus', 'heart', 5), asName: '杀' };
+      if (isDodgePrompt(prompt) && pid === 'p2') return { type: 'respondCard', card: game.getPlayer('p2')!.hand[0]! };
+      return undefined;
+    }, log);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('k1', '杀', 'basic', undefined, 'spade', 7)];
+    p2.hand = [makeCard('d1', '闪', 'basic', undefined, 'club', 3)];
+    equip(game, 'p1', 'weapon', makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3));
+    equip(game, 'p1', 'horseMinus', makeCard('ct1', '赤兔', 'equip', 'horseMinus', 'heart', 5));
+    const hp = p2.hp;
+
+    await game.useCard('p1', 'k1', ['p2']);
+    expect(log).toEqual(['p1']);
+    expect(p1.equipment.horseMinus).toBeUndefined(); // 卸槽
+    const e = pile(game).filter((c) => c.id === 'ct1');
+    expect(e).toHaveLength(1);
+    expect(e[0]?.name).toBe('赤兔'); // 实体入堆恰 1
+    expect(p2.hp).toBe(hp - 1);
+  });
+});

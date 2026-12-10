@@ -10,7 +10,7 @@
 // 红轮预期:红1(装备素材通道)/红2(义绝封手者装备素材)/红3(下发 zones 轴)=真红;
 //          其余=护栏钉(旧码已绿,防实现回归)。
 import { describe, it, expect } from 'vitest';
-import { Game, deriveHeroTransformAxes } from '../src/index.js';
+import { Game, HeroRegistry, deriveHeroTransformAxes } from '../src/index.js';
 import type { Card, PlayerConfig } from '../src/core/types.js';
 
 function makeCard(
@@ -90,18 +90,36 @@ describe('F055:主动使用通道装备素材(奇袭黑装当过拆)', () => {
     expect(discardHas(game, 'v1')).toBe(false); // 目标不动
   });
 
-  it('钉(AC-4 默认 hand 技授权面):龙胆红装备当杀拒——zones 缺省 hand-only+名轴双 gate(F056 supersession)', async () => {
-    // F056 翻转记档:原主体武圣 zones 已落 ['hand','equip'](官方 FAQ 装备区红牌可
-    // 武圣,正钉迁 f056-transform-zones-census AC-1);负面钉主体换龙胆——缺省 hand
-    // +逆轴 materialNames 双 gate 仍拒,「缺省 hand 技拒装备素材」意图保持
+  it('钉(AC-4 默认 hand 技授权面):合成缺省 hand 技(色轴)红装备当杀拒——zones 缺省 hand-only(F056 supersession→N-F056-1)', async () => {
+    // N-F056-1 修单(reviewer 判定书 000065):龙胆主体是名轴技,红装当杀先被逆轴
+    // materialNames 拒,zones 刀未被观测(M4 实证=假绿陷阱);检测器主体改测试内
+    // 合成技(playAs 杀+filter color=red,无 zones)——单轴逆集空,zones 成唯一闸门。
+    const registry = new HeroRegistry();
+    registry.register({
+      id: 'synthhand',
+      name: '合成缺省手牌技',
+      faction: 'wei',
+      maxHp: 4,
+      gender: 'male',
+      skills: [
+        {
+          id: 'synthhandplay',
+          name: '合成转化',
+          description: 'N-F056-1 检测器靶:playAs 杀+色轴 red,无 zones(缺省 hand)',
+          type: 'active',
+          cost: [{ type: 'playCard', filter: { color: 'red' } }],
+          effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀'] }],
+        },
+      ],
+    });
     const players: PlayerConfig[] = [
-      { id: 'p1', name: '赵云', heroId: 'zhaoyun', faction: 'shu' },
+      { id: 'p1', name: '合成缺省手牌技', heroId: 'synthhand', faction: 'wei' },
       { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
       { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
-      { id: 'p4', name: '关羽', heroId: 'guanyu', faction: 'shu' },
+      { id: 'p4', name: '张飞', heroId: 'zhangfei', faction: 'shu' },
       { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
     ];
-    const game = new Game({ players, mode: 'identity-5' });
+    const game = new Game({ players, mode: 'identity-5' }, registry);
     game.start();
     for (const p of game.getAlivePlayers()) p.hand = [];
     const p1 = game.getPlayer('p1')!;
@@ -110,8 +128,8 @@ describe('F055:主动使用通道装备素材(奇袭黑装当过拆)', () => {
 
     const r = await game.useCard('p1', 'eq1', ['p5'], { asName: '杀' });
 
-    expect(r.success).toBe(false);
-    expect(p1.equipment.weapon).toBeDefined();
+    expect(r.success).toBe(false); // zones 缺省 hand:授权拒(M4 放开即红=检测器活着)
+    expect(p1.equipment.weapon).toBeDefined(); // 零副作用
     expect(game.getPlayer('p5')!.hand).toHaveLength(1); // 目标手牌不动
   });
 

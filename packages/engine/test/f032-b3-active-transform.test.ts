@@ -10,7 +10,7 @@
 // 红轮预期:AC-1/AC-2(×2)/AC-5 记账/deriveHeroTransformAxes(×4)=真红;
 //          AC-3/AC-4(×2)/AC-5 自指射程/AC-6/AC-7=护栏钉(旧码已绿,防双源并联回归)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { Game, deriveHeroTransformAxes } from '../src/index.js';
+import { Game, HeroRegistry, deriveHeroTransformAxes } from '../src/index.js';
 import type { Card, PlayerConfig } from '../src/core/types.js';
 
 function makeCard(
@@ -358,15 +358,45 @@ describe('F032 批3 子块B:zones 装备素材轴(AC-8)', () => {
     expect(hua.equipment.armor).toBe(redArmor); // 授权面无副作用(卸槽在消费面)
   });
 
-  it('红(负面):zones 精确轴——龙胆(默认 hand)红装当杀授权拒——旧码 zones 判定只看声明含 hand,装备素材全放行(收紧检测器)', () => {
-    // F056 supersession:原主体武圣 zones 已落 ['hand','equip'](官方 FAQ 装备区红牌
-    // 可武圣),负面钉主体换龙胆——名轴(逆轴 materialNames)+缺省 hand 双 gate 仍拒,
-    // 检测器意图(缺省 hand 技装备素材拒)保持
-    const zhaoyun = game.getPlayer('p1')!; // 夹具 p1=赵云(名单见 beforeEach)
+  it('红(负面):zones 精确轴——合成缺省 hand 技(色轴)红装当杀授权拒——旧码 zones 判定只看声明含 hand,装备素材全放行(收紧检测器)', () => {
+    // N-F056-1 修单(reviewer 判定书 000065):原主体龙胆是名轴技,红装当杀先被逆
+    // 轴 materialNames 拒,zones 刀根本没被观测(M4 实证:缺省 zones 放开为含 equip
+    // → 35/35 全绿=假绿陷阱)。现池已无「缺省 hand+色轴」真英雄 → 检测器主体改
+    // 测试内合成技(playAs 杀+filter color=red,无 zones),zones 刀成为唯一闸门。
+    const registry = new HeroRegistry();
+    registry.register({
+      id: 'synthhand',
+      name: '合成缺省手牌技',
+      faction: 'wei',
+      maxHp: 4,
+      gender: 'male',
+      skills: [
+        {
+          id: 'synthhandplay',
+          name: '合成转化',
+          description: 'N-F056-1 检测器靶:playAs 杀+色轴 red,无 zones(缺省 hand)',
+          type: 'active',
+          cost: [{ type: 'playCard', filter: { color: 'red' } }],
+          effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀'] }],
+        },
+      ],
+    });
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '合成缺省手牌技', heroId: 'synthhand', faction: 'wei' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张飞', heroId: 'zhangfei', faction: 'shu' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const g = new Game({ players, mode: 'identity-5' }, registry);
+    g.start();
+    const synth = g.getPlayer('p1')!;
     const redHorse = makeCard('eq2', '赤兔', 'equip', 'horseMinus', 'heart', 5);
-    zhaoyun.equipment.horseMinus = redHorse;
-    const virtual = game.authorizeTransform(zhaoyun, redHorse, '杀', 'equip');
-    expect(virtual).toBeUndefined(); // 龙胆 zones 缺省 hand + 素材名非闪 → 装备素材拒
+    synth.equipment.horseMinus = redHorse;
+    const virtual = g.authorizeTransform(synth, redHorse, '杀', 'equip');
+    expect(virtual).toBeUndefined(); // zones 缺省 hand:装备素材拒(M4 放开即红=检测器活着)
+    // 对照:同素材手牌轴授权成立——拒因确证是 zones 刀而非色/名轴
+    expect(g.authorizeTransform(synth, redHorse, '杀', 'hand')).toBeDefined();
   });
 
   it('红:华佗(回合外)红装当桃救濒死他人 → 救人+卸槽+入堆恰一次——旧码消费面 hand 门挡(死亡)', async () => {

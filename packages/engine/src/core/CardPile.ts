@@ -22,12 +22,18 @@ export class CardPile {
     return cards;
   }
 
+  // N-R2-1(reviewer 判定书 000065 修单):弃牌堆恒实体——入口单点 c.materialCard ?? c,
+  // 按构造封闭全部入堆口(判定区三出口/死亡清场/行殇放弃/涅槃/界国色双弃/过拆/
+  // 顺手/未来一切新口),不再依赖调用方逐口读 materialCard(出口靠读码枚举已三次
+  // 漏口:R3→3 口,P 批→+6 口,本批再漏 5 口)。reshuffleDiscard 并回牌堆的也恒
+  // 是实体=虚拟乐不会被当真乐摸走。在区对象(手牌/装备/判定区)不受扰=判定判/
+  // 界国色 find/客户端显示零变化。
   discard(cards: Card[]): void {
-    this.discardPile.push(...cards);
+    this.discardPile.push(...cards.map((c) => c.materialCard ?? c));
   }
 
   discardOne(card: Card): void {
-    this.discardPile.push(card);
+    this.discardPile.push(card.materialCard ?? card);
   }
 
   peek(count: number = 1): Card[] {

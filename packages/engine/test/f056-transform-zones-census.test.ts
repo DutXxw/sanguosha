@@ -20,7 +20,7 @@
  * 不扩散面+下发面形状护栏。
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { Game, getHeroById, deriveHeroTransformAxes } from '../src/index.js';
+import { Game, HeroRegistry, getHeroById, deriveHeroTransformAxes } from '../src/index.js';
 import type { Card, PlayerConfig } from '../src/core/types.js';
 
 function makeCard(
@@ -118,14 +118,45 @@ describe('F056 AC-2:国色装备素材(标准大乔)', () => {
 });
 
 describe('F056 AC-3:不扩散面(缺省 hand 技边界)', () => {
-  it('钉(AC-3a):龙胆装备素材仍拒——名轴惰性(逆轴 materialNames)+缺省 hand 双 gate', async () => {
-    const game = makeGame(['zhaoyun', 'caocao', 'sunquan', 'zhangfei', 'huatuo']);
+  it('钉(AC-3a):合成缺省 hand 技(色轴)装备素材仍拒——zones 缺省 hand-only(N-F056-1 检测器)', async () => {
+    // N-F056-1 修单(reviewer 判定书 000065):原主体龙胆是名轴技,红装当杀先被逆轴
+    // materialNames 拒,zones 刀未被观测(M4 实证=假绿陷阱);检测器主体改测试内合成
+    // 技(playAs 杀+filter color=red,无 zones)。龙胆行为面由 AC-5b 形状钉+名轴族钉
+    // 覆盖;本钉专守「缺省 hand 拒装备素材」的 zones 刀。
+    const registry = new HeroRegistry();
+    registry.register({
+      id: 'synthhand',
+      name: '合成缺省手牌技',
+      faction: 'wei',
+      maxHp: 4,
+      gender: 'male',
+      skills: [
+        {
+          id: 'synthhandplay',
+          name: '合成转化',
+          description: 'N-F056-1 检测器靶:playAs 杀+色轴 red,无 zones(缺省 hand)',
+          type: 'active',
+          cost: [{ type: 'playCard', filter: { color: 'red' } }],
+          effect: [{ type: 'playAs', cardName: '杀', asNames: ['杀'] }],
+        },
+      ],
+    });
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '合成缺省手牌技', heroId: 'synthhand', faction: 'wei' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张飞', heroId: 'zhangfei', faction: 'shu' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const game = new Game({ players, mode: 'identity-5' }, registry);
+    game.start();
+    for (const p of game.getAlivePlayers()) p.hand = [];
     const p1 = game.getPlayer('p1')!;
-    equipTo(game, 'p1', makeCard('eq1', '方天画戟', 'equip', 'weapon', 'diamond', 12));
+    p1.equipment.weapon = makeCard('eq1', '方天画戟', 'equip', 'weapon', 'diamond', 12);
 
     const r = await game.useCard('p1', 'eq1', ['p2'], { asName: '杀' });
 
-    expect(r.success).toBe(false); // 名轴:方天画戟∉逆轴['闪'];zones 缺省 hand 拒(本批不动)
+    expect(r.success).toBe(false); // zones 缺省 hand:授权拒(M4 放开即红=检测器活着)
     expect(p1.equipment.weapon?.id).toBe('eq1'); // 零副作用
   });
 });

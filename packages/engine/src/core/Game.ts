@@ -1515,7 +1515,9 @@ export class Game {
         // 时点 canUseCard/resolve 之间素材会离手,按位置判会误拒第二次调用)。旧码
         // 只看 zones 声明含 'hand'(装备素材全放行,消费面 hand 门兜底未暴露);子块B
         // 打开装备消耗路径后此轴收紧:急救(zones=['hand','equip'])红装当桃成立,
-        // 默认 ['hand'] 技(龙胆/武圣/奇袭)装备素材拒
+        // 缺省 ['hand'] 技装备素材拒——现池真英雄仅龙胆(名轴惰性,本刀对它不可
+        // 观测=N-F056-1 假绿陷阱,负面钉检测器已迁测试内合成技);武圣/奇袭 F056
+        // 已挂 zones ['hand','equip'] 不在此列
         const zones = (cost?.zones as string[] | undefined) ?? ['hand'];
         if (!zones.includes(materialZone)) continue;
         // outOfTurn 轴:与 deriveTransformOptions 双路同源(下发面与授权面同判)
@@ -1901,12 +1903,14 @@ export class Game {
     if (!holder) return;
 
     // 夺取三区(先离区再询问——放弃时统一入堆,避免与后续清牌双重处理)
+    // N-R2-1(Q3):判定区牌出区归实体——行殇获得的是实体牌(♦杀),虚拟乐到手可
+    // 当真乐再使用=放大面(顺手牵羊出口同族)。手牌/装备槽恒实体,map 无害。
     const seized: Card[] = [...dead.hand];
     for (const slot of ['weapon', 'armor', 'horsePlus', 'horseMinus'] as const) {
       const eq = dead.equipment[slot];
       if (eq) seized.push(eq);
     }
-    seized.push(...dead.judgeCards);
+    seized.push(...dead.judgeCards.map((c) => c.materialCard ?? c));
     dead.hand = [];
     dead.equipment = {};
     dead.judgeCards = [];
@@ -2125,18 +2129,25 @@ export class Game {
     // F056 回审修单(C2,reviewer 000039 探针实证):官方 FAQ「若同时用到当前装备
     // 的红色装备效果时，不可把这张装备牌当【杀】来使用或打出」——通用形态=卸槽
     // 模拟重验(该装备不在场时此使用即不合法 → 拒):连弩已用杀后自身当第2杀(次数
-    // 轴 P5)/麒麟弓自身当杀打射程外(距离轴 P5c)/黑马自身当过拆越距离,同族全覆盖。
-    // 手牌素材不触发(弓只提供射程、不当素材=P5d 对照钉);响应窗不经 useCard 零
-    // 触碰(杀/闪应答无次数射程依赖)。canUseCard 纯读(getExtraState/equipment/
-    // isInRange),模拟重验零副作用,槽位还原后再走消耗分支。
+    // 轴 P5)/麒麟弓自身当杀打射程外(距离轴 P5c)/赤兔自身当杀越距离,同族全覆盖
+    // (N-R2-1 nit② 勘正:过河拆桥 canUseCard maxDist=Infinity 不依赖黑马,原例
+    // 「黑马自身当过拆越距离」不准)。手牌素材不触发(弓只提供射程、不当素材=P5d
+    // 对照钉);响应窗不经 useCard 零触碰(杀/闪应答无次数射程依赖)。canUseCard
+    // 纯读(getExtraState/equipment/isInRange),模拟重验零副作用,槽位还原后再走
+    // 消耗分支。N-R2-1 nit①:还原入 try/finally——canUseCard 若抛异常,槽位也必
+    // 还原(吃牌级后果防御:装备永久蒸发不可接受)。
     if (materialZone === 'equip' && opts?.asName) {
       const slot = (['weapon', 'armor', 'horsePlus', 'horseMinus'] as const).find(
         (s) => player.equipment[s]?.id === cardId,
       );
       if (slot) {
         player.equipment[slot] = undefined as never;
-        const legalWithoutEquip = this.cardEffectResolver.canUseCard(player, card, targets, resolvedOpts);
-        player.equipment[slot] = card;
+        let legalWithoutEquip: boolean;
+        try {
+          legalWithoutEquip = this.cardEffectResolver.canUseCard(player, card, targets, resolvedOpts);
+        } finally {
+          player.equipment[slot] = card;
+        }
         if (!legalWithoutEquip) return { success: false };
       }
     }
