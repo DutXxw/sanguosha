@@ -1748,22 +1748,33 @@ export class CardEffectResolver {
   }
 
   private async tryQinglongSlash(source: Player, target: Player): Promise<boolean> {
-    const slashIdx = source.hand.findIndex((c) => c.name === '杀');
-    if (slashIdx === -1) return false;
+    // F057(青龙偃月刀窗转化轴,F055 §7.5 OQ 独立小批兑现):三阻断收口——
+    // ①预门扩面:真名杀或可转化出杀(deriveTransformOptions 与授权/下发单点同源,
+    //   含失效轴过滤 isSkillInvalidated;手无真杀的武圣/龙胆载体旧码连窗都进不去
+    //   ——使用轴素材在 resolve 前已 splice 出手,窗时手牌恒无已用杀);
+    // ②窗迁 ResponseManager.askForQinglongSlash:transformOptions 经
+    //   withTransformOptions 单点注入(与杀/闪/桃窗同族形态,client 零改动);
+    // ③第 4 参透传 response.asName(R2 同款,f055-response-asname-relay 同族;
+    //   H2 两刀在场:具名窗 gate(types 非空非 'all')+虚拟牌对窗复检,真名应答
+    //   asName=undefined 走原路零迁移)。
+    // F218 信源(spec F057 §二 claim ledger):官方规则集3.0 装备牌页青龙条目
+    // 「你可以对其使用【杀】(无距离限制)」+太史慈例=追杀是完整一次「使用一张
+    // 【杀】」事件,转化杀(武圣/龙胆)与真名杀同判,零「限真名」条款。
+    // 已知结算偏差(spec F057 §三,独立批):追杀成功=原杀伤害直接落地(官方=
+    // 完整再使用,可再闪+可链式再追),不在本批。
+    const slashFilter = { types: ['slash'] };
+    const hasTrueSlash = source.hand.some((c) => c.name === '杀');
+    if (!hasTrueSlash && this.game.deriveTransformOptions(source.id, slashFilter).length === 0) {
+      return false;
+    }
 
-    const prompt: import('@sanguosha/shared').GamePrompt = {
-      type: 'respondCard',
-      message: `${heroDisplayNameOf(source, this.game)} 的青龙偃月刀触发，是否追加一张杀？`,
-      cardFilter: { types: ['slash'] as any },
-      timeout: 15,
-    };
-
-    const response = await this.responseManager.getProvider().askForResponse(prompt, source, this.game);
+    const response = await this.responseManager.askForQinglongSlash(source, this.game);
     if (response.type === 'none' || !response.card) return false;
 
     // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
-    // (拿闪冒充追加杀)不再通过;失败=没追加杀
-    const removed = await this.game.takeResponseCard(source.id, response.card.id, { types: ['slash'] });
+    // (拿闪冒充追加杀)不再通过;失败=没追加杀。F057 asName 透传后冒名仍被拒:
+    // 真名牌 material 滤不过 + 伪造 asName 走 authorizeTransform 授权单点拒(无技载体)
+    const removed = await this.game.takeResponseCard(source.id, response.card.id, slashFilter, response.asName);
     return removed !== undefined;
   }
 

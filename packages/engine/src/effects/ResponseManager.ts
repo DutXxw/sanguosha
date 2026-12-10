@@ -328,6 +328,20 @@ export class ResponseManager {
     return this.provider.askForResponse(this.withTransformOptions(prompt, player, game), player, game);
   }
 
+  // F057(青龙偃月刀窗转化轴,F055 §7.5 OQ 独立小批):F032 批2 in-scope 家族补员
+  // (杀/闪/桃之外的第四具名杀轴窗)。withTransformOptions 单点注入=窗下发面与
+  // authorizeTransform 授权面同源(阻断②收口);prompt 构造自 CardEffectResolver
+  // 内联迁入,消息文案逐字保留零迁移。
+  async askForQinglongSlash(player: Player, game: Game): Promise<CardResponse> {
+    const prompt: GamePrompt = {
+      type: 'respondCard',
+      message: `${heroDisplayNameOf(player, game)} 的青龙偃月刀触发，是否追加一张杀？`,
+      cardFilter: { types: ['slash'] },
+      timeout: 15,
+    };
+    return this.provider.askForResponse(this.withTransformOptions(prompt, player, game), player, game);
+  }
+
   async askForDodgeForArrowRain(player: Player, game: Game): Promise<CardResponse> {
     const prompt: GamePrompt = {
       type: 'respondCard',
