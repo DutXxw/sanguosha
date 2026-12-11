@@ -626,3 +626,80 @@ describe('N-F057-1 修单:青龙窗预门素材级(reviewer zz-review-probe-r3 �
     expect(p2.hp).toBe(hp - 1);
   });
 });
+
+// ============================================================================
+// reviewer 探针 r4 移植(宪宪_review,三修单批复审判定 000081 nits 之 nit1)——
+// N-R2-1 入口单点两个「硬需求」子面(已提交钉 Q1-Q5 未直接覆盖):
+// - Z1 洗回牌堆:弃堆虚拟乐经 reshuffleDiscard 并回牌堆后,摸到的应是实体(非「乐不思蜀」)。
+// - Z3 放大面端到端:行殇确认到手的是实体 → 不可当真乐再使用(useCard asName 通道应拒)。
+// 断言与 reviewer 原件(探针树 sg-probe-f055-r3/zz-review-probe-r4)逐位相同;
+// 突变归因她已亲验:仅回退 CardPile 入口→恰 Z1 红 / 仅回退行殇→恰 Z3 红。
+// 断言一律写「官方正确行为」(规则集3.0 专题二:实体牌置入弃牌堆等区域不会变成虚拟牌名;
+// 爱奇艺 OL FAQ《游戏FAQ集合·吴国武将》一手:「大乔用作【乐不思蜀】的方块花色的牌,
+// 如果被【顺手牵羊】得到,是否也可以当作【乐不思蜀】使用?——不能。按照原来的牌使用」)。
+// ============================================================================
+
+type PileInternals = {
+  drawPileSize(): number;
+  discardPileSize(): number;
+  removeTop(count: number): Card[];
+};
+
+describe('N-R2-1 硬需求子面:洗回/放大面端到端(reviewer zz-review-probe-r4 移植)', () => {
+  it('Z1 洗回牌堆:死亡清场入堆的虚拟乐实体 → 牌堆抽空洗回 → 摸到的应是实体「杀」非「乐不思蜀」', async () => {
+    const game = await mkWith(ROSTER_XS.slice(1));
+    clearHands(game);
+    const p2 = game.getPlayer('p2')!;
+    p2.judgeCards = [virtualLe(game, 'p3', makeCard('d1', '杀', 'basic', undefined, 'diamond', 8))];
+
+    await game.killPlayer('p2', 'p1');
+    expect(pile(game).filter((c) => c.id === 'd1')).toHaveLength(1);
+    expect(pile(game).every((c) => c.materialCard === undefined)).toBe(true); // 弃堆恒实体
+
+    // 抽空牌堆,迫使下一次摸牌走 reshuffleDiscard
+    const cp = (game as unknown as { cardPile: PileInternals }).cardPile;
+    cp.removeTop(cp.drawPileSize());
+    expect(cp.drawPileSize()).toBe(0);
+    expect(cp.discardPileSize()).toBeGreaterThan(0);
+
+    const p1 = game.getPlayer('p1')!;
+    const before = p1.hand.length;
+    game.drawCards('p1', 1);
+    expect(p1.hand.length).toBe(before + 1);
+    const drawn = p1.hand.find((c) => c.id === 'd1');
+    expect(drawn).toBeDefined(); // 弃堆仅此一张 → 洗回后必摸到
+    expect(drawn?.name).toBe('杀'); // 官方:回归牌堆的是实体♦杀
+    expect(drawn?.type).toBe('basic');
+    expect(drawn?.subType).not.toBe('delay');
+  });
+
+  it('Z3 放大面端到端:行殇确认到手的实体 → 曹丕(无国色)不可把它当真乐再使用', async () => {
+    const game = await mkWith(
+      ROSTER_XS,
+      noneProvider((prompt, pid) => {
+        if (
+          pid === 'p0' &&
+          prompt.type === 'optionalConfirm' &&
+          (prompt.skillOptions ?? []).some((s) => s.skillId === 'xingshang')
+        ) {
+          return { skillId: 'xingshang' };
+        }
+        return undefined;
+      }),
+    );
+    clearHands(game);
+    game.getPlayer('p1')!.identity = 'renegade' as never; // 无奖惩分支=纯净夺牌场景
+    game.getPlayer('p1')!.judgeCards = [virtualLe(game, 'p3', makeCard('m1', '杀', 'basic', undefined, 'diamond', 8))];
+
+    await game.killPlayer('p1', 'p0');
+    const p0 = game.getPlayer('p0')!;
+    const got = p0.hand.find((c) => c.id === 'm1');
+    expect(got?.name).toBe('杀');
+
+    // 放大面:到手若仍是虚拟乐,任何角色都能当真乐再使用(置入他人判定区)
+    const reuse = await game.useCard('p0', 'm1', ['p2'], { asName: '乐不思蜀' });
+    expect(reuse.success).toBe(false); // 曹丕无转化技 → 授权不成立
+    expect(game.getPlayer('p2')!.judgeCards).toHaveLength(0);
+    expect(p0.hand.some((c) => c.id === 'm1')).toBe(true); // 拒=素材不动
+  });
+});

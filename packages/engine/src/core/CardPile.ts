@@ -1,5 +1,11 @@
 import type { Card } from './types.js';
 
+/** 弃堆入口单点用:沿 materialCard 链归底到实体(N-R2-1/000081 nit3,见 discard 注释) */
+function materialize(c: Card): Card {
+  while (c.materialCard) c = c.materialCard;
+  return c;
+}
+
 export class CardPile {
   private drawPile: Card[] = [];
   private discardPile: Card[] = [];
@@ -22,18 +28,21 @@ export class CardPile {
     return cards;
   }
 
-  // N-R2-1(reviewer 判定书 000065 修单):弃牌堆恒实体——入口单点 c.materialCard ?? c,
-  // 按构造封闭全部入堆口(判定区三出口/死亡清场/行殇放弃/涅槃/界国色双弃/过拆/
-  // 顺手/未来一切新口),不再依赖调用方逐口读 materialCard(出口靠读码枚举已三次
-  // 漏口:R3→3 口,P 批→+6 口,本批再漏 5 口)。reshuffleDiscard 并回牌堆的也恒
-  // 是实体=虚拟乐不会被当真乐摸走。在区对象(手牌/装备/判定区)不受扰=判定判/
-  // 界国色 find/客户端显示零变化。
+  // N-R2-1(reviewer 判定书 000065 修单,000081 复审 nit3 归底):弃牌堆恒实体——
+  // 入口单点沿 materialCard 链归底,按构造封闭全部入堆口(判定区三出口/死亡清场/
+  // 行殇放弃/涅槃/界国色双弃/过拆/顺手/未来一切新口),不再依赖调用方逐口读
+  // materialCard(出口靠读码枚举已三次漏口:R3→3 口,P 批→+6 口,本批再漏 5 口)。
+  // 当前嵌套深度 ≤1 由类型不变式保证(authorizeTransform materialZone ∈ {hand,equip},
+  // lianhuan 素材恒手牌;SkillResolver 虽支持 zones:'judge' cost 但 DSL 未开放
+  // 判定区素材做转化),while 归底使未来若开放二层嵌套仍按构造正确。
+  // reshuffleDiscard 并回牌堆的也恒是实体=虚拟乐不会被当真乐摸走。在区对象
+  // (手牌/装备/判定区)不受扰=判定判/界国色 find/客户端显示零变化。
   discard(cards: Card[]): void {
-    this.discardPile.push(...cards.map((c) => c.materialCard ?? c));
+    this.discardPile.push(...cards.map(materialize));
   }
 
   discardOne(card: Card): void {
-    this.discardPile.push(card.materialCard ?? card);
+    this.discardPile.push(materialize(card));
   }
 
   peek(count: number = 1): Card[] {
