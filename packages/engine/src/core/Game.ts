@@ -1,4 +1,5 @@
 import type { Identity, Phase, SkillDefinition, GamePrompt, TransformOption } from '@sanguosha/shared';
+import { HAND_RANDOM_PICK } from '@sanguosha/shared';
 import { EventBus } from '../events/EventBus.js';
 import { PhaseMachine } from '../core/PhaseMachine.js';
 import { CardPile } from '../core/CardPile.js';
@@ -543,6 +544,76 @@ export class Game {
       event.data.targetIds = targetIds;
       await this.skillResolver.resolve(skill.id, this, player, event);
     }
+  }
+
+  /**
+   * F059 反馈区选(operator 000094 直达「要让玩家自己选要获取对方手牌还是装备牌」
+   * =兑现 F001 时代反馈批挂账[BACKLOG 锚点 2026-09-04「官方可选手牌/装备区的选择
+   * 交互挂账」]):官方语义「获得其一张牌」=手牌(随机,隐藏信息 HAND_RANDOM_PICK
+   * 哨兵)/装备区(点名自选,PromptCardView 可见下发)。窗协议复用 askForZoneRemoval
+   * (顺手牵羊 V2-E 区选族,type 'chooseFromZone',三 provider 已应答同款窗零新增;
+   * Auto 策略:装备区>随机手牌)。判定区不在反馈可达面(operator 范围手牌/装备;
+   * 官方裁定采信后再开,留观)。
+   * P3a 同款纪律:点名只认可见区(装备)——手牌是隐藏信息,哨兵之外的手牌 id 一律
+   * 不信(恶意客户端不可借窗点名指定手牌)。无应答/非法=fallback 随机(手牌优先,
+   * v1 auto 语义保底,既有测试零迁移)。来源死亡/两区皆空=调用方前置挡(本方法
+   * 同门:空=undefined 零副作用)。
+   * 拿走装备 emit equipLost(F026 债3 同款「失去装备区里的牌」事实单发)。
+   * 返回拿到的牌(undefined=无可得)。
+   */
+  async askZoneCardGain(player: Player, source: Player): Promise<Card | undefined> {
+    if (source.isDead) return undefined;
+    const slots = (['weapon', 'armor', 'horsePlus', 'horseMinus'] as const).filter(
+      (s) => source.equipment[s] !== undefined,
+    );
+    const hasHand = source.hand.length > 0;
+    if (!hasHand && slots.length === 0) return undefined;
+    const visible = slots.map((slot): import('@sanguosha/shared').PromptCardView => {
+      const card = source.equipment[slot]!;
+      return {
+        id: card.id,
+        name: card.name,
+        suit: card.suit,
+        number: card.number,
+        type: card.type,
+        subType: card.subType,
+        zone: 'equipment',
+      };
+    });
+    const { chosenCardId } = await this.responseManager.askForZoneRemoval(player, this, {
+      targetName: heroDisplayNameOf(source, this),
+      verb: '反馈',
+      visible,
+      allowHandPick: hasHand,
+    });
+    // 决策归一:①点名装备(只认可见区)/②哨兵随机手牌/③无应答·非法 fallback
+    let pickSlot: (typeof slots)[number] | undefined;
+    let randomHand = false;
+    if (chosenCardId === HAND_RANDOM_PICK && hasHand) {
+      randomHand = true;
+    } else if (chosenCardId) {
+      pickSlot = slots.find((s) => source.equipment[s]?.id === chosenCardId);
+    }
+    if (!pickSlot && !randomHand) {
+      if (hasHand) randomHand = true;
+      else pickSlot = slots[0];
+    }
+    if (randomHand) {
+      const [taken] = source.hand.splice(Math.floor(Math.random() * source.hand.length), 1);
+      player.hand.push(taken);
+      return taken;
+    }
+    const slot = pickSlot!;
+    const card = source.equipment[slot]!;
+    source.equipment[slot] = undefined as never;
+    player.hand.push(card);
+    this.getEventBus().emit('equipLost', {
+      player: source.id,
+      cardId: card.id,
+      cardName: card.name,
+      slot,
+    });
+    return card;
   }
 
   /**

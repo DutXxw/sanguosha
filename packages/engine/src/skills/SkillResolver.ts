@@ -305,12 +305,14 @@ export class SkillResolver {
     return this.evaluateCondition(condition, game, player, event);
   }
 
-  private resolveFromDefinition(
+  // F059:async 化(单一调用点 resolve.dispatch 已 await)——effect 面可挂区选窗,
+  // 与 applyEffect async 化同因同批。
+  private async resolveFromDefinition(
     def: SkillDefinition,
     game: Game,
     player: Player,
     event: GameEvent,
-  ): SkillResult {
+  ): Promise<SkillResult> {
     if (!def.effect || def.effect.length === 0) {
       return { executed: false };
     }
@@ -353,7 +355,7 @@ export class SkillResolver {
     // 拒绝路径全部在变更段之前(黄天单 effect 无部分执行面;cost 面已在其自身
     // 前置失败收口)。
     for (const effect of def.effect) {
-      if (this.applyEffect(effect, game, player, event, def) === false) {
+      if ((await this.applyEffect(effect, game, player, event, def)) === false) {
         return { executed: false };
       }
     }
@@ -554,7 +556,10 @@ export class SkillResolver {
     return true;
   }
 
-  private applyEffect(effect: Record<string, unknown>, game: Game, player: Player, event: GameEvent, def?: SkillDefinition): boolean | void {
+  // F059:async 化——gainCardFromSource 区选窗(askForZoneRemoval)是异步询问,
+  // effect 解析面自此可挂窗;三调用点(resolve/trackPendingChain 判定 then/conditional
+  // 递归)同步补 await,语义零变化(原同步体本身无 await 点)。
+  private async applyEffect(effect: Record<string, unknown>, game: Game, player: Player, event: GameEvent, def?: SkillDefinition): Promise<boolean | void> {
     const type = effect.type as string;
 
     switch (type) {
@@ -624,7 +629,7 @@ export class SkillResolver {
             });
             if (!judge.judgeCard) return; // 牌堆耗尽 → 判定取消,then 效果不生效
             if (judge.success && then?.effect) {
-              this.applyEffect(then.effect as Record<string, unknown>, game, player, event, def);
+              await this.applyEffect(then.effect as Record<string, unknown>, game, player, event, def);
             }
           })(),
         );
@@ -753,14 +758,15 @@ export class SkillResolver {
       case 'gainCardFromSource': {
         // 反馈(司马懿):获得伤害来源的一张牌——与奸雄"获得伤害牌"语义完全不同,
         // 不得共用 gainDamageCard(原定义错引,两技能同时失效)。
-        // v1 简化面:只从来源**手牌**随机取一张(官方可选手牌/装备区,选择交互挂账);
-        // 来源死亡/无手牌则不生效。
+        // F059 区选批(operator 000094):官方「获得其一张牌」=手牌(随机,隐藏信息
+        // HAND_RANDOM_PICK 哨兵)/装备区(点名自选)——区选窗单点在 Game.askZoneCardGain
+        // (askForZoneRemoval 同款协议=顺手牵羊 V2-E 区选族复用,三 provider 零新增;
+        // P3a 防点名手牌/无应答 fallback 随机 v1 保底,全在 Game 单点内)。
+        // 来源死亡/两区皆空=不生效。
         const sourceId = event.data.source as string | undefined;
         const source = sourceId ? game.getPlayer(sourceId) : undefined;
-        if (!source || source.isDead || source.hand.length === 0) break;
-        const idx = Math.floor(Math.random() * source.hand.length);
-        const [taken] = source.hand.splice(idx, 1);
-        player.hand.push(taken);
+        if (!source || source.isDead) break;
+        await game.askZoneCardGain(player, source);
         break;
       }
       case 'gainJudgeCard': {
@@ -818,7 +824,7 @@ export class SkillResolver {
             markOncePerTurn(game, player.id, def.id);
           }
           const innerEffect = effect.effect as Record<string, unknown>;
-          if (innerEffect) this.applyEffect(innerEffect, game, player, event, def);
+          if (innerEffect) await this.applyEffect(innerEffect, game, player, event, def);
         }
         break;
       }

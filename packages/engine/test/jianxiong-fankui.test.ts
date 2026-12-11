@@ -102,3 +102,139 @@ describe('反馈(司马懿)— 真流出杀命中', () => {
     expect(p1.hand.length).toBe(0);
   });
 });
+
+// ============================================================================
+// F059 反馈区选批(operator 000094 直达:「要让玩家自己选要获取对方手牌还是
+// 装备牌」=兑现 F001 时代反馈批挂账[v1 从来源手牌随机取,官方可选手牌/装备
+// 区的选择交互挂账,BACKLOG 锚点 2026-09-04 在案])。
+// 官方语义「获得伤害来源的一张牌」=手牌(随机,隐藏信息 HAND_RANDOM_PICK 哨兵)/
+// 装备区(点名自选,可见牌 PromptCardView 下发)。窗协议复用 askForZoneRemoval
+// (顺手牵羊 V2-E 区选族,type 'chooseFromZone',三 provider 已应答同款窗零新增)。
+// 判定区不在反馈可达面(operator 范围=手牌 or 装备牌;官方裁定采信后再开,留观)。
+// 来源死亡/两区皆空=不生效;无应答/非法 fallback=随机(v1 auto 语义保底,
+// 上方既有用例零迁移)。
+// 断言一律写官方正确行为;红相=旧码(v1 随机手牌、无窗)确定性红。
+// ============================================================================
+
+import { HAND_RANDOM_PICK } from '@sanguosha/shared';
+
+type ZoneLog = { asked: boolean; allowHandPick?: boolean; visibleIds: string[] };
+
+describe('F059 反馈区选(operator 000094):手牌/装备区自选', () => {
+  let game: Game;
+
+  beforeEach(() => {
+    game = makeGame('simayi', '司马懿');
+  });
+
+  /** 区选窗捕获桩:记录窗参数;chosenCardId 由用例指定;其余窗全部 none */
+  function zoneProvider(chosen: string | undefined, log: ZoneLog) {
+    return {
+      askForResponse: async (prompt: import('@sanguosha/shared').GamePrompt, player: { id: string }) => {
+        if (prompt.type === 'chooseFromZone') {
+          log.asked = true;
+          log.allowHandPick = prompt.allowHandPick;
+          log.visibleIds = (prompt.cards ?? []).map((c: { id: string }) => c.id);
+          return { playerId: player.id, type: 'none', chosenCardId: chosen } as never;
+        }
+        return { playerId: player.id, type: 'none' } as never;
+      },
+    };
+  }
+
+  function giveWeapon(playerId: string, card: Card): void {
+    const p = game.getPlayer(playerId)! as unknown as { equipment: Record<string, Card | undefined> };
+    p.equipment.weapon = card;
+  }
+
+  it('R1 来源手牌+装备齐备:点装备区牌 → 获得该装备入反馈方手区,来源卸槽,equipLost 单发', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [makeCard('fk_h1', '闪', 'basic')];
+    const blade = makeCard('fk_e1', '青龙偃月刀', 'equip', 'spade', 5);
+    blade.subType = 'weapon';
+    giveWeapon('p1', blade);
+    const lost: Array<{ cardId: string; slot: string }> = [];
+    game.getEventBus().on('equipLost', (e: { data: { cardId: string; slot: string } }) => lost.push({ cardId: e.data.cardId, slot: e.data.slot }));
+    const log: ZoneLog = { asked: false, visibleIds: [] };
+    game.setResponseProvider(zoneProvider('fk_e1', log) as never);
+
+    // 直调伤害链(反馈触发轴=damageAfter,与真实出杀同链;聚焦反馈区选语义)
+    await game.damage({ source: 'p1', target: 'p2', amount: 1, element: 'normal', cardId: 'fk_slash', cardName: '杀' });
+
+    expect(p2.hp).toBe(p2.maxHp - 1);
+    expect(log.asked).toBe(true); // 旧码红:无窗,随机手牌
+    expect(log.allowHandPick).toBe(true);
+    expect(log.visibleIds).toEqual(['fk_e1']); // 装备区可见牌下发
+    expect(p2.hand.map((c) => c.id)).toContain('fk_e1'); // 点名装备到手
+    expect((game.getPlayer('p1')! as unknown as { equipment: Record<string, Card | undefined> }).equipment.weapon).toBeUndefined(); // 来源卸槽
+    expect(p1.hand.map((c) => c.id)).toEqual(['fk_h1']); // 未误拿手牌
+    expect(lost).toEqual([{ cardId: 'fk_e1', slot: 'weapon' }]); // F026 债3 同款事实单发
+  });
+
+  it('R2 点「随机手牌」哨兵 → 获得来源一张手牌,装备区不受扰', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.hand = []; // 清初始发牌,计数断言才纯净
+    p1.hand = [makeCard('fk_h1', '闪', 'basic'), makeCard('fk_h2', '无懈可击', 'trick')];
+    const blade = makeCard('fk_e1', '青龙偃月刀', 'equip', 'spade', 5);
+    blade.subType = 'weapon';
+    giveWeapon('p1', blade);
+    const log: ZoneLog = { asked: false, visibleIds: [] };
+    game.setResponseProvider(zoneProvider(HAND_RANDOM_PICK, log) as never);
+
+    await game.damage({ source: 'p1', target: 'p2', amount: 1, element: 'normal', cardId: 'fk_slash', cardName: '杀' });
+
+    expect(p2.hp).toBe(p2.maxHp - 1);
+    expect(log.asked).toBe(true);
+    expect(p2.hand.length).toBe(1);
+    expect(['fk_h1', 'fk_h2']).toContain(p2.hand[0]?.id); // 手牌随机一张
+    expect((game.getPlayer('p1')! as unknown as { equipment: Record<string, Card | undefined> }).equipment.weapon?.id).toBe('fk_e1'); // 装备不受扰
+  });
+
+  it('R3 来源仅装备区(无手牌):窗无手牌项,点装备 → 获得', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = [];
+    const blade = makeCard('fk_e1', '青龙偃月刀', 'equip', 'spade', 5);
+    blade.subType = 'weapon';
+    giveWeapon('p1', blade);
+    const log: ZoneLog = { asked: false, visibleIds: [] };
+    game.setResponseProvider(zoneProvider('fk_e1', log) as never);
+
+    await game.damage({ source: 'p1', target: 'p2', amount: 1, element: 'normal', cardId: 'fk_slash', cardName: '杀' });
+
+    expect(p2.hp).toBe(p2.maxHp - 1);
+    expect(log.asked).toBe(true);
+    expect(log.allowHandPick).toBe(false); // 无手牌不提供随机项
+    expect(p2.hand.map((c) => c.id)).toContain('fk_e1'); // 旧码红:v1 手牌空即 break,装备不可达
+  });
+
+  it('R4 来源仅手牌:无应答 fallback=随机手牌(v1 auto 语义保底,既有用例同款)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p2.hand = []; // 清初始发牌,计数断言才纯净
+    p1.hand = [makeCard('fk_h1', '闪', 'basic')];
+    game.setResponseProvider({ askForResponse: async () => ({ playerId: 'p2', type: 'none' }) } as never);
+
+    await game.damage({ source: 'p1', target: 'p2', amount: 1, element: 'normal', cardId: 'fk_slash', cardName: '杀' });
+
+    expect(p2.hand.length).toBe(1); // fallback 随机
+    expect(p1.hand.length).toBe(0);
+  });
+
+  it('R5 来源两区皆空 → 不生效(无窗,零所得)', async () => {
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.hand = []; // 清初始发牌:两区皆空才构成「无可得」前提
+    (p1 as unknown as { equipment: Record<string, Card | undefined> }).equipment = {};
+    p2.hand = [];
+    const log: ZoneLog = { asked: false, visibleIds: [] };
+    game.setResponseProvider(zoneProvider(HAND_RANDOM_PICK, log) as never);
+
+    await game.damage({ source: 'p1', target: 'p2', amount: 1, element: 'normal', cardId: 'fk_slash', cardName: '杀' });
+
+    expect(log.asked).toBe(false); // 两区皆空=窗不开
+    expect(p2.hand.length).toBe(0);
+  });
+});
