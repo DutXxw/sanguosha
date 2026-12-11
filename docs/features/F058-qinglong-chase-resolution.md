@@ -1,6 +1,6 @@
 # F058: 青龙追杀结算偏差批——追杀=完整再使用（可再闪+可链式再追+雷击交叉面）
 
-> **Status**: **实现开工**(2026-12-12,三修单批复审放行收官[000081]后排期兑现;reviewer 000084 审阅侧预研交接[r5 探针 9/9 红@`91bfed2`=验收锚点]+000087 信源补采页面级一手三条进本 spec §二 claim ledger)
+> **Status**: **实现开工**(2026-12-12,三修单批复审放行收官[000081]后排期兑现;reviewer 000084 审阅侧预研交接[r5 探针 9/9 红@`91bfed2`=验收锚点]+000087 信源补采页面级一手三条进本 spec §二 claim ledger;**v1.1 补 2026-12-12**:reviewer 三迟讯送达——r5 探针扩 **B1-B11 11/11 红@`cdda9a7`**,B10 流离重定向/B11 借刀可再闪+无回合门/B12 借刀原杀 cardUsed 口径(裁并批)三约束并入 §三/§四/§五)
 > 上账:立项 2026-12-10(F057 §三外化,review 判定书裁定自决立项非 operator gate;BACKLOG F058 行);三修单批复审放行收官 2026-12-12(`cdda9a7`)
 
 ## 一、Why
@@ -42,6 +42,8 @@
 
 **记账迁移**(reviewer 结构点3):`takeResponseCard` 的 F021 打出轴记录(`slashPlayedThisTurn_`)对追杀关掉——`takeResponseCard` 加 `opts?: { recordSlashPlay?: boolean }`(缺省 true,全部既有调用面零扰动);追杀经内层 `resolveSlash` 尾部 `slashUsedThisTurn_${source.id}`(使用轴,per-player)记账,**不双记**。克己(F021)判定=使用+打出双轴,追杀入使用轴 ✓ 官方「未使用或打出杀」语义成立。
 
+**cardUsed 口径定案(reviewer B12 迟讯,裁定并批非留观)**:**使用轴的杀一律发 cardUsed、打出轴(决斗/南蛮响应)不发**。现码借刀持械者自出杀路径(`resolveBorrowSword` L1563 →`askSlashWithFactionPlay`→`takeResponseCard`→直接 `resolveSlash`)绕过 useCard 前置 emit(L261 单点)=借刀原杀零 cardUsed,与追杀经 `resolveVirtualSlash` 自带 emit 形成回放不对称(reviewer r6 探针 B12 一手实证:持械者出杀命中,cardUsed 仅借刀牌 `['jd']` 无杀)。补刀=借刀自出杀路径同 `resolveVirtualSlash` L2009 型制前置 emit(牌已真牌离手落堆 takeResponseCard 单源,严禁再 discardToPile 纪律不变);`cardUsed` 唯一消费方=client ReplayScreen 回放渲染,零游戏逻辑面,风险≈0。并批理由:口径由本批设立,不补则 D1/B11 回归钉把「追杀有、原杀没有」的不对称编码成契约。
+
 **虚拟牌形状**(实勘):真名追杀 `consumed`=物理卡(name='杀',subType 自带);转化追杀 `consumed`=authorizeTransform 返回的授权虚拟牌(`{...material, name:'杀', type/subType 按 asName 牌库模板, materialCard}`)——takeResponseCard 转化分支返回值已是授权牌,直接喂 resolveVirtualSlash,B4 元素语义自动正确。
 
 **B8/B9 并入裁定**(reviewer 000084 同位发现+000087 文本推导成立):并入本批。`resolveSlashSingleTarget` 的贯石斧/青龙后处理块从 `if(!dodged)`(L959)移到 `if(dodged)`——八卦阵判红(dodged=true 置位点 L945-957)也进武器后处理。同块结构修,一颗钉两红(B8 青龙窗开/B9 贯石斧窗开)。
@@ -49,7 +51,7 @@
 **OQ 定口径**:
 
 - **激将代出追杀**:不开代出窗。追杀=「你可以对其使用」**自愿自用**,激将语义「当你**需要**使用(或打出)一张杀」不匹配;追杀窗已带 transformOptions(自身手牌+装备区素材轴,authorizeTransform 同源)。留观:若采到官方「需要使用」含武器技发动例证再开独立批。
-- **借刀场景**:借刀杀人强制出杀被闪 → 同一 `resolveSlashSingleTarget` 路径自动覆盖,补一例回归钉。
+- **借刀场景(reviewer B11)**:借刀杀人强制出杀被闪 → 同一 `resolveSlashSingleTarget` 路径自动覆盖,补一例回归钉;B11 双约束:追杀新流程**不得引入回合/阶段门**(借刀时杀使用者非当前回合角色)+目标对追杀**可再闪**(闪窗 ≥2 次)。provider 桩陷阱:借刀窗文案含「青龙偃月刀」四字,追杀窗判定用「**偃月刀触发**」精确子串防误命中(B10/B11 桩同此法)。
 - **次数记账×出牌阶段限杀门**:追杀内层 `resolveSlash` 会 +1 `slashUsedThisTurn_`(克己需要);出牌阶段限杀门若读同值,同回合后续主动杀可能被多记限制。官方「不计次数」应指追杀本身不消耗出牌阶段次数。取舍:与既有回合外强制杀同构,先不区分;实现批跑出实害(误限)再开一刀(限杀门改相位内计数),spec 外化不阻塞。
 - **八卦×无双/雷击留观(不在本批)**:八卦红=视为使用闪,无双「需两张闪抵消」是否要求第二张、张角雷击「使用或打出闪时」是否触发——同「视为」语义家族但无 B 探针、无一手 FAQ 例证,留观外化(spec 内记档,不顺手;采到例证后独立批)。
 
@@ -68,9 +70,11 @@
 
 3. **takeResponseCard**:+`opts.recordSlashPlay`(缺省 true 零扰动;F021 注释补「追杀路径显式 false,使用轴单点在 resolveSlash」)。
 
+4. **resolveBorrowSword 自出杀路径补 cardUsed emit**(B12 并批,engine 同文件):同 `resolveVirtualSlash` L2009 型制前置 emit 后走既有结算(口径见 §三;F046 代出路径已有,补齐后使用轴杀全覆盖)。
+
 ### client/server/AI(零改动面声明)
 
-4. 追杀窗 prompt 同型(F057 已迁 ResponseManager withTransformOptions 单点);内层闪窗/濒死链既有协议;AI provider 通用消费。实现期核对项:client 对 `cardEffect.dodged` 的消费面(若有动画依赖原杀 dodged=false 的隐含契约,随批核)。
+5. 追杀窗 prompt 同型(F057 已迁 ResponseManager withTransformOptions 单点);内层闪窗/濒死链既有协议;AI provider 通用消费。实现期核对项:client 对 `cardEffect.dodged` 的消费面(若有动画依赖原杀 dodged=false 的隐含契约,随批核)。
 
 ## 五、AC(红先绿后,判别力即 spec)
 
@@ -86,10 +90,12 @@
 | B6 | 雷击 | 每打出一张闪=一次雷击触发事实(F014) |
 | B7 | 叙事 | 原杀 cardEffect/cardResolved dodged=true;追杀独立 cardUsed |
 | B8/B9 | 八卦×武器 | 八卦红闪掉杀 → 青龙窗开/贯石斧窗开(C7) |
-| D1 | 借刀回归 | 借刀强制出杀被闪 → 同路径追杀可发动 |
+| B10 | 流离重定向 | 大乔闪掉原杀→追杀窗开→流离给邻座:大乔无伤/邻座吃 1/弃牌代价已付(马岱/大乔官方例逐字,C3) |
+| D1 | 借刀回归(=reviewer B11) | 借刀强制出杀被闪 → 同路径追杀可发动且**目标可再闪**(闪窗 ≥2 次);新流程不得引入回合/阶段门 |
 | D2 | 克己记账 | 追杀记使用轴不记打出轴,不双记(F021 克己判定面) |
+| B12 | 借刀原杀 cardUsed | 借刀自出杀命中:cardUsed 事件含原杀牌(B12 并批,使用轴口径自洽) |
 
-**既有测试不翻转保证**:F057 七例(Y1-Y3 等)目标手空形态两语义同值(F057 §三明示);突变五刀清单:M1 追杀回 auto-hit(dodged=false+原杀伤害)→B1/B3/B4/B5/B6/B7 红;M2 链式砍→B2 红;M3 空城预门删→B5 红;M4 recordSlashPlay 不关→D2 红;M5 武器后处理回 `if(!dodged)`→B8/B9 红。
+**既有测试不翻转保证**:F057 七例(Y1-Y3 等)目标手空形态两语义同值(F057 §三明示);突变六刀清单:M1 追杀回 auto-hit(dodged=false+原杀伤害)→B1/B3/B4/B5/B6/B7 红;M2 链式砍→B2 红;M3 空城预门删→B5 红;M4 recordSlashPlay 不关→D2 红;M5 武器后处理回 `if(!dodged)`→B8/B9 红;M6 借刀 emit 删→B12 红。**方法学(reviewer 勘正采纳)**:突变验收一律贴**失败用例名清单**,不写「恰 N 红」了事——`cdda9a7` 实证 4=4 巧合掩盖名单错误(Q4 误入/Z1 漏记)。
 
 ## 六、Risk/Rollback
 

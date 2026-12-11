@@ -237,3 +237,5 @@ co-creator 000244(2026-12-08):「有些英雄的技能可以使用装备牌(比�
 - 红相移植(reviewer `zz-review-probe-r2`/`r2b`/判定书验收口径):主树 `f055r2-review-probes` Q1/Q1b/Q2/Q3/Q4/Q5 + Q7/Q7b——红相恰 **6 红**(Q1-Q5+Y2)逐位对齐旧码病灶,对照钉(Q1b/Q7/Q7b)零误伤;修后 **23/23 绿**。
 - 突变 M1 全真:回退 CardPile 入口归实体+行殇 seize → **恰 Q1-Q5 五红**(旧 C3 出口钉/顺手出口保持绿=突变隔离性成立),还原复绿。
 - 门禁:全仓 **1869 绿**(engine 1148=1137+11 零翻转/server 282/client 439)+四包 typecheck Done+engine dist 重建(F031)。
+
+**勘正(2026-12-12,reviewer 对 `cdda9a7` 探针树亲跑复核)**:该笔 commit message「本笔突变复跑:materialize 恒等化恰 4 红(Q1/Q2/Q4/Q5 族)」**名单误记**——实跑 4 红=**Q1/Q2/Q5/Z1**(Q4 不红:行殇放弃同 Z3 理,`seized` 先经行殇 map 归实体不经入口;Z1 红:死亡清场走 `discard(cards)` 入口,恒等化后洗回摸到的是虚拟乐)。钉活性结论不变;commit 已推不 amend,以本勘正为准。**方法学采纳**:突变验收一律贴失败用例名清单,不写「恰 N 红」了事(4=4 巧合曾掩盖名单错,已入 F058 spec §五)。
