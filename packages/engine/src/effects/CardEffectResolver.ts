@@ -942,17 +942,20 @@ export class CardEffectResolver {
 
     let dodged = false;
 
+    // N-F058-2(reviewer 复审判定书 §二,R3a/R3b 实锤):八卦判红不再提前 emit——
+    // 旧码在此发 cardEffect{dodged:true,armor:'八卦阵'},落到下方单点 emit 再发一次;
+    // F058 把贯石斧/青龙开放到八卦路径(B8/B9)后,双发升级为叙事矛盾(B9:先
+    // dodged:true 后 dodged:false)/三发(B8:原杀双发+追杀)。全仓 grep 证实零测试零
+    // 生产代码依赖提前双发。判红事实记入 baguaDodged,由下方单点 emit 统一叙事:
+    // dodged && baguaDodged 才附 armor(普通八卦恰 1 条含 armor;B9 改判后恰 1 条
+    // {dodged:false};B8 原杀恰 1 条含 armor+追杀恰 1 条)。
+    let baguaDodged = false;
+
     if (!hasQinggang && target.equipment.armor?.name === '八卦阵') {
       const judgeResult = await this.askForBaguaJudge(target);
       if (judgeResult) {
         dodged = true;
-        this.game.getEventBus().emit('cardEffect', {
-          source: source.id,
-          target: target.id,
-          cardName: card.name,
-          dodged: true,
-          armor: '八卦阵',
-        });
+        baguaDodged = true;
       }
     }
 
@@ -974,18 +977,30 @@ export class CardEffectResolver {
         dodged = dodgeCard !== undefined;
 
         // F001 Phase 1: 无双（吕布）— requireMultipleDodge，第一张闪后需第二张闪才完全抵消
+        // N-F058-1(reviewer 复审判定书 §一「L977 无双第二张闪顺手同加一行」,L1 钉):
+        // 首闪 noteDodgePlayed 的雷击 judge→damage 链经 trackPendingChain fire-and-forget
+        // (同 N-F058-G V2-G 根因——本门位于斧块 drain 之前,直接读活态会拿到中途态,
+        // L1 实证:第二闪窗照问、p1 链落后才死)。官方时序=插入结算完全落定后才继续
+        // 原杀事件流,故与武器后处理同构:先 drain 再评估活态门——死亡/终局后不再问
+        // 第二张闪(dodged 保持 true=原杀已闪叙事,死源不再对闪不足者补伤)。
         if (dodged && this.hasRequireMultipleDodgeModifier(source)) {
-          const secondCard = await this.askDodgeWithFactionPlay(target, () =>
-            this.responseManager.askForDodge(target, this.game));
-          if (secondCard === undefined) {
-            // 第二张未出(含伪造/错名)，杀仍命中
-            dodged = false;
-          } else {
-            // 张角②:每打出一张闪=一次独立触发事实(官方每次打出均可发动)
-            await this.noteDodgePlayed(target.id);
+          await this.game.drainPendingChains();
+          if (
+            this.game.getStatus() === 'running' &&
+            !source.isDead &&
+            !target.isDead
+          ) {
+            const secondCard = await this.askDodgeWithFactionPlay(target, () =>
+              this.responseManager.askForDodge(target, this.game));
+            if (secondCard === undefined) {
+              // 第二张未出(含伪造/错名)，杀仍命中
+              dodged = false;
+            } else {
+              // 张角②:每打出一张闪=一次独立触发事实(官方每次打出均可发动)
+              await this.noteDodgePlayed(target.id);
+            }
           }
         }
-
       }
     }
 
@@ -1024,11 +1039,14 @@ export class CardEffectResolver {
       await this.tryCixiongEffect(source, target);
     }
 
+    // N-F058-2:杀结算结果单点 emit——armor 仅在「八卦判红且未被贯石斧改判」时附带
+    // (B7 每杀一 cardEffect 叙事在八卦路径成立;R3a/R3b 钉)。
     this.game.getEventBus().emit('cardEffect', {
       source: source.id,
       target: target.id,
       cardName: card.name,
       dodged,
+      ...(dodged && baguaDodged ? { armor: '八卦阵' as const } : {}),
     });
 
     const damageDealt: DamageInfo[] = [];
@@ -1645,8 +1663,13 @@ export class CardEffectResolver {
 
     // F046 批1:持技主公先走势力代出窗链(使用轴:代出杀视为刘备使用,打借刀指定
     // 目标),未发动回退自身窗(AC-4)
-    const slashCard = await this.askSlashWithFactionPlay(target, () =>
-      this.responseManager.askForSlashForBorrowSword(target, this.game));
+    // R6(reviewer 判定书 §三 P3,裁定:做):借刀自出杀=使用轴事件(resolveVirtualSlash
+    // 内层单点记 slashUsed),打出轴传 false 不双记(D2/D3 全使用轴口径统一;R6 钉)。
+    const slashCard = await this.askSlashWithFactionPlay(
+      target,
+      () => this.responseManager.askForSlashForBorrowSword(target, this.game),
+      { recordSlashPlay: false },
+    );
     if (slashCard === undefined) {
       const weapon = target.equipment.weapon;
       target.equipment.weapon = undefined as never;
@@ -1724,6 +1747,13 @@ export class CardEffectResolver {
     };
 
     const response = await this.responseManager.getProvider().askForResponse(prompt, source, this.game);
+
+    // N-F058-1 R1c(reviewer 复审判定书 §一·5):await 窗期间状态可能漂移(插入链
+    // /异步结算致死亡/终局)——应答回来先复检活态再消费,漂移后不弃牌不强命
+    // (false=不强制命中,原杀保持 dodged 叙事)。
+    if (this.game.getStatus() !== 'running' || source.isDead || target.isDead) {
+      return false;
+    }
 
     if (response.type === 'none' || !source.hand.length) return false;
 
@@ -1831,6 +1861,18 @@ export class CardEffectResolver {
 
     const response = await this.responseManager.askForQinglongSlash(source, this.game);
     if (response.type === 'none' || !response.card) return false;
+
+    // N-F058-1 R1c(reviewer 复审判定书 §一·5,r9 探针实锤):追杀窗 await 期间目标
+    // 可能失去手牌入空城/死亡/局终局——应答回来先复检活态与空城再消耗素材,漂移后
+    // 不耗杀不追杀(空城谓词与上方预门 L1817 同源,链式每轮重入自然覆盖中链漂移)。
+    if (
+      this.game.getStatus() !== 'running' ||
+      source.isDead ||
+      target.isDead ||
+      this.hasCannotBeTargetModifier(target, '杀')
+    ) {
+      return false;
+    }
 
     // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
     // (拿闪冒充追加杀)不再通过;失败=没追加杀。F057 asName 透传后冒名仍被拒:
@@ -2017,6 +2059,7 @@ export class CardEffectResolver {
   private async askSlashWithFactionPlay(
     asked: Player,
     ownAsk: () => Promise<CardResponse>,
+    opts?: { recordSlashPlay?: boolean },
   ): Promise<Card | undefined> {
     const contributed = await this.game.tryFactionPlayForResponse(asked.id, 'slash');
     if (contributed) return contributed;
@@ -2025,12 +2068,16 @@ export class CardEffectResolver {
     // F055 复审 R2:补第 4 参透传 response.asName——杀窗(F032 批2 下发 transformOptions
     // 的具名窗)转化应答端到端成立(武圣红牌当杀打出面);真名应答 asName=undefined 走
     // 原路零迁移。H2 两刀(具名窗 gate+虚拟牌复检)在场,透传安全。
+    // R6(reviewer 判定书 §三 P3):opts.recordSlashPlay 透传 takeResponseCard——
+    // 借刀自出杀=使用轴事件(resolveVirtualSlash 内层单点记 slashUsed)传 false,
+    // 不再跨轴双记 slashPlayed(南蛮/决斗响应窗=官方打出事实,缺省 true 不动)。
     return response.card
       ? await this.game.takeResponseCard(
           asked.id,
           response.card.id,
           { types: ['slash'] },
           response.asName,
+          opts ? { recordSlashPlay: opts.recordSlashPlay } : undefined,
         )
       : undefined;
   }
