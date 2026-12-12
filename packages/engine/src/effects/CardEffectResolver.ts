@@ -986,19 +986,18 @@ export class CardEffectResolver {
           }
         }
 
-        if (dodged && source.equipment.weapon?.name === '贯石斧') {
-          const forcedHit = await this.tryGuanshiAxeForce(source, target);
-          if (forcedHit) {
-            dodged = false;
-          }
-        }
+      }
+    }
 
-        if (dodged && source.equipment.weapon?.name === '青龙偃月刀') {
-          const extraSlash = await this.tryQinglongSlash(source, target);
-          if (extraSlash) {
-            dodged = false;
-          }
-        }
+    // F058 v1.2(spec §三/B9):贯石斧——「被目标角色使用的【闪】抵消时」可弃两张
+    // 强制命中。从闪窗块内提升到与闪窗块平级(dodged 置真含两条路径:①闪窗②八卦阵
+    // 判红——旧码嵌在 if(!dodged) 闪窗块内,八卦判红短路整块,贯石斧永不触发=B9 红)。
+    // 落位约束:它改判 dodged=false 令原杀照常落地,必须先于原杀 cardEffect/cardResolved
+    // 结果 emit(否则 B9 窗开了但叙事倒挂)。
+    if (dodged && source.equipment.weapon?.name === '贯石斧') {
+      const forcedHit = await this.tryGuanshiAxeForce(source, target);
+      if (forcedHit) {
+        dodged = false;
       }
     }
 
@@ -1047,6 +1046,19 @@ export class CardEffectResolver {
       cardName: card.name,
       dodged,
     });
+
+    // F058(青龙追杀=完整再使用,spec §三/§四#1/B7-B13):追杀=对目标「使用一张【杀】」
+    // 的完整使用事件——目标可再出闪、闪掉后链式再追(内层 resolveSlashSingleTarget
+    // 青龙块递归)、流离/无双/八卦/雷击/藤甲/铁索全链经 resolveVirtualSlash 自动生效。
+    // 落位(v1.2 事件序修注):原杀 cardEffect(dodged:true)+cardResolved(dodged:true)
+    // 落定**之后**才触发(B7 防倒挂——旧码在 emit 前递归,事件序成「追杀 cardEffect
+    // → 原杀 cardEffect」);dodged 置真含八卦判红路径(B8:旧码嵌在闪窗块内,八卦路径
+    // 短路整块,青龙窗永不触发)。返回值不再翻转 dodged:原杀记 dodged=true,伤害由
+    // 追杀自身结算(官方叙事=原杀被闪抵消+独立一次追杀使用,B7:cardUsed×2 /
+    // cardEffect 先 dodged=true 后命中)。
+    if (dodged && source.equipment.weapon?.name === '青龙偃月刀') {
+      await this.tryQinglongSlash(source, target);
+    }
 
     return { resolved: true, damageDealt, cardsDrawn: 0, cancelled: false };
   }
@@ -1630,13 +1642,15 @@ export class CardEffectResolver {
 
     const actualTarget = this.game.getPlayer(victim.id);
     if (actualTarget) {
-      const slashCtx: UseCardContext = {
-        source: target,
-        card: slashCard,
-        targets: [actualTarget],
-        responses: [],
-      };
-      const slashResult = await this.resolveSlash(slashCtx);
+      // F058 D3 并批(spec §三 cardUsed 口径定案):使用轴的杀一律发 cardUsed、打出轴
+      // (决斗/南蛮响应)不发——借刀持械者自出杀=使用轴,旧码直接 resolveSlash 绕过
+      // useCard 前置 emit=零 cardUsed,与追杀经 resolveVirtualSlash 自带 emit 形成
+      // 回放不对称(r6 探针 B12 一手实证;cardUsed 唯一消费方=client ReplayScreen
+      // 回放渲染,零游戏逻辑面)。同 resolveVirtualSlash 型制前置 emit 后走既有结算;
+      // 牌已真牌离手落堆(askSlashWithFactionPlay→takeResponseCard 单源),严禁再
+      // discardToPile。追杀新流程借此同路径自动覆盖借刀场景(B11:追杀窗问杀使用者、
+      // 目标可再闪、无回合/阶段门)。
+      const slashResult = await this.resolveVirtualSlash(target, slashCard, [actualTarget]);
       this.game.getEventBus().emit('cardResolved', {
         source: source.id,
         target: target.id,
@@ -1766,8 +1780,16 @@ export class CardEffectResolver {
     // F218 信源(spec F057 §二 claim ledger):官方规则集3.0 装备牌页青龙条目
     // 「你可以对其使用【杀】(无距离限制)」+太史慈例=追杀是完整一次「使用一张
     // 【杀】」事件,转化杀(武圣/龙胆)与真名杀同判,零「限真名」条款。
-    // 已知结算偏差(spec F057 §三,独立批):追杀成功=原杀伤害直接落地(官方=
-    // 完整再使用,可再闪+可链式再追),不在本批。
+    // F058(spec §三,本批收口「追杀=完整再使用」):消耗成功后走 resolveVirtualSlash
+    // 全链——目标可再闪(B1)、闪掉后链式再追(B2/太史慈例)、酒只绑原杀(B3)、元素
+    // 属性随追杀牌本身(B4 藤甲重判)、雷击打出闪事实(B6)、无双每杀各需两闪(B12)、
+    // 火杀铁索传导(B13)、流离对追杀生效(B10/马岱大乔例)、cardUsed 独立叙事(B7)。
+    // 「无距离限制」只豁免距离不豁免目标合法性(C3/B5):resolveVirtualSlash 不经
+    // canUseCard → 空城门(cannotBeTarget 修改器)在此显式补——目标打出最后一张闪
+    // 入空城后窗不开、素材不误耗;链式每轮重入本预门,自然覆盖中链入空城形态。
+    if (this.hasCannotBeTargetModifier(target, '杀')) {
+      return false;
+    }
     const slashFilter = { types: ['slash'] };
     const hasTrueSlash = source.hand.some((c) => c.name === '杀');
     const hasTransformableMaterial =
@@ -1786,8 +1808,24 @@ export class CardEffectResolver {
     // V2-F 残留收口:存在性 gate 升两轴——takeResponseCard 验在手+名匹配,真手牌冒名
     // (拿闪冒充追加杀)不再通过;失败=没追加杀。F057 asName 透传后冒名仍被拒:
     // 真名牌 material 滤不过 + 伪造 asName 走 authorizeTransform 授权单点拒(无技载体)
-    const removed = await this.game.takeResponseCard(source.id, response.card.id, slashFilter, response.asName);
-    return removed !== undefined;
+    // F058 记账迁移(spec §三):第 5 参 { recordSlashPlay:false }——追杀素材消耗
+    // 不记 F021 打出轴(slashPlayedThisTurn),使用轴由内层 resolveSlash 单点记账,
+    // 不双记(D2/M4)。
+    const removed = await this.game.takeResponseCard(
+      source.id,
+      response.card.id,
+      slashFilter,
+      response.asName,
+      { recordSlashPlay: false },
+    );
+    if (!removed) return false;
+
+    // F046 纪律沿用:牌已真牌离手落堆(takeResponseCard 单源),严禁再 discardToPile
+    // (双入堆=弃牌堆同 id 状态分裂)。resolveVirtualSlash 前置 emit cardUsed(使用轴
+    // 可观测面)后 resolveSlash 全链结算(次数门/射程门天然豁免=不经 canUseCard,
+    // 官方「并非于出牌阶段空闲时间点…不需考虑次数限制」+「无距离限制」对位)。
+    await this.resolveVirtualSlash(source, removed, [target]);
+    return true;
   }
 
   private async tryCixiongEffect(source: Player, target: Player): Promise<void> {

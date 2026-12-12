@@ -1373,8 +1373,18 @@ export class Game {
    * (无技能/轴不符/cost 不满足/伪造)一律 undefined fail-closed,与错名牌同语义。
    * 克己记账保持在函数内单点:转化打出杀与真名打出杀同单点计数(F021 官方
    * 「打出一张杀」含转化牌),禁调用方分散补记账(R1)。
+   * F058(青龙追杀=完整再使用,spec §三记账迁移):+opts.recordSlashPlay(缺省
+   * true,全部既有调用面零扰动)——追杀素材消耗显式关掉 F021 打出轴记录:追杀经
+   * 内层 resolveSlash 尾部 slashUsedThisTurn_(使用轴,per-player)记账,不双记
+   * (克己 F021 判定=使用+打出双轴,追杀入使用轴 ✓ 官方「未使用或打出杀」语义)。
    */
-  async takeResponseCard(playerId: string, cardId: string, filter: { types?: string[]; suits?: string[] } | undefined, asName?: string): Promise<Card | undefined> {
+  async takeResponseCard(
+    playerId: string,
+    cardId: string,
+    filter: { types?: string[]; suits?: string[] } | undefined,
+    asName?: string,
+    opts?: { recordSlashPlay?: boolean },
+  ): Promise<Card | undefined> {
     if (!cardId) return undefined;
     const player = this.getPlayer(playerId);
     if (!player) return undefined;
@@ -1438,7 +1448,9 @@ export class Game {
     // F021 review 退回 P1-2:按响应者记账(per-player 前缀)——决斗/南蛮是他人
     // 在吕蒙回合内打出杀的场景,全局单值会把打出记到吕蒙头上误阻断克己
     // F032 批2:asName 转化路径同经此单点(转化打出杀=官方打出一张杀,不双记不漏记)
-    if (consumed && filter?.types?.includes('slash')) {
+    // F058:追杀路径显式 opts.recordSlashPlay=false 关账(追杀素材消耗入使用轴,
+    // resolveSlash 单点,不双记打出轴——spec §三记账迁移,验权单点 V2-F 三 gate 不动)
+    if (consumed && filter?.types?.includes('slash') && (opts?.recordSlashPlay ?? true)) {
       this.setExtraState(
         `slashPlayedThisTurn_${playerId}`,
         ((this.getExtraState(`slashPlayedThisTurn_${playerId}`) as number) || 0) + 1,

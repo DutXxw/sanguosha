@@ -1678,30 +1678,45 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(pileHas('jd1')).toBe(true);
   });
 
-  it('青龙偃月刀追加杀入弃牌堆', async () => {
-    const p1 = game.getPlayer('p1')!;
-    const p2 = game.getPlayer('p2')!;
+  it('青龙偃月刀追加杀入弃牌堆(F058 后目标须非奸雄:追杀牌=独立造伤之牌)', async () => {
+    // F058 行为变化落账(2026-12-12,实现批):旧钉基于旧结算形态(追杀 auto-hit 用
+    // 原杀 k1 造伤,追杀素材 k2 纯落堆无人问津)。F058 官方语义=追杀是独立使用事件、
+    // 伤害由追杀牌自身结算(spec §三/B7),奸雄(曹操)「受到伤害后可获得造成伤害的
+    // 牌」将合法从弃堆获得 k2(debug trace 亲采:discard=[sh1,k1]→k2 入曹操手,
+    // 事件序官方正确)。本用例目标换孙权(非奸雄)保原管廊意图(追杀素材消耗落堆
+    // 单源);奸雄×追杀交叉面钉见 f058-chase-resolution.test.ts JX-1。
+    const players: PlayerConfig[] = [
+      { id: 'a1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'a2', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'a3', name: '曹仁', heroId: 'caoren', faction: 'wei' },
+      { id: 'a4', name: '张飞', heroId: 'zhangfei', faction: 'shu' },
+      { id: 'a5', name: '吕蒙', heroId: 'lvmeng', faction: 'wu' },
+    ];
+    const g = new Game({ players, mode: 'identity-5' });
+    g.start();
+    const a1 = g.getPlayer('a1')!;
+    const a2 = g.getPlayer('a2')!;
     const dodge = makeCard('sh1', '闪', 'basic');
     const extraSlash = makeCard('k2', '杀', 'basic');
-    p1.equipment.weapon = makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
-    p1.hand = [makeCard('k1', '杀', 'basic'), extraSlash];
-    p2.hand = [dodge];
+    a1.equipment.weapon = makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5, 3);
+    a1.hand = [makeCard('k1', '杀', 'basic'), extraSlash];
+    a2.hand = [dodge];
 
-    game.setResponseProvider({
+    g.setResponseProvider({
       askForResponse: async (_prompt, player) => {
-        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'p2') {
+        if (_prompt.cardFilter?.types?.includes('dodge') && player.id === 'a2') {
           return { playerId: player.id, type: 'dodge' as const, card: dodge };
         }
-        if (_prompt.cardFilter?.types?.includes('slash') && player.id === 'p1') {
+        if (_prompt.cardFilter?.types?.includes('slash') && player.id === 'a1') {
           return { playerId: player.id, type: 'slash' as const, card: extraSlash };
         }
         return { playerId: player.id, type: 'none' as const };
       },
     });
 
-    await game.useCard('p1', 'k1', ['p2']);
+    await g.useCard('a1', 'k1', ['a2']);
 
-    expect(pileHas('k2')).toBe(true);
+    expect(g.getDiscardPile().some((c) => c.id === 'k2')).toBe(true);
   });
 
   // ── O1 sweep(R4 打回): 全仓 splice-then-discardCards 残留病灶闭环 ──
