@@ -107,7 +107,13 @@ export class Game {
   // V2-G:异步技能链跟踪。DSL judge 效果(刚烈/雷击)经 performJudge 走异步替换询问窗,
   // 而 EventBus 监听是同步上下文——链以 fire-and-forget 启动、tracked 进此队列,
   // 由 damage()/useCard() 终点 drain,保证 await 调用方观察到链式副作用全部落定(测试确定性)。
+  // N-F058-R2(R2a/R2b trace 修订):splice 队列语义原样保留——splice 不只防双消费,
+  // 还是链内 drain(damage() L1826)「不自见执行中自身链」的机制(settled 制实测 L1/R2a
+  // /R2b 自等死锁 timeout)。并发盲区改由 liveChains 观察账本补:链登记时同步入账本,
+  // 落定(settled 标记)才出账——链外评估点(drainAllChainsSettled)借它等到被并发
+  // drain 实例 splice 走的在途链落定,守卫不再读中途态。
   private pendingSkillChains: Promise<unknown>[] = [];
+  private liveChains: { promise: Promise<unknown>; settled: boolean }[] = [];
 
   constructor(config: GameConfig, heroRegistry?: HeroRegistry) {
     this.heroRegistry = heroRegistry;
@@ -263,17 +269,45 @@ export class Game {
    */
   trackPendingChain(p: Promise<unknown>): void {
     this.pendingSkillChains.push(p);
+    const entry = { promise: p, settled: false };
+    // settled 经 finally 翻转;catch 吞 wrapper 链 rejection 噪音,原始 p 的
+    // rejection 语义由各 await 点的 Promise.all 原样保留(与 splice 制一致)。
+    p.finally(() => {
+      entry.settled = true;
+    }).catch(() => {});
+    this.liveChains.push(entry);
   }
 
   /**
-   * N-F058-G:public 化——resolveSlashSingleTarget 武器后处理评估前消费(官方时序:
-   * 雷击等插入结算完全落定后才回到原杀事件流)。中途 drain 与 damage()/useCard()
-   * 终点 drain 语义同源(splice 快照原子,重入/嵌套安全),无 pending 链时零开销。
+   * V2-G:链内/终点 drain——damage() 内层与 useCard() 终点消费。
+   * N-F058-R2(R2a trace 修订):**单快照不追迟到链**。旧 while 再迭代有自等死锁
+   * 潜伏隐患:链 C 挂起于自身 damage() L1826 内层 drain 等 [A,B] 时,其 promise 可
+   * 被 B 的续体(applyEffect damage-case)mid-flight 注册进同一队列;[A,B] 落定后
+   * 再迭代 splice 到 C 自己 → await 自己 → 永久挂起(旧 splice 时序靠微任务排程
+   * 运气绕开,R2a deep-drain 时序位移实证炸出)。单快照语义:本 drain 只等启动时
+   * 已在队列的链;迟到链由 drainAllChainsSettled 账本腿(链外,无自等风险)或终点
+   * drain 消费——副作用不丢,仅观察时点后移。
    */
   async drainPendingChains(): Promise<void> {
-    while (this.pendingSkillChains.length > 0) {
-      const snapshot = this.pendingSkillChains.splice(0);
-      await Promise.all(snapshot);
+    const snapshot = this.pendingSkillChains.splice(0);
+    await Promise.all(snapshot);
+  }
+
+  /**
+   * N-F058-R2:链外评估点专用 deep drain——resolveSlashSingleTarget 武器后处理/
+   * 无双第二闪门(官方时序:插入结算完全落定后才回到原杀事件流,守卫读真实终态)。
+   * ①plain drain 单快照消费注册队列(链内不自见不变量随单快照天然成立:本 drain
+   * 只见启动时队列,无再迭代自等);②liveChains 账本等到全部在途链落定——含被
+   * 并发 drain 实例 splice 走的(R2a/R2b 根因:铁索传导链被 damage() 内层 splice
+   * 走后,旧 drain 在 L1003 读到空队列提前返回,守卫读中途态)与 plain drain 不追
+   * 的迟到链。仅限链外上下文调用(链内自等=死锁);无在途链时零开销。
+   */
+  async drainAllChainsSettled(): Promise<void> {
+    for (;;) {
+      await this.drainPendingChains();
+      this.liveChains = this.liveChains.filter((e) => !e.settled);
+      if (this.liveChains.length === 0) break;
+      await Promise.all(this.liveChains.map((e) => e.promise));
     }
   }
 

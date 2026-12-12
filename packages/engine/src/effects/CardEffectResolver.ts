@@ -984,7 +984,8 @@ export class CardEffectResolver {
         // 原杀事件流,故与武器后处理同构:先 drain 再评估活态门——死亡/终局后不再问
         // 第二张闪(dodged 保持 true=原杀已闪叙事,死源不再对闪不足者补伤)。
         if (dodged && this.hasRequireMultipleDodgeModifier(source)) {
-          await this.game.drainPendingChains();
+          // N-F058-R2:同武器后处理评估点,deep drain 等全部在途链落定(并发盲区同源)
+          await this.game.drainAllChainsSettled();
           if (
             this.game.getStatus() === 'running' &&
             !source.isDead &&
@@ -1015,7 +1016,11 @@ export class CardEffectResolver {
     // 贯石斧窗插在濒死求桃遍历中间弹出:hp 已 0 而 isDead 未置位)。官方时序=插入结算
     // (雷击判定→伤害→濒死→死亡/终局)完全落定后才回到原杀事件流,后处理评估必须
     // 等 drain。守卫(下方 isRunning/双活检查)在此之后读到真实终态。
-    await this.game.drainPendingChains();
+    // N-F058-R2:武器后处理评估点改 deep drain——旧 drainPendingChains 的 splice 消费
+    // 有并发盲区(链被 damage() 内层 drain 实例 splice 走后此处读到空队列提前返回,
+    // R2a/R2b trace 实锤:铁索传导死亡晚于守卫评估)。drainAllChainsSettled 等到全部
+    // 在途链落定(含被并发实例持有的),守卫读真实终态。
+    await this.game.drainAllChainsSettled();
 
     // N-F058-G 活态守卫(reviewer 回审自查项 0001797046169075,预审探针 G1/G3 坐实):
     // 闪窗/八卦 await 链中 noteDodgePlayed 可触发雷击(张角 selfSource)——插入伤害

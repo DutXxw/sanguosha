@@ -217,6 +217,125 @@ describe('F058 判定书修单:R1c post-await 复检 / R3a-R3b 八卦单点化 /
     expect(p2.hp).toBe(hp2Before); // 死源结算不再对闪不足者补伤
   });
 
+  it('R2a 非终局目标雷击铁索自杀后青龙追杀尸体:target 已死不得开青龙窗/耗杀/对尸体追杀', async () => {
+    const idPlayers: PlayerConfig[] = [
+      { id: 'p1', name: '关羽', heroId: 'guanyu', faction: 'shu' },
+      { id: 'p2', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '曹仁', heroId: 'caoren', faction: 'wei' },
+      { id: 'p5', name: '吕蒙', heroId: 'lvmeng', faction: 'wu' },
+    ];
+    const game = new Game({ players: idPlayers, mode: 'identity-5' });
+    let qinglongAsks = 0;
+    const dodgeOnDead: string[] = [];
+    game.setResponseProvider({
+      askForResponse: async (prompt: import('@sanguosha/shared').GamePrompt, player: { id: string }) => {
+        const msg = prompt.message ?? '';
+        const types = (prompt.cardFilter?.types ?? []) as string[];
+        if (JSON.stringify(prompt).includes('雷击')) {
+          return { playerId: player.id, type: 'chooseTarget', targetIds: ['p3'] } as never;
+        }
+        if (prompt.type === 'respondCard' && msg.includes('偃月刀触发')) {
+          qinglongAsks += 1;
+          const k = game.getPlayer(player.id)!.hand.find((c) => c.name === '杀');
+          return (k ? { playerId: player.id, type: 'respondCard', card: k } : { playerId: player.id, type: 'none' }) as never;
+        }
+        if (prompt.type === 'respondCard' && types.includes('dodge')) {
+          if (game.getPlayer(player.id)!.isDead) dodgeOnDead.push(player.id);
+          const d = game.getPlayer(player.id)!.hand.find((c) => c.name === '闪');
+          return (d ? { playerId: player.id, type: 'respondCard', card: d } : { playerId: player.id, type: 'none' }) as never;
+        }
+        return { playerId: player.id, type: 'none' } as never;
+      },
+    });
+    game.start();
+    clearAll(game);
+
+    game.getPlayer('p1')!.identity = 'lord';
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.getPlayer('p3')!.identity = 'loyalist';
+    game.getPlayer('p4')!.identity = 'rebel';
+    game.getPlayer('p5')!.identity = 'spy';
+
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    equip(game, 'p1', 'weapon', makeCard('ql1', '青龙偃月刀', 'equip', 'weapon', 'spade', 5));
+    p1.hand = [makeCard('k1', '杀', 'basic'), makeCard('k2', '杀', 'basic')];
+    p2.hand = [makeCard('d1', '闪', 'basic')];
+    p2.hp = 1;
+    p2.isChained = true;
+    p3.hp = 4;
+    p3.isChained = true;
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('j_spade', '杀', 'basic', undefined, 'spade', 8));
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.isDead).toBe(true);
+    expect(game.status).toBe('running');
+    expect(qinglongAsks).toBe(0);
+    expect(dodgeOnDead).toEqual([]);
+    expect(p1.hand.some((c) => c.id === 'k2')).toBe(true);
+  });
+
+  it('R2b 非终局目标雷击铁索自杀后贯石斧强命尸体:target 已死不得开贯石斧窗/强弃两牌', async () => {
+    const idPlayers: PlayerConfig[] = [
+      { id: 'p1', name: '关羽', heroId: 'guanyu', faction: 'shu' },
+      { id: 'p2', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '曹仁', heroId: 'caoren', faction: 'wei' },
+      { id: 'p5', name: '吕蒙', heroId: 'lvmeng', faction: 'wu' },
+    ];
+    const game = new Game({ players: idPlayers, mode: 'identity-5' });
+    let guanshiAsks = 0;
+    game.setResponseProvider({
+      askForResponse: async (prompt: import('@sanguosha/shared').GamePrompt, player: { id: string }) => {
+        const msg = prompt.message ?? '';
+        const types = (prompt.cardFilter?.types ?? []) as string[];
+        if (JSON.stringify(prompt).includes('雷击')) {
+          return { playerId: player.id, type: 'chooseTarget', targetIds: ['p3'] } as never;
+        }
+        if (msg.includes('贯石斧')) {
+          guanshiAsks += 1;
+          return { playerId: player.id, type: 'respondCard' } as never;
+        }
+        if (prompt.type === 'respondCard' && types.includes('dodge')) {
+          const d = game.getPlayer(player.id)!.hand.find((c) => c.name === '闪');
+          return (d ? { playerId: player.id, type: 'respondCard', card: d } : { playerId: player.id, type: 'none' }) as never;
+        }
+        return { playerId: player.id, type: 'none' } as never;
+      },
+    });
+    game.start();
+    clearAll(game);
+
+    game.getPlayer('p1')!.identity = 'lord';
+    game.getPlayer('p2')!.identity = 'rebel';
+    game.getPlayer('p3')!.identity = 'loyalist';
+    game.getPlayer('p4')!.identity = 'rebel';
+    game.getPlayer('p5')!.identity = 'spy';
+
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    const p3 = game.getPlayer('p3')!;
+    equip(game, 'p1', 'weapon', makeCard('gs', '贯石斧', 'equip', 'weapon', 'diamond', 5));
+    p1.hand = [makeCard('k1', '杀', 'basic'), makeCard('a1', '桃', 'basic', undefined, 'heart', 3), makeCard('a2', '闪', 'basic', undefined, 'heart', 2)];
+    p2.hand = [makeCard('d1', '闪', 'basic')];
+    p2.hp = 1;
+    p2.isChained = true;
+    p3.hp = 4;
+    p3.isChained = true;
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('j_spade', '杀', 'basic', undefined, 'spade', 8));
+
+    await game.useCard('p1', 'k1', ['p2']);
+
+    expect(p2.isDead).toBe(true);
+    expect(game.status).toBe('running');
+    expect(guanshiAsks).toBe(0);
+    // 贯石斧未发动:p1 手牌三张原封(k1 已出,余 a1/a2)
+    expect(p1.hand).toHaveLength(2);
+  });
+
   it('L2 tryGuanshiAxeForce post-await 复检:强命窗期间目标死亡 — 不弃牌不强命,普通八卦恰 1 条含 armor', async () => {
     const players: PlayerConfig[] = [
       { id: 'p1', name: '关羽', heroId: 'guanyu', faction: 'shu' },
