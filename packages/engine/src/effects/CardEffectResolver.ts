@@ -994,7 +994,26 @@ export class CardEffectResolver {
     // 判红——旧码嵌在 if(!dodged) 闪窗块内,八卦判红短路整块,贯石斧永不触发=B9 红)。
     // 落位约束:它改判 dodged=false 令原杀照常落地,必须先于原杀 cardEffect/cardResolved
     // 结果 emit(否则 B9 窗开了但叙事倒挂)。
-    if (dodged && source.equipment.weapon?.name === '贯石斧') {
+    // N-F058-G 根因修(reviewer 回审自查项,预审探针 G1-G4 debug trace 实证):
+    // 雷击 judge→damage 全链经 trackPendingChain fire-and-forget(V2-G,useCard 终点
+    // 才 drain)——不 drain 则控制权提前回到此处,活态守卫读到中途态(预审 trace 实证
+    // 贯石斧窗插在濒死求桃遍历中间弹出:hp 已 0 而 isDead 未置位)。官方时序=插入结算
+    // (雷击判定→伤害→濒死→死亡/终局)完全落定后才回到原杀事件流,后处理评估必须
+    // 等 drain。守卫(下方 isRunning/双活检查)在此之后读到真实终态。
+    await this.game.drainPendingChains();
+
+    // N-F058-G 活态守卫(reviewer 回审自查项 0001797046169075,预审探针 G1/G3 坐实):
+    // 闪窗/八卦 await 链中 noteDodgePlayed 可触发雷击(张角 selfSource)——插入伤害
+    // 致死 source/target 或反贼全灭终局 finished 后,武器后处理窗照弹=死人窗/终局后
+    // 窗(F059 enterDyingState 同族病)。官方死亡/终局结算后原杀事件流不继续,后处理
+    // 全链不开窗;G5 对照(雷击放弃人活局 running)验证守卫不误伤正常触发路径。
+    if (
+      dodged &&
+      this.game.getStatus() === 'running' &&
+      !source.isDead &&
+      !target.isDead &&
+      source.equipment.weapon?.name === '贯石斧'
+    ) {
       const forcedHit = await this.tryGuanshiAxeForce(source, target);
       if (forcedHit) {
         dodged = false;
@@ -1056,7 +1075,15 @@ export class CardEffectResolver {
     // 短路整块,青龙窗永不触发)。返回值不再翻转 dodged:原杀记 dodged=true,伤害由
     // 追杀自身结算(官方叙事=原杀被闪抵消+独立一次追杀使用,B7:cardUsed×2 /
     // cardEffect 先 dodged=true 后命中)。
-    if (dodged && source.equipment.weapon?.name === '青龙偃月刀') {
+    // N-F058-G 同款活态守卫(预审探针 G2/G4 坐实:雷击打死 source/唯一反贼终局后
+    // 追杀窗照弹):死人不开追杀窗、终局后不开追杀窗。
+    if (
+      dodged &&
+      this.game.getStatus() === 'running' &&
+      !source.isDead &&
+      !target.isDead &&
+      source.equipment.weapon?.name === '青龙偃月刀'
+    ) {
       await this.tryQinglongSlash(source, target);
     }
 

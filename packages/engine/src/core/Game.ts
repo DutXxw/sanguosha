@@ -265,7 +265,12 @@ export class Game {
     this.pendingSkillChains.push(p);
   }
 
-  private async drainPendingChains(): Promise<void> {
+  /**
+   * N-F058-G:public 化——resolveSlashSingleTarget 武器后处理评估前消费(官方时序:
+   * 雷击等插入结算完全落定后才回到原杀事件流)。中途 drain 与 damage()/useCard()
+   * 终点 drain 语义同源(splice 快照原子,重入/嵌套安全),无 pending 链时零开销。
+   */
+  async drainPendingChains(): Promise<void> {
     while (this.pendingSkillChains.length > 0) {
       const snapshot = this.pendingSkillChains.splice(0);
       await Promise.all(snapshot);
