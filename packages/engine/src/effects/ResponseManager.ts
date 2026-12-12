@@ -420,9 +420,12 @@ export class ResponseManager {
     const listing = opts.visible
       .map((c) => `${c.name}(${c.zone === 'equipment' ? '装备区' : '判定区'})`)
       .join('、');
+    // N-F059-1 顺手 nit(reviewer r7):空 visible 时旧拼法多出悬空「:;」——listing
+    // 段随空集收起。N-F059-1 后反馈路径两区皆空已不开窗,此处兜非反馈调用面。
+    const listingText = listing ? `:${listing}` : '';
     const prompt: GamePrompt = {
       type: 'chooseFromZone',
-      message: `【${opts.verb}】请选择 ${opts.targetName} 的牌:${listing}${opts.allowHandPick ? ';或选择"随机手牌"(不可见,官方随机抽一张)' : ''}`,
+      message: `【${opts.verb}】请选择 ${opts.targetName} 的牌${listingText}${opts.allowHandPick ? ';或选择"随机手牌"(不可见,官方随机抽一张)' : ''}`,
       cards: opts.visible,
       allowHandPick: opts.allowHandPick,
       timeout: 30,

@@ -562,7 +562,12 @@ export class Game {
    * 返回拿到的牌(undefined=无可得)。
    */
   async askZoneCardGain(player: Player, source: Player): Promise<Card | undefined> {
-    if (source.isDead) return undefined;
+    // N-F059-1 前置门(reviewer r7 判定书):濒死未救回(hp<=0,官方 Wei FAQ 页面级
+    // 一手「司马懿濒死时是否可以发动【反馈】?不能,除非被救回」——被救回路径走
+    // damage() 存活侧 damageAfter,hp>=1 自然放行=F1c 不误伤)/已死/来源死/非运行局
+    // 不开窗。enterDyingState 致死路径 L2486 前移 emit damageAfter 时 hp 仍<=0 → 门
+    // 挡住开窗,砍断「窗口挂起 × killPlayer 罚弃/清场」竞态(崩溃/尸体留牌/终局剥夺)。
+    if (!this.fankuiGainGateOpen(player, source)) return undefined;
     const slots = (['weapon', 'armor', 'horsePlus', 'horseMinus'] as const).filter(
       (s) => source.equipment[s] !== undefined,
     );
@@ -586,17 +591,26 @@ export class Game {
       visible,
       allowHandPick: hasHand,
     });
-    // 决策归一:①点名装备(只认可见区)/②哨兵随机手牌/③无应答·非法 fallback
-    let pickSlot: (typeof slots)[number] | undefined;
+    // N-F059-1 后置门+活态重算:await 期间盘面可变(致死竞态/装备离槽/手牌清空/
+    // 终局),不信任 await 前快照——实时重查同一门组、按实时 hand/liveSlots 重做
+    // 决策归一,两区皆空直接零副作用返回;绝不向手牌推 undefined、绝不索引 undefined。
+    if (!this.fankuiGainGateOpen(player, source)) return undefined;
+    const liveSlots = (['weapon', 'armor', 'horsePlus', 'horseMinus'] as const).filter(
+      (s) => source.equipment[s] !== undefined,
+    );
+    const liveHasHand = source.hand.length > 0;
+    if (!liveHasHand && liveSlots.length === 0) return undefined;
+    // 决策归一:①点名装备(只认可见区,以实时槽位校验)/②哨兵随机手牌/③无应答·非法 fallback
+    let pickSlot: (typeof liveSlots)[number] | undefined;
     let randomHand = false;
-    if (chosenCardId === HAND_RANDOM_PICK && hasHand) {
+    if (chosenCardId === HAND_RANDOM_PICK && liveHasHand) {
       randomHand = true;
     } else if (chosenCardId) {
-      pickSlot = slots.find((s) => source.equipment[s]?.id === chosenCardId);
+      pickSlot = liveSlots.find((s) => source.equipment[s]?.id === chosenCardId);
     }
     if (!pickSlot && !randomHand) {
-      if (hasHand) randomHand = true;
-      else pickSlot = slots[0];
+      if (liveHasHand) randomHand = true;
+      else pickSlot = liveSlots[0];
     }
     if (randomHand) {
       const [taken] = source.hand.splice(Math.floor(Math.random() * source.hand.length), 1);
@@ -614,6 +628,15 @@ export class Game {
       slot,
     });
     return card;
+  }
+
+  /**
+   * N-F059-1 门组(reviewer r7 探针 F1a 族/F2 族验收锚):反馈可得牌仅当
+   * 局进行中 + 玩家存活且非濒死 + 来源存活。开窗前/应答返回后同一谓词复用
+   * (单源,防两处门漂移)。
+   */
+  private fankuiGainGateOpen(player: Player, source: Player): boolean {
+    return this.status === 'running' && !player.isDead && player.hp > 0 && !source.isDead;
   }
 
   /**
