@@ -33,6 +33,9 @@ export function createFangzhuHandler(): SkillHandler {
     // 轴0 持有权(canTrigger damageAfter holder 过滤已保证仅被打者本人,双保险=节命同款)
     if (!heroHasSkill(game, player, def.id)) return { executed: false };
     if (player.isDead) return { executed: false };
+    // F060 纵深守卫:非运行局不开窗(D1b 终局形态纵深;根因修后致死路径已不发
+    // damageAfter,本门防其余漂移路径)
+    if (game.getStatus() !== 'running') return { executed: false };
 
     // X 快照:已损失体力值=handler 时点 maxHp-hp(受伤结算后,AC-3)
     const x = player.maxHp - player.hp;
@@ -47,6 +50,11 @@ export function createFangzhuHandler(): SkillHandler {
       timeout: 30,
     };
     const resp = await game.getResponseManager().getProvider().askForResponse(prompt, player, game);
+    // F060 纵深守卫(N-F058-G M-G1 同构):窗等待期中途断局/被打者死亡漂移不可信,
+    // post-await 复检,漂移一律不发动(D1a 死人弹窗形态的纵深防线)
+    if (game.getStatus() !== 'running' || player.isDead) {
+      return { executed: true, data: { declined: true } };
+    }
     // 放弃/超时/缺省/多应答=不发动(雷击 askForSkillTarget 严格 length===count 同判)
     const targetIds = resp.targetIds ?? [];
     if (targetIds.length !== 1) return { executed: true, data: { declined: true } };

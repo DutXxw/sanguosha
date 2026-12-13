@@ -604,8 +604,9 @@ export class Game {
     // N-F059-1 前置门(reviewer r7 判定书):濒死未救回(hp<=0,官方 Wei FAQ 页面级
     // 一手「司马懿濒死时是否可以发动【反馈】?不能,除非被救回」——被救回路径走
     // damage() 存活侧 damageAfter,hp>=1 自然放行=F1c 不误伤)/已死/来源死/非运行局
-    // 不开窗。enterDyingState 致死路径 L2486 前移 emit damageAfter 时 hp 仍<=0 → 门
-    // 挡住开窗,砍断「窗口挂起 × killPlayer 罚弃/清场」竞态(崩溃/尸体留牌/终局剥夺)。
+    // 不开窗。F060 根因修后 enterDyingState 致死路径已不再 emit damageAfter,本门
+    // 保留=纵深(N-F058-G M-G1 教训:异步窗等待期中途态不可信,砍断「窗口挂起 ×
+    // killPlayer 罚弃/清场」竞态残余面:崩溃/尸体留牌/终局剥夺)。
     if (!this.fankuiGainGateOpen(player, source)) return undefined;
     const slots = (['weapon', 'armor', 'horsePlus', 'horseMinus'] as const).filter(
       (s) => source.equipment[s] !== undefined,
@@ -1842,16 +1843,16 @@ export class Game {
     // 技能按实际伤害响应;damageBefore 保持声明额(技能干预在防具轴之前)。
     this.eventBus.emit('damageTaken', { ...info, amount: dealtAmount });
 
-    // V2-H 余留②:死亡路径标记——damageAfter 已由 enterDyingState 内前移 emit 时为 true
+    // F060:死亡路径标记——true=无人救死亡,KOF 换将/常规死亡;该路径不再发
+    // damageAfter(官方 flow/death:死者不得发动全族「受到伤害后」技)
     let diedInDying = false;
 
     if (target.hp <= 0) {
-      diedInDying = await this.enterDyingState(target.id, info.source, { ...info, amount: dealtAmount });
+      diedInDying = await this.enterDyingState(target.id, info.source);
     }
 
-    // V2-H 余留②(官方遗计口径):死亡路径的 damageAfter 已在 enterDyingState 内、
-    // killPlayer 清牌前 emit(官方"受到伤害后"技能触发资格在伤害时判定,死亡清牌前
-    // 结算——遗计摸入物随死亡清牌自然归弃牌堆,无尸体留牌);存活/救活路径在此 emit。
+    // F060:存活/救活路径在此 emit damageAfter(濒死被桃救回=「除非被救回」官方
+    // FAQ 口径,四技照常发动,D5 对照护栏);死亡路径由 diedInDying 短路跳过。
     if (!diedInDying) {
       this.eventBus.emit('damageAfter', { ...info, amount: dealtAmount });
     }
@@ -2380,6 +2381,12 @@ export class Game {
         const candidate = this.players[cursor];
         cursor = (cursor + 1) % this.players.length;
         if (candidate.isDead) continue;
+        // F060 纵深守卫(N-F058-G M-G1 同构):替换窗逐个 await,等待期中途断局
+        // (并行链终局)后不再开后续改判窗——终局后零新增玩家决策面/零手牌消耗
+        if (this.status !== 'running') {
+          replacedInPass = false;
+          break;
+        }
         const hero = getHeroById(candidate.heroId) ?? this.heroRegistry?.getHero(candidate.heroId);
         if (!hero) continue;
         for (const skill of hero.skills) {
@@ -2525,13 +2532,15 @@ export class Game {
   }
 
   /**
-   * V2-H 余留②:返回值=死亡路径下 damageAfter 是否已在本方法内前移 emit。
-   * 官方"受到伤害后"技能(遗计/刚烈)触发资格在伤害时判定,致死伤害不使其失效——
-   * 触发点定在死亡确认后、killPlayer 清牌前:此时 isDead 仍 false,drawCards 等
-   * effect 守卫不挡,摸入物随死亡清牌自然归弃牌堆(官方流序,无尸体留牌问题);
-   * 若在 killPlayer(isDead=true)后才触发,须再给 drawCards/清尸开洞——补丁摞补丁。
+   * F060:返回值=true=无人救死亡(KOF 换将/常规死亡),damage() 据此跳过存活侧
+   * damageAfter emit——官方流序(gltjk rule/principle):体力≤0 先插濒死结算,无人救
+   * 插入死亡结算,濒死/死亡结算完毕才回到伤害事件的「受到伤害后」时点;死者此时已
+   * 离场失效,flow/death 明示「死亡角色于死亡结算中，不能发动任何于此结算流程中未
+   * 列举的技能」→ 全族 damageAfter 技(奸雄/反馈/刚烈/遗计/节命/放逐)致死一律不发,
+   * 仅被救回存活时经 damage() 存活侧正常触发。旧 V2-H 余留② 前移 emit(死亡确认后
+   * killPlayer 清牌前)系未走 F218 的历史假前提,已随 F060 根因修移除。
    */
-  private async enterDyingState(playerId: string, killerId?: string, damageInfo?: DamageInfo): Promise<boolean> {
+  private async enterDyingState(playerId: string, killerId?: string): Promise<boolean> {
     const dying = this.getPlayer(playerId);
     if (!dying) return false;
 
@@ -2554,11 +2563,14 @@ export class Game {
       }
 
       if (!saved) {
-        // V2-H 余留②:死亡清牌前触发"受到伤害后"技能(官方流序),并告知调用方
-        // damageAfter 已 emit,勿重复。payload 与存活路径 {...info} 同构。
-        if (damageInfo) {
-          this.eventBus.emit('damageAfter', { ...damageInfo });
-        }
+        // F060 根因修(F218 双一手口径):无人救死亡分支**不再 emit damageAfter**——
+        // gltjk 规则集3.0 flow/death「死亡角色于死亡结算中，不能发动任何于此结算流程
+        // 中未列举的技能」+ rule/principle「濒死结算完毕再继续结算伤害事件」:死者已在
+        // 到达「受到伤害后」时点之前死亡离场,全族 damageAfter 技(奸雄/反馈/刚烈/遗计/
+        // 节命/放逐)一律不得发动;仅被救回存活时经 damage() 存活侧正常触发(D5 对照)。
+        // 旧 V2-H 余留② `8615d82`「官方遗计对致死伤害仍触发」=未走 F218 的历史假前提,
+        // 全族致死误发竞态 r8 实证 8 红(D1a-D6)。保留 return true:damage() 的
+        // if(!diedInDying) 据此跳过存活侧 emit,同步保护常规死亡与 KOF 换将路径。
         await this.killPlayer(playerId, killerId);
         return true;
       }

@@ -120,6 +120,9 @@ export function createJiemingHandler(): SkillHandler {
     // 轴0 持有权(canTrigger damageAfter holder 过滤已保证仅被打者本人,双保险)
     if (!heroHasSkill(game, player, def.id)) return { executed: false };
     if (player.isDead) return { executed: false };
+    // F060 纵深守卫:非运行局不开窗(D2b 终局形态纵深;根因修后致死路径已不发
+    // damageAfter,本门防其余漂移路径)
+    if (game.getStatus() !== 'running') return { executed: false };
 
     // 「每当」逐点:N 点伤害=N 次窗(v1 裁定 1 保留,spec 显式声明+reviewer 放行)
     const amount = Number(event.data.amount ?? 1);
@@ -140,6 +143,9 @@ export function createJiemingHandler(): SkillHandler {
         allowSelfTarget: true,
       };
       const resp = await game.getResponseManager().getProvider().askForResponse(prompt, player, game);
+      // F060 纵深守卫(N-F058-G M-G1 同构):逐点窗 await 期间中途断局/被打者死亡
+      // 漂移不可信,post-await 复检,漂移后剩余点一律不开(D2a 连弹 2 窗形态纵深)
+      if (game.getStatus() !== 'running' || player.isDead) break;
       // 放弃/超时/缺省/多应答=不发动本点(官方「你可以」;雷击 triggerAskTargetSkills
       // 严格 length===count 同判——F034 顺手池 reviewer note:宽松取[0]对齐严格计数)
       const targetIds = resp.targetIds ?? [];

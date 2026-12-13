@@ -2392,16 +2392,19 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       expect(xiahoudun.judgeCards.length).toBe(0); // 闪电结算离判定区(双绿)
     });
 
-    // ===== V2-H 余留②:致死伤害仍触发被打者 damageAfter 族 =====
-    // 时序根因:damage() 内 enterDyingState(无人救 → killPlayer 置 isDead+清牌)先于
-    // damageAfter 落定,triggerSkills 的 isDead 短路把致死伤害的"受到伤害后"技能一并吞掉;
-    // 官方口径(审计 V2-H 行定案):遗计对致死伤害仍触发。修法=死亡路径 damageAfter 前移
-    // (enterDyingState 内死亡确认后、killPlayer 清牌前 emit——官方"触发资格在伤害时判定、
-    // 清牌前结算"流序,摸入物随死亡清牌自然归弃牌堆,无尸体留牌问题)。
-    it('V2-H 余留②:致死伤害仍触发遗计(官方口径)——摸入物随死亡归弃牌堆,尸体不留牌', async () => {
+    // ===== F060:致死伤害不发被打者 damageAfter 族(F060 翻转旧假前提钉) =====
+    // 旧钉(V2-H 余留② `8615d82`)断言「遗计对致死伤害仍触发」——该口径未走 F218,
+    // 系历史假前提,已被双一手官方口径证伪:gltjk 规则集3.0 flow/death「死亡角色于
+    // 死亡结算中，不能发动任何于此结算流程中未列举的技能」+rule/principle「濒死结算
+    // 完毕再继续结算伤害事件」+爱奇艺 OL 魏国 FAQ 四条「濒死不能发动,除非被救回」。
+    // 无人救死亡者在到达「受到伤害后」时点前已死亡离场,全族 damageAfter 技一律不发;
+    // 本钉按官方口径翻转(enterDyingState 前移 emit 已随 F060 根因修移除,救回路径
+    // 不受影响见下条+D5 对照)。
+    it('F060:致死伤害无人救——遗计不触发,播种牌经击杀奖励进凶手手而非弃堆,尸体零留牌', async () => {
       const g = makeV2HGame();
       const guojia = g.getPlayer('p3')!;
-      // 播种遗计摸入物(draw 尾弹,push 顺序即摸牌序):旧码遗计不触发,二牌留牌堆
+      const lord = g.getPlayer('p1')!; // identity-5 座位序:p1=主公,p3=反贼(击杀奖励摸 3)
+      // 播种遗计摸入物(draw 尾弹,push 顺序即摸牌序):遗计不触发,二牌留牌堆顶
       (g.getState().cardPile as unknown as Card[]).push(
         makeCard('yj1', '杀', 'basic', undefined, 'heart', 5),
         makeCard('yj2', '闪', 'basic', undefined, 'diamond', 6),
@@ -2410,9 +2413,13 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
       await g.damage({ source: 'p1', target: 'p3', amount: 3, element: 'normal' }); // 3-3=0 濒死,全员 none → 死亡
 
       expect(guojia.isDead).toBe(true);
-      expect(g.getDiscardPile().some((c) => c.id === 'yj1')).toBe(true); // 旧码:isDead 短路吞掉遗计,播种牌留牌堆 → 红
-      expect(g.getDiscardPile().some((c) => c.id === 'yj2')).toBe(true);
-      expect(guojia.hand.length).toBe(0); // 摸入物发生在死亡清牌之后,随死亡归弃牌堆(防尸体留牌脏状态)
+      // 遗计未发 → 二牌不被郭嘉摸走再随死亡清牌入弃堆(旧钉假前提正是这条入弃堆路径)
+      expect(g.getDiscardPile().some((c) => c.id === 'yj1')).toBe(false);
+      expect(g.getDiscardPile().some((c) => c.id === 'yj2')).toBe(false);
+      // 二牌留牌堆顶 → 被主公杀反贼击杀奖励摸 3(F001 #3 官方奖惩)合法吃进凶手手
+      expect(lord.hand.some((c) => c.id === 'yj1')).toBe(true);
+      expect(lord.hand.some((c) => c.id === 'yj2')).toBe(true);
+      expect(guojia.hand.length).toBe(0); // 尸体零留牌(防尸体留牌脏状态守卫语义不变)
     });
 
     it('V2-H 余留②:濒死被救活后遗计照发(窗口与清尸不波及救活路径,双绿守卫)', async () => {
