@@ -2080,7 +2080,13 @@ describe('Game - played cards land in discard pile (F001 #7/O1)', () => {
     expect(p2.isDead).toBe(false); // 旧码真实流不结算 → 此行旧码也过;真红来源是下面三行(hp/判定区/入堆)
     expect(p2.hp).toBe(1); // 3 - 3 + 1(命中扣 3 濒死,自桃救回)——旧码不结算 hp 恒 3 → 红
     expect(p2.judgeCards.length).toBe(0); // 闪电结算离判定区(初版对 lt4 命运零断言的空洞补口)——旧码恒 1 → 红
-    expect(g.getDiscardPile().filter((c) => c.id === 'lt4').length).toBe(1); // 入堆恰一次(真实流双重入堆防守卫)——旧码 0 → 红
+    // F061 既有测试翻转×1(官方语义修正,F058 JX-1 同族先例):受害者=曹操(奸雄),
+    // 被桃救回走 damage() 存活侧(F060 口径「除非被救回」)→ 官方 FAQ 一手「曹操中
+    // 闪电可将【闪电】收入手牌」——claim 挂起→discardToPile 单一收口移交入手,
+    // 不落弃堆。旧断言「入堆恰一次」系奸雄闪电线开通前旧形态;双重入堆防守卫语义
+    // 等价换轴=入手恰一次+弃堆/判定区零残留。
+    expect(p2.hand.filter((c) => c.id === 'lt4').length).toBe(1); // 奸雄获得闪电入手恰一次(F061)
+    expect(g.getDiscardPile().filter((c) => c.id === 'lt4').length).toBe(0); // claim 移交,零弃堆残留
     expect(g.getPhaseMachine().getCurrentPhase()).toBe('play'); // 活下来 → 正常进入出牌阶段
   });
 
@@ -3072,6 +3078,79 @@ describe('F001 #9 观星(viewTopRearrange)', () => {
     expect(resp.type).toBe('none');
     expect(resp.topIds).toBeUndefined();
     expect(resp.bottomIds).toBeUndefined();
+  });
+});
+
+// ===== F061: 闪电 damage cardId 透传——奸雄可获得闪电牌 =====
+// 官方 FAQ 一手(爱奇艺 OL《游戏FAQ集合【魏国武将】》,F060 批 F218 已采页面):
+// 「[Q] 曹操中闪电,可以将【闪电】收为手牌吗? [A] 可以。」——闪电=对曹操造成
+// 伤害的牌,奸雄「受到伤害后可获得对自己造成伤害的牌」合法获得。旧码 handleDelayedTricks
+// 闪电 damage() 未传 cardId → gainDamageCard 静默跳过(SkillResolver「无牌伤害:静默跳过」)
+// =规则保真缺口(F060 spec §四尾旁录,reviewer 判定书 0001797159808008 留观项)。
+describe('F061 - 闪电伤害牌透传(奸雄闪电线)', () => {
+  function makeJXGame(): Game {
+    const players: PlayerConfig[] = [
+      { id: 'p1', name: '刘备', heroId: 'liubei', faction: 'shu' },
+      { id: 'p2', name: '曹操', heroId: 'caocao', faction: 'wei' },
+      { id: 'p3', name: '孙权', heroId: 'sunquan', faction: 'wu' },
+      { id: 'p4', name: '张角', heroId: 'zhangjiao', faction: 'qun' },
+      { id: 'p5', name: '华佗', heroId: 'huatuo', faction: 'qun' },
+    ];
+    const g = new Game({ players, mode: 'identity-5' });
+    g.setResponseProvider({
+      askForResponse: async (_prompt, player) => ({ playerId: player.id, type: 'none' as const }),
+    });
+    g.start();
+    return g;
+  }
+
+  it('曹操被闪电命中存活——奸雄经 claim 收口获得闪电牌入手(旧码无 cardId → 红)', async () => {
+    const g = makeJXGame();
+    const caocao = g.getPlayer('p2')!; // identity-5 座位序:p1=主公,曹操 maxHp=4
+    caocao.hp = caocao.maxHp; // 4-3=1 存活(濒死门槛之上,奸雄经 damage() 存活侧触发)
+    const lightning = makeCard('lt_f061', '闪电', 'trick', 'delay', 'spade', 2);
+    caocao.judgeCards = [lightning];
+    // 四张法播种(V2-L 官方相位序:判定→摸牌,draw 尾弹):判定吃 lt_j(♠7 命中),
+    // 摸牌阶段吃 dm2/dm1
+    (g.getState().cardPile as unknown as Card[]).push(
+      makeCard('dm1', '杀', 'basic'),
+      makeCard('dm2', '杀', 'basic'),
+      makeCard('lt_j', '杀', 'basic', undefined, 'spade', 7),
+    );
+
+    // 驱动真实回合流:p1 回合结束 → 移交 p2 → 判定阶段闪电命中(V2-H 真实流同构)
+    g.endPlayPhase();
+    await g.endDiscardPhase();
+
+    expect(caocao.isDead).toBe(false);
+    expect(caocao.hp).toBe(1); // 4-3=1,存活路径 damageAfter 正常发(F060 后死亡路径不发)
+    expect(caocao.judgeCards.length).toBe(0); // 闪电命中结算离判定区
+    // 核心断言(旧码:奸雄 gainDamageCard cardId=undefined 静默跳过 → 闪电滞留弃堆 → 红):
+    // damageAfter 时点闪电仍在结算流(未入堆)→ claim 挂起 → discardToPile 单一收口移交
+    expect(caocao.hand.some((c) => c.id === 'lt_f061')).toBe(true);
+    expect(g.getDiscardPile().some((c) => c.id === 'lt_f061')).toBe(false); // claim 移交,不滞留弃堆
+  });
+
+  it('对照:闪电未命中(♥判定)轮转下家——无伤害无获得,牌不在任何人手里', async () => {
+    const g = makeJXGame();
+    const caocao = g.getPlayer('p2')!;
+    const lightning = makeCard('lt_f061b', '闪电', 'trick', 'delay', 'spade', 2);
+    caocao.judgeCards = [lightning];
+    (g.getState().cardPile as unknown as Card[]).push(
+      makeCard('dm1b', '杀', 'basic'),
+      makeCard('dm2b', '杀', 'basic'),
+      makeCard('lt_jb', '杀', 'basic', undefined, 'heart', 5), // 红桃 → 闪电未命中
+    );
+
+    g.endPlayPhase();
+    await g.endDiscardPhase();
+
+    expect(caocao.isDead).toBe(false);
+    expect(caocao.hp).toBe(caocao.maxHp); // 零伤害
+    expect(caocao.judgeCards.length).toBe(0); // 轮转离 p2 判定区
+    expect(caocao.hand.some((c) => c.id === 'lt_f061b')).toBe(false); // 未命中零获得
+    expect(g.getDiscardPile().some((c) => c.id === 'lt_f061b')).toBe(false); // 官方:未命中不弃置,移下家
+    expect(g.getPlayer('p3')!.judgeCards.some((c) => c.id === 'lt_f061b')).toBe(true); // 轮转落点
   });
 });
 

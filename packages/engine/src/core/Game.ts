@@ -2857,14 +2857,21 @@ export class Game {
           // V2-D:走正规 damage 链 → hp≤0 进入濒死链,按座位序求桃可救(官方口径)。
           // V2-H:来源缺省(官方闪电无来源)——killPlayer 无 killerId 口径不变,
           // 击杀奖励同样不结算。
-          await this.damage({ target: player.id, amount: 3, element: 'thunder' });
+          // F061:透传 cardId/cardName——官方 FAQ 一手(爱奇艺 OL 魏国 FAQ)
+          // 「曹操中闪电可将【闪电】收入手牌」,闪电=造成伤害的牌,奸雄 gainDamageCard
+          // 按 cardId 认领(damageAfter 时点牌仍在判定区结算流中→claim 挂起,下方
+          // discardToPile 单一收口移交;死亡路径 F060 后不发 damageAfter,零 claim 零扰动)
+          await this.damage({ target: player.id, amount: 3, element: 'thunder', cardId: card.id, cardName: card.name });
           // 命中即入堆;若死亡,killPlayer 清判定区时已入堆——补账前查位防双重入堆
           const idx = player.judgeCards.indexOf(card);
           if (idx !== -1) {
             player.judgeCards.splice(idx, 1);
             // F001 #7-O1 sweep: 已离判定区的牌三区查无,discardCards 会静默 no-op——直入堆
             // §7.6(P2/P2b):判定区出口回归实体素材牌(转化虚拟乐=实体♦杀)
-        this.cardPile.discard([card.materialCard ?? card]);
+            // F061:落账收口改走 discardToPile(与 useCard 中央落账同口)——奸雄 claim
+            // 在此移交;无 claim 时 cardPile.discardOne 与原 cardPile.discard([x]) 逐位
+            // 等价(同为 push(materialize)),零事件流变化
+            this.discardToPile(card.materialCard ?? card);
           }
         } else {
           player.judgeCards.splice(i, 1);
