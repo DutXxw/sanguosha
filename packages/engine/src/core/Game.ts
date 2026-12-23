@@ -14,6 +14,7 @@ import { registerFanjianHandler } from '../skills/fanjian.js';
 import { registerLianhuanHandler, nirvanaAvailable, NIRVANA_SKILL_ID } from '../skills/lianhuan.js';
 import { registerXunyuHandlers } from '../skills/xunyu.js';
 import { registerCaopiHandlers } from '../skills/caopi.js';
+import { registerJiecaocaoHandlers } from '../skills/jiecaocao.js';
 import { registerJieguoseHandler } from '../skills/jieguose.js';
 import {
   registerYijueHandler,
@@ -158,6 +159,7 @@ export class Game {
 
     // F039 批5c:曹丕放逐——damageAfter 标准被动路由(节命同构,handler 注册面)
     registerCaopiHandlers(this.skillResolver);
+    registerJiecaocaoHandlers(this.skillResolver);
 
     // F052 批2:义绝——「弃置→展示→红/黑双分支」交错交互流非声明式 effect 可表达
     // (fanjian 同款骨架注册;黑牌三态消费点见 canTrigger/useCard/takeResponseCard/

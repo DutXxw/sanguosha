@@ -14,7 +14,7 @@ exports[`F044 技能普查(object 边界配对 ground truth) > type×trigger 分
   "passive|cardResolved": 1,
   "passive|cardTargeted": 1,
   "passive|cardUsed": 1,
-  "passive|damageAfter": 6,
+  "passive|damageAfter": 7,
   "passive|enterDying": 1,
   "passive|equipLost": 1,
   "passive|fenweiExplicitGate": 1,
@@ -23,7 +23,7 @@ exports[`F044 技能普查(object 边界配对 ground truth) > type×trigger 分
   "passive|phaseStart:end": 1,
   "zhu|(none)": 1,
   "zhu|healAfter": 1,
-  "zhu|phaseStart:play": 3,
+  "zhu|phaseStart:play": 4,
 }
 `;
 
@@ -52,6 +52,20 @@ exports[`F044 技能普查(object 边界配对 ground truth) > 全量配对表 s
   },
   {
     "hero": "caocao",
+    "interaction": "factionPlay",
+    "skill": "hujia",
+    "trigger": "phaseStart:play",
+    "type": "zhu",
+  },
+  {
+    "hero": "jiecaocao",
+    "interaction": "(none)",
+    "skill": "jiejianxiong",
+    "trigger": "damageAfter",
+    "type": "passive",
+  },
+  {
+    "hero": "jiecaocao",
     "interaction": "factionPlay",
     "skill": "hujia",
     "trigger": "phaseStart:play",

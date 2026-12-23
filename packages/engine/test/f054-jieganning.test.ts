@@ -125,7 +125,7 @@ describe('F054 AC-1:界甘宁入库+奋威 DSL', () => {
     expect(hero!.gender).toBe('male');
     expect(hero!.skills.map((s) => s.id)).toEqual(['qixi', 'fenwei']);
     expect(STANDARD_HEROES.find((h) => h.id === 'ganning')).toBeDefined(); // 标准甘宁并存
-    expect(STANDARD_HEROES).toHaveLength(31);
+    expect(STANDARD_HEROES).toHaveLength(32); // F062 界曹操入池 31→32
   });
 
   it('fenwei 声明形态:passive+伪 trigger fenweiExplicitGate(B4 更名:无 TimingEvent 同名)+limitOncePerGame(涅槃三件套)', () => {

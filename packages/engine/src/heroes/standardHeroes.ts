@@ -87,6 +87,46 @@ const caocao: HeroDefinition = {
   ],
 };
 
+const jiecaocao: HeroDefinition = {
+  id: 'jiecaocao',
+  name: '界曹操',
+  faction: 'wei',
+  maxHp: 4,
+  gender: 'male',
+  isLord: true,
+  skills: [
+    {
+      // F062:界奸雄官方一手(规则集 3.0 PDF 2026-12-24 亲读,身份模式·界限突破篇):
+      // 「当你受到伤害后，你可选择一项：1．摸一张牌；2．获得造成此伤害的牌。」
+      // 三态(不发动/摸牌/获得牌)非 DSL effect 可表达(刚烈先例:DSL 无 choose 分支)
+      // →handler 注册(skills/jiecaocao.ts,放逐/节命 damageAfter 标准被动路由同构)。
+      // id=jie 前缀新 id(jieguose 惯例:界版语义与标准不同不与标准 'jianxiong' 同 id
+      // ——handler 注册表全局单例,同 id 会拦标准曹操的 DSL effect 路径造成污染)。
+      id: 'jiejianxiong',
+      name: '奸雄',
+      description: '当你受到伤害后，你可选择一项：1．摸一张牌；2．获得造成此伤害的牌。',
+      type: 'passive',
+      trigger: 'damageAfter',
+      effect: [], // handler 注册(skills/jiecaocao.ts)
+    },
+    {
+      // 界护驾:官方细则(同 PDF)「你可令其他魏势力角色选择是否打出【闪】(其打出的
+      // 【闪】结算完毕后视为你使用／打出此【闪】)」——与标准护驾核心机制同构
+      // (F046 factionPlay 势力代出已按官方口径官方化,代打牌面继承=askFactionPlay
+      // 既有语义)→同 id 'hujia' 复用(liuli 逐字同 def 复用判据,F053 流离先例);
+      // AI 开闸按 skillId='hujia' 命中(AIResponseProvider L196),界曹操零新增 AI 代码。
+      id: 'hujia',
+      name: '护驾',
+      description:
+        '主公技，当你需要使用／打出【闪】时，你可令其他魏势力角色选择是否打出【闪】（其打出的【闪】结算完毕后视为你使用／打出此【闪】）。',
+      type: 'zhu',
+      trigger: 'phaseStart:play',
+      interaction: { type: 'factionPlay' },
+      effect: [{ type: 'askFactionPlay', faction: 'wei', cardName: '闪' }],
+    },
+  ],
+};
+
 const sunquan: HeroDefinition = {
   id: 'sunquan',
   name: '孙权',
@@ -1002,6 +1042,7 @@ const caopi: HeroDefinition = {
 export const STANDARD_HEROES: HeroDefinition[] = [
   liubei,
   caocao,
+  jiecaocao,
   sunquan,
   zhangjiao,
   huatuo,

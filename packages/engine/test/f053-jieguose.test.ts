@@ -147,8 +147,8 @@ describe('F053 AC-1:界大乔入库+国色界版 DSL', () => {
   });
 
   it('名册 29→30(F036/F039/F051/F052 名册先例=新增不移除)', () => {
-    expect(STANDARD_HEROES.length).toBe(31); // F054 界甘宁入池 30→31
-    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(31);
+    expect(STANDARD_HEROES.length).toBe(32); // F062 界曹操入池 31→32
+    expect(new Set(STANDARD_HEROES.map((h) => h.id)).size).toBe(32); // F062 界曹操入池 31→32
   });
 });
 
