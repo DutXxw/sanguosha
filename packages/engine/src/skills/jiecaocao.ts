@@ -16,6 +16,9 @@
  * - 无牌伤害(cardId 缺失,如无来源技能伤害):获得牌选项效果无法执行=官方不能选择
  *   该项(规则集 L4461 选择权条款「一个选项的所有效果都无法执行,该角色不能选择执行
  *   该项效果」)→窗2 跳过直接摸牌(发动权窗1 仍开:摸牌选项仍可执行)。
+ * - N-F062-1(r11 A1/A4 实证):牌已被先结算者 claim(先写优先 Game.claimDamageCard,
+ *   双曹操同局 AOE/铁索同牌)→获得项同样不可执行→同款跳窗2直接摸牌
+ *   (L5019「不在处理区里,不能发动」;标准 DSL 侧 claim 落空=no-op 零改动)。
  * - 获得牌选项=SkillResolver gainDamageCard case 内联同构(弃堆取真牌或挂起 claim
  *   双路,F061 收口;3 行重复不动 SkillResolver——handler 注册面零改动纪律,caopi.ts
  *   同款声明);claim 时序与标准奸雄逐位一致(damageAfter 时牌在结算流→discardToPile
@@ -59,7 +62,14 @@ export function createJiejianxiongHandler(): SkillHandler {
     const cardId = event.data.cardId as string | undefined;
     let gainedCard: Card | undefined;
     let drew = 0;
-    if (cardId) {
+    // N-F062-1 可执行性检查(§5.25 L4461 同款口径,r11 A1/A4):牌已被先结算者
+    // claim 登记(先写优先,Game.claimDamageCard)→落账时移交他人,本角色获得项
+    // 不可执行=官方不能选择该项(L5019「不在处理区里,不能发动」)→与无 cardId
+    // 分支同构跳窗2直接摸牌。=本人时幂等(同牌重复 damageAfter,归属不变照常开窗)。
+    const existingClaimant = cardId ? game.getDamageCardClaimant(cardId) : undefined;
+    if (cardId && existingClaimant !== undefined && existingClaimant !== player.id) {
+      drew = game.drawCards(player.id, 1).length;
+    } else if (cardId) {
       // 窗2 二选一(确认=获得牌;放弃=改为摸一张牌;hint 表达选项语义)
       const resp2 = await game.getResponseManager().askForSkillConfirm(player, game, {
         skillId: def.id,

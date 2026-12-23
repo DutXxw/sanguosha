@@ -1402,13 +1402,29 @@ export class Game {
    * discardToPile 落账即移交并删除;若主卡永不落账(结算异常),claim 随对局废弃,
    * 不泄漏到下一局(Game 实例每局新建)。
    *
-   * ⚠️ 防御边界(review 3efc028 非阻塞观察):cardId → claimantId **单值** Map——
-   * 同一张牌的多名 claimant 后写覆盖先写。当前不可达(奸雄=曹操专属、武将每局唯一、
-   * 反馈走独立 effect 不登记),但未来自定义武将复用 gainDamageCard 且 AOE 命中
-   * 多名持有者时该边即活——届时应 claimantId[] 化,激活前此注释即哨兵。
+   * N-F062-1(先写优先):同一张牌的多名 claimant **先写优先**——已有登记时不覆盖。
+   * 哨兵前提「奸雄=曹操专属、武将每局唯一」被界曹操入库(`23d0d4b`)打破:双曹操
+   * 异 hero 可同局(GameRoom 选将池=全 STANDARD_HEROES),南蛮/万箭/铁索传导同牌
+   * 到两名持有者时后写覆盖先写=后者抢牌(r11 A1/A2/A4 实证)。官方一手:先结算者
+   * 于 damageAfter 时点即时获得(L4179/L4998/L14281「获得此牌,此牌须继续对其余
+   * 目标结算」),牌已被前者拿走则后者不能获得(L5019「不在处理区里,不能发动」)
+   * ——一张实体牌只有一个归属,first-wins 即官方语义,无需 claimantId[] 化。
+   * 后到的 claim 落空=官方「不能发动」no-op(标准 DSL 侧零改动);界 handler 侧
+   * 由窗2 前可执行性检查(见 jiecaocao.ts)在开窗前拦截。
    */
   claimDamageCard(cardId: string, claimantId: string): void {
-    this.damageCardClaims.set(cardId, claimantId);
+    if (!this.damageCardClaims.has(cardId)) {
+      this.damageCardClaims.set(cardId, claimantId);
+    }
+  }
+
+  /**
+   * N-F062-1 只读 getter:「获得造成此伤害的牌」选项的可执行性检查面——
+   * claim 已被他人登记时,该牌在落账时将移交给他人,本角色的获得项不可执行
+   * (规则集 §5.25 L4461 选择权条款)。界奸雄窗2 前据此跳过二选一窗直接摸牌。
+   */
+  getDamageCardClaimant(cardId: string): string | undefined {
+    return this.damageCardClaims.get(cardId);
   }
 
   /**
