@@ -231,6 +231,21 @@ const JieGuoseGlyph: React.FC = () => (
   </>
 );
 
+/** N-F062-2:界曹操——倚天剑二叉锋(界奸雄「摸一张牌/获得牌」二选一;与标准曹操
+ *  CaoCaoCrest 立剑同族 differentiated:剑顶分叉双锋钉;主题化纪律 fill=currentColor) */
+const JieJianxiongGlyph: React.FC = () => (
+  <>
+    <path d="M21.5 15 L26.5 15 L26.5 31 L21.5 31 Z" />
+    <path d="M15.5 31 L32.5 31 L32.5 34 L15.5 34 Z" />
+    <path d="M24 15 L18.5 5" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+    <path d="M24 15 L29.5 5" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+    <path d="M17.5 9 L21.5 13 L16.5 14 Z" />
+    <path d="M30.5 9 L26.5 13 L31.5 14 Z" />
+    <path d="M22.5 34 L25.5 34 L25.5 40 L22.5 40 Z" />
+    <circle cx="24" cy="42.5" r="2.5" />
+  </>
+);
+
 /** heroId → 武将纹章注册表(21 全量,F019 批2 + F021 批1 增补)。
  *  键集 = STANDARD_HEROES id(双向护栏钉死),增将须同步配纹章。 */
 export const HERO_ART: Record<string, React.FC> = {
@@ -246,6 +261,7 @@ export const HERO_ART: Record<string, React.FC> = {
   huangzhong: BowGlyph, // 百步穿杨之弓
   // === 魏 ===
   caocao: CaoCaoCrest, // 倚天剑
+  jiecaocao: JieJianxiongGlyph, // 倚天剑二叉锋(N-F062-2 修单补配:界奸雄二选一,交付漏配完整性护栏接住)
   simayi: EagleGlyph, // 鹰视狼顾
   xiahoudun: ShieldEyeGlyph, // 盲夏侯独目盾
   guojia: PouchGlyph, // 遗计锦囊
