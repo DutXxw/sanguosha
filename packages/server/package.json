@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsx watch src/main.ts",
-    "test": "pnpm --filter @sanguosha/engine build && vitest",
+    "test": "vitest",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
