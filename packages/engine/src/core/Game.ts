@@ -272,8 +272,15 @@ export class Game {
     const entry = { promise: p, settled: false };
     // settled 经 finally 翻转;catch 吞 wrapper 链 rejection 噪音,原始 p 的
     // rejection 语义由各 await 点的 Promise.all 原样保留(与 splice 制一致)。
+    // F061 旁录②:同一回调内同步 indexOf+splice 出账——settled entry 不再滞留
+    // 在册等 drainAllChainsSettled 的 filter(一局不经过两处链外评估点则永久
+    // 累积,内存卫生债)。标记与出账同一同步回调块=原子;drainAllChainsSettled
+    // 的 filter 保留为防御性双保险(幂等共存),账本等待语义(R2a/R2b 账本腿)
+    // 不变:在册者皆未落定,splice 只移除已落定项。
     p.finally(() => {
       entry.settled = true;
+      const i = this.liveChains.indexOf(entry);
+      if (i >= 0) this.liveChains.splice(i, 1);
     }).catch(() => {});
     this.liveChains.push(entry);
   }

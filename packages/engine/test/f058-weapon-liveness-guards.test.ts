@@ -233,3 +233,85 @@ describe('F058 预审·雷击致死/终局后武器后处理活态守卫', () =>
     expect(qinglongPrompts).toEqual(['p1']); // 正常路径:追杀窗弹(守卫不得误杀)
   });
 });
+
+/**
+ * F061 旁录② liveChains 惰性清理(F058 放行判定书 0001797053810437 非阻塞旁录
+ * + F061 送审 0001797159992725 OQ①,宪宪_研发单独小批落地)。
+ *
+ * 病灶(F058 判定书旁录原文):liveChains 账本仅在 drainAllChainsSettled() 时
+ * filter 清理;若一局长时间不经过两处链外评估点(武器后处理/无双第二闪门),
+ * settled entry 滞留在册累积(轻量引用,内存卫生债)。
+ *
+ * 修法(finally 内同步 splice——settled 标记与出账同一回调=原子):trackPendingChain
+ * 的 finally 回调里 settled=true 后同步 indexOf+splice 出账;drainAllChainsSettled
+ * 的 filter 保留为防御性双保险(幂等共存)。账本不变量增强:在册者皆未落定。
+ */
+describe('F061 旁录② liveChains settled 链出账(惰性清理)', () => {
+  /** liveChains 私有账本只读探针(既有测试 as-unknown 同款模式) */
+  const chainsOf = (game: Game) =>
+    (game as unknown as { liveChains: { promise: Promise<unknown>; settled: boolean }[] }).liveChains;
+
+  it('L1 settled 链自动出账:注册→落定→finally 出账,不在册滞留', async () => {
+    const game = mk5(['liubei', 'sunquan', 'sunquan', 'sunquan', 'sunquan']);
+    let release!: () => void;
+    const gate = new Promise<void>((res) => {
+      release = res;
+    });
+    game.trackPendingChain(gate);
+    expect(chainsOf(game).length).toBe(1); // 在途可见(账本语义本身)
+
+    // finally reaction 注册先于本 await 的 continuation(同批微任务,注册序决定执行序)
+    // → await 归来时 finally 回调已跑完:settled=true 且(修后)已出账。
+    release();
+    await gate;
+    expect(chainsOf(game).length).toBe(0); // 修后出账(现状红=settled entry 滞留在册)
+    expect(chainsOf(game).every((e) => !e.settled)).toBe(true); // 账本不变量:在册者皆未落定
+  });
+
+  it('L2 端到端真实流:刚烈 judge→反噬 damage 链落定后 liveChains 归零(防只修直调路径假绿)', async () => {
+    // 场景选择:刚烈(judge 闭包链 L618 + 反噬 damage promise L592 双注册点,真实流可达)。
+    // 关键夹具约束:**不装武器不涉无双不涉雷击**——雷击走 triggerAskTargetSkills 直
+    // await 路径不经 trackPendingChain(测不出账本泄漏,L2 首版漏检实证);刚烈走
+    // EventBus 分发 fire-and-forget=账本真实注册路径。真实流不经过两处链外评估点
+    // (武器后处理/无双第二闪门),settled entry 无人 filter=泄漏路径本体。
+    const game = mk5(['liubei', 'xiahoudun', 'sunquan', 'sunquan', 'sunquan']);
+    const p1 = game.getPlayer('p1')!;
+    const p2 = game.getPlayer('p2')!;
+    p1.identity = 'lord';
+    p2.identity = 'rebel';
+    game.getPlayer('p3')!.identity = 'loyalist';
+    game.getPlayer('p4')!.identity = 'rebel';
+    game.getPlayer('p5')!.identity = 'spy';
+    const hpBefore = p1.hp;
+
+    const slash = makeCard('l2_slash', '杀', 'basic', undefined, 'spade', 7);
+    p2.hand = []; // 无闪,杀直接命中(p2 hp4→3 不濒死,无求桃窗)
+    p1.hand = [slash];
+    // 判定牌播种 ♠(刚烈判定非红桃=反噬生效):堆顶=数组尾,push 即堆顶
+    (game.getState().cardPile as unknown as Card[]).push(makeCard('l2_judge', '杀', 'basic', undefined, 'spade', 7));
+
+    game.setResponseProvider({
+      async askForResponse(prompt) {
+        return { playerId: (prompt as unknown as { player?: string }).player ?? 'p1', type: 'none' as const };
+      },
+    });
+
+    await game.useCard('p1', slash.id, ['p2']);
+    expect(p2.hp).toBe(p2.maxHp - 1); // 杀命中
+    expect(p1.hp).toBe(hpBefore - 1); // 刚烈反噬落定(判定♠→反噬 1 伤)=全链 settle
+    expect(chainsOf(game).length).toBe(0); // 修后归零(现状红:judge 链+damage 链 settled entry 滞留在册)
+  });
+
+  it('L3 对照:drainAllChainsSettled 账本等待语义不回归(在途链等+落定后归零)', async () => {
+    const game = mk5(['liubei', 'sunquan', 'sunquan', 'sunquan', 'sunquan']);
+    let release!: () => void;
+    const gate = new Promise<void>((res) => {
+      release = res;
+    });
+    game.trackPendingChain(gate);
+    const drained = game.drainAllChainsSettled(); // 先启动 drain(在途链在册)
+    release();
+    await drained; // 等待语义:在途链落定才归
+    expect(chainsOf(game).length).toBe(0); // 落定后归零(F058 R2a/R2b 账本腿语义保持)
+  });
+});
