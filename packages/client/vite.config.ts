@@ -1,8 +1,26 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // N-F062-2 配套(reviewer 判定书 0001798051571210 门禁假绿修法①):workspace 包
+  // alias 到源码入口,门禁读 src 不读 dist。根因与 server/vitest.config.ts 同款:
+  // engine/shared 包入口指向 ./dist/index.js,按包裸跑 vitest 不重建 dist → 测试
+  // 对着不含新武将的旧产物出假绿(F062 界曹操注册面漏配被旧 dist 藏住)。
+  // 正则锚定 $ 防未来子路径导入误替换。
+  resolve: {
+    alias: [
+      {
+        find: /^@sanguosha\/engine$/,
+        replacement: fileURLToPath(new URL('../engine/src/index.ts', import.meta.url)),
+      },
+      {
+        find: /^@sanguosha\/shared$/,
+        replacement: fileURLToPath(new URL('../shared/src/index.ts', import.meta.url)),
+      },
+    ],
+  },
   // F054 N2(回审 000173/000196 预审 nit-b):测试进程 NODE_ENV 在 config 层钉死 'test'。
   // 本机全局 NODE_ENV=production 时 externalized CJS react 加载生产构建(无 act 导出)
   // → jsdom 挂载测试必撞 `(0, act) is not a function`;此前靠命令行 NODE_ENV=test 前缀
