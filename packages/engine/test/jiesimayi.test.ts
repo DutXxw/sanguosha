@@ -80,11 +80,18 @@ describe('F064 界司马懿·界反馈(每点伤害各自可发动)', () => {
     const p2 = game.getPlayer('p2')!; // 界司马懿
     p1.hand = [makeCard('s1', '闪', 'basic'), makeCard('s2', '桃', 'basic')];
     const zonePrompts = countZoneWindows(game, () => ({ cardId: HAND_RANDOM_PICK }));
+    // 正向发射钉(N-F064-1 复审判定书 Nit①,M-7 实证:整段删 emit 9/9 仍绿=无获得恰
+    // 发射一次的钉):汇总单次上报且 gained 总账=2(逐点刷屏=多元素 → 红;删发射块 → 红)
+    const gainedLog: number[] = [];
+    game.getEventBus().on('skillTriggered', (e) => {
+      if (e.data.skillId === 'jiefankui') gainedLog.push((e.data.data as { gained: number }).gained);
+    });
 
     await game.damage({ source: 'p1', target: 'p2', amount: 2, element: 'normal', cardName: '杀' });
 
     expect(p2.hp).toBe(p2.maxHp - 2); // 2 点伤害前置确认(3 血存活)
     expect(zonePrompts).toEqual(['p2', 'p2']); // 每 1 点伤害各自可发动=2 窗(旧按事件单发=1 窗 → 红)
+    expect(gainedLog).toEqual([2]); // Nit①:恰 1 次汇总发射(逐窗不逐点)+gained 总账 2
     expect(p2.hand.length).toBe(2); // 每点各得来源一张
     expect(p1.hand.length).toBe(0);
   });
