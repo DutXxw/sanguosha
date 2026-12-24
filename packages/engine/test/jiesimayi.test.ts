@@ -17,7 +17,9 @@
  * 优先;「你可以」可选确认窗=同族留观延续不单开)。
  *
  * 红先绿后:本文件先于 jiesimayi 定义存在时,heroId 查找落空→技能全空→行为面
- * T1/T2/T4/T5/T6/T8 红;T3(标准对照)/T7(标准隔离)在红相即绿=现行语义钉。
+ * T1/T2/T4/T6/T8 红(5 例,勘正自 N-F064-1 reviewer 旁录:T5 零窗断言在红相天然
+ * 成立红不了,其正对照=零 skillTriggered 断言随修单补入);T3(标准对照)/T7(标准
+ * 隔离)在红相即绿=现行语义钉。
  */
 import { describe, it, expect } from 'vitest';
 import { HAND_RANDOM_PICK } from '@sanguosha/shared';
@@ -130,19 +132,42 @@ describe('F064 界司马懿·界反馈(每点伤害各自可发动)', () => {
     expect(p2.hand.length).toBe(1);
   });
 
-  it('T5 来源已死 → 零窗(fankuiGainGateOpen 前置门复用,尸源不反馈)', async () => {
+  it('T5 来源已死 → 零窗且零 skillTriggered(fankuiGainGateOpen 前置门复用,尸源不反馈不放假发动日志)', async () => {
     const game = mk5(['liubei', 'jiesimayi', 'sunquan', 'zhangjiao', 'huatuo']);
     const p1 = game.getPlayer('p1')!;
     const p2 = game.getPlayer('p2')!;
     p1.hand = [makeCard('s7', '闪', 'basic')];
     p1.isDead = true; // 直设尸态(免 killPlayer 终局面,fankuiGainGateOpen 源死轴)
     const zonePrompts = countZoneWindows(game, () => ({ cardId: HAND_RANDOM_PICK }));
+    const triggered: string[] = [];
+    game.getEventBus().on('skillTriggered', (e) => {
+      if (e.data.skillId === 'jiefankui') triggered.push('jiefankui');
+    });
 
     await game.damage({ source: 'p1', target: 'p2', amount: 1, element: 'normal', cardName: '杀' });
 
     expect(zonePrompts).toEqual([]);
+    expect(triggered).toEqual([]); // N-F064-1:零获得不发射(client GameLog 不渲染假「发动了反馈」)
     expect(p2.hand.length).toBe(0);
     expect(p1.hand.length).toBe(1); // 尸源牌不被拿
+  });
+
+  it('T9 无来源伤害(闪电类,source 缺省)→ 零窗零发射(N-F064-1:循环不进更不放假发动)', async () => {
+    const game = mk5(['liubei', 'jiesimayi', 'sunquan', 'zhangjiao', 'huatuo']);
+    const p2 = game.getPlayer('p2')!;
+    const zonePrompts = countZoneWindows(game);
+    const triggered: string[] = [];
+    game.getEventBus().on('skillTriggered', (e) => {
+      if (e.data.skillId === 'jiefankui') triggered.push('jiefankui');
+    });
+    const hpBefore = p2.hp;
+
+    await game.damage({ target: 'p2', amount: 1, element: 'thunder' }); // source 缺省=无来源伤害
+
+    expect(p2.hp).toBe(hpBefore - 1); // 伤害前置确认
+    expect(zonePrompts).toEqual([]); // 零窗
+    expect(triggered).toEqual([]); // 零发射(N-F064-1)
+    expect(p2.hand.length).toBe(0);
   });
 });
 

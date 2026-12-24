@@ -58,6 +58,14 @@ export function createJiefankuiHandler(): SkillHandler {
       }
     }
 
+    // N-F064-1(P2,reviewer 判定书 0001798114487836):零窗零获得不发射——
+    // 来源死/来源两区皆空/无来源伤害(闪电,source undefined)时 gained=0,
+    // 原实现仍 emit skillTriggered → formatSkillTriggeredLog 通用兜底文案
+    // 在 client GameLog 渲染假「发动了反馈」(F054 修单-1「可见日志」同口径;
+    // 对照:jiecaocao 只在窗1 确认后真实执行路径发射,标准反馈零发射)。
+    // executed 随之如实(false=未发动),零获得=技能未发生。
+    if (gained === 0) return { executed: false };
+
     game.getEventBus().emit('skillTriggered', {
       skillId: def.id,
       skillName: def.name,
