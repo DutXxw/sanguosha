@@ -517,6 +517,45 @@ const simayi: HeroDefinition = {
   ],
 };
 
+const jiesimayi: HeroDefinition = {
+  id: 'jiesimayi',
+  name: '界司马懿',
+  faction: 'wei',
+  maxHp: 3,
+  gender: 'male',
+  skills: [
+    {
+      // F064:界鬼才官方一手(BWIKI 界司马懿页面 2026-12-24 直读+4399 OL/百度百科
+      // 双源核对)「当一名角色的判定牌生效前，你可以打出一张牌代替之」——「一张牌」
+      // 不限手牌(标准鬼才官方限手牌)→鬼道 zones 轴先例(F026 债3:装备区卸槽+
+      // equipLost emit+前置守卫全现成),纯 DSL cost.zones 配置零新窗型零 Game 改动。
+      // id=jie 前缀新 id(jieguose 惯例:zones 轴语义与标准不同不与标准 'guicai' 同 id
+      // ——替换窗按 hero.skills 扫 replaceJudgeCard effect,同 id 会双触发污染)。
+      id: 'jieguicai',
+      name: '鬼才',
+      description: '当一名角色的判定牌生效前，你可以打出一张牌代替之',
+      type: 'passive',
+      trigger: 'judgeBefore',
+      cost: [{ type: 'playCard', zones: ['hand', 'equip'] }],
+      effect: [{ type: 'replaceJudgeCard' }],
+    },
+    {
+      // F064:界反馈官方一手同上「当你受到1点伤害后，你可以获得伤害来源的一张牌」
+      // ——受每 1 点伤害各自可发动(对照标准反馈按伤害事件单发)→ per-point 循环
+      // 非 DSL effect 可表达(刚烈先例 DSL 无循环分支)→handler 注册(skills/
+      // jiesimayi.ts,界奸雄 damageAfter 标准被动路由同构);区选协议+前后门组全复用
+      // Game.askZoneCardGain 单点(F059 收官面,零新窗型)。'jiefankui' 新 id 防
+      // handler 注册表污染标准 'fankui' DSL 路径。
+      id: 'jiefankui',
+      name: '反馈',
+      description: '当你受到1点伤害后，你可以获得伤害来源的一张牌',
+      type: 'passive',
+      trigger: 'damageAfter',
+      effect: [], // handler 注册(skills/jiesimayi.ts)
+    },
+  ],
+};
+
 const xiahoudun: HeroDefinition = {
   id: 'xiahoudun',
   name: '夏侯惇',
@@ -1055,6 +1094,7 @@ export const STANDARD_HEROES: HeroDefinition[] = [
   zhugeLiang,
   huangzhong,
   simayi,
+  jiesimayi,
   xiahoudun,
   guojia,
   zhouyu,

@@ -105,7 +105,7 @@ describe('F026 批2:庞统注册面(AC-5)', () => {
   });
 
   it('标准池 21→22 将(AC-6 前置)', () => {
-    expect(STANDARD_HEROES.length).toBe(32); // F062 界曹操入池 31→32
+    expect(STANDARD_HEROES.length).toBe(33); // F064 界司马懿入池 32→33
     expect(STANDARD_HEROES.some((h) => h.id === 'pangtong')).toBe(true);
   });
 });

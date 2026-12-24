@@ -62,6 +62,7 @@ export const AI_LINEUP_VALUES: Record<string, number> = {
   zhugeliang: 6, // 观星控判定+空城,3 血但控制力强
   huangzhong: 5, // 烈弓:距离内强化,中规中矩
   simayi: 5, // 反馈/鬼才:反制型,3 血
+  jiesimayi: 5, // F064:界反馈每点区选(反制增强)+界鬼才装备轴改判;jiefankui auto 激活沿标准反馈惯例,反制型 3 血档位取同值(jiezhaoyun 同值先例)
   xiahoudun: 7, // 刚烈:被动反伤,单挑强压制
   guojia: 5, // 遗计:受击补牌,3 血
   zhouyu: 6, // 英姿额外摸+反间,3 血高攻

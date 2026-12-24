@@ -55,6 +55,18 @@ const EagleGlyph: React.FC = () => (
   </>
 );
 
+/** 界司马懿:鹰视狼顾+三点纹(F064:界反馈受每1点伤害各自可发动——鹰体上扬,翼下三点) */
+const JieSimayiGlyph: React.FC = () => (
+  <>
+    <path d="M22 21 C14 12.5 7.5 12 3.5 16.5 C9.5 18 15.5 21.5 21.5 25.5 Z" />
+    <path d="M26 21 C34 12.5 40.5 12 44.5 16.5 C38.5 18 32.5 21.5 26.5 25.5 Z" />
+    <path d="M22 20 L26 20 L26.5 30 L24 36 L21.5 30 Z" />
+    <circle cx="17" cy="41" r="2" />
+    <circle cx="24" cy="42.5" r="2" />
+    <circle cx="31" cy="41" r="2" />
+  </>
+);
+
 /** 夏侯惇:独目(盲夏侯·盾上独眼) */
 const ShieldEyeGlyph: React.FC = () => (
   <ShieldGlyph>
@@ -263,6 +275,7 @@ export const HERO_ART: Record<string, React.FC> = {
   caocao: CaoCaoCrest, // 倚天剑
   jiecaocao: JieJianxiongGlyph, // 倚天剑二叉锋(N-F062-2 修单补配:界奸雄二选一,交付漏配完整性护栏接住)
   simayi: EagleGlyph, // 鹰视狼顾
+  jiesimayi: JieSimayiGlyph, // 鹰体上扬+翼下三点纹(F064:界反馈每点伤害各自可发动)
   xiahoudun: ShieldEyeGlyph, // 盲夏侯独目盾
   guojia: PouchGlyph, // 遗计锦囊
   caoren: BastionShieldGlyph, // 据守城盾(F039 批5a)
